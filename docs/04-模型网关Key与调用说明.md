@@ -1,0 +1,100 @@
+# 模型网关 Key 与调用说明
+
+两个key用于agent开发过程中测试项目使用，agent可以直接使用进行相关测试，使用后需要在本文档记录key剩余可用额度；
+
+## 网关信息
+
+| 项 | 值 |
+| --- | --- |
+| Base URL | `https://token.ctxjj.com:8443` |
+| OpenAI 兼容地址 | `https://token.ctxjj.com:8443/v1` |
+| 认证方式 | `Authorization: Bearer <Key>` |
+| Claude 协议认证 | `x-api-key: <文本 Key>` |
+
+## 两个 Key
+
+| 用途 | Key | 可用模型 |
+| --- | --- | --- |
+| 文本 | `sk-1Q11hHGSZ6fxL8rAus36fR81Ydp8qjTe9Wr6xmbkCV3p8mR7` | `deepseek-flash`（对话、文本生成） |
+| 视频/图像 | `sk-GxkRkM7un8dCVAgjSJrPnv33igUjUd1Q6dyrQt2E65rtd1L0` | `doubao-seedream-5-0-flash-260915`（生图）、`doubao-seedance-2-0-260128`（生视频） |
+
+## 验证命令
+
+查 Key 是否有效、类型是否正确：
+
+```bash
+curl https://token.ctxjj.com:8443/v1/models \
+  -H "Authorization: Bearer <Key>"
+
+curl https://token.ctxjj.com:8443/v1/dashboard/billing/subscription \
+  -H "Authorization: Bearer <Key>"
+
+curl "https://token.ctxjj.com:8443/v1/dashboard/billing/usage?start_date=2026-11-01&end_date=2026-12-07" \
+  -H "Authorization: Bearer <Key>"
+```
+
+文本对话：
+
+```bash
+curl https://token.ctxjj.com:8443/v1/chat/completions \
+  -H "Authorization: Bearer <文本 Key>" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"deepseek-flash","messages":[{"role":"user","content":"只回复两个字：可用"}],"max_tokens":256}'
+```
+
+生图：
+
+```bash
+curl https://token.ctxjj.com:8443/v1/images/generations \
+  -H "Authorization: Bearer <视频/图像 Key>" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"doubao-seedream-5-0-flash-260915","prompt":"描述","size":"1920x1080","n":1,"response_format":"url","watermark":false}'
+```
+
+## 注意事项
+
+- **`deepseek-flash` 是推理模型**：`reasoning_content` 计入 `completion_tokens`。`max_tokens` 过小（如 16）时思考过程会耗尽额度，返回正文为空且 `finish_reason=length`。配置时应保证 `max_tokens ≥ 256`，并把「正文为空 + length」作为排查该参数的信号。
+- 生图接口返回的是带签名的临时 URL（火山 TOS，`X-Tos-Expires=86400`），需要下载落盘，不能长期引用。
+- 视频模型已在 `/v1/models` 中确认存在，但本项目尚未验证视频生成接口；提交视频任务会消耗额度且不可取消，验证时用最短时长。
+- 余额/用量接口的字段名不可信：`soft_limit_usd`/`hard_limit_usd`/`system_hard_limit_usd` 实际是**人民币元**，`total_usage` 单位是**分（¥0.01）**，详见下文「余额与用量」。
+- 网关没有可用的「剩余额度」接口：`/api/user/self`、`/api/user/dashboard`、`/api/user/quota` 对 Key 请求均返回 401 `ACCESS_TOKEN_LEGACY_RETIRED`，剩余额度只能由「总额度 − 累计用量」推算。
+
+## 余额与用量
+
+实测时间：2026-12-08。网关是 new-api（响应头 `x-new-api-version: v1.0.0-rc.46-custom`），`/api/status` 公开了关键配置：`quota_display_type=CNY`、`usd_exchange_rate=7.3`、`quota_per_unit=500000`。
+
+| 项 | 文本 Key | 视频/图像 Key |
+| --- | --- | --- |
+| 总额度（`hard_limit_usd` 字段，实为 ¥） | ¥350.00 | ¥150.00 |
+| 累计用量（`total_usage`，单位：分） | 1328.48028 | 1211.97374 |
+| 折算已用 | ≈ ¥13.28 | ≈ ¥12.12 |
+| 剩余额度 | ≈ **¥336.72** | ≈ **¥137.88** |
+
+- **字段名是假的**：名为 usd，实为人民币元。数值可精确还原为整数 quota：`23,972,603 ÷ 500000 × 7.3 = 350.0000038`（文本）、`10,273,973 ÷ 500000 × 7.3 = 150.0000058`（视频/图像）。
+- **`total_usage` 是分，不是美分**。实测生一张图消耗 `11.99974`，对应 `¥0.12/张`：quota 8219 × 7.3 ÷ 500000 ≈ ¥0.1199974。
+- `hard_limit_*` 返回的是总额度、不随花费变化（本次共花约 ¥0.12 后该值仍为 `350.0000038`），剩余额度必须用「总额度 − `total_usage`÷100」估算。
+- 用量接口忽略 `start_date`/`end_date`（任意区间返回同一累计值）；实时性尚可，调用后约 1–3 秒更新，个别请求会延迟到下一次查询才体现。
+- 用量按 Key 分别统计：文本 Key 只累计文本调用，视频/图像 Key 只累计生图/生视频。
+- 剩余额度 = 总额度 − `total_usage` ÷ 100，按下式可直接算：文本 ¥350.00 − 1328.48028÷100 ≈ ¥336.72，视频/图像 ¥150.00 − 1211.97374÷100 ≈ ¥137.88（本次校验自身额外消耗约 ¥0.13，已包含在内）。
+
+## 计费单价
+
+`/api/pricing` 公开可查（无需鉴权），其计价表达式按 USD 写、汇率 7.3。换算成人民币后：
+
+| 模型 | 单价 |
+| --- | --- |
+| `deepseek-flash` | 输入 ¥2/M tokens，输出 ¥8/M tokens，缓存命中 ¥0.04/M tokens |
+| `doubao-seedream-5-0-flash-260915` | ¥0.12/张，≤1.5K 与 >1.5K 同价，参考图也按 ¥0.12/张 |
+| `doubao-seedance-2-0-260128` | 按 tokens 计：无视频输入时 480p/720p ¥46/M、1080p ¥51/M；有视频输入时 480p/720p ¥28/M、1080p ¥31/M；**4K 分支表达式为 0**（未验证真实扣费） |
+
+对账实测：一次 `deepseek-flash` 调用（3439 输入 + 51 输出 tokens）计 `0.72854` 分，按上表算得 ¥0.006878 + ¥0.000408 ≈ 0.7286 分，吻合。
+
+## 实测记录
+
+| 项目 | 文本 Key | 视频/图像 Key |
+| --- | --- | --- |
+| `/v1/models` | 200，仅 `deepseek-flash` | 200，两个豆包模型 |
+| 实际调用 | 200，回复「可用」（`max_tokens=256`） | 200，成功生成 1024×1024 图片 |
+| 余额接口 | 200（字段名为 usd，实为 ¥350.00） | 200（实为 ¥150.00） |
+| 用量接口 | 200（`total_usage` 1328.48028 分 ≈ ¥13.28） | 200（`total_usage` 1211.97374 分 ≈ ¥12.12） |
+| 计费对账 | 一次 3439 入 + 51 出 tokens 调用记 0.72854 分，与 ¥2/¥8 每 M tokens 单价吻合 | 一张 1024×1024 图记 11.99974 分，与 ¥0.12/张 吻合 |

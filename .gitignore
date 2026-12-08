@@ -1,0 +1,54 @@
+# 操作系统
+.DS_Store
+Thumbs.db
+
+# 依赖
+node_modules/
+
+# 构建产物
+dist/
+out/
+build/
+release/
+*.tsbuildinfo
+.vite/
+
+# Open XML 助手构建产物（不入业务 git，见架构 §10.5；由 scripts/build-helper.* 从源码生成）
+vendor/openxml-tools/
+
+# .NET 助手构建中间产物
+openxml-helper/**/bin/
+openxml-helper/**/obj/
+
+# 真实样本、标注和本地验收资料（不入库；含证件、报价等敏感资料）
+samples/
+测试项目/
+
+# 运行时数据与日志
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+logs/
+*.log
+*.jsonl
+
+# 凭据与本地配置
+.env
+.env.*
+*.local
+
+# 测试产物
+coverage/
+test-results/
+playwright-report/
+blob-report/
+.playwright/
+
+# 编辑器
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
