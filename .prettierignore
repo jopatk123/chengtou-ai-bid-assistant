@@ -1,0 +1,4 @@
+# 既有设计文档保持原始排版，锁文件由 npm 管理。
+*.md
+docs/
+package-lock.json

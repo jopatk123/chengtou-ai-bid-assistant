@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "types": ["node"] },
+  "include": [
+    "apps/desktop/src/main",
+    "apps/desktop/src/preload",
+    "apps/desktop/*.config.ts",
+    "tests",
+    "*.config.ts"
+  ]
+}
