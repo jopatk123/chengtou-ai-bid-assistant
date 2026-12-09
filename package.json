@@ -23,7 +23,8 @@
     "check": "npm run format:check && npm run lint && npm run typecheck",
     "test": "vitest run --project unit --passWithNoTests",
     "test:integration": "vitest run --project integration --passWithNoTests",
-    "test:e2e": "npm run build && playwright test",
+    "test:e2e": "npm run build && playwright test --project=production",
+    "test:e2e:demo": "npm run build:demo -w @chengtou/desktop && playwright test --project=demo",
     "ui:capture": "npm run build:demo -w @chengtou/desktop && node scripts/capture-ui.ts"
   },
   "devDependencies": {

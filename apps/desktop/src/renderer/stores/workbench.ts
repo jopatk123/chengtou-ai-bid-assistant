@@ -20,6 +20,7 @@ export const useWorkbenchUi = create<WorkbenchUiState>()((set) => ({
   bottomTab: "tasks",
   selectNode: (selectedNodeId) => set({ selectedNodeId }),
   setReferenceTab: (referenceTab) => set({ referenceTab }),
-  revealSource: (revealed) => set({ revealed, referenceTab: "source" }),
+  revealSource: (target) =>
+    set({ revealed: { ...target }, referenceTab: "source" }),
   setBottomTab: (bottomTab) => set({ bottomTab }),
 }));

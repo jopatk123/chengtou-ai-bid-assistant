@@ -214,6 +214,7 @@ export const todos: TodoItem[] = [
     title: "事实「故障响应时限」已变更，「3.2 故障响应与处置流程」待复核",
     origin: "项目事实",
     step: "writing",
+    nodeId: "n-3-2",
   },
   {
     id: "d-3",
@@ -221,6 +222,7 @@ export const todos: TodoItem[] = [
     title: "事实「主干道亮灯率」已变更，「2.3 亮灯率保障措施」待复核",
     origin: "项目事实",
     step: "writing",
+    nodeId: "n-2-3",
   },
   {
     id: "d-4",
@@ -228,6 +230,7 @@ export const todos: TodoItem[] = [
     title: "写作失败：4.2 数据监测与能耗分析",
     origin: "任务 · 写作",
     step: "writing",
+    nodeId: "n-4-2",
   },
   {
     id: "d-5",

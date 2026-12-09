@@ -1,5 +1,5 @@
 import type { StepKey } from "@chengtou/contracts";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Group,
   Panel,
@@ -9,6 +9,7 @@ import {
 } from "react-resizable-panels";
 import { cn } from "../../lib/cn";
 import type { WorkbenchSnapshot } from "../../queries/viewModels";
+import { useWorkbenchUi } from "../../stores/workbench";
 import { BottomPanel } from "./BottomPanel";
 import { OutlineTree } from "./OutlineTree";
 import type { PaneToggles } from "./ProjectHeader";
@@ -22,7 +23,7 @@ type WorkbenchLayoutProps = {
   data: WorkbenchSnapshot;
   header: (panes: PaneToggles) => ReactNode;
   stepBar: ReactNode;
-  onLocate: (step: StepKey) => void;
+  onLocate: (step: StepKey, nodeId?: string) => void;
   children: ReactNode;
 };
 
@@ -45,11 +46,16 @@ export function WorkbenchLayout({
   onLocate,
   children,
 }: WorkbenchLayoutProps) {
+  const right = usePanelRef();
   const refs = {
     left: usePanelRef(),
-    right: usePanelRef(),
+    right,
     bottom: usePanelRef(),
   };
+  const revealed = useWorkbenchUi((state) => state.revealed);
+  useEffect(() => {
+    if (revealed && right.current?.isCollapsed()) right.current.expand();
+  }, [revealed, right]);
   const [open, setOpen] = useState<Record<Pane, boolean>>({
     left: true,
     right: true,

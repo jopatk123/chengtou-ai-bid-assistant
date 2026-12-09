@@ -166,6 +166,7 @@ export type TodoItem = {
   title: string;
   origin: string;
   step: StepKey;
+  nodeId?: string;
 };
 
 export type AiCallItem = {

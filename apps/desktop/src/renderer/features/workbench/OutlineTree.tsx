@@ -10,7 +10,7 @@ import { formatNumber } from "../../lib/format";
 import type { OutlineNode, ScoreItem } from "../../queries/viewModels";
 import { useWorkbenchUi } from "../../stores/workbench";
 import { CONTENT_MODE_LABEL, NODE_STATUS_META } from "../shared/labels";
-import { countLeaves, filterTree, totalWords } from "./outline";
+import { countLeaves, filterTree, flattenTree, totalWords } from "./outline";
 
 type OutlineTreeProps = {
   nodes: OutlineNode[];
@@ -19,9 +19,17 @@ type OutlineTreeProps = {
 
 export function OutlineTree({ nodes, scoreItems }: OutlineTreeProps) {
   const [keyword, setKeyword] = useState("");
-  const visible = useMemo(
-    () => filterTree(nodes, keyword.trim()),
-    [nodes, keyword],
+  const term = keyword.trim();
+  const visible = useMemo(() => filterTree(nodes, term), [nodes, term]);
+  const rowMeta = useMemo(
+    () =>
+      new Map(
+        flattenTree(nodes).map(({ node, number }) => [
+          node.id,
+          { number, words: totalWords(node) },
+        ]),
+      ),
+    [nodes],
   );
   const words = nodes.reduce((sum, node) => sum + totalWords(node), 0);
   const scoreById = useMemo(
@@ -60,14 +68,17 @@ export function OutlineTree({ nodes, scoreItems }: OutlineTreeProps) {
             aria-label="目录树"
             className="min-h-0 flex-1 overflow-auto py-1"
           >
-            {visible.map((node, index) => (
+            {!visible.length && (
+              <p className="px-3 py-2 text-sm text-fg-subtle">没有匹配的章节</p>
+            )}
+            {visible.map((node) => (
               <TreeRow
                 key={node.id}
                 node={node}
-                number={`${index + 1}`}
                 depth={0}
-                forceOpen={Boolean(keyword)}
+                forceOpen={Boolean(term)}
                 scoreById={scoreById}
+                rowMeta={rowMeta}
               />
             ))}
           </div>
@@ -80,13 +91,13 @@ export function OutlineTree({ nodes, scoreItems }: OutlineTreeProps) {
 
 type TreeRowProps = {
   node: OutlineNode;
-  number: string;
   depth: number;
   forceOpen: boolean;
   scoreById: Map<string, ScoreItem>;
+  rowMeta: ReadonlyMap<string, { number: string; words: number }>;
 };
 
-function TreeRow({ node, number, depth, forceOpen, scoreById }: TreeRowProps) {
+function TreeRow({ node, depth, forceOpen, scoreById, rowMeta }: TreeRowProps) {
   const [open, setOpen] = useState(true);
   const selected = useWorkbenchUi((state) => state.selectedNodeId === node.id);
   const selectNode = useWorkbenchUi((state) => state.selectNode);
@@ -96,7 +107,7 @@ function TreeRow({ node, number, depth, forceOpen, scoreById }: TreeRowProps) {
   const scores = (node.scoreItemIds ?? []).flatMap(
     (id) => scoreById.get(id) ?? [],
   );
-  const words = totalWords(node);
+  const meta = rowMeta.get(node.id);
 
   return (
     <div
@@ -137,7 +148,7 @@ function TreeRow({ node, number, depth, forceOpen, scoreById }: TreeRowProps) {
           />
         </button>
         <span className="font-mono text-2xs text-fg-subtle tabular-nums">
-          {number}
+          {meta?.number}
         </span>
         <span
           className={cn(
@@ -163,7 +174,7 @@ function TreeRow({ node, number, depth, forceOpen, scoreById }: TreeRowProps) {
           </span>
         )}
         <span className="w-10 shrink-0 text-right text-2xs text-fg-subtle tabular-nums">
-          {words ? formatNumber(words) : "—"}
+          {meta?.words ? formatNumber(meta.words) : "—"}
         </span>
         <Tooltip content={status.label} side="right">
           <span className="flex size-3 shrink-0 items-center justify-center">
@@ -173,14 +184,14 @@ function TreeRow({ node, number, depth, forceOpen, scoreById }: TreeRowProps) {
       </div>
       {hasChildren && expanded && (
         <div role="group">
-          {node.children!.map((child, index) => (
+          {node.children!.map((child) => (
             <TreeRow
               key={child.id}
               node={child}
-              number={`${number}.${index + 1}`}
               depth={depth + 1}
               forceOpen={forceOpen}
               scoreById={scoreById}
+              rowMeta={rowMeta}
             />
           ))}
         </div>

@@ -52,8 +52,10 @@ export function WorkbenchPage({ projectId, step }: WorkbenchPageProps) {
   const available = stepsForMode(data.project.mode);
   const current =
     step && available.includes(step) ? step : data.project.lastStep;
-  const goto = (next: StepKey) =>
+  const goto = (next: StepKey, nodeId?: string) => {
+    if (nodeId) useWorkbenchUi.getState().selectNode(nodeId);
     navigate({ name: "workbench", projectId, step: next });
+  };
 
   return (
     <WorkbenchLayout
@@ -75,7 +77,7 @@ export function WorkbenchPage({ projectId, step }: WorkbenchPageProps) {
       }
       onLocate={goto}
     >
-      <StepContent step={current} data={data} />
+      <StepContent step={current} data={data} onLocate={goto} />
     </WorkbenchLayout>
   );
 }
@@ -83,9 +85,11 @@ export function WorkbenchPage({ projectId, step }: WorkbenchPageProps) {
 function StepContent({
   step,
   data,
+  onLocate,
 }: {
   step: StepKey;
   data: WorkbenchSnapshot;
+  onLocate: (step: StepKey, nodeId?: string) => void;
 }) {
   const status = data.project.steps[step] ?? "not_started";
   switch (step) {
@@ -100,7 +104,7 @@ function StepContent({
     case "writing":
       return <WritingStep data={data} status={status} />;
     case "export":
-      return <ExportStep data={data} status={status} />;
+      return <ExportStep data={data} status={status} onLocate={onLocate} />;
     default:
       return <StepPlaceholder step={step} status={status} />;
   }

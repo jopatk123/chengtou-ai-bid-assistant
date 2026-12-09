@@ -25,7 +25,7 @@ type BottomPanelProps = {
   aiCalls: AiCallItem[];
   collapsed: boolean;
   onToggle: () => void;
-  onLocate: (step: StepKey) => void;
+  onLocate: (step: StepKey, nodeId?: string) => void;
 };
 
 export function BottomPanel({
@@ -157,7 +157,7 @@ function TodoList({
   onLocate,
 }: {
   todos: TodoItem[];
-  onLocate: (step: StepKey) => void;
+  onLocate: (step: StepKey, nodeId?: string) => void;
 }) {
   if (!todos.length)
     return <EmptyState title="没有待办事项" className="py-6" />;
@@ -182,7 +182,7 @@ function TodoList({
             <Button
               size="sm"
               variant="ghost"
-              onClick={() => onLocate(todo.step)}
+              onClick={() => onLocate(todo.step, todo.nodeId)}
             >
               定位到「{STEP_META[todo.step].short}」
             </Button>

@@ -1,5 +1,5 @@
 import { FileText } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { SearchInput } from "../../components/Input";
 import { cn } from "../../lib/cn";
@@ -14,18 +14,19 @@ export function SourceViewer({ files }: { files: SourceFile[] }) {
   const [keyword, setKeyword] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!revealed) return;
     setFileId(revealed.fileId);
     setKeyword("");
-    requestAnimationFrame(() => {
+    const frame = requestAnimationFrame(() => {
       listRef.current
         ?.querySelector(`[data-ordinal="${revealed.ordinal}"]`)
         ?.scrollIntoView({ block: "center", behavior: "smooth" });
     });
+    return () => cancelAnimationFrame(frame);
   }, [revealed]);
 
-  const file = readable.find((item) => item.id === fileId);
+  const file = readable.find((item) => item.id === fileId) ?? readable[0];
   if (!file) {
     return (
       <EmptyState

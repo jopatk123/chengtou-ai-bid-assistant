@@ -22,10 +22,11 @@ npm run dev
 | `npm run ui:capture` | 构建演示版并截取主要页面的浅色、深色截图到 `test-results/ui-screens/` |
 | `npm test` / `npm run test:integration` | 分别执行 `tests/unit/`、`tests/integration/` 下的 `*.test.ts`；渲染层纯函数的单测在 `tests/unit/renderer/`，骨架阶段允许空套件 |
 | `npm run test:e2e` | 重新构建，使用 Playwright 启动真实 Electron，验证本地页面加载、退出和外壳的空状态。需桌面图形环境 |
+| `npm run test:e2e:demo` | 构建演示版，用 Electron 验证工作台交互。与正式版端到端测试共用构建目录，顺序执行 |
 
 演示数据只在 `--mode demo` 下动态加载，正式构建不包含。正式构建没有数据来源，项目列表显示空状态。
 
-干净检出的验收顺序为 `npm ci`、`npm run check`、`npm test`、`npm run test:integration`、`npm run test:e2e`。
+干净检出的验收顺序为 `npm ci`、`npm run check`、`npm test`、`npm run test:integration`、`npm run test:e2e`、`npm run test:e2e:demo`。
 
 ## 文档怎么读
 

@@ -1,3 +1,10 @@
 import { defineConfig } from "@playwright/test";
 
-export default defineConfig({ testDir: "./tests/e2e", workers: 1 });
+export default defineConfig({
+  testDir: "./tests/e2e",
+  workers: 1,
+  projects: [
+    { name: "production", testMatch: "desktop.spec.ts" },
+    { name: "demo", testMatch: "demo.spec.ts" },
+  ],
+});

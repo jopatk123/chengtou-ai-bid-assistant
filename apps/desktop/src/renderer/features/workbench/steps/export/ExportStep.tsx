@@ -11,8 +11,6 @@ import {
   type TocRoute,
 } from "../../../../queries/export";
 import type { WorkbenchSnapshot } from "../../../../queries/viewModels";
-import { useNavigation } from "../../../../stores/navigation";
-import { useWorkbenchUi } from "../../../../stores/workbench";
 import { notYet } from "../../../shared/labels";
 import { Metric, StepFrame } from "../StepFrame";
 import { ExportHistory } from "./ExportHistory";
@@ -34,24 +32,19 @@ const ROUTE_HINT: Record<TocRoute, string> = {
 export function ExportStep({
   data,
   status,
+  onLocate,
 }: {
   data: WorkbenchSnapshot;
   status: StepStatus;
+  onLocate: (step: StepKey, nodeId?: string) => void;
 }) {
   const projectId = data.project.id;
   const { data: state } = useExportState(projectId);
   const [kind, setKind] = useState<ExportKind>("draft");
-  const navigate = useNavigation((store) => store.navigate);
-  const selectNode = useWorkbenchUi((store) => store.selectNode);
   const groups = state?.precheck
     ? groupByOutcome(state.precheck.issues, kind)
     : undefined;
   const blocked = groups ? groups.block.length : 0;
-
-  const locate = (step: StepKey, nodeId?: string) => {
-    if (nodeId) selectNode(nodeId);
-    navigate({ name: "workbench", projectId, step });
-  };
 
   return (
     <StepFrame
@@ -137,7 +130,7 @@ export function ExportStep({
             <PrecheckReport
               precheck={state.precheck}
               kind={kind}
-              onLocate={locate}
+              onLocate={onLocate}
             />
           )}
           <ExportHistory records={state.records} />
