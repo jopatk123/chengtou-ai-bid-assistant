@@ -5,6 +5,8 @@
     "apps/desktop/src/main",
     "apps/desktop/src/preload",
     "apps/desktop/*.config.ts",
+    "packages/contracts/src",
+    "scripts",
     "tests",
     "*.config.ts"
   ]
