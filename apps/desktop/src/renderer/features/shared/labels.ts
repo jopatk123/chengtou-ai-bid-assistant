@@ -4,12 +4,15 @@ import {
   FileInput,
   FileOutput,
   FileStack,
+  Image,
   ListTree,
   type LucideIcon,
   PenLine,
   ScanSearch,
+  Workflow,
 } from "lucide-react";
 import type { Tone } from "../../components/Badge";
+import type { FigureGeneration, FigureSize } from "../../queries/writing";
 import type {
   FactGroup,
   FactSource,
@@ -177,3 +180,18 @@ export const NOT_AVAILABLE = "该功能尚未开放";
 /** 未实现操作的置灰说明，指明计划实现它的工作包（实施路线图 §4.2）。 */
 export const notYet = (workPackage: string) =>
   `该功能尚未开放（工作包 ${workPackage}）`;
+
+export const GENERATION_META: Record<
+  FigureGeneration,
+  { label: string; icon: LucideIcon }
+> = {
+  ai_image: { label: "AI 图片", icon: Image },
+  mermaid: { label: "Mermaid", icon: Workflow },
+};
+
+export const SIZE_LABEL: Record<FigureSize, string> = {
+  square: "方图",
+  wide: "横图",
+  tall: "竖图",
+  panorama: "通栏",
+};

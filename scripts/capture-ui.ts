@@ -30,6 +30,7 @@ const PAGES: { name: string; hash: string; node?: string }[] = [
   { name: "workbench-export", hash: "#/workbench/p-streetlight/export" },
   { name: "tasks", hash: "#/tasks" },
   { name: "library", hash: "#/library" },
+  { name: "settings", hash: "#/settings" },
   { name: "gallery", hash: "#/gallery" },
 ];
 

@@ -1,8 +1,7 @@
-import { Settings } from "lucide-react";
 import { GalleryPage } from "../features/gallery/GalleryPage";
 import { LibraryPage } from "../features/library/LibraryPage";
 import { ProjectListPage } from "../features/projects/ProjectListPage";
-import { ComingSoonPage } from "../features/shared/ComingSoonPage";
+import { SettingsPage } from "../features/settings/SettingsPage";
 import { TaskCenterPage } from "../features/tasks/TaskCenterPage";
 import { WorkbenchPage } from "../features/workbench/WorkbenchPage";
 import { useNavigation } from "../stores/navigation";
@@ -26,14 +25,7 @@ export function RouteView() {
     case "tasks":
       return <TaskCenterPage />;
     case "settings":
-      return (
-        <ComingSoonPage
-          icon={Settings}
-          title="设置"
-          description="配置文本与图像模型、连接测试、并发与超时、生成默认值和解析方式。"
-          milestone="M1-09-09"
-        />
-      );
+      return <SettingsPage />;
     case "gallery":
       return galleryEnabled ? <GalleryPage /> : <ProjectListPage />;
   }

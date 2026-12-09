@@ -1,4 +1,4 @@
-import { AlertOctagon, Clock3, Image, Workflow } from "lucide-react";
+import { AlertOctagon, Clock3 } from "lucide-react";
 import { cn } from "../../../../lib/cn";
 import type {
   AssetStatus,
@@ -6,21 +6,7 @@ import type {
   FigureGeneration,
   FigureSize,
 } from "../../../../queries/writing";
-
-export const GENERATION_META: Record<
-  FigureGeneration,
-  { label: string; icon: typeof Image }
-> = {
-  ai_image: { label: "AI 图片", icon: Image },
-  mermaid: { label: "Mermaid", icon: Workflow },
-};
-
-export const SIZE_LABEL: Record<FigureSize, string> = {
-  square: "方图",
-  wide: "横图",
-  tall: "竖图",
-  panorama: "通栏",
-};
+import { GENERATION_META, SIZE_LABEL } from "../../../shared/labels";
 
 export const ASPECT: Record<FigureSize, string> = {
   square: "aspect-square max-w-xs",

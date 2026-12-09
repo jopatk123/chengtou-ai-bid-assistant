@@ -7,6 +7,7 @@ import { facts } from "./facts";
 import { library } from "./library";
 import { outlineReview } from "./outlineReview";
 import { projects, STREETLIGHT } from "./projects";
+import { settings } from "./settings";
 import { taskCenter } from "./taskCenter";
 import { addenda, bidScopeProvenance, bidScopes, sources } from "./sources";
 import { aiCalls, outline, tasks, todos } from "./workbench";
@@ -47,6 +48,7 @@ export const demoSource: UiDataSource = {
     projectId === STREETLIGHT ? exportState : null,
   listTasks: async () => taskCenter,
   getLibrary: async () => library,
+  getSettings: async () => settings,
 };
 
 function findLeaf(nodes: OutlineNode[], id: string): OutlineNode | undefined {

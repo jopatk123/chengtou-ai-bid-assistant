@@ -5,7 +5,8 @@ import { EmptyState } from "../../../../components/EmptyState";
 import type { AssetStatus, FigureAsset } from "../../../../queries/writing";
 import { useWorkbenchUi } from "../../../../stores/workbench";
 import { notYet } from "../../../shared/labels";
-import { FigurePlaceholder, GENERATION_META } from "./ChapterBody";
+import { GENERATION_META } from "../../../shared/labels";
+import { FigurePlaceholder } from "./ChapterBody";
 
 const STATUS_META: Record<
   AssetStatus,

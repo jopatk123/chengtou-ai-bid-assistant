@@ -56,6 +56,14 @@ test("正式构建的外壳：空项目列表、未开放入口明确不可用",
 
     await nav.getByRole("button", { name: "任务中心" }).click();
     await expect(page.getByText("还没有后台任务")).toBeVisible();
+
+    await nav.getByRole("button", { name: "设置" }).click();
+    await expect(page.getByText("尚未读取本机配置")).toBeVisible();
+    await page
+      .getByRole("radiogroup", { name: "主题" })
+      .getByRole("radio", { name: "深色" })
+      .click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   } finally {
     await app.close();
   }

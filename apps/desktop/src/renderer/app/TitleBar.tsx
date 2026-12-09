@@ -1,26 +1,13 @@
-import { Monitor, Moon, Sun } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
 import { Logo } from "../components/Logo";
 import { Menu, MenuItem, MenuLabel } from "../components/Menu";
 import { cn } from "../lib/cn";
-import {
-  useAppearance,
-  useResolvedTheme,
-  type ThemePreference,
-} from "../stores/appearance";
+import { THEME_OPTIONS } from "../features/shared/themeOptions";
+import { useAppearance, useResolvedTheme } from "../stores/appearance";
 import { useNavigation } from "../stores/navigation";
 import { NAV_ITEMS } from "./nav";
 
 const isMac = navigator.userAgent.includes("Mac OS X");
-
-const THEME_OPTIONS: {
-  value: ThemePreference;
-  label: string;
-  icon: typeof Sun;
-}[] = [
-  { value: "system", label: "跟随系统", icon: Monitor },
-  { value: "light", label: "浅色", icon: Sun },
-  { value: "dark", label: "深色", icon: Moon },
-];
 
 export function TitleBar() {
   const route = useNavigation((state) => state.route);
