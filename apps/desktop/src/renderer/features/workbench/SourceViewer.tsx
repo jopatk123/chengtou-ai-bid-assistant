@@ -8,15 +8,34 @@ import type { SourceBlock, SourceFile } from "../../queries/viewModels";
 import { useWorkbenchUi } from "../../stores/workbench";
 
 export function SourceViewer({ files }: { files: SourceFile[] }) {
-  const readable = files.filter((file) => file.status === "converted");
+  const readable: Pick<
+    SourceFile,
+    "id" | "name" | "blocks" | "blockCount" | "generation"
+  >[] = files.filter((file) => file.status === "converted");
   const revealed = useWorkbenchUi((state) => state.revealed);
-  const [fileId, setFileId] = useState(readable[0]?.id);
+  // 旧代次的引用使用解析时冻结的原文块，避免同一块号指向新版文本。
+  let targetId = revealed?.fileId;
+  if (
+    revealed?.block &&
+    revealed.generation !==
+      readable.find((file) => file.id === revealed.fileId)?.generation
+  ) {
+    targetId = `${revealed.fileId}@${revealed.generation}`;
+    readable.push({
+      id: targetId,
+      name: revealed.label,
+      blocks: [revealed.block],
+      blockCount: 1,
+      generation: revealed.generation,
+    });
+  }
+  const [fileId, setFileId] = useState<string | undefined>(readable[0]?.id);
   const [keyword, setKeyword] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     if (!revealed) return;
-    setFileId(revealed.fileId);
+    setFileId(targetId);
     setKeyword("");
     const frame = requestAnimationFrame(() => {
       listRef.current
@@ -24,7 +43,7 @@ export function SourceViewer({ files }: { files: SourceFile[] }) {
         ?.scrollIntoView({ block: "center", behavior: "smooth" });
     });
     return () => cancelAnimationFrame(frame);
-  }, [revealed]);
+  }, [revealed, targetId]);
 
   const file = readable.find((item) => item.id === fileId) ?? readable[0];
   if (!file) {
@@ -41,7 +60,7 @@ export function SourceViewer({ files }: { files: SourceFile[] }) {
   const blocks = term
     ? file.blocks.filter((block) => block.text.includes(term))
     : file.blocks;
-  const highlight = revealed?.fileId === file.id ? revealed.ordinal : undefined;
+  const highlight = targetId === file.id ? revealed?.ordinal : undefined;
 
   return (
     <div className="flex h-full flex-col">

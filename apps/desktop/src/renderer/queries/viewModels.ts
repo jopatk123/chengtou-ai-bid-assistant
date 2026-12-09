@@ -6,6 +6,8 @@ export type {
 } from "@chengtou/contracts";
 
 export type SourceTarget = {
+  generation?: number;
+  block?: SourceBlock;
   fileId: string;
   ordinal: number;
   label: string;
@@ -50,6 +52,7 @@ export type OutlineNode = {
 };
 
 export type SourceFile = {
+  generation?: number;
   id: string;
   name: string;
   kind: "docx" | "pdf" | "xlsx";
@@ -167,6 +170,7 @@ export type WorkbenchSnapshot = {
   bidScopes: BidScope[];
   bidScopeProvenance?: Provenance;
   addenda: AddendumItem[];
+  projectInfo?: import("@chengtou/contracts").ProjectInfoState;
   analysis: AnalysisItem[];
   scoreItems: ScoreItem[];
   tasks: TaskItem[];

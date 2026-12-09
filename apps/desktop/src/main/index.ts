@@ -1,3 +1,4 @@
+import { projectInfo, runProjectInfo } from "./project-info";
 import { previewRange, confirmRange } from "./working-range";
 import { projectScopes, confirmScope } from "./bid-scopes";
 import createSourceWorker from "./source-worker?nodeWorker";
@@ -63,6 +64,12 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle("project.confirmImport", (_, id: string, token: string) =>
     confirmRange(projects.projectFolder(id), token),
+  );
+  ipcMain.handle("analysis.projectInfo", (_, id: string) =>
+    projectInfo(projects.projectFolder(id)),
+  );
+  ipcMain.handle("analysis.runProjectInfo", (_, id: string, version: number) =>
+    runProjectInfo(projects.projectFolder(id), version),
   );
   ipcMain.handle("scope.list", (_, id: string) =>
     projectScopes(projects.projectFolder(id)),

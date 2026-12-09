@@ -1,3 +1,4 @@
+import { queryClient } from "../../../../queries/projects";
 import type { StepStatus } from "@chengtou/contracts";
 import { CheckCircle2, Play, ScanSearch } from "lucide-react";
 import { useState } from "react";
@@ -32,6 +33,33 @@ export function AnalysisStep({
   data: WorkbenchSnapshot;
   status: StepStatus;
 }) {
+  const info = data.projectInfo;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const stale = Boolean(
+    info?.result && info.lockedVersion !== info.result.scopeVersion,
+  );
+  async function run() {
+    if (!info?.lockedVersion) return;
+    setBusy(true);
+    setError("");
+    try {
+      await window.projects.runProjectInfo(data.project.id, info.lockedVersion);
+    } catch {
+      setError("执行未完成，请核对当前锁定范围后重试。");
+    } finally {
+      try {
+        await Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: ["workbench", data.project.id],
+          }),
+          queryClient.invalidateQueries({ queryKey: ["projects"] }),
+        ]);
+      } finally {
+        setBusy(false);
+      }
+    }
+  }
   const items = data.analysis;
   const [selectedKey, setSelectedKey] = useState(items[0]?.key);
   const selected = items.find((item) => item.key === selectedKey);
@@ -48,7 +76,7 @@ export function AnalysisStep({
         <>
           <Metric
             label="必选项"
-            value={`${required.filter(settled).length}/${required.length}`}
+            value={`${stale ? 0 : required.filter(settled).length}/${info ? 6 : required.length}`}
           />
           <Metric
             label="可选项"
@@ -89,7 +117,9 @@ export function AnalysisStep({
             aria-label="解析项"
             className="w-56 shrink-0 overflow-auto border-r border-line bg-surface py-2"
           >
-            {GROUPS.map((group) => (
+            {GROUPS.filter((group) =>
+              items.some((item) => item.group === group),
+            ).map((group) => (
               <div key={group} className="mb-2">
                 <h3 className="px-4 pt-1 pb-1 text-2xs font-semibold tracking-wider text-fg-subtle">
                   {ANALYSIS_GROUP_LABEL[group]}
@@ -130,8 +160,36 @@ export function AnalysisStep({
             ))}
           </nav>
           <div className="min-w-0 flex-1 overflow-auto p-5">
+            {info && (
+              <p className="mb-3 text-sm text-fg-muted">
+                本地按原文明示字段提取项目信息。
+                {info.result &&
+                  `结果 V${info.result.version} · 投标范围 V${info.result.scopeVersion}`}
+                {stale && " · 待复核，请按当前锁定范围重新执行。"}
+              </p>
+            )}
+            {error && <p role="alert">{error}</p>}
             {selected && (
               <AnalysisDetail
+                execution={
+                  info && (
+                    <Button
+                      size="sm"
+                      icon={Play}
+                      onClick={run}
+                      disabled={busy}
+                      unavailable={
+                        !info.lockedVersion ? "请先锁定投标范围" : undefined
+                      }
+                    >
+                      {busy
+                        ? "正在解析…"
+                        : info.result
+                          ? "重新解析"
+                          : "执行项目信息解析"}
+                    </Button>
+                  )
+                }
                 item={selected}
                 scoreItems={data.scoreItems}
                 outline={data.outline}

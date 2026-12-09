@@ -61,7 +61,16 @@ export function migrateProject(db: DatabaseSync) {
     if (typeof version === "number" && version >= 1 && version <= 5) {
       db.exec(`CREATE TABLE scope_version(version INTEGER PRIMARY KEY, token TEXT NOT NULL, payload_json TEXT NOT NULL, confirmed_at TEXT NOT NULL);
         PRAGMA user_version=6;`);
-    } else if (version !== 6) {
+    }
+    if (typeof version === "number" && version >= 1 && version <= 6) {
+      db.exec(`CREATE TABLE project_info_result (
+        version INTEGER PRIMARY KEY,scope_version INTEGER NOT NULL REFERENCES scope_version(version),
+        fields_json TEXT NOT NULL,error TEXT,created_at TEXT NOT NULL);
+        CREATE TRIGGER invalidate_project_info AFTER UPDATE OF status ON step_state
+        WHEN NEW.step_key='import' AND OLD.status='completed' AND NEW.status!='completed'
+        BEGIN UPDATE step_state SET status='stale' WHERE step_key='analysis' AND status!='not_started'; END;
+        PRAGMA user_version=7;`);
+    } else if (version !== 7) {
       throw new Error("项目数据库版本不受支持");
     }
     db.exec("COMMIT");

@@ -207,6 +207,22 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
     const range = page.getByRole("dialog", { name: "核对投标范围" });
     await expect(range).toContainText("已锁定版本 V1");
     await expect(range).toContainText("每月检查管网。");
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("navigation", { name: "主流程步骤" })
+      .getByRole("button", { name: /招标解析/ })
+      .click();
+    await page.getByRole("button", { name: "执行项目信息解析" }).click();
+    const details = page.locator("dd").filter({ hasText: "LOT-B" });
+    await expect(details).toBeVisible();
+    await page.getByPlaceholder("按关键词搜索原文").fill("不存在的文本");
+    await details
+      .getByRole("button", { name: "lots.docx · 第 1 代 · 块 3" })
+      .click();
+    await expect(page.locator('[data-ordinal="3"]')).toContainText("LOT-B");
+    await page.reload();
+    await expect(page.locator("dd").filter({ hasText: "LOT-B" })).toBeVisible();
+    await expect(page.getByText(/结果 V1 · 投标范围 V1/)).toBeVisible();
   } finally {
     await reopened.close();
   }

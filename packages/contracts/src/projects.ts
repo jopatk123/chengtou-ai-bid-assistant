@@ -1,3 +1,4 @@
+import type { ProjectInfoState } from "./project-info";
 import type { StepKey, StepStatus, WorkMode } from "./workflow";
 
 export type StepStates = Partial<Record<StepKey, StepStatus>>;
@@ -72,6 +73,8 @@ export interface RangePreview {
 }
 
 export interface ProjectBridge {
+  projectInfo(id: string): Promise<ProjectInfoState>;
+  runProjectInfo(id: string, scopeVersion: number): Promise<void>;
   previewRange(id: string): Promise<RangePreview>;
   confirmRange(id: string, token: string): Promise<number>;
   scopes(id: string): Promise<ScopeOptions>;

@@ -22,12 +22,14 @@ import { numberedTitles } from "../../outline";
 import { SourceRef } from "../../SourceRef";
 
 type AnalysisDetailProps = {
+  execution?: import("react").ReactNode;
   item: AnalysisItem;
   scoreItems: ScoreItem[];
   outline: OutlineNode[];
 };
 
 export function AnalysisDetail({
+  execution,
   item,
   scoreItems,
   outline,
@@ -56,9 +58,11 @@ export function AnalysisDetail({
           <Button size="sm" icon={PencilLine} unavailable={NOT_AVAILABLE}>
             编辑
           </Button>
-          <Button size="sm" icon={RotateCcw} unavailable={NOT_AVAILABLE}>
-            重新解析
-          </Button>
+          {execution ?? (
+            <Button size="sm" icon={RotateCcw} unavailable={NOT_AVAILABLE}>
+              重新解析
+            </Button>
+          )}
         </>
       }
     >
@@ -96,8 +100,8 @@ function Body({
     case "fields":
       return (
         <dl className="selectable grid grid-cols-[8rem_1fr] border-t border-line text-sm">
-          {body.fields.map((field) => (
-            <div key={field.label} className="contents">
+          {body.fields.map((field, index) => (
+            <div key={index} className="contents">
               <dt className="border-b border-line bg-subtle px-3 py-2 text-fg-muted">
                 {field.label}
               </dt>

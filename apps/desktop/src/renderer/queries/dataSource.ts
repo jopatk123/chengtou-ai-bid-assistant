@@ -24,27 +24,42 @@ const localSource: UiDataSource = {
   listProjects: () => window.projects.list(),
   async getWorkbench(id) {
     const project = await window.projects.open(id);
-    return (
-      project && {
-        project,
-        savedAt: project.updatedAt,
-        outline: [],
-        sources: (await window.projects.sources(id)).map((file) => ({
-          ...file,
-          kind: "docx",
-          role: "tender",
-          blockCount: file.blocks.length,
-        })),
-        scopeOptions: await window.projects.scopes(id),
-        bidScopes: [],
-        addenda: [],
-        analysis: [],
-        scoreItems: [],
-        tasks: [],
-        todos: [],
-        aiCalls: [],
-      }
-    );
+    if (!project) return null;
+    const info = await window.projects.projectInfo(id);
+    const result = info.result;
+    return {
+      project,
+      savedAt: project.updatedAt,
+      outline: [],
+      sources: (await window.projects.sources(id)).map((file) => ({
+        ...file,
+        kind: "docx",
+        role: "tender",
+        blockCount: file.blocks.length,
+      })),
+      scopeOptions: await window.projects.scopes(id),
+      bidScopes: [],
+      addenda: [],
+      projectInfo: info,
+      analysis: [
+        {
+          key: "projectInfo",
+          title: "项目信息",
+          group: "project",
+          required: true,
+          state: result ? (result.error ? "failed" : "found") : "not_run",
+          error: result?.error,
+          body:
+            result && !result.error
+              ? { kind: "fields", fields: result.fields }
+              : undefined,
+        },
+      ],
+      scoreItems: [],
+      tasks: [],
+      todos: [],
+      aiCalls: [],
+    };
   },
   getOutlineReview: async () => null,
   getFacts: async () => null,
