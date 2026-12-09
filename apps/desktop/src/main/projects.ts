@@ -81,7 +81,7 @@ export class ProjectStore {
     const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
     try {
       const version = db.prepare("PRAGMA user_version").get()?.user_version;
-      if (version !== 1 && version !== 2 && version !== 3 && version !== 4)
+      if (typeof version !== "number" || version < 1 || version > 5)
         throw new Error("项目数据库版本不受支持");
       const row = db
         .prepare(

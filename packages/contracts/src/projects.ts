@@ -36,7 +36,25 @@ export interface ImportedDocx {
 
 export type ImportResult = "imported" | "duplicate" | "cancelled";
 
+export interface ScopeOptions {
+  revision: string;
+  ready: boolean;
+  confirmedId: string | null;
+  candidates: {
+    id: string;
+    name: string;
+    source: {
+      fileId: string;
+      generation: number;
+      ordinal: number;
+      label: string;
+    };
+  }[];
+}
+
 export interface ProjectBridge {
+  scopes(id: string): Promise<ScopeOptions>;
+  confirmScope(id: string, revision: string, scopeId: string): Promise<void>;
   sources(id: string): Promise<ImportedDocx[]>;
   convertDocx(id: string, sourceId: string): Promise<void>;
   importDocx(id: string): Promise<ImportResult>;

@@ -1,3 +1,5 @@
+import type { SourceBlock } from "@chengtou/contracts";
+import { headingCandidates, recordScopeCandidates } from "./bid-scopes";
 import type { DatabaseSync } from "node:sqlite";
 
 export function migrateProject(db: DatabaseSync) {
@@ -28,7 +30,34 @@ export function migrateProject(db: DatabaseSync) {
           ordinal INTEGER NOT NULL, content_json TEXT NOT NULL,
           PRIMARY KEY(source_file_id,generation,ordinal)
         ); PRAGMA user_version=4;`);
-    } else if (version !== 4) {
+    }
+    if (typeof version === "number" && version >= 1 && version <= 4) {
+      db.exec(`CREATE TABLE bid_scope (
+        id INTEGER PRIMARY KEY,source_file_id TEXT NOT NULL,generation INTEGER NOT NULL,ordinal INTEGER NOT NULL,name TEXT NOT NULL,
+        UNIQUE(source_file_id,generation,ordinal,name),
+        FOREIGN KEY(source_file_id,generation,ordinal) REFERENCES source_block(source_file_id,generation,ordinal)
+      );
+      CREATE TABLE scope_choice (revision TEXT PRIMARY KEY,scope_id INTEGER NOT NULL REFERENCES bid_scope(id));
+      PRAGMA user_version=5;`);
+      for (const row of db
+        .prepare("SELECT id,generation FROM source_file WHERE generation>0")
+        .all()) {
+        const blocks = db
+          .prepare(
+            "SELECT content_json FROM source_block WHERE source_file_id=? AND generation=? ORDER BY ordinal",
+          )
+          .all(row.id, row.generation)
+          .map(
+            (block) => JSON.parse(String(block.content_json)) as SourceBlock,
+          );
+        recordScopeCandidates(
+          db,
+          String(row.id),
+          Number(row.generation),
+          headingCandidates(blocks),
+        );
+      }
+    } else if (version !== 5) {
       throw new Error("项目数据库版本不受支持");
     }
     db.exec("COMMIT");

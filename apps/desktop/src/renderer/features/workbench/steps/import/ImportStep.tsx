@@ -1,3 +1,4 @@
+import { ScopeSelection } from "./ScopeSelection";
 import { useState } from "react";
 import { isDemoMode } from "../../../../queries/dataSource";
 import { queryClient } from "../../../../queries/projects";
@@ -231,48 +232,58 @@ export function ImportStep({
         </Section>
 
         <div className="grid gap-4 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-          <Section
-            title="投标标段"
-            description="AI 从招标文件中识别出的标段"
-            actions={
-              data.bidScopeProvenance && (
-                <AiMark provenance={data.bidScopeProvenance} />
-              )
-            }
-          >
-            <div className="space-y-2">
-              {data.bidScopes.map((scope) => (
-                <div
-                  key={scope.id}
-                  className={cn(
-                    "rounded-md border px-3 py-2.5",
-                    scope.selected
-                      ? "border-accent bg-accent-soft"
-                      : "border-line",
-                  )}
-                >
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={cn(
-                        "text-base font-semibold",
-                        scope.selected ? "text-accent-text" : "text-fg",
-                      )}
-                    >
-                      {scope.name}
-                    </span>
-                    {scope.selected && <Badge tone="accent">本次投标</Badge>}
-                    <span className="ml-auto text-sm font-semibold text-fg tabular-nums">
-                      {scope.budget}
-                    </span>
+          {data.scopeOptions ? (
+            <ScopeSelection
+              key={data.project.id + data.scopeOptions.revision}
+              options={data.scopeOptions}
+              projectId={data.project.id}
+              refresh={refreshSources}
+              disabled={busy}
+            />
+          ) : (
+            <Section
+              title="投标标段"
+              description="AI 从招标文件中识别出的标段"
+              actions={
+                data.bidScopeProvenance && (
+                  <AiMark provenance={data.bidScopeProvenance} />
+                )
+              }
+            >
+              <div className="space-y-2">
+                {data.bidScopes.map((scope) => (
+                  <div
+                    key={scope.id}
+                    className={cn(
+                      "rounded-md border px-3 py-2.5",
+                      scope.selected
+                        ? "border-accent bg-accent-soft"
+                        : "border-line",
+                    )}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={cn(
+                          "text-base font-semibold",
+                          scope.selected ? "text-accent-text" : "text-fg",
+                        )}
+                      >
+                        {scope.name}
+                      </span>
+                      {scope.selected && <Badge tone="accent">本次投标</Badge>}
+                      <span className="ml-auto text-sm font-semibold text-fg tabular-nums">
+                        {scope.budget}
+                      </span>
+                    </div>
+                    <div className="mt-1 flex items-center gap-2 text-xs text-fg-subtle">
+                      {scope.summary}
+                      <SourceRef target={scope.source} />
+                    </div>
                   </div>
-                  <div className="mt-1 flex items-center gap-2 text-xs text-fg-subtle">
-                    {scope.summary}
-                    <SourceRef target={scope.source} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Section>
+                ))}
+              </div>
+            </Section>
+          )}
 
           <Section
             title="补遗与澄清对照"

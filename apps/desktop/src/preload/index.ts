@@ -2,6 +2,9 @@ import { contextBridge, ipcRenderer } from "electron";
 import type { ProjectBridge } from "@chengtou/contracts";
 
 const projects: ProjectBridge = {
+  scopes: (id) => ipcRenderer.invoke("scope.list", id),
+  confirmScope: (id, revision, scopeId) =>
+    ipcRenderer.invoke("scope.confirm", id, revision, scopeId),
   sources: (id) => ipcRenderer.invoke("source.list", id),
   convertDocx: (id, sourceId) =>
     ipcRenderer.invoke("source.convertDocx", id, sourceId),

@@ -1,3 +1,4 @@
+import { headingCandidates, recordScopeCandidates } from "./bid-scopes";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -41,6 +42,7 @@ export async function convertDocx(folder: string, id: string) {
         const insert = db.prepare("INSERT INTO source_block VALUES (?,1,?,?)");
         for (const block of blocks)
           insert.run(id, block.ordinal, JSON.stringify(block));
+        recordScopeCandidates(db, id, 1, headingCandidates(blocks));
         db.prepare(
           "UPDATE source_file SET generation=1,conversion_error=NULL WHERE id=?",
         ).run(id);

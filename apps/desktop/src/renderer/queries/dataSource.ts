@@ -35,6 +35,7 @@ const localSource: UiDataSource = {
           role: "tender",
           blockCount: file.blocks.length,
         })),
+        scopeOptions: await window.projects.scopes(id),
         bidScopes: [],
         addenda: [],
         analysis: [],

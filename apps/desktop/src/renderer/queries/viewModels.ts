@@ -163,6 +163,7 @@ export type WorkbenchSnapshot = {
   savedAt: string;
   outline: OutlineNode[];
   sources: SourceFile[];
+  scopeOptions?: import("@chengtou/contracts").ScopeOptions;
   bidScopes: BidScope[];
   bidScopeProvenance?: Provenance;
   addenda: AddendumItem[];

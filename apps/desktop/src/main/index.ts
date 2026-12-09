@@ -1,3 +1,4 @@
+import { projectScopes, confirmScope } from "./bid-scopes";
 import createSourceWorker from "./source-worker?nodeWorker";
 import type { ImportResult } from "@chengtou/contracts";
 import { ProjectStore } from "./projects";
@@ -56,6 +57,14 @@ app.whenReady().then(async () => {
   ipcMain.handle("project.list", () => projects.list());
   ipcMain.handle("project.open", (_, id: string) => projects.open(id));
   ipcMain.handle("project.create", (_, name: string) => projects.create(name));
+  ipcMain.handle("scope.list", (_, id: string) =>
+    projectScopes(projects.projectFolder(id)),
+  );
+  ipcMain.handle(
+    "scope.confirm",
+    (_, id: string, revision: string, scopeId: string) =>
+      confirmScope(projects.projectFolder(id), revision, scopeId),
+  );
   ipcMain.handle("source.list", (_, id: string) => projects.sources(id));
   ipcMain.handle("source.convertDocx", (_, id: string, sourceId: string) =>
     runSourceWorker({

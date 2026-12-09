@@ -151,3 +151,54 @@ test("创建技术标、导入 DOCX 并去重，重启后从同一工作台读�
     await reopened.close();
   }
 });
+
+test("多标段须明确选择，可定位依据，重启后保留确认", async () => {
+  const name = "标段选择测试";
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    await page.getByRole("textbox", { name: "项目名称" }).fill(name);
+    await page.getByRole("button", { name: "创建项目" }).click();
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [file],
+      });
+    }, resolve("resources/fixtures/lots.docx"));
+    await page.getByRole("button", { name: "添加文件" }).click();
+    const confirm = page.getByRole("button", { name: "确认所选标段" });
+    const second = page.getByRole("radio", { name: "第二标段：管网维护" });
+    await expect(second).toBeVisible();
+    await expect(second).not.toBeChecked();
+    await expect(confirm).toBeDisabled();
+    await page.getByPlaceholder("按关键词搜索原文").fill("不存在的文本");
+    await page.getByRole("button", { name: "lots.docx · 块 2" }).click();
+    await expect(page.locator('[data-ordinal="2"]')).toContainText(
+      "第二标段：管网维护",
+    );
+    await second.check();
+    await confirm.click();
+    await expect(
+      page.getByRole("button", { name: "标段已确认" }),
+    ).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: "确认投标范围" }),
+    ).toBeDisabled();
+  } finally {
+    await app.close();
+  }
+  const reopened = await launch();
+  try {
+    const page = await reopened.firstWindow();
+    await page.getByRole("row").filter({ hasText: name }).click();
+    await expect(
+      page.getByRole("radio", { name: "第二标段：管网维护" }),
+    ).toBeChecked();
+    await expect(
+      page.getByRole("button", { name: "标段已确认" }),
+    ).toBeDisabled();
+  } finally {
+    await reopened.close();
+  }
+});
