@@ -43,7 +43,7 @@ export function recordScopeCandidates(
   }
 }
 
-function options(db: DatabaseSync): ScopeOptions {
+export function scopeOptions(db: DatabaseSync): ScopeOptions {
   const inputs = db
     .prepare("SELECT id,generation FROM source_file ORDER BY id")
     .all();
@@ -83,7 +83,7 @@ export function projectScopes(folder: string): ScopeOptions {
   const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
   try {
     db.exec("BEGIN");
-    return options(db);
+    return scopeOptions(db);
   } finally {
     db.close();
   }
@@ -99,7 +99,7 @@ export function confirmScope(
     db.exec(
       "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE",
     );
-    const current = options(db);
+    const current = scopeOptions(db);
     if (
       !current.ready ||
       current.revision !== revision ||
@@ -110,6 +110,9 @@ export function confirmScope(
       db.prepare(
         "INSERT INTO scope_choice(revision,scope_id) VALUES (?,?) ON CONFLICT(revision) DO UPDATE SET scope_id=excluded.scope_id",
       ).run(revision, scopeId);
+      db.exec(
+        "UPDATE step_state SET status='awaiting_confirmation' WHERE step_key='import' AND status IN ('completed','stale')",
+      );
       db.prepare("UPDATE project SET updated_at=?").run(
         new Date().toISOString(),
       );

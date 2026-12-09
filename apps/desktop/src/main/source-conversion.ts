@@ -2,7 +2,8 @@ import { headingCandidates, recordScopeCandidates } from "./bid-scopes";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { extractBlocks, normalizedMarkdown } from "./docx-blocks";
+import { normalizedMarkdown } from "./normalized-markdown";
+import { extractBlocks } from "./docx-blocks";
 
 export async function convertDocx(folder: string, id: string) {
   const db = new DatabaseSync(join(folder, "project.db"));

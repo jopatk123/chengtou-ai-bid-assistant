@@ -26,7 +26,7 @@ test("固定识别响应只能引用当前原文；用户选择独立保存，�
     const previous = new DatabaseSync(join(folder, "project.db"));
     try {
       previous.exec(
-        "DROP TABLE scope_choice; DROP TABLE bid_scope; PRAGMA user_version=4",
+        "DROP TABLE scope_version; DROP TABLE scope_choice; DROP TABLE bid_scope; PRAGMA user_version=4",
       );
     } finally {
       previous.close();

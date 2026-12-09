@@ -1,3 +1,4 @@
+import { previewRange, confirmRange } from "./working-range";
 import { projectScopes, confirmScope } from "./bid-scopes";
 import createSourceWorker from "./source-worker?nodeWorker";
 import type { ImportResult } from "@chengtou/contracts";
@@ -57,6 +58,12 @@ app.whenReady().then(async () => {
   ipcMain.handle("project.list", () => projects.list());
   ipcMain.handle("project.open", (_, id: string) => projects.open(id));
   ipcMain.handle("project.create", (_, name: string) => projects.create(name));
+  ipcMain.handle("scope.previewRange", (_, id: string) =>
+    previewRange(projects.projectFolder(id)),
+  );
+  ipcMain.handle("project.confirmImport", (_, id: string, token: string) =>
+    confirmRange(projects.projectFolder(id), token),
+  );
   ipcMain.handle("scope.list", (_, id: string) =>
     projectScopes(projects.projectFolder(id)),
   );

@@ -1,3 +1,4 @@
+import { ConfirmRange } from "./ConfirmRange";
 import { ScopeSelection } from "./ScopeSelection";
 import { useState } from "react";
 import { isDemoMode } from "../../../../queries/dataSource";
@@ -5,7 +6,6 @@ import { queryClient } from "../../../../queries/projects";
 import type { StepStatus } from "@chengtou/contracts";
 import {
   AlertCircle,
-  CheckCircle2,
   FilePlus2,
   FileSpreadsheet,
   FileText,
@@ -121,13 +121,20 @@ export function ImportStep({
           >
             {busy ? "正在导入…" : "添加文件"}
           </Button>
-          <Button
-            variant="primary"
-            icon={CheckCircle2}
-            unavailable="确认投标范围尚未开放（工作包 M1-01-06）"
-          >
-            确认投标范围
-          </Button>
+          <ConfirmRange
+            projectId={data.project.id}
+            completed={status === "completed" && !isDemoMode}
+            refresh={refreshSources}
+            unavailable={
+              isDemoMode
+                ? "演示模式仅供预览"
+                : busy ||
+                    !data.scopeOptions?.confirmedId ||
+                    !data.scopeOptions.ready
+                  ? "请先完成文件转换并确认标段"
+                  : undefined
+            }
+          />
         </>
       }
     >

@@ -182,9 +182,14 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
     await expect(
       page.getByRole("button", { name: "标段已确认" }),
     ).toBeDisabled();
+    await page.getByRole("button", { name: "确认投标范围" }).click();
+    const range = page.getByRole("dialog", { name: "核对投标范围" });
+    await expect(range).toContainText("每月检查管网。");
+    await expect(range).not.toContainText("每周巡检主机。");
+    await range.getByRole("button", { name: "锁定范围并完成导入" }).click();
     await expect(
-      page.getByRole("button", { name: "确认投标范围" }),
-    ).toBeDisabled();
+      page.getByRole("button", { name: "查看已锁定范围" }),
+    ).toBeVisible();
   } finally {
     await app.close();
   }
@@ -198,6 +203,10 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
     await expect(
       page.getByRole("button", { name: "标段已确认" }),
     ).toBeDisabled();
+    await page.getByRole("button", { name: "查看已锁定范围" }).click();
+    const range = page.getByRole("dialog", { name: "核对投标范围" });
+    await expect(range).toContainText("已锁定版本 V1");
+    await expect(range).toContainText("每月检查管网。");
   } finally {
     await reopened.close();
   }

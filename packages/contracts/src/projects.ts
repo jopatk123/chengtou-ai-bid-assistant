@@ -52,7 +52,28 @@ export interface ScopeOptions {
   }[];
 }
 
+export interface WorkingCopy {
+  revision: string;
+  scopeId: string;
+  name: string;
+  files: {
+    id: string;
+    name: string;
+    generation: number;
+    blocks: SourceBlock[];
+  }[];
+  addendumDecisions: [];
+}
+
+export interface RangePreview {
+  copy: WorkingCopy;
+  token: string;
+  version: number | null;
+}
+
 export interface ProjectBridge {
+  previewRange(id: string): Promise<RangePreview>;
+  confirmRange(id: string, token: string): Promise<number>;
   scopes(id: string): Promise<ScopeOptions>;
   confirmScope(id: string, revision: string, scopeId: string): Promise<void>;
   sources(id: string): Promise<ImportedDocx[]>;

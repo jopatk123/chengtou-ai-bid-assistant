@@ -57,7 +57,11 @@ export function migrateProject(db: DatabaseSync) {
           headingCandidates(blocks),
         );
       }
-    } else if (version !== 5) {
+    }
+    if (typeof version === "number" && version >= 1 && version <= 5) {
+      db.exec(`CREATE TABLE scope_version(version INTEGER PRIMARY KEY, token TEXT NOT NULL, payload_json TEXT NOT NULL, confirmed_at TEXT NOT NULL);
+        PRAGMA user_version=6;`);
+    } else if (version !== 6) {
       throw new Error("项目数据库版本不受支持");
     }
     db.exec("COMMIT");

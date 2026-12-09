@@ -2,6 +2,9 @@ import { contextBridge, ipcRenderer } from "electron";
 import type { ProjectBridge } from "@chengtou/contracts";
 
 const projects: ProjectBridge = {
+  previewRange: (id) => ipcRenderer.invoke("scope.previewRange", id),
+  confirmRange: (id, token) =>
+    ipcRenderer.invoke("project.confirmImport", id, token),
   scopes: (id) => ipcRenderer.invoke("scope.list", id),
   confirmScope: (id, revision, scopeId) =>
     ipcRenderer.invoke("scope.confirm", id, revision, scopeId),

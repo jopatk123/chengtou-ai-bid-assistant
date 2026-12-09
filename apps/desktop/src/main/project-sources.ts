@@ -109,7 +109,7 @@ export async function importDocx(
           "INSERT INTO source_file(id,original_name,stored_path,size_bytes,sha256,imported_at) VALUES (?,?,?,?,?,?)",
         ).run(id, basename(file), path, size, sha, now);
         db.prepare(
-          "UPDATE step_state SET status='in_progress' WHERE step_key='import' AND status='not_started'",
+          "UPDATE step_state SET status=CASE WHEN status IN ('completed','stale') THEN 'stale' ELSE 'in_progress' END WHERE step_key='import'",
         ).run();
         db.prepare("UPDATE project SET updated_at=?").run(now);
       } else {
