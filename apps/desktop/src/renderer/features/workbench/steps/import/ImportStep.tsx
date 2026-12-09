@@ -47,26 +47,40 @@ export function ImportStep({
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  function refreshSources() {
+    return Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: ["workbench", data.project.id],
+      }),
+      queryClient.invalidateQueries({ queryKey: ["projects"] }),
+    ]);
+  }
+  async function convertFile(sourceId: string) {
+    setBusy(true);
+    setMessage("");
+    try {
+      await window.projects.convertDocx(data.project.id, sourceId);
+      await refreshSources();
+    } catch {
+      setMessage("转换未完成，请检查项目目录后重试。");
+    } finally {
+      setBusy(false);
+    }
+  }
   async function addFile() {
     setBusy(true);
     setMessage("");
     try {
       const result = await window.projects.importDocx(data.project.id);
       if (result === "cancelled") return;
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: ["workbench", data.project.id],
-        }),
-        queryClient.invalidateQueries({ queryKey: ["projects"] }),
-      ]);
+      await refreshSources();
       setMessage(
-        result === "duplicate"
-          ? "项目中已有相同内容的文件。"
-          : "原件已保存，等待转换。",
+        result === "duplicate" ? "项目中已有相同内容的文件。" : "原件已保存。",
       );
     } catch {
+      await refreshSources();
       setMessage(
-        "导入失败，请确认文件可读取、项目目录可写且磁盘空间充足，再重新选择。",
+        "文件处理未完成。请检查文件和项目目录；原件已登记时可点击「转换原文」重试。",
       );
     } finally {
       setBusy(false);
@@ -177,7 +191,13 @@ export function ImportStep({
                     </td>
                     <td className="px-3">
                       {file.status === "pending" ? (
-                        <Badge outline>待转换</Badge>
+                        <Button
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => convertFile(file.id)}
+                        >
+                          转换原文
+                        </Button>
                       ) : file.status === "converted" ? (
                         <Badge tone="done" dot>
                           已转换
@@ -190,8 +210,15 @@ export function ImportStep({
                           <IconButton
                             size="sm"
                             icon={RefreshCw}
-                            label="重新导入"
-                            unavailable={NOT_AVAILABLE}
+                            label="重试转换"
+                            onClick={() => convertFile(file.id)}
+                            unavailable={
+                              isDemoMode
+                                ? NOT_AVAILABLE
+                                : busy
+                                  ? "正在处理文件"
+                                  : undefined
+                            }
                           />
                         </div>
                       )}

@@ -10,19 +10,32 @@ import {
 } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { ImportedDocx, ImportResult } from "@chengtou/contracts";
+import type { ImportedDocx, SourceBlock } from "@chengtou/contracts";
 
 const originals = "sources/originals";
 const stagingName = ".importing-docx";
 const ownedName = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.docx$/;
 
 export function listSources(db: DatabaseSync): ImportedDocx[] {
+  const blocksFor = db.prepare(
+    "SELECT content_json FROM source_block WHERE source_file_id=? AND generation=? ORDER BY ordinal",
+  );
   return db
     .prepare(
-      "SELECT id, original_name, size_bytes, imported_at FROM source_file ORDER BY imported_at,id",
+      "SELECT id, original_name, size_bytes, imported_at, generation, conversion_error FROM source_file ORDER BY imported_at,id",
     )
     .all()
     .map((row) => ({
+      generation: Number(row.generation),
+      status: row.generation
+        ? "converted"
+        : row.conversion_error
+          ? "failed"
+          : "pending",
+      error: row.conversion_error ? String(row.conversion_error) : undefined,
+      blocks: blocksFor
+        .all(row.id, row.generation)
+        .map((block) => JSON.parse(String(block.content_json)) as SourceBlock),
       id: String(row.id),
       name: String(row.original_name),
       sizeBytes: Number(row.size_bytes),
@@ -31,7 +44,7 @@ export function listSources(db: DatabaseSync): ImportedDocx[] {
 }
 
 // 恢复和发布持同一项目写锁，避免把另一次导入正在发布的文件作为遗留文件删除。
-export function cleanUnpublishedOriginals(db: DatabaseSync, folder: string) {
+export function cleanUnpublishedSources(db: DatabaseSync, folder: string) {
   db.exec("BEGIN IMMEDIATE");
   try {
     const known = new Set(
@@ -48,6 +61,15 @@ export function cleanUnpublishedOriginals(db: DatabaseSync, folder: string) {
       )
         rmSync(join(folder, relative), { force: true });
     }
+    // 首次转换若在发布事务前退出，项目重开时只清理这一代未提交的文件。
+    for (const { id } of db
+      .prepare("SELECT id FROM source_file WHERE generation=0")
+      .all()) {
+      if (typeof id !== "string" || !ownedName.test(id + ".docx")) continue;
+      const dir = join(folder, "sources/normalized", id);
+      rmSync(join(dir, "1.md.tmp"), { force: true });
+      rmSync(join(dir, "1.md"), { force: true });
+    }
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
@@ -58,7 +80,7 @@ export function cleanUnpublishedOriginals(db: DatabaseSync, folder: string) {
 export async function importDocx(
   folder: string,
   file: string,
-): Promise<ImportResult> {
+): Promise<{ result: "imported" | "duplicate"; sourceId: string }> {
   if (extname(file).toLowerCase() !== ".docx")
     throw new Error("请选择 DOCX 文件");
   const db = new DatabaseSync(join(folder, "project.db"));
@@ -75,8 +97,8 @@ export async function importDocx(
       const existing = db
         .prepare("SELECT id FROM source_file WHERE sha256=?")
         .get(sha);
+      const id = existing ? String(existing.id) : randomUUID();
       if (!existing) {
-        const id = randomUUID();
         const path = originals + "/" + id + ".docx";
         const now = new Date().toISOString();
         const size = statSync(staging).size;
@@ -94,7 +116,7 @@ export async function importDocx(
         rmSync(staging);
       }
       db.exec("COMMIT");
-      return existing ? "duplicate" : "imported";
+      return { result: existing ? "duplicate" : "imported", sourceId: id };
     } catch (error) {
       try {
         rmSync(staging, { force: true });

@@ -15,7 +15,19 @@ export type ProjectSummary = {
   bidDeadline?: string;
 };
 
+export interface SourceBlock {
+  ordinal: number;
+  kind: "heading" | "paragraph" | "table";
+  level?: number;
+  text: string;
+  rows?: string[][];
+}
+
 export interface ImportedDocx {
+  generation: number;
+  status: "pending" | "converted" | "failed";
+  error?: string;
+  blocks: SourceBlock[];
   id: string;
   name: string;
   sizeBytes: number;
@@ -26,6 +38,7 @@ export type ImportResult = "imported" | "duplicate" | "cancelled";
 
 export interface ProjectBridge {
   sources(id: string): Promise<ImportedDocx[]>;
+  convertDocx(id: string, sourceId: string): Promise<void>;
   importDocx(id: string): Promise<ImportResult>;
   list(): Promise<ProjectSummary[]>;
   open(id: string): Promise<ProjectSummary | null>;

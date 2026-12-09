@@ -109,7 +109,7 @@ test("创建技术标、导入 DOCX 并去重，重启后从同一工作台读�
     const add = page.getByRole("button", { name: "添加文件" });
     await add.click();
     const source = page.getByRole("row").filter({ hasText: "tender.docx" });
-    await expect(source.getByText("待转换")).toBeVisible();
+    await expect(source.getByText("已转换")).toBeVisible();
     await add.click();
     await expect(page.getByText("项目中已有相同内容的文件。")).toBeVisible();
     await expect(source).toHaveCount(1);
@@ -129,11 +129,23 @@ test("创建技术标、导入 DOCX 并去重，重启后从同一工作台读�
       page.getByRole("heading", { name, exact: true }),
     ).toBeVisible();
     expect(page.url()).toBe(workbenchUrl);
+    await expect(page.locator('[data-ordinal="0"]')).toContainText("巡检要求");
+    await expect(page.locator('[data-ordinal="1"]')).toContainText(
+      "每日完成一次巡检。",
+    );
+    await expect(
+      page
+        .locator('[data-ordinal="2"]')
+        .getByRole("cell", { name: "主机|备用" }),
+    ).toBeVisible();
+    await expect(page.locator('[data-ordinal="3"]')).toContainText(
+      "完成后提交记录。",
+    );
     await expect(
       page
         .getByRole("row")
         .filter({ hasText: "tender.docx" })
-        .getByText("待转换"),
+        .getByText("已转换"),
     ).toBeVisible();
   } finally {
     await reopened.close();

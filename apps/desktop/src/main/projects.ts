@@ -1,5 +1,5 @@
 import { migrateProject } from "./project-schema";
-import { cleanUnpublishedOriginals, listSources } from "./project-sources";
+import { cleanUnpublishedSources, listSources } from "./project-sources";
 import { resumeSampleTasks } from "./project-tasks";
 import { randomUUID } from "node:crypto";
 import {
@@ -81,7 +81,7 @@ export class ProjectStore {
     const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
     try {
       const version = db.prepare("PRAGMA user_version").get()?.user_version;
-      if (version !== 1 && version !== 2 && version !== 3)
+      if (version !== 1 && version !== 2 && version !== 3 && version !== 4)
         throw new Error("项目数据库版本不受支持");
       const row = db
         .prepare(
@@ -118,7 +118,7 @@ export class ProjectStore {
     const db = new DatabaseSync(join(folder, "project.db"));
     try {
       migrateProject(db);
-      cleanUnpublishedOriginals(db, folder);
+      cleanUnpublishedSources(db, folder);
       resumeSampleTasks(db, folder);
       return project;
     } finally {

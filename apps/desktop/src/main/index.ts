@@ -6,6 +6,19 @@ import { join } from "node:path";
 
 const WINDOW_BACKGROUND = { light: "#f2f4f5", dark: "#0f1417" } as const;
 
+function runSourceWorker(
+  workerData:
+    | { folder: string; file: string }
+    | { folder: string; action: "convert"; sourceId: string },
+) {
+  return new Promise<ImportResult | void>((resolve, reject) => {
+    const worker = createSourceWorker({ workerData });
+    worker.once("message", resolve);
+    worker.once("error", reject);
+    worker.once("exit", () => reject(new Error("源文件任务已退出")));
+  });
+}
+
 async function openWindow() {
   const isMac = process.platform === "darwin";
   const window = new BrowserWindow({
@@ -44,6 +57,13 @@ app.whenReady().then(async () => {
   ipcMain.handle("project.open", (_, id: string) => projects.open(id));
   ipcMain.handle("project.create", (_, name: string) => projects.create(name));
   ipcMain.handle("source.list", (_, id: string) => projects.sources(id));
+  ipcMain.handle("source.convertDocx", (_, id: string, sourceId: string) =>
+    runSourceWorker({
+      action: "convert",
+      folder: projects.projectFolder(id),
+      sourceId,
+    }),
+  );
   ipcMain.handle("source.importDocx", async (event, id: string) => {
     const folder = projects.projectFolder(id);
     const owner = BrowserWindow.fromWebContents(event.sender);
@@ -54,14 +74,7 @@ app.whenReady().then(async () => {
       filters: [{ name: "Word 文档", extensions: ["docx"] }],
     });
     if (canceled || !filePaths.length) return "cancelled";
-    return new Promise<ImportResult>((resolve, reject) => {
-      const worker = createSourceWorker({
-        workerData: { folder, file: filePaths[0] },
-      });
-      worker.once("message", resolve);
-      worker.once("error", reject);
-      worker.once("exit", () => reject(new Error("导入任务已退出")));
-    });
+    return runSourceWorker({ folder, file: filePaths[0] });
   });
   await openWindow();
   app.on("activate", () => {

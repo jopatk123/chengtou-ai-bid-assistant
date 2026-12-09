@@ -124,24 +124,30 @@ function BlockRow({
             {block.text}
           </p>
         ) : block.kind === "table" ? (
-          <BlockTable text={block.text} />
+          <BlockTable
+            rows={
+              block.rows ??
+              block.text.split("\n").map((line) => line.split("|"))
+            }
+          />
         ) : (
-          <p className="text-sm leading-relaxed text-fg-muted">{block.text}</p>
+          <p className="whitespace-pre-wrap text-sm leading-relaxed text-fg-muted">
+            {block.text}
+          </p>
         )}
       </div>
     </div>
   );
 }
 
-function BlockTable({ text }: { text: string }) {
-  const [head, ...rows] = text.split("\n").map((line) => line.split("|"));
+function BlockTable({ rows: [head = [], ...rows] }: { rows: string[][] }) {
   return (
     <table className="w-full border-collapse text-xs">
       <thead>
         <tr>
-          {head.map((cell) => (
+          {head.map((cell, index) => (
             <th
-              key={cell}
+              key={index}
               className="border border-line bg-subtle px-1.5 py-1 text-left font-medium text-fg"
             >
               {cell}
@@ -150,8 +156,8 @@ function BlockTable({ text }: { text: string }) {
         </tr>
       </thead>
       <tbody>
-        {rows.map((row) => (
-          <tr key={row[0]}>
+        {rows.map((row, index) => (
+          <tr key={index}>
             {row.map((cell, index) => (
               <td
                 key={index}

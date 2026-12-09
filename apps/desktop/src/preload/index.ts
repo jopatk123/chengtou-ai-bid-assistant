@@ -3,6 +3,8 @@ import type { ProjectBridge } from "@chengtou/contracts";
 
 const projects: ProjectBridge = {
   sources: (id) => ipcRenderer.invoke("source.list", id),
+  convertDocx: (id, sourceId) =>
+    ipcRenderer.invoke("source.convertDocx", id, sourceId),
   importDocx: (id) => ipcRenderer.invoke("source.importDocx", id),
   list: () => ipcRenderer.invoke("project.list"),
   open: (id) => ipcRenderer.invoke("project.open", id),

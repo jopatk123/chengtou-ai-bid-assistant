@@ -1,5 +1,9 @@
-import type { ProjectSummary, StepKey } from "@chengtou/contracts";
-export type { ProjectSummary, StepStates } from "@chengtou/contracts";
+import type { ProjectSummary, SourceBlock, StepKey } from "@chengtou/contracts";
+export type {
+  ProjectSummary,
+  SourceBlock,
+  StepStates,
+} from "@chengtou/contracts";
 
 export type SourceTarget = {
   fileId: string;
@@ -43,13 +47,6 @@ export type OutlineNode = {
   attribute?: ChapterAttribute;
   included?: boolean;
   children?: OutlineNode[];
-};
-
-export type SourceBlock = {
-  ordinal: number;
-  kind: "heading" | "paragraph" | "table";
-  level?: number;
-  text: string;
 };
 
 export type SourceFile = {

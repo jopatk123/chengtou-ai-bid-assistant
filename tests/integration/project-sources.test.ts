@@ -23,8 +23,8 @@ test("导入保留原始字节，同内容改名去重，重开清理未登记�
     const source = resolve("resources/fixtures/tender.docx");
     const renamed = join(root, "另一份.DOCX");
     copyFileSync(source, renamed);
-    expect(await importDocx(folder, source)).toBe("imported");
-    expect(await importDocx(folder, renamed)).toBe("duplicate");
+    expect((await importDocx(folder, source)).result).toBe("imported");
+    expect((await importDocx(folder, renamed)).result).toBe("duplicate");
     rmSync(renamed);
     await expect(importDocx(folder, renamed)).rejects.toThrow();
     writeFileSync(join(originals, ".importing-docx"), "未完成");
