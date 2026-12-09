@@ -1,3 +1,4 @@
+import { migrateProjectTasks, resumeSampleTasks } from "./project-tasks";
 import { randomUUID } from "node:crypto";
 import {
   mkdirSync,
@@ -58,6 +59,7 @@ export class ProjectStore {
         );
         for (const step of stepsForMode("technical")) addStep.run(id, step);
         db.exec("COMMIT");
+        migrateProjectTasks(db);
       } finally {
         db.close();
       }
@@ -76,7 +78,8 @@ export class ProjectStore {
   private read(folder: string, id: string): ProjectSummary {
     const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
     try {
-      if (db.prepare("PRAGMA user_version").get()?.user_version !== 1)
+      const version = db.prepare("PRAGMA user_version").get()?.user_version;
+      if (version !== 1 && version !== 2)
         throw new Error("项目数据库版本不受支持");
       const row = db
         .prepare(
@@ -108,7 +111,16 @@ export class ProjectStore {
 
   open(id: string): ProjectSummary | null {
     if (typeof id !== "string" || !projectId.test(id)) return null;
-    return this.read(join(this.root, id), id);
+    const folder = join(this.root, id);
+    const project = this.read(folder, id);
+    const db = new DatabaseSync(join(folder, "project.db"));
+    try {
+      migrateProjectTasks(db);
+      resumeSampleTasks(db, folder);
+      return project;
+    } finally {
+      db.close();
+    }
   }
 
   list(): ProjectSummary[] {
