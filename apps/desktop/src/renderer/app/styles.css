@@ -58,14 +58,6 @@
   color-scheme: dark;
 }
 
-:root[data-accent="indigo"] {
-  --accent: light-dark(#3a479c, #4d5bb5);
-  --accent-hover: light-dark(#2f3b86, #5a69c4);
-  --accent-text: light-dark(#3a479c, #9ea9ec);
-  --accent-soft: light-dark(#e9ebf7, rgb(110 125 220 / 0.18));
-  --accent-ring: light-dark(rgb(58 71 156 / 0.28), rgb(158 169 236 / 0.35));
-}
-
 @theme inline {
   --font-sans:
     -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",

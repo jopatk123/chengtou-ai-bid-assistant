@@ -8,16 +8,10 @@ import { Logo } from "../../components/Logo";
 import { Notice } from "../../components/Notice";
 import { Section } from "../../components/Panel";
 import { Segmented } from "../../components/Tabs";
-import { useAppearance, type AccentCandidate } from "../../stores/appearance";
 import { NOT_AVAILABLE, STEP_STATUS_META } from "../shared/labels";
 import { PageHeader } from "../shared/PageHeader";
 import { AiMark } from "../workbench/AiMark";
 import { SourceRef } from "../workbench/SourceRef";
-
-const ACCENTS = [
-  { value: "teal-indigo", label: "深靛青（由 Logo 推导）" },
-  { value: "indigo", label: "标准靛蓝" },
-] as const satisfies readonly { value: AccentCandidate; label: string }[];
 
 const SURFACES = [
   ["bg-app", "窗口底色"],
@@ -65,21 +59,11 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export function GalleryPage() {
-  const accent = useAppearance((state) => state.accent);
-  const setAccent = useAppearance((state) => state.setAccent);
   return (
     <div className="flex h-full flex-col">
       <PageHeader
         title="设计规范"
-        description="仅在开发与演示模式可见。所有颜色来自 styles.css 的设计令牌，切换主题或主色不需要改组件。"
-        actions={
-          <Segmented
-            label="主色候选"
-            value={accent}
-            options={ACCENTS}
-            onChange={setAccent}
-          />
-        }
+        description="仅在开发与演示模式可见。所有颜色来自 styles.css 的设计令牌，切换主题不需要改组件。"
       />
       <div className="min-h-0 flex-1 overflow-auto p-6">
         <div className="mx-auto grid max-w-6xl gap-5">
