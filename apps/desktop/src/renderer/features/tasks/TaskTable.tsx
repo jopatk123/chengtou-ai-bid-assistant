@@ -19,11 +19,13 @@ export function TaskTable({
         <thead className="sticky top-0 bg-subtle text-xs text-fg-muted">
           <tr className="h-8 border-b border-line text-left">
             <th className="px-4 font-medium">任务</th>
-            <th className="w-56 px-2 font-medium">项目</th>
+            <th className="w-36 px-2 font-medium min-[1350px]:w-56">项目</th>
             <th className="w-20 px-2 font-medium">状态</th>
-            <th className="w-36 px-2 font-medium">进度</th>
-            <th className="w-28 px-2 font-medium">开始</th>
-            <th className="w-24 px-4 text-right font-medium">耗时</th>
+            <th className="w-24 px-2 font-medium min-[1350px]:w-36">进度</th>
+            <th className="w-24 px-2 font-medium min-[1350px]:w-28">开始</th>
+            <th className="w-18 px-4 text-right font-medium min-[1350px]:w-24">
+              耗时
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -34,21 +36,22 @@ export function TaskTable({
               <tr
                 key={task.id}
                 onClick={() => onSelect(task.id)}
-                aria-selected={selected}
                 className={cn(
                   "h-12 border-b border-line last:border-b-0",
                   selected ? "bg-accent-soft" : "hover:bg-subtle",
                 )}
               >
                 <td className="px-4">
-                  <div
+                  <button
+                    type="button"
+                    aria-pressed={selected}
                     className={cn(
-                      "truncate font-medium",
+                      "block max-w-full truncate text-left font-medium hover:text-accent-text",
                       selected ? "text-accent-text" : "text-fg",
                     )}
                   >
                     {task.name}
-                  </div>
+                  </button>
                   <div className="truncate text-xs text-fg-subtle">
                     {task.detail}
                   </div>

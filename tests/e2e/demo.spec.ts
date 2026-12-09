@@ -74,3 +74,21 @@ demo("引用可展开参考区，重复点击会重新定位原文", async ({ ap
     await page.getByPlaceholder("按关键词搜索原文").fill("不会匹配的内容");
   }
 });
+
+demo("任务详情随筛选变化，无匹配时隐藏旧日志", async ({ app }) => {
+  const page = await app.firstWindow();
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0]?.setContentSize(1180, 720);
+  });
+  await page.getByRole("button", { name: "任务中心" }).click();
+  await page.getByRole("button", { name: /批量写作/ }).press("Enter");
+  const detail = page.getByRole("complementary");
+  await expect(detail.getByRole("heading", { name: /批量写作/ })).toBeVisible();
+  await page.getByRole("radio", { name: /^失败/ }).click();
+  await expect(
+    detail.getByRole("heading", { name: /数据监测与能耗分析/ }),
+  ).toBeVisible();
+  await page.getByPlaceholder("搜索任务或项目").fill("不会匹配的任务");
+  await expect(page.getByText("没有符合条件的任务。")).toBeVisible();
+  await expect(detail).toHaveCount(0);
+});

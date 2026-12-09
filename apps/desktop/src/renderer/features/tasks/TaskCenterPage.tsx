@@ -36,7 +36,7 @@ export function TaskCenterPage() {
         (!text || task.name.includes(text) || task.projectName.includes(text)),
     );
   }, [tasks, filter, keyword]);
-  const selected = tasks.find((task) => task.id === selectedId) ?? visible[0];
+  const selected = visible.find((task) => task.id === selectedId) ?? visible[0];
   const count = (status: Filter) =>
     status === "all"
       ? tasks.length
