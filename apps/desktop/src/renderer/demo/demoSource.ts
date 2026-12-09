@@ -4,6 +4,7 @@ import { analysis, scoreItems } from "./analysis";
 import { chapterFor, writingOverview } from "./chapters";
 import { exportState } from "./exportState";
 import { facts } from "./facts";
+import { library } from "./library";
 import { outlineReview } from "./outlineReview";
 import { projects, STREETLIGHT } from "./projects";
 import { taskCenter } from "./taskCenter";
@@ -45,6 +46,7 @@ export const demoSource: UiDataSource = {
   getExportState: async (projectId) =>
     projectId === STREETLIGHT ? exportState : null,
   listTasks: async () => taskCenter,
+  getLibrary: async () => library,
 };
 
 function findLeaf(nodes: OutlineNode[], id: string): OutlineNode | undefined {

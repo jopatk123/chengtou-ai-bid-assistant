@@ -41,7 +41,7 @@ export function Tab({
     <RadixTabs.Trigger
       value={value}
       className={cn(
-        "relative inline-flex items-center gap-1.5 text-sm text-fg-muted transition-colors hover:text-fg",
+        "relative inline-flex items-center gap-1.5 text-sm text-fg-muted transition-colors outline-none hover:text-fg",
         "data-[state=active]:font-semibold data-[state=active]:text-fg",
         "after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full data-[state=active]:after:bg-accent",
       )}

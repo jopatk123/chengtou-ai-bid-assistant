@@ -48,8 +48,14 @@ test("正式构建的外壳：空项目列表、未开放入口明确不可用",
     await page.keyboard.press("Escape");
 
     await nav.getByRole("button", { name: "资料库" }).click();
-    await expect(page.getByText("资料库尚未开放")).toBeVisible();
+    await expect(page.getByText("资料库还是空的")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "新增资信条目" }),
+    ).toBeDisabled();
     expect(new URL(page.url()).hash).toBe("#/library");
+
+    await nav.getByRole("button", { name: "任务中心" }).click();
+    await expect(page.getByText("还没有后台任务")).toBeVisible();
   } finally {
     await app.close();
   }

@@ -1,5 +1,6 @@
-import { BookMarked, Settings } from "lucide-react";
+import { Settings } from "lucide-react";
 import { GalleryPage } from "../features/gallery/GalleryPage";
+import { LibraryPage } from "../features/library/LibraryPage";
 import { ProjectListPage } from "../features/projects/ProjectListPage";
 import { ComingSoonPage } from "../features/shared/ComingSoonPage";
 import { TaskCenterPage } from "../features/tasks/TaskCenterPage";
@@ -21,14 +22,7 @@ export function RouteView() {
         />
       );
     case "library":
-      return (
-        <ComingSoonPage
-          icon={BookMarked}
-          title="资料库"
-          description="维护企业资信（证书、员工、业绩、证件图片）、知识库和 Word 样式模板，供各项目引用。"
-          milestone="M1-08"
-        />
-      );
+      return <LibraryPage />;
     case "tasks":
       return <TaskCenterPage />;
     case "settings":

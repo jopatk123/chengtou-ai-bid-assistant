@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   daysUntil,
   formatBytes,
+  formatDate,
   formatDuration,
 } from "../../../apps/desktop/src/renderer/lib/format";
 
@@ -12,6 +13,10 @@ describe("界面格式化", () => {
     expect(daysUntil("2026-12-16T09:00:00+08:00", now)).toBe(8);
     expect(daysUntil("2026-12-09T09:00:00+08:00", now)).toBe(1);
     expect(daysUntil("2026-12-08T08:00:00+08:00", now)).toBe(-1);
+  });
+
+  it("日期带年份", () => {
+    expect(formatDate("2026-09-01T12:00:00+08:00")).toBe("2026/09/01");
   });
 
   it("文件大小与耗时取合适单位", () => {
