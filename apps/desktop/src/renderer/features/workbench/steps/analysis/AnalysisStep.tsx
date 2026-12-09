@@ -35,11 +35,50 @@ export function AnalysisStep({
 }) {
   const items = data.analysis;
   const [selectedKey, setSelectedKey] = useState(items[0]?.key);
-  const scoring = selectedKey === "techRequirements";
-  const info = scoring ? data.technicalScores : data.projectInfo;
+  const controls = new Map<
+    string,
+    {
+      state?: {
+        lockedVersion: number | null;
+        result: { version: number; scopeVersion: number } | null;
+      };
+      method: "runProjectInfo" | "runTechnicalScores" | "runDelivery";
+      description: string;
+      button: string;
+    }
+  >([
+    [
+      "projectInfo",
+      {
+        state: data.projectInfo,
+        method: "runProjectInfo",
+        description: "本地按原文明示字段提取项目信息。",
+        button: "执行项目信息解析",
+      },
+    ],
+    [
+      "techRequirements",
+      {
+        state: data.technicalScores,
+        method: "runTechnicalScores",
+        description: "本地按技术评分表逐行提取，出处保留表格行号。",
+        button: "执行技术评分解析",
+      },
+    ],
+    [
+      "deliveryAndServiceRequirements",
+      {
+        state: data.delivery,
+        method: "runDelivery",
+        description: "提取正文和表格中明确标注的服务期限、交货期限及交付要求。",
+        button: "执行交货和服务要求解析",
+      },
+    ],
+  ]);
+  const control = controls.get(selectedKey);
+  const info = control?.state;
   const isStale = (item: AnalysisItem) => {
-    const analysis =
-      item.key === "techRequirements" ? data.technicalScores : data.projectInfo;
+    const analysis = controls.get(item.key)?.state;
     return Boolean(
       analysis?.result &&
       analysis.lockedVersion !== analysis.result.scopeVersion,
@@ -51,14 +90,14 @@ export function AnalysisStep({
     info?.result && info.lockedVersion !== info.result.scopeVersion,
   );
   async function run() {
-    if (!info?.lockedVersion) return;
+    if (!control || !info?.lockedVersion) return;
     setBusy(true);
     setError("");
     try {
-      const execute = scoring
-        ? window.projects.runTechnicalScores
-        : window.projects.runProjectInfo;
-      await execute(data.project.id, info.lockedVersion);
+      await window.projects[control.method](
+        data.project.id,
+        info.lockedVersion,
+      );
     } catch {
       setError("执行未完成，请核对当前锁定范围后重试。");
     } finally {
@@ -174,9 +213,7 @@ export function AnalysisStep({
           <div className="min-w-0 flex-1 overflow-auto p-5">
             {info && (
               <p className="mb-3 text-sm text-fg-muted">
-                {scoring
-                  ? "本地按技术评分表逐行提取，出处保留表格行号。"
-                  : "本地按原文明示字段提取项目信息。"}
+                {control?.description}
                 {info.result &&
                   `结果 V${info.result.version} · 投标范围 V${info.result.scopeVersion}`}
                 {stale && " · 待复核，请按当前锁定范围重新执行。"}
@@ -200,9 +237,7 @@ export function AnalysisStep({
                         ? "正在解析…"
                         : info.result
                           ? "重新解析"
-                          : scoring
-                            ? "执行技术评分解析"
-                            : "执行项目信息解析"}
+                          : control?.button}
                     </Button>
                   )
                 }

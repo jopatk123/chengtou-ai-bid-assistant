@@ -1,3 +1,4 @@
+import { delivery, runDelivery } from "./delivery";
 import { technicalScores, runTechnicalScores } from "./technical-scores";
 import { projectInfo, runProjectInfo } from "./project-info";
 import { previewRange, confirmRange } from "./working-range";
@@ -65,6 +66,12 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle("project.confirmImport", (_, id: string, token: string) =>
     confirmRange(projects.projectFolder(id), token),
+  );
+  ipcMain.handle("analysis.delivery", (_, id: string) =>
+    delivery(projects.projectFolder(id)),
+  );
+  ipcMain.handle("analysis.runDelivery", (_, id: string, version: number) =>
+    runDelivery(projects.projectFolder(id), version),
   );
   ipcMain.handle("analysis.technicalScores", (_, id: string) =>
     technicalScores(projects.projectFolder(id)),

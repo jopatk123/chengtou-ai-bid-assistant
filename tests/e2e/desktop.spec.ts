@@ -253,7 +253,46 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
     await page.reload();
     await selectScores.click();
     await expect(score).toBeVisible();
+    const selectDelivery = page
+      .getByRole("navigation", { name: "解析项" })
+      .getByRole("button", { name: /交货和服务要求/ });
+    await selectDelivery.click();
+    await page.getByRole("button", { name: "执行交货和服务要求解析" }).click();
+    const term = page
+      .locator("dd")
+      .filter({ hasText: "自开工通知之日起十二个月" });
+    await expect(term).toBeVisible();
+    await expect(
+      page.locator("dd").filter({ hasText: "合同签订之日起六个月" }),
+    ).toHaveCount(0);
+    await page.getByPlaceholder("按关键词搜索原文").fill("不存在的文本");
+    await term.getByRole("button", { name: /块 6 · 行 2/ }).click();
+    await expect(
+      page.locator('[data-ordinal="6"] tr[aria-current="true"]'),
+    ).toContainText("每月底提交巡检报告。");
   } finally {
     await reopened.close();
+  }
+  const finalApp = await launch();
+  try {
+    const page = await finalApp.firstWindow();
+    await page.getByRole("row").filter({ hasText: name }).click();
+    await page
+      .getByRole("navigation", { name: "主流程步骤" })
+      .getByRole("button", { name: /招标解析/ })
+      .click();
+    await page
+      .getByRole("navigation", { name: "解析项" })
+      .getByRole("button", { name: /交货和服务要求/ })
+      .click();
+    const report = page
+      .locator("dd")
+      .filter({ hasText: "每月底提交巡检报告。" });
+    await report.getByRole("button", { name: /块 6 · 行 2/ }).click();
+    await expect(
+      page.locator('[data-ordinal="6"] tr[aria-current="true"]'),
+    ).toContainText("自开工通知之日起十二个月");
+  } finally {
+    await finalApp.close();
   }
 });

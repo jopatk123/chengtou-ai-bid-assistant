@@ -1,3 +1,4 @@
+import { labeledFields } from "./labeled-fields";
 import { readAnalysis, runAnalysis } from "./analysis-results";
 import {
   projectInfoLabels,
@@ -19,33 +20,10 @@ type FieldResponse = {
 export function blockFields(
   block: SourceBlock,
 ): { label: InfoLabel; value: string }[] {
-  const lines: string[] = [];
-  if (block.kind === "table") {
-    const [header = [], ...body] = block.rows ?? [];
-    const labels = header.map((cell) =>
-      projectInfoLabels.find((label) => label === cell.trim()),
-    );
-    if (labels.length > 0 && labels.every((label) => label !== undefined)) {
-      for (const row of body)
-        for (const [column, label] of labels.entries()) {
-          if (row[column]?.trim()) lines.push(label + "：" + row[column]);
-        }
-    } else {
-      for (const row of block.rows ?? [])
-        for (let i = 0; i + 1 < row.length; i += 2) {
-          lines.push(row[i].trim().replace(/[:：]$/u, "") + "：" + row[i + 1]);
-        }
-    }
-  } else {
-    for (const line of block.text.split(/\r?\n/u)) lines.push(line);
-  }
-  const fields: { label: InfoLabel; value: string }[] = [];
-  for (const line of lines) {
-    const match = /^\s*([^:：]+?)\s*[:：]\s*(.+?)\s*$/u.exec(line);
-    const label = projectInfoLabels.find((name) => name === match?.[1]);
-    if (match && label) fields.push({ label, value: match[2] });
-  }
-  return fields;
+  return labeledFields(block, projectInfoLabels).map(({ label, value }) => ({
+    label,
+    value,
+  }));
 }
 
 function explicitFields(copy: WorkingCopy): FieldResponse[] {

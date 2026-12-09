@@ -2,7 +2,8 @@ import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import type { WorkingCopy } from "@chengtou/contracts";
 
-type ItemKey = "projectInfo" | "techRequirements";
+type ItemKey =
+  "projectInfo" | "techRequirements" | "deliveryAndServiceRequirements";
 function lockedVersion(db: DatabaseSync) {
   const row = db
     .prepare(

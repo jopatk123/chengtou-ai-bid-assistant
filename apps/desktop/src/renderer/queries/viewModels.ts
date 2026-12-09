@@ -177,6 +177,7 @@ export type WorkbenchSnapshot = {
   bidScopeProvenance?: Provenance;
   addenda: AddendumItem[];
   projectInfo?: import("@chengtou/contracts").ProjectInfoState;
+  delivery?: import("@chengtou/contracts").DeliveryState;
   technicalScores?: import("@chengtou/contracts").TechnicalScoreState;
   analysis: AnalysisItem[];
   scoreItems: ScoreItem[];
