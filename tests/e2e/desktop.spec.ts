@@ -23,6 +23,9 @@ test("桌面应用加载本地页面并正常退出", async () => {
     const page = await app.firstWindow();
     await expect(page).toHaveTitle("城投 AI 投标助理");
     await expect(page.getByRole("main")).toBeAttached();
+    await expect(
+      page.locator('meta[http-equiv="Content-Security-Policy"]'),
+    ).toHaveAttribute("content", /script-src 'self'/);
     expect(new URL(page.url()).protocol).toBe("file:");
   } finally {
     await app.close();
