@@ -21,5 +21,8 @@ describe("界面格式化", () => {
     expect(formatDuration(800)).toBe("800 ms");
     expect(formatDuration(48_300)).toBe("48.3 s");
     expect(formatDuration(125_000)).toBe("2 分 5 秒");
+    expect(formatDuration(119_600)).toBe("2 分");
+    expect(formatDuration(720_000)).toBe("12 分");
+    expect(formatDuration(5_400_000)).toBe("1 小时 30 分");
   });
 });

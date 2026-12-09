@@ -1,6 +1,7 @@
 import type { ExportState } from "./export";
 import type { FactSheet } from "./facts";
 import type { OutlineReview } from "./outline";
+import type { TaskRecord } from "./tasks";
 import type { ProjectSummary, WorkbenchSnapshot } from "./viewModels";
 import type { Chapter, WritingOverview } from "./writing";
 
@@ -12,6 +13,7 @@ export type UiDataSource = {
   getChapter(projectId: string, nodeId: string): Promise<Chapter | null>;
   getWritingOverview(projectId: string): Promise<WritingOverview | null>;
   getExportState(projectId: string): Promise<ExportState | null>;
+  listTasks(): Promise<TaskRecord[]>;
 };
 
 const emptySource: UiDataSource = {
@@ -22,6 +24,7 @@ const emptySource: UiDataSource = {
   getChapter: async () => null,
   getWritingOverview: async () => null,
   getExportState: async () => null,
+  listTasks: async () => [],
 };
 
 export const isDemoMode = import.meta.env.MODE === "demo";

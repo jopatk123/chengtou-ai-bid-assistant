@@ -1,7 +1,8 @@
-import { BookMarked, ListChecks, Settings } from "lucide-react";
+import { BookMarked, Settings } from "lucide-react";
 import { GalleryPage } from "../features/gallery/GalleryPage";
 import { ProjectListPage } from "../features/projects/ProjectListPage";
 import { ComingSoonPage } from "../features/shared/ComingSoonPage";
+import { TaskCenterPage } from "../features/tasks/TaskCenterPage";
 import { WorkbenchPage } from "../features/workbench/WorkbenchPage";
 import { useNavigation } from "../stores/navigation";
 import { galleryEnabled } from "./nav";
@@ -29,14 +30,7 @@ export function RouteView() {
         />
       );
     case "tasks":
-      return (
-        <ComingSoonPage
-          icon={ListChecks}
-          title="任务中心"
-          description="查看全部后台任务的进度、日志和 AI 调用记录，可暂停、继续、取消和重试。"
-          milestone="M1-09-05"
-        />
-      );
+      return <TaskCenterPage />;
     case "settings":
       return (
         <ComingSoonPage
