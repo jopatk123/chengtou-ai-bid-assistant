@@ -8,6 +8,9 @@ describe("渲染层路由", () => {
   it("空地址与未知地址回到项目列表", () => {
     expect(parseRoute("")).toEqual({ name: "projects" });
     expect(parseRoute("#/unknown")).toEqual({ name: "projects" });
+    expect(parseRoute("#/workbench/%E0%A4%A/outline")).toEqual({
+      name: "projects",
+    });
   });
 
   it("工作台地址解析项目与步骤，非法步骤被忽略", () => {

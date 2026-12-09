@@ -23,10 +23,14 @@ function isStepKey(value: string | undefined): value is StepKey {
 export function parseRoute(hash: string): Route {
   const [head, id, step] = hash.replace(/^#\/?/, "").split("/");
   if (head === "workbench" && id) {
-    const projectId = decodeURIComponent(id);
-    return isStepKey(step)
-      ? { name: "workbench", projectId, step }
-      : { name: "workbench", projectId };
+    try {
+      const projectId = decodeURIComponent(id);
+      return isStepKey(step)
+        ? { name: "workbench", projectId, step }
+        : { name: "workbench", projectId };
+    } catch {
+      return { name: "projects" };
+    }
   }
   const simple = SIMPLE_ROUTES.find((name) => name === head);
   return { name: simple ?? "projects" };

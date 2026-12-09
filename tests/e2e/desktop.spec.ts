@@ -68,3 +68,15 @@ test("正式构建的外壳：空项目列表、未开放入口明确不可用",
     await app.close();
   }
 });
+
+test("损坏的项目链接重新加载后仍能进入项目列表", async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page.evaluate(() => (window.location.hash = "#/workbench/%E0%A4%A"));
+    await page.reload();
+    await expect(page.getByText("还没有投标项目")).toBeVisible();
+  } finally {
+    await app.close();
+  }
+});
