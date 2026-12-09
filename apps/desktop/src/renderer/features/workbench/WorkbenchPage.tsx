@@ -9,8 +9,8 @@ import { useNavigation } from "../../stores/navigation";
 import { useWorkbenchUi } from "../../stores/workbench";
 import { ProjectHeader } from "./ProjectHeader";
 import { StepBar } from "./StepBar";
-import { AnalysisStep } from "./steps/AnalysisStep";
-import { ImportStep } from "./steps/ImportStep";
+import { AnalysisStep } from "./steps/analysis/AnalysisStep";
+import { ImportStep } from "./steps/import/ImportStep";
 import { StepPlaceholder } from "./steps/StepPlaceholder";
 import { WorkbenchLayout } from "./WorkbenchLayout";
 

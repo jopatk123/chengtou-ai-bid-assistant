@@ -6,20 +6,20 @@ import {
   RotateCcw,
   UserPen,
 } from "lucide-react";
-import { Badge } from "../../../components/Badge";
-import { Button } from "../../../components/Button";
-import { Notice } from "../../../components/Notice";
-import { Section } from "../../../components/Panel";
+import { Badge } from "../../../../components/Badge";
+import { Button } from "../../../../components/Button";
+import { Notice } from "../../../../components/Notice";
+import { Section } from "../../../../components/Panel";
 import type {
   AnalysisBody,
   AnalysisItem,
   OutlineNode,
   ScoreItem,
-} from "../../../queries/viewModels";
-import { ANALYSIS_STATE_META, NOT_AVAILABLE } from "../../shared/labels";
-import { AiMark } from "../AiMark";
-import { numberedTitles } from "../outline";
-import { SourceRef } from "../SourceRef";
+} from "../../../../queries/viewModels";
+import { ANALYSIS_STATE_META, NOT_AVAILABLE } from "../../../shared/labels";
+import { AiMark } from "../../AiMark";
+import { numberedTitles } from "../../outline";
+import { SourceRef } from "../../SourceRef";
 
 type AnalysisDetailProps = {
   item: AnalysisItem;

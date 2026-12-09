@@ -1,22 +1,22 @@
 import type { StepStatus } from "@chengtou/contracts";
 import { CheckCircle2, Play, ScanSearch } from "lucide-react";
 import { useState } from "react";
-import { StatusDot } from "../../../components/Badge";
-import { Button } from "../../../components/Button";
-import { EmptyState } from "../../../components/EmptyState";
-import { cn } from "../../../lib/cn";
+import { StatusDot } from "../../../../components/Badge";
+import { Button } from "../../../../components/Button";
+import { EmptyState } from "../../../../components/EmptyState";
+import { cn } from "../../../../lib/cn";
 import type {
   AnalysisGroup,
   AnalysisItem,
   WorkbenchSnapshot,
-} from "../../../queries/viewModels";
+} from "../../../../queries/viewModels";
 import {
   ANALYSIS_GROUP_LABEL,
   ANALYSIS_STATE_META,
   NOT_AVAILABLE,
-} from "../../shared/labels";
+} from "../../../shared/labels";
 import { AnalysisDetail } from "./AnalysisDetail";
-import { Metric, StepFrame } from "./StepFrame";
+import { Metric, StepFrame } from "../StepFrame";
 
 const GROUPS = Object.keys(ANALYSIS_GROUP_LABEL) as AnalysisGroup[];
 

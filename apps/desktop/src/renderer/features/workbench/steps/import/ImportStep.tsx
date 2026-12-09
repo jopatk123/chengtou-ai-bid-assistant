@@ -9,16 +9,20 @@ import {
   Lock,
   RefreshCw,
 } from "lucide-react";
-import { Badge } from "../../../components/Badge";
-import { Button, IconButton } from "../../../components/Button";
-import { Section } from "../../../components/Panel";
-import { cn } from "../../../lib/cn";
-import { formatBytes, formatDateTime, formatNumber } from "../../../lib/format";
-import type { WorkbenchSnapshot } from "../../../queries/viewModels";
-import { ADDENDUM_DECISION_META, NOT_AVAILABLE } from "../../shared/labels";
-import { AiMark } from "../AiMark";
-import { SourceRef } from "../SourceRef";
-import { Metric, StepFrame } from "./StepFrame";
+import { Badge } from "../../../../components/Badge";
+import { Button, IconButton } from "../../../../components/Button";
+import { Section } from "../../../../components/Panel";
+import { cn } from "../../../../lib/cn";
+import {
+  formatBytes,
+  formatDateTime,
+  formatNumber,
+} from "../../../../lib/format";
+import type { WorkbenchSnapshot } from "../../../../queries/viewModels";
+import { ADDENDUM_DECISION_META, NOT_AVAILABLE } from "../../../shared/labels";
+import { AiMark } from "../../AiMark";
+import { SourceRef } from "../../SourceRef";
+import { Metric, StepFrame } from "../StepFrame";
 
 const FILE_ICON = {
   docx: FileText,
