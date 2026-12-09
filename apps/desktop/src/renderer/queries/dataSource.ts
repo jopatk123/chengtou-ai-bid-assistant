@@ -1,0 +1,23 @@
+import type { ProjectSummary, WorkbenchSnapshot } from "./viewModels";
+
+export type UiDataSource = {
+  listProjects(): Promise<ProjectSummary[]>;
+  getWorkbench(projectId: string): Promise<WorkbenchSnapshot | null>;
+};
+
+const emptySource: UiDataSource = {
+  listProjects: async () => [],
+  getWorkbench: async () => null,
+};
+
+export const isDemoMode = import.meta.env.MODE === "demo";
+
+let pending: Promise<UiDataSource> | undefined;
+
+/** 演示模式（`--mode demo`）加载本地演示数据；正式构建不含演示数据，接入 IPC 前一律返回空。 */
+export function dataSource(): Promise<UiDataSource> {
+  pending ??= isDemoMode
+    ? import("../demo/demoSource").then((module) => module.demoSource)
+    : Promise.resolve(emptySource);
+  return pending;
+}

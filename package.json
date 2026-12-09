@@ -14,6 +14,7 @@
   "packageManager": "npm@11.19.1",
   "scripts": {
     "dev": "npm run dev -w @chengtou/desktop",
+    "dev:demo": "npm run dev:demo -w @chengtou/desktop",
     "build": "npm run build -w @chengtou/desktop",
     "typecheck": "tsc -b",
     "lint": "eslint . --max-warnings=0",
@@ -22,7 +23,8 @@
     "check": "npm run format:check && npm run lint && npm run typecheck",
     "test": "vitest run --project unit --passWithNoTests",
     "test:integration": "vitest run --project integration --passWithNoTests",
-    "test:e2e": "npm run build && playwright test"
+    "test:e2e": "npm run build && playwright test",
+    "ui:capture": "npm run build:demo -w @chengtou/desktop && node scripts/capture-ui.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

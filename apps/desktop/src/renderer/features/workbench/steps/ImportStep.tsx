@@ -1,0 +1,240 @@
+import type { StepStatus } from "@chengtou/contracts";
+import {
+  AlertCircle,
+  CheckCircle2,
+  FilePlus2,
+  FileSpreadsheet,
+  FileText,
+  FileType2,
+  Lock,
+  RefreshCw,
+} from "lucide-react";
+import { Badge } from "../../../components/Badge";
+import { Button, IconButton } from "../../../components/Button";
+import { Section } from "../../../components/Panel";
+import { cn } from "../../../lib/cn";
+import { formatBytes, formatDateTime, formatNumber } from "../../../lib/format";
+import type { WorkbenchSnapshot } from "../../../queries/viewModels";
+import { ADDENDUM_DECISION_META, NOT_AVAILABLE } from "../../shared/labels";
+import { AiMark } from "../AiMark";
+import { SourceRef } from "../SourceRef";
+import { Metric, StepFrame } from "./StepFrame";
+
+const FILE_ICON = {
+  docx: FileText,
+  pdf: FileType2,
+  xlsx: FileSpreadsheet,
+} as const;
+const ROLE_LABEL = {
+  tender: "招标文件",
+  addendum: "补遗",
+  clarification: "澄清",
+} as const;
+
+export function ImportStep({
+  data,
+  status,
+}: {
+  data: WorkbenchSnapshot;
+  status: StepStatus;
+}) {
+  const failed = data.sources.filter((file) => file.status === "failed").length;
+  const pending = data.addenda.filter(
+    (item) => item.decision === "pending",
+  ).length;
+  return (
+    <StepFrame
+      step="import"
+      status={status}
+      description="导入招标文件、补遗和澄清，选择投标标段，确认补遗以哪份为准，锁定本次工作范围。"
+      summary={
+        <>
+          <Metric label="源文件" value={data.sources.length} />
+          <Metric
+            label="转换失败"
+            value={failed}
+            tone={failed ? "danger" : undefined}
+          />
+          <Metric
+            label="补遗待确认"
+            value={pending}
+            tone={pending ? "attention" : undefined}
+          />
+        </>
+      }
+      actions={
+        <>
+          <Button icon={FilePlus2} unavailable={NOT_AVAILABLE}>
+            添加文件
+          </Button>
+          <Button
+            variant="primary"
+            icon={CheckCircle2}
+            unavailable="确认投标范围尚未开放（工作包 M1-01-06）"
+          >
+            确认投标范围
+          </Button>
+        </>
+      }
+    >
+      <div className="@container space-y-4 p-5">
+        <Section
+          title="源文件"
+          description="原件复制进项目文件夹后转换为带块号的标准化原文，原件不会被修改。"
+          flush
+        >
+          <table className="w-full table-fixed border-collapse text-left text-sm">
+            <thead className="bg-subtle text-xs text-fg-subtle">
+              <tr className="h-8 border-b border-line">
+                <th className="px-4 font-medium">文件</th>
+                <th className="w-20 px-3 font-medium">类型</th>
+                <th className="w-20 px-3 text-right font-medium">大小</th>
+                <th className="w-20 px-3 text-right font-medium">块数</th>
+                <th className="w-28 px-3 font-medium">导入时间</th>
+                <th className="w-28 px-3 font-medium">状态</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.sources.map((file) => {
+                const Icon = FILE_ICON[file.kind];
+                return (
+                  <tr
+                    key={file.id}
+                    className="border-b border-line last:border-b-0"
+                  >
+                    <td className="px-4 py-2.5">
+                      <div className="flex items-center gap-2">
+                        <Icon
+                          className="size-4 shrink-0 text-fg-subtle"
+                          strokeWidth={1.5}
+                        />
+                        <span className="truncate font-medium text-fg">
+                          {file.name}
+                        </span>
+                      </div>
+                      {file.error && (
+                        <div className="mt-1 flex items-start gap-1.5 pl-6 text-xs text-failed-fg">
+                          <Lock className="mt-0.5 size-3 shrink-0" />
+                          {file.error}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-3">
+                      <Badge outline>{ROLE_LABEL[file.role]}</Badge>
+                    </td>
+                    <td className="px-3 text-right text-fg-muted tabular-nums">
+                      {formatBytes(file.sizeBytes)}
+                    </td>
+                    <td className="px-3 text-right text-fg-muted tabular-nums">
+                      {file.blockCount ? formatNumber(file.blockCount) : "—"}
+                    </td>
+                    <td className="px-3 text-xs text-fg-subtle tabular-nums">
+                      {formatDateTime(file.importedAt)}
+                    </td>
+                    <td className="px-3">
+                      {file.status === "converted" ? (
+                        <Badge tone="done" dot>
+                          已转换
+                        </Badge>
+                      ) : (
+                        <div className="flex items-center gap-1">
+                          <Badge tone="failed" dot>
+                            转换失败
+                          </Badge>
+                          <IconButton
+                            size="sm"
+                            icon={RefreshCw}
+                            label="重新导入"
+                            unavailable={NOT_AVAILABLE}
+                          />
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </Section>
+
+        <div className="grid gap-4 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <Section
+            title="投标标段"
+            description="AI 从招标文件中识别出的标段"
+            actions={
+              data.bidScopeProvenance && (
+                <AiMark provenance={data.bidScopeProvenance} />
+              )
+            }
+          >
+            <div className="space-y-2">
+              {data.bidScopes.map((scope) => (
+                <div
+                  key={scope.id}
+                  className={cn(
+                    "rounded-md border px-3 py-2.5",
+                    scope.selected
+                      ? "border-accent bg-accent-soft"
+                      : "border-line",
+                  )}
+                >
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={cn(
+                        "text-base font-semibold",
+                        scope.selected ? "text-accent-text" : "text-fg",
+                      )}
+                    >
+                      {scope.name}
+                    </span>
+                    {scope.selected && <Badge tone="accent">本次投标</Badge>}
+                    <span className="ml-auto text-sm font-semibold text-fg tabular-nums">
+                      {scope.budget}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex items-center gap-2 text-xs text-fg-subtle">
+                    {scope.summary}
+                    <SourceRef target={scope.source} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Section>
+
+          <Section
+            title="补遗与澄清对照"
+            description="补遗修改、补充或废止的条款，需逐条确认以哪份为准"
+            flush
+          >
+            <ul className="divide-y divide-line">
+              {data.addenda.map((item) => {
+                const meta = ADDENDUM_DECISION_META[item.decision];
+                return (
+                  <li key={item.id} className="px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      {item.decision === "pending" && (
+                        <AlertCircle className="size-3.5 text-pending-fg" />
+                      )}
+                      <span className="text-base font-medium text-fg">
+                        {item.clause}
+                      </span>
+                      <Badge tone={meta.tone} className="ml-auto">
+                        {meta.label}
+                      </Badge>
+                    </div>
+                    <p className="mt-1 text-sm text-fg-muted">{item.change}</p>
+                    <div className="mt-1.5 flex items-center gap-1.5 text-2xs text-fg-subtle">
+                      原文 <SourceRef target={item.original} />
+                      <span className="mx-1">→</span>
+                      补遗 <SourceRef target={item.revised} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </Section>
+        </div>
+      </div>
+    </StepFrame>
+  );
+}

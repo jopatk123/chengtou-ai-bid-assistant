@@ -1,0 +1,167 @@
+import { FileText } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { EmptyState } from "../../components/EmptyState";
+import { SearchInput } from "../../components/Input";
+import { cn } from "../../lib/cn";
+import { formatNumber } from "../../lib/format";
+import type { SourceBlock, SourceFile } from "../../queries/viewModels";
+import { useWorkbenchUi } from "../../stores/workbench";
+
+export function SourceViewer({ files }: { files: SourceFile[] }) {
+  const readable = files.filter((file) => file.status === "converted");
+  const revealed = useWorkbenchUi((state) => state.revealed);
+  const [fileId, setFileId] = useState(readable[0]?.id);
+  const [keyword, setKeyword] = useState("");
+  const listRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!revealed) return;
+    setFileId(revealed.fileId);
+    setKeyword("");
+    requestAnimationFrame(() => {
+      listRef.current
+        ?.querySelector(`[data-ordinal="${revealed.ordinal}"]`)
+        ?.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
+  }, [revealed]);
+
+  const file = readable.find((item) => item.id === fileId);
+  if (!file) {
+    return (
+      <EmptyState
+        icon={FileText}
+        title="暂无可查看的原文"
+        description="导入并转换招标文件后，可在这里按块号查看和搜索原文。"
+      />
+    );
+  }
+
+  const term = keyword.trim();
+  const blocks = term
+    ? file.blocks.filter((block) => block.text.includes(term))
+    : file.blocks;
+  const highlight = revealed?.fileId === file.id ? revealed.ordinal : undefined;
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="space-y-2 border-b border-line p-2">
+        <div className="flex flex-wrap gap-1">
+          {readable.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setFileId(item.id)}
+              title={item.name}
+              className={cn(
+                "max-w-40 truncate rounded-sm border px-2 py-0.5 text-xs",
+                item.id === file.id
+                  ? "border-accent bg-accent-soft font-medium text-accent-text"
+                  : "border-line text-fg-muted hover:bg-subtle",
+              )}
+            >
+              {item.name}
+            </button>
+          ))}
+        </div>
+        <SearchInput
+          placeholder="按关键词搜索原文"
+          value={keyword}
+          onChange={(event) => setKeyword(event.target.value)}
+        />
+      </div>
+      <div
+        ref={listRef}
+        className="selectable min-h-0 flex-1 overflow-auto py-2"
+      >
+        {blocks.length === 0 ? (
+          <p className="px-4 py-6 text-center text-sm text-fg-subtle">
+            {term ? "没有匹配的原文块" : "该文件的原文预览为空"}
+          </p>
+        ) : (
+          blocks.map((block) => (
+            <BlockRow
+              key={block.ordinal}
+              block={block}
+              highlighted={block.ordinal === highlight}
+            />
+          ))
+        )}
+      </div>
+      <div className="border-t border-line bg-subtle px-3 py-1.5 text-2xs text-fg-subtle">
+        {file.name} · 共 {formatNumber(file.blockCount)} 块
+      </div>
+    </div>
+  );
+}
+
+function BlockRow({
+  block,
+  highlighted,
+}: {
+  block: SourceBlock;
+  highlighted: boolean;
+}) {
+  return (
+    <div
+      data-ordinal={block.ordinal}
+      className={cn(
+        "flex gap-2 border-l-2 py-1 pr-3 pl-1.5 transition-colors",
+        highlighted ? "border-accent bg-accent-soft" : "border-transparent",
+      )}
+    >
+      <span className="w-8 shrink-0 pt-0.5 text-right font-mono text-2xs text-fg-subtle tabular-nums">
+        {block.ordinal}
+      </span>
+      <div className="min-w-0 flex-1">
+        {block.kind === "heading" ? (
+          <p
+            className={cn(
+              "font-semibold text-fg",
+              block.level === 1 ? "text-md" : "text-base",
+            )}
+          >
+            {block.text}
+          </p>
+        ) : block.kind === "table" ? (
+          <BlockTable text={block.text} />
+        ) : (
+          <p className="text-sm leading-relaxed text-fg-muted">{block.text}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function BlockTable({ text }: { text: string }) {
+  const [head, ...rows] = text.split("\n").map((line) => line.split("|"));
+  return (
+    <table className="w-full border-collapse text-xs">
+      <thead>
+        <tr>
+          {head.map((cell) => (
+            <th
+              key={cell}
+              className="border border-line bg-subtle px-1.5 py-1 text-left font-medium text-fg"
+            >
+              {cell}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row[0]}>
+            {row.map((cell, index) => (
+              <td
+                key={index}
+                className="border border-line px-1.5 py-1 text-fg-muted"
+              >
+                {cell}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}

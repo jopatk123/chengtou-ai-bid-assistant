@@ -1,0 +1,186 @@
+@import "tailwindcss";
+
+/*
+ * 设计令牌。组件只引用下方 @theme 映射出的语义类（bg-surface、text-fg-muted、border-line 等），
+ * 不直接写色值。每个令牌用 light-dark() 同时给出浅色与深色取值，由根元素的 color-scheme 选择：
+ * data-theme="system" 时直接跟随系统，不依赖脚本监听系统主题变化。
+ */
+:root {
+  color-scheme: light dark;
+
+  --brand: #00a8b1;
+
+  --bg-app: light-dark(#f2f4f5, #0f1417);
+  --bg-surface: light-dark(#ffffff, #161c20);
+  --bg-subtle: light-dark(#f7f9fa, #1a2126);
+  --bg-muted: light-dark(#edf0f2, #212a30);
+  --bg-emphasis: light-dark(#e2e7ea, #2a343b);
+  --overlay: light-dark(rgb(16 28 36 / 0.3), rgb(0 0 0 / 0.55));
+
+  --line: light-dark(#dde3e7, #283238);
+  --line-strong: light-dark(#c5ced4, #37434b);
+
+  --fg: light-dark(#1a2329, #e2e8eb);
+  --fg-muted: light-dark(#4f5d66, #a0acb4);
+  --fg-subtle: light-dark(#84909a, #6f7c85);
+  --fg-on-accent: #ffffff;
+  --fg-on-status: light-dark(#ffffff, #10171a);
+
+  --accent: light-dark(#0e5a6b, #1f7b8c);
+  --accent-hover: light-dark(#0a4a58, #258da0);
+  --accent-text: light-dark(#0e5a6b, #5ec3cf);
+  --accent-soft: light-dark(#e4f0f2, rgb(46 160 178 / 0.16));
+  --accent-ring: light-dark(rgb(14 90 107 / 0.28), rgb(94 195 207 / 0.35));
+
+  --neutral-fg: light-dark(#5b6770, #9aa6ae);
+  --neutral-soft: light-dark(#edf0f2, rgb(154 166 174 / 0.14));
+  --running-fg: light-dark(#2563c9, #6fa4f5);
+  --running-soft: light-dark(#e8f0fc, rgb(111 164 245 / 0.15));
+  --pending-fg: light-dark(#6a4fc4, #a993f0);
+  --pending-soft: light-dark(#f0ecfb, rgb(169 147 240 / 0.15));
+  --done-fg: light-dark(#3f7d2a, #86c46b);
+  --done-soft: light-dark(#ebf4e5, rgb(134 196 107 / 0.14));
+  --stale-fg: light-dark(#a8620a, #e5a54a);
+  --stale-soft: light-dark(#fcf2e1, rgb(229 165 74 / 0.15));
+  --failed-fg: light-dark(#c03a2b, #f0826f);
+  --failed-soft: light-dark(#fbebe9, rgb(240 130 111 / 0.15));
+
+  --shadow-pop:
+    0 8px 24px light-dark(rgb(16 28 36 / 0.12), rgb(0 0 0 / 0.45)),
+    0 1px 3px light-dark(rgb(16 28 36 / 0.08), rgb(0 0 0 / 0.4));
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+:root[data-accent="indigo"] {
+  --accent: light-dark(#3a479c, #4d5bb5);
+  --accent-hover: light-dark(#2f3b86, #5a69c4);
+  --accent-text: light-dark(#3a479c, #9ea9ec);
+  --accent-soft: light-dark(#e9ebf7, rgb(110 125 220 / 0.18));
+  --accent-ring: light-dark(rgb(58 71 156 / 0.28), rgb(158 169 236 / 0.35));
+}
+
+@theme inline {
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Helvetica Neue", sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --text-2xs: 10.5px;
+  --text-2xs--line-height: 14px;
+  --text-xs: 11.5px;
+  --text-xs--line-height: 16px;
+  --text-sm: 12.5px;
+  --text-sm--line-height: 18px;
+  --text-base: 13px;
+  --text-base--line-height: 20px;
+  --text-md: 14px;
+  --text-md--line-height: 22px;
+  --text-lg: 16px;
+  --text-lg--line-height: 24px;
+  --text-xl: 19px;
+  --text-xl--line-height: 26px;
+  --text-2xl: 23px;
+  --text-2xl--line-height: 30px;
+
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+  --radius-md: 5px;
+  --radius-lg: 7px;
+
+  --color-brand: var(--brand);
+  --color-app: var(--bg-app);
+  --color-surface: var(--bg-surface);
+  --color-subtle: var(--bg-subtle);
+  --color-muted: var(--bg-muted);
+  --color-emphasis: var(--bg-emphasis);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-fg-on-accent: var(--fg-on-accent);
+  --color-fg-on-status: var(--fg-on-status);
+  --color-overlay: var(--overlay);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-text: var(--accent-text);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-ring: var(--accent-ring);
+  --color-neutral-fg: var(--neutral-fg);
+  --color-neutral-soft: var(--neutral-soft);
+  --color-running-fg: var(--running-fg);
+  --color-running-soft: var(--running-soft);
+  --color-pending-fg: var(--pending-fg);
+  --color-pending-soft: var(--pending-soft);
+  --color-done-fg: var(--done-fg);
+  --color-done-soft: var(--done-soft);
+  --color-stale-fg: var(--stale-fg);
+  --color-stale-soft: var(--stale-soft);
+  --color-failed-fg: var(--failed-fg);
+  --color-failed-soft: var(--failed-soft);
+
+  --shadow-pop: var(--shadow-pop);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: var(--bg-app);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    cursor: default;
+  }
+
+  ::selection {
+    background: var(--accent-soft);
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--accent-ring);
+    outline-offset: 1px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background: var(--line-strong) padding-box;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@utility app-drag {
+  -webkit-app-region: drag;
+}
+
+@utility app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+@utility selectable {
+  user-select: text;
+  cursor: auto;
+}

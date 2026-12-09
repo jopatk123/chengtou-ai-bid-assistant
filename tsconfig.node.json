@@ -1,9 +1,13 @@
 {
   "extends": "./tsconfig.base.json",
-  "compilerOptions": { "types": ["node"] },
+  "compilerOptions": {
+    "types": ["node"]
+  },
   "include": [
     "apps/desktop/src/main",
     "apps/desktop/src/preload",
+    "apps/desktop/src/renderer/app/routes.ts",
+    "apps/desktop/src/renderer/lib/format.ts",
     "apps/desktop/*.config.ts",
     "packages/contracts/src",
     "scripts",

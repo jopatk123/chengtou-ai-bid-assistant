@@ -1,0 +1,121 @@
+import type { StepKey, StepStatus, WorkMode } from "@chengtou/contracts";
+import {
+  BookOpenCheck,
+  FileInput,
+  FileOutput,
+  FileStack,
+  ListTree,
+  type LucideIcon,
+  PenLine,
+  ScanSearch,
+} from "lucide-react";
+import type { Tone } from "../../components/Badge";
+import type {
+  AddendumDecision,
+  AnalysisGroup,
+  AnalysisState,
+  ContentMode,
+  OutlineNodeStatus,
+  TaskStatus,
+  TodoKind,
+} from "../../queries/viewModels";
+
+export const MODE_LABEL: Record<WorkMode, string> = {
+  full: "完整投标",
+  technical: "独立技术标",
+  business: "独立商务标",
+};
+
+export const STEP_META: Record<
+  StepKey,
+  { label: string; short: string; icon: LucideIcon }
+> = {
+  import: { label: "导入招标文件", short: "导入", icon: FileInput },
+  analysis: { label: "招标解析", short: "解析", icon: ScanSearch },
+  outline: { label: "目录", short: "目录", icon: ListTree },
+  template: { label: "投标模版", short: "模版", icon: FileStack },
+  facts: { label: "项目事实", short: "事实", icon: BookOpenCheck },
+  writing: { label: "写作与回填", short: "写作", icon: PenLine },
+  export: { label: "复核与导出", short: "导出", icon: FileOutput },
+};
+
+export const STEP_STATUS_META: Record<
+  StepStatus,
+  { label: string; tone: Tone }
+> = {
+  not_started: { label: "未开始", tone: "neutral" },
+  in_progress: { label: "进行中", tone: "running" },
+  awaiting_confirmation: { label: "待确认", tone: "pending" },
+  completed: { label: "已完成", tone: "done" },
+  stale: { label: "待复核", tone: "stale" },
+};
+
+export const NODE_STATUS_META: Record<
+  OutlineNodeStatus,
+  { label: string; tone: Tone }
+> = {
+  not_started: { label: "未开始", tone: "neutral" },
+  draft: { label: "草稿", tone: "running" },
+  edited: { label: "已编辑", tone: "done" },
+  stale: { label: "待复核", tone: "stale" },
+  failed: { label: "失败", tone: "failed" },
+};
+
+export const CONTENT_MODE_LABEL: Record<ContentMode, string> = {
+  ai: "AI 写作",
+  template: "模版填写",
+  rule: "规则和页码",
+  toc: "目录页",
+  manual: "人工填写",
+  other: "其他",
+};
+
+export const ANALYSIS_GROUP_LABEL: Record<AnalysisGroup, string> = {
+  project: "项目基本情况",
+  time: "时间与保证金",
+  qualification: "资格与响应",
+  scoring: "评分",
+  delivery: "交付与技术",
+  contract: "开标与合同",
+};
+
+export const ANALYSIS_STATE_META: Record<
+  AnalysisState,
+  { label: string; tone: Tone }
+> = {
+  found: { label: "已找到", tone: "done" },
+  not_mentioned: { label: "未提及", tone: "neutral" },
+  not_applicable: { label: "不适用", tone: "neutral" },
+  failed: { label: "执行失败", tone: "failed" },
+  not_run: { label: "未执行", tone: "neutral" },
+};
+
+export const ADDENDUM_DECISION_META: Record<
+  AddendumDecision,
+  { label: string; tone: Tone }
+> = {
+  adopt_revised: { label: "以补遗为准", tone: "done" },
+  keep_original: { label: "保留原文", tone: "neutral" },
+  pending: { label: "待确认", tone: "pending" },
+};
+
+export const TASK_STATUS_META: Record<
+  TaskStatus,
+  { label: string; tone: Tone }
+> = {
+  running: { label: "运行中", tone: "running" },
+  queued: { label: "排队中", tone: "neutral" },
+  paused: { label: "已暂停", tone: "stale" },
+  failed: { label: "失败", tone: "failed" },
+  succeeded: { label: "已完成", tone: "done" },
+};
+
+export const TODO_KIND_META: Record<TodoKind, { label: string; tone: Tone }> = {
+  confirm: { label: "待确认", tone: "pending" },
+  stale: { label: "待复核", tone: "stale" },
+  missing: { label: "缺必填", tone: "failed" },
+  uncertain: { label: "无法确定", tone: "stale" },
+  failed: { label: "失败任务", tone: "failed" },
+};
+
+export const NOT_AVAILABLE = "该功能尚未开放";

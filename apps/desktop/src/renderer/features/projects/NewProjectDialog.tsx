@@ -1,0 +1,122 @@
+import { WORK_MODES, type WorkMode } from "@chengtou/contracts";
+import { Info } from "lucide-react";
+import { useState } from "react";
+import { Badge } from "../../components/Badge";
+import { Button } from "../../components/Button";
+import { Dialog } from "../../components/Dialog";
+import { Field, Input } from "../../components/Input";
+import { Notice } from "../../components/Notice";
+import { cn } from "../../lib/cn";
+import { MODE_LABEL } from "../shared/labels";
+
+const MODE_DESCRIPTION: Record<WorkMode, string> = {
+  full: "按招标文件规定格式整本编制，合并技术与商务章节导出",
+  technical: "只编制技术方案，导出时套用样式模板",
+  business: "只处理报价、资信和商务响应",
+};
+
+const MODE_MILESTONE: Partial<Record<WorkMode, string>> = {
+  full: "M2 开放",
+  business: "M2 开放",
+};
+
+type NewProjectDialogProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+};
+
+export function NewProjectDialog({
+  open,
+  onOpenChange,
+}: NewProjectDialogProps) {
+  const [mode, setMode] = useState<WorkMode>("technical");
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="新建投标项目"
+      description="程序会在保存位置创建项目文件夹和项目数据库。"
+      footer={
+        <>
+          <Button onClick={() => onOpenChange(false)}>取消</Button>
+          <Button
+            variant="primary"
+            unavailable="项目创建尚未开放（工作包 M1-00-06）"
+          >
+            创建项目
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <Notice tone="info" icon={Info}>
+          当前为界面预览，可以填写表单，但还不能创建项目。
+        </Notice>
+        <Field label="项目名称">
+          <Input placeholder="例如：福州市城区智慧路灯运维服务项目（第一标段）" />
+        </Field>
+        <div>
+          <span className="mb-1.5 block text-sm font-medium text-fg">
+            工作模式
+          </span>
+          <div role="radiogroup" aria-label="工作模式" className="grid gap-2">
+            {WORK_MODES.map((value) => {
+              const milestone = MODE_MILESTONE[value];
+              const selected = mode === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  disabled={Boolean(milestone)}
+                  onClick={() => setMode(value)}
+                  className={cn(
+                    "flex items-start gap-3 rounded-md border px-3 py-2.5 text-left transition-colors",
+                    selected
+                      ? "border-accent bg-accent-soft"
+                      : "border-line-strong hover:bg-subtle",
+                    "disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:bg-transparent",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border",
+                      selected ? "border-accent" : "border-line-strong",
+                    )}
+                  >
+                    {selected && (
+                      <span className="size-2 rounded-full bg-accent" />
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-base font-medium text-fg">
+                      {MODE_LABEL[value]}
+                    </span>
+                    <span className="block text-xs text-fg-subtle">
+                      {MODE_DESCRIPTION[value]}
+                    </span>
+                  </span>
+                  {milestone && <Badge outline>{milestone}</Badge>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <Field
+          label="保存位置"
+          hint="项目文件夹可以整体复制到其他电脑继续使用。"
+        >
+          <div className="flex gap-2">
+            <Input
+              readOnly
+              value="~/Documents/投标项目"
+              className="text-fg-muted"
+            />
+            <Button unavailable="选择文件夹尚未开放">选择…</Button>
+          </div>
+        </Field>
+      </div>
+    </Dialog>
+  );
+}

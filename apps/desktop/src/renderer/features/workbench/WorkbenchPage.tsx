@@ -1,0 +1,95 @@
+import { stepsForMode, type StepKey } from "@chengtou/contracts";
+import { FolderX } from "lucide-react";
+import { useEffect } from "react";
+import { Button } from "../../components/Button";
+import { EmptyState } from "../../components/EmptyState";
+import { useWorkbench } from "../../queries/projects";
+import type { WorkbenchSnapshot } from "../../queries/viewModels";
+import { useNavigation } from "../../stores/navigation";
+import { useWorkbenchUi } from "../../stores/workbench";
+import { ProjectHeader } from "./ProjectHeader";
+import { StepBar } from "./StepBar";
+import { AnalysisStep } from "./steps/AnalysisStep";
+import { ImportStep } from "./steps/ImportStep";
+import { StepPlaceholder } from "./steps/StepPlaceholder";
+import { WorkbenchLayout } from "./WorkbenchLayout";
+
+type WorkbenchPageProps = {
+  projectId: string;
+  step?: StepKey;
+};
+
+export function WorkbenchPage({ projectId, step }: WorkbenchPageProps) {
+  const { data, isPending } = useWorkbench(projectId);
+  const navigate = useNavigation((state) => state.navigate);
+
+  useEffect(
+    () => () => useWorkbenchUi.setState(useWorkbenchUi.getInitialState(), true),
+    [],
+  );
+
+  if (isPending) return null;
+  if (!data) {
+    return (
+      <EmptyState
+        icon={FolderX}
+        title="无法打开该项目"
+        description="项目不存在，或项目文件夹已被移动。"
+        actions={
+          <Button onClick={() => navigate({ name: "projects" })}>
+            返回项目列表
+          </Button>
+        }
+        className="h-full"
+      />
+    );
+  }
+
+  const available = stepsForMode(data.project.mode);
+  const current =
+    step && available.includes(step) ? step : data.project.lastStep;
+  const goto = (next: StepKey) =>
+    navigate({ name: "workbench", projectId, step: next });
+
+  return (
+    <WorkbenchLayout
+      data={data}
+      header={(panes) => (
+        <ProjectHeader
+          project={data.project}
+          savedAt={data.savedAt}
+          panes={panes}
+        />
+      )}
+      stepBar={
+        <StepBar
+          mode={data.project.mode}
+          steps={data.project.steps}
+          current={current}
+          onSelect={goto}
+        />
+      }
+      onLocate={goto}
+    >
+      <StepContent step={current} data={data} />
+    </WorkbenchLayout>
+  );
+}
+
+function StepContent({
+  step,
+  data,
+}: {
+  step: StepKey;
+  data: WorkbenchSnapshot;
+}) {
+  const status = data.project.steps[step] ?? "not_started";
+  switch (step) {
+    case "import":
+      return <ImportStep data={data} status={status} />;
+    case "analysis":
+      return <AnalysisStep data={data} status={status} />;
+    default:
+      return <StepPlaceholder step={step} status={status} />;
+  }
+}

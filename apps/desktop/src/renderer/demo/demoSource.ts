@@ -1,0 +1,29 @@
+import type { UiDataSource } from "../queries/dataSource";
+import { analysis, scoreItems } from "./analysis";
+import { projects, STREETLIGHT } from "./projects";
+import { addenda, bidScopeProvenance, bidScopes, sources } from "./sources";
+import { aiCalls, outline, tasks, todos } from "./workbench";
+
+/** 只有智慧路灯项目带完整工作台数据，其余演示项目打开后展示空工作台。 */
+export const demoSource: UiDataSource = {
+  listProjects: async () => projects,
+  getWorkbench: async (projectId) => {
+    const project = projects.find((item) => item.id === projectId);
+    if (!project) return null;
+    const full = project.id === STREETLIGHT;
+    return {
+      project,
+      savedAt: "2026-12-09T08:31:00+08:00",
+      outline: full ? outline : [],
+      sources: full ? sources : [],
+      bidScopes: full ? bidScopes : [],
+      bidScopeProvenance: full ? bidScopeProvenance : undefined,
+      addenda: full ? addenda : [],
+      analysis: full ? analysis : [],
+      scoreItems: full ? scoreItems : [],
+      tasks: full ? tasks : [],
+      todos: full ? todos : [],
+      aiCalls: full ? aiCalls : [],
+    };
+  },
+};

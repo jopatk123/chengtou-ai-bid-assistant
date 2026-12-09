@@ -1,0 +1,115 @@
+import { FolderOpen, Plus } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Button } from "../../components/Button";
+import { EmptyState } from "../../components/EmptyState";
+import { SearchInput } from "../../components/Input";
+import { Logo } from "../../components/Logo";
+import { Segmented } from "../../components/Tabs";
+import { useProjects } from "../../queries/projects";
+import type { ProjectSummary } from "../../queries/viewModels";
+import { NOT_AVAILABLE } from "../shared/labels";
+import { PageHeader } from "../shared/PageHeader";
+import { NewProjectDialog } from "./NewProjectDialog";
+import { ProjectStats } from "./ProjectStats";
+import { ProjectTable } from "./ProjectTable";
+
+type Filter = "active" | "archived" | "all";
+
+const FILTERS = [
+  { value: "active", label: "进行中" },
+  { value: "archived", label: "已归档" },
+  { value: "all", label: "全部" },
+] as const;
+
+function matches(project: ProjectSummary, filter: Filter, keyword: string) {
+  if (filter === "active" && project.archived) return false;
+  if (filter === "archived" && !project.archived) return false;
+  if (!keyword) return true;
+  return [project.name, project.tenderNo, project.purchaser].some((text) =>
+    text.includes(keyword),
+  );
+}
+
+export function ProjectListPage() {
+  const { data: projects = [], isPending } = useProjects();
+  const [filter, setFilter] = useState<Filter>("active");
+  const [keyword, setKeyword] = useState("");
+  const [creating, setCreating] = useState(false);
+
+  const visible = useMemo(
+    () =>
+      projects.filter((project) => matches(project, filter, keyword.trim())),
+    [projects, filter, keyword],
+  );
+  const activeCount = projects.filter((project) => !project.archived).length;
+
+  const newProject = (
+    <Button variant="primary" icon={Plus} onClick={() => setCreating(true)}>
+      新建项目
+    </Button>
+  );
+
+  return (
+    <div className="flex h-full flex-col">
+      <PageHeader
+        leading={
+          <>
+            <Logo variant="horizontal" className="h-10 w-auto" />
+            <div className="h-9 w-px bg-line" />
+          </>
+        }
+        title="投标项目"
+        description={
+          projects.length
+            ? `共 ${projects.length} 个项目，${activeCount} 个进行中`
+            : "在本机管理投标项目，每个项目对应一个独立文件夹"
+        }
+        actions={
+          <>
+            <Button icon={FolderOpen} unavailable={NOT_AVAILABLE}>
+              打开项目文件夹
+            </Button>
+            {newProject}
+          </>
+        }
+      />
+
+      {!isPending && projects.length === 0 ? (
+        <div className="flex flex-1 items-center justify-center">
+          <EmptyState
+            illustration={
+              <Logo
+                variant="vertical"
+                className="mb-6 h-28 w-auto opacity-90"
+              />
+            }
+            title="还没有投标项目"
+            description="新建项目并导入招标文件后，助手会按「导入 → 解析 → 目录 → 事实 → 写作 → 导出」逐步完成标书。"
+            actions={newProject}
+          />
+        </div>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-auto px-6 py-5">
+          <ProjectStats projects={projects} />
+          <div className="mb-3 flex items-center gap-3">
+            <Segmented
+              label="项目筛选"
+              value={filter}
+              options={FILTERS}
+              onChange={setFilter}
+            />
+            <SearchInput
+              className="w-72"
+              placeholder="搜索项目名称、招标编号或采购人"
+              value={keyword}
+              onChange={(event) => setKeyword(event.target.value)}
+            />
+          </div>
+          <ProjectTable projects={visible} />
+        </div>
+      )}
+
+      <NewProjectDialog open={creating} onOpenChange={setCreating} />
+    </div>
+  );
+}

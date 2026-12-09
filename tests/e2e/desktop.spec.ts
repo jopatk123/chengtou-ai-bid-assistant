@@ -1,14 +1,23 @@
-import { expect, test, _electron as electron } from "@playwright/test";
+import {
+  expect,
+  test,
+  _electron as electron,
+  type ElectronApplication,
+} from "@playwright/test";
 import { resolve } from "node:path";
 
-test("桌面应用加载本地页面并正常退出", async () => {
-  const app = await electron.launch({
+async function launch(): Promise<ElectronApplication> {
+  return electron.launch({
     args: [
       resolve("apps/desktop"),
       `--user-data-dir=${test.info().outputPath("profile")}`,
     ],
     env: { ...process.env, ELECTRON_RENDERER_URL: "" },
   });
+}
+
+test("桌面应用加载本地页面并正常退出", async () => {
+  const app = await launch();
   const processHandle = app.process();
   try {
     const page = await app.firstWindow();
@@ -19,4 +28,29 @@ test("桌面应用加载本地页面并正常退出", async () => {
     await app.close();
   }
   expect(processHandle.exitCode).toBe(0);
+});
+
+test("正式构建的外壳：空项目列表、未开放入口明确不可用", async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const nav = page.getByRole("navigation", { name: "主导航" });
+
+    await expect(page.getByText("还没有投标项目")).toBeVisible();
+    await expect(nav.getByRole("button", { name: "设计规范" })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "新建投标项目" });
+    await expect(dialog).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: "创建项目" }),
+    ).toBeDisabled();
+    await page.keyboard.press("Escape");
+
+    await nav.getByRole("button", { name: "资料库" }).click();
+    await expect(page.getByText("资料库尚未开放")).toBeVisible();
+    expect(new URL(page.url()).hash).toBe("#/library");
+  } finally {
+    await app.close();
+  }
 });
