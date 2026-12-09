@@ -1,4 +1,6 @@
-import { migrateProjectTasks, resumeSampleTasks } from "./project-tasks";
+import { migrateProject } from "./project-schema";
+import { cleanUnpublishedOriginals, listSources } from "./project-sources";
+import { resumeSampleTasks } from "./project-tasks";
 import { randomUUID } from "node:crypto";
 import {
   mkdirSync,
@@ -59,7 +61,7 @@ export class ProjectStore {
         );
         for (const step of stepsForMode("technical")) addStep.run(id, step);
         db.exec("COMMIT");
-        migrateProjectTasks(db);
+        migrateProject(db);
       } finally {
         db.close();
       }
@@ -79,7 +81,7 @@ export class ProjectStore {
     const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
     try {
       const version = db.prepare("PRAGMA user_version").get()?.user_version;
-      if (version !== 1 && version !== 2)
+      if (version !== 1 && version !== 2 && version !== 3)
         throw new Error("项目数据库版本不受支持");
       const row = db
         .prepare(
@@ -115,9 +117,27 @@ export class ProjectStore {
     const project = this.read(folder, id);
     const db = new DatabaseSync(join(folder, "project.db"));
     try {
-      migrateProjectTasks(db);
+      migrateProject(db);
+      cleanUnpublishedOriginals(db, folder);
       resumeSampleTasks(db, folder);
       return project;
+    } finally {
+      db.close();
+    }
+  }
+
+  projectFolder(id: string) {
+    if (typeof id !== "string" || !projectId.test(id))
+      throw new Error("项目编号无效");
+    return join(this.root, id);
+  }
+
+  sources(id: string) {
+    const db = new DatabaseSync(join(this.projectFolder(id), "project.db"), {
+      readOnly: true,
+    });
+    try {
+      return listSources(db);
     } finally {
       db.close();
     }

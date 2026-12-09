@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { isDemoMode } from "../../../../queries/dataSource";
+import { queryClient } from "../../../../queries/projects";
 import type { StepStatus } from "@chengtou/contracts";
 import {
   AlertCircle,
@@ -42,6 +45,33 @@ export function ImportStep({
   data: WorkbenchSnapshot;
   status: StepStatus;
 }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  async function addFile() {
+    setBusy(true);
+    setMessage("");
+    try {
+      const result = await window.projects.importDocx(data.project.id);
+      if (result === "cancelled") return;
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ["workbench", data.project.id],
+        }),
+        queryClient.invalidateQueries({ queryKey: ["projects"] }),
+      ]);
+      setMessage(
+        result === "duplicate"
+          ? "项目中已有相同内容的文件。"
+          : "原件已保存，等待转换。",
+      );
+    } catch {
+      setMessage(
+        "导入失败，请确认文件可读取、项目目录可写且磁盘空间充足，再重新选择。",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   const failed = data.sources.filter((file) => file.status === "failed").length;
   const pending = data.addenda.filter(
     (item) => item.decision === "pending",
@@ -68,8 +98,13 @@ export function ImportStep({
       }
       actions={
         <>
-          <Button icon={FilePlus2} unavailable={NOT_AVAILABLE}>
-            添加文件
+          <Button
+            icon={FilePlus2}
+            onClick={addFile}
+            disabled={busy}
+            unavailable={isDemoMode ? "演示模式仅供预览" : undefined}
+          >
+            {busy ? "正在导入…" : "添加文件"}
           </Button>
           <Button
             variant="primary"
@@ -82,9 +117,14 @@ export function ImportStep({
       }
     >
       <div className="@container space-y-4 p-5">
+        {message && <p role="status">{message}</p>}
         <Section
           title="源文件"
-          description="原件复制进项目文件夹后转换为带块号的标准化原文，原件不会被修改。"
+          description={
+            isDemoMode
+              ? "原件复制进项目文件夹后转换为带块号的标准化原文，原件不会被修改。"
+              : "每次可添加一份 DOCX 招标文件，原件按内容去重保存。"
+          }
           flush
         >
           <table className="w-full table-fixed border-collapse text-left text-sm">
@@ -136,7 +176,9 @@ export function ImportStep({
                       {formatDateTime(file.importedAt)}
                     </td>
                     <td className="px-3">
-                      {file.status === "converted" ? (
+                      {file.status === "pending" ? (
+                        <Badge outline>待转换</Badge>
+                      ) : file.status === "converted" ? (
                         <Badge tone="done" dot>
                           已转换
                         </Badge>

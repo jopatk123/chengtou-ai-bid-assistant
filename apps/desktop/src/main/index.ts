@@ -1,5 +1,7 @@
+import createSourceWorker from "./source-worker?nodeWorker";
+import type { ImportResult } from "@chengtou/contracts";
 import { ProjectStore } from "./projects";
-import { app, BrowserWindow, ipcMain, nativeTheme } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme } from "electron";
 import { join } from "node:path";
 
 const WINDOW_BACKGROUND = { light: "#f2f4f5", dark: "#0f1417" } as const;
@@ -41,6 +43,26 @@ app.whenReady().then(async () => {
   ipcMain.handle("project.list", () => projects.list());
   ipcMain.handle("project.open", (_, id: string) => projects.open(id));
   ipcMain.handle("project.create", (_, name: string) => projects.create(name));
+  ipcMain.handle("source.list", (_, id: string) => projects.sources(id));
+  ipcMain.handle("source.importDocx", async (event, id: string) => {
+    const folder = projects.projectFolder(id);
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    if (!owner) throw new Error("工作台窗口已关闭");
+    const { canceled, filePaths } = await dialog.showOpenDialog(owner, {
+      title: "导入招标文件",
+      properties: ["openFile"],
+      filters: [{ name: "Word 文档", extensions: ["docx"] }],
+    });
+    if (canceled || !filePaths.length) return "cancelled";
+    return new Promise<ImportResult>((resolve, reject) => {
+      const worker = createSourceWorker({
+        workerData: { folder, file: filePaths[0] },
+      });
+      worker.once("message", resolve);
+      worker.once("error", reject);
+      worker.once("exit", () => reject(new Error("导入任务已退出")));
+    });
+  });
   await openWindow();
   app.on("activate", () => {
     if (!BrowserWindow.getAllWindows().length) void openWindow();

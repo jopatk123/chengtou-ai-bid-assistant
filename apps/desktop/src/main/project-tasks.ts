@@ -13,29 +13,6 @@ function digest(content: string | Buffer) {
   return createHash("sha256").update(content).digest("hex");
 }
 
-export function migrateProjectTasks(db: DatabaseSync) {
-  db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
-  try {
-    const version = db.prepare("PRAGMA user_version").get()?.user_version;
-    if (version === 1) {
-      db.exec(`CREATE TABLE sample_task (
-        id INTEGER PRIMARY KEY,
-        input TEXT NOT NULL,
-        input_hash TEXT UNIQUE NOT NULL,
-        artifact_path TEXT UNIQUE,
-        CHECK (artifact_path IS NULL OR length(artifact_path) > 0)
-      );
-      PRAGMA user_version=2;`);
-    } else if (version !== 2) {
-      throw new Error("项目数据库版本不受支持");
-    }
-    db.exec("COMMIT");
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
-}
-
 // 合成任务的输入在入队时冻结。每个任务只有一个发布单元，路径即已提交检查点。
 export function enqueueSampleTask(db: DatabaseSync, input: string) {
   db.prepare(

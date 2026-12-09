@@ -59,7 +59,7 @@ export type SourceFile = {
   role: "tender" | "addendum" | "clarification";
   sizeBytes: number;
   blockCount: number;
-  status: "converted" | "failed";
+  status: "pending" | "converted" | "failed";
   error?: string;
   importedAt: string;
   blocks: SourceBlock[];

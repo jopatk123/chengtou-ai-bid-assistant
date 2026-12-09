@@ -84,7 +84,7 @@ test("损坏的项目链接重新加载后仍能进入项目列表", async () =>
   }
 });
 
-test("创建技术标项目后，退出并重开同一个工作台", async () => {
+test("创建技术标、导入 DOCX 并去重，重启后从同一工作台读取原件记录", async () => {
   const name = "市政照明测试项目";
   const app = await launch();
   let workbenchUrl: string;
@@ -100,6 +100,19 @@ test("创建技术标项目后，退出并重开同一个工作台", async () =>
       page.getByRole("heading", { name, exact: true }),
     ).toBeVisible();
     workbenchUrl = page.url();
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [file],
+      });
+    }, resolve("resources/fixtures/tender.docx"));
+    const add = page.getByRole("button", { name: "添加文件" });
+    await add.click();
+    const source = page.getByRole("row").filter({ hasText: "tender.docx" });
+    await expect(source.getByText("待转换")).toBeVisible();
+    await add.click();
+    await expect(page.getByText("项目中已有相同内容的文件。")).toBeVisible();
+    await expect(source).toHaveCount(1);
     await expect(
       page.getByRole("navigation", { name: "主流程步骤" }).getByRole("button"),
     ).toHaveCount(6);
@@ -116,6 +129,12 @@ test("创建技术标项目后，退出并重开同一个工作台", async () =>
       page.getByRole("heading", { name, exact: true }),
     ).toBeVisible();
     expect(page.url()).toBe(workbenchUrl);
+    await expect(
+      page
+        .getByRole("row")
+        .filter({ hasText: "tender.docx" })
+        .getByText("待转换"),
+    ).toBeVisible();
   } finally {
     await reopened.close();
   }

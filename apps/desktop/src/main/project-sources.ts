@@ -1,0 +1,110 @@
+import { createHash, randomUUID } from "node:crypto";
+import {
+  chmodSync,
+  copyFileSync,
+  createReadStream,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from "node:fs";
+import { basename, extname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import type { ImportedDocx, ImportResult } from "@chengtou/contracts";
+
+const originals = "sources/originals";
+const stagingName = ".importing-docx";
+const ownedName = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.docx$/;
+
+export function listSources(db: DatabaseSync): ImportedDocx[] {
+  return db
+    .prepare(
+      "SELECT id, original_name, size_bytes, imported_at FROM source_file ORDER BY imported_at,id",
+    )
+    .all()
+    .map((row) => ({
+      id: String(row.id),
+      name: String(row.original_name),
+      sizeBytes: Number(row.size_bytes),
+      importedAt: String(row.imported_at),
+    }));
+}
+
+// 恢复和发布持同一项目写锁，避免把另一次导入正在发布的文件作为遗留文件删除。
+export function cleanUnpublishedOriginals(db: DatabaseSync, folder: string) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const known = new Set(
+      db
+        .prepare("SELECT stored_path FROM source_file")
+        .all()
+        .map((row) => row.stored_path),
+    );
+    for (const name of readdirSync(join(folder, originals))) {
+      const relative = originals + "/" + name;
+      if (
+        name === stagingName ||
+        (ownedName.test(name) && !known.has(relative))
+      )
+        rmSync(join(folder, relative), { force: true });
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+export async function importDocx(
+  folder: string,
+  file: string,
+): Promise<ImportResult> {
+  if (extname(file).toLowerCase() !== ".docx")
+    throw new Error("请选择 DOCX 文件");
+  const db = new DatabaseSync(join(folder, "project.db"));
+  const staging = join(folder, originals, stagingName);
+  let published: string | undefined;
+  try {
+    db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
+    try {
+      rmSync(staging, { force: true });
+      copyFileSync(file, staging);
+      const hash = createHash("sha256");
+      for await (const chunk of createReadStream(staging)) hash.update(chunk);
+      const sha = hash.digest("hex");
+      const existing = db
+        .prepare("SELECT id FROM source_file WHERE sha256=?")
+        .get(sha);
+      if (!existing) {
+        const id = randomUUID();
+        const path = originals + "/" + id + ".docx";
+        const now = new Date().toISOString();
+        const size = statSync(staging).size;
+        chmodSync(staging, 0o400);
+        renameSync(staging, join(folder, path));
+        published = join(folder, path);
+        db.prepare(
+          "INSERT INTO source_file(id,original_name,stored_path,size_bytes,sha256,imported_at) VALUES (?,?,?,?,?,?)",
+        ).run(id, basename(file), path, size, sha, now);
+        db.prepare(
+          "UPDATE step_state SET status='in_progress' WHERE step_key='import' AND status='not_started'",
+        ).run();
+        db.prepare("UPDATE project SET updated_at=?").run(now);
+      } else {
+        rmSync(staging);
+      }
+      db.exec("COMMIT");
+      return existing ? "duplicate" : "imported";
+    } catch (error) {
+      try {
+        rmSync(staging, { force: true });
+        if (published) rmSync(published, { force: true });
+      } finally {
+        db.exec("ROLLBACK");
+      }
+      throw error;
+    }
+  } finally {
+    db.close();
+  }
+}

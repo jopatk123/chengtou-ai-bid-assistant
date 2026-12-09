@@ -17,7 +17,9 @@ test("改名后进程退出：旧版本与检查点一致，重开只发布一�
     const db = new DatabaseSync(join(folder, "project.db"));
     try {
       // 还原上版数据库结构，走正式的项目打开入口升级。
-      db.exec("DROP TABLE sample_task; PRAGMA user_version=1");
+      db.exec(
+        "DROP TABLE source_file; DROP TABLE sample_task; PRAGMA user_version=1",
+      );
       expect(store.list()).toHaveLength(1);
       store.open(id);
       const versions = JSON.parse(
