@@ -83,3 +83,40 @@ test("损坏的项目链接重新加载后仍能进入项目列表", async () =>
     await app.close();
   }
 });
+
+test("创建技术标项目后，退出并重开同一个工作台", async () => {
+  const name = "市政照明测试项目";
+  const app = await launch();
+  let workbenchUrl: string;
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    const dialog = page.getByRole("dialog");
+    await dialog
+      .getByRole("textbox", { name: "项目名称" })
+      .fill("  " + name + "  ");
+    await dialog.getByRole("button", { name: "创建项目" }).click();
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+    workbenchUrl = page.url();
+    await expect(
+      page.getByRole("navigation", { name: "主流程步骤" }).getByRole("button"),
+    ).toHaveCount(6);
+  } finally {
+    await app.close();
+  }
+  const reopened = await launch();
+  try {
+    const page = await reopened.firstWindow();
+    const row = page.getByRole("row").filter({ hasText: name });
+    await expect(row).toHaveCount(1);
+    await row.click();
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+    expect(page.url()).toBe(workbenchUrl);
+  } finally {
+    await reopened.close();
+  }
+});

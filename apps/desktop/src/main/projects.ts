@@ -1,0 +1,127 @@
+import { randomUUID } from "node:crypto";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { stepsForMode, type ProjectSummary } from "@chengtou/contracts";
+
+const projectId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const folders = [
+  "sources/originals",
+  "sources/normalized",
+  "sources/working",
+  "sections/versions",
+  "sections/candidates",
+  "assets",
+  "template",
+  "exports",
+  "failures",
+  "logs/tasks",
+  "logs/ai",
+  "openxml-jobs",
+];
+
+export class ProjectStore {
+  constructor(private readonly root: string) {}
+
+  create(input: string): ProjectSummary {
+    if (typeof input !== "string" || !input.trim())
+      throw new Error("请填写项目名称");
+    const name = input.trim();
+    const id = randomUUID();
+    const now = new Date().toISOString();
+    mkdirSync(this.root, { recursive: true });
+    const staging = mkdtempSync(join(this.root, ".creating-"));
+    try {
+      for (const folder of folders)
+        mkdirSync(join(staging, folder), { recursive: true });
+      const db = new DatabaseSync(join(staging, "project.db"));
+      try {
+        db.exec(`PRAGMA journal_mode=WAL;
+          PRAGMA foreign_keys=ON;
+          PRAGMA busy_timeout=5000;
+          BEGIN;
+          CREATE TABLE project (id TEXT PRIMARY KEY, name TEXT NOT NULL, mode TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+          CREATE TABLE step_state (project_id TEXT NOT NULL REFERENCES project(id), step_key TEXT NOT NULL, status TEXT NOT NULL, PRIMARY KEY(project_id, step_key));
+          PRAGMA user_version=1;`);
+        db.prepare(
+          "INSERT INTO project VALUES (?, ?, 'technical', 'active', ?, ?)",
+        ).run(id, name, now, now);
+        const addStep = db.prepare(
+          "INSERT INTO step_state VALUES (?, ?, 'not_started')",
+        );
+        for (const step of stepsForMode("technical")) addStep.run(id, step);
+        db.exec("COMMIT");
+      } finally {
+        db.close();
+      }
+      writeFileSync(
+        join(staging, "manifest.json"),
+        JSON.stringify({ id, name, mode: "technical" }, null, 2),
+      );
+      const summary = this.read(staging, id);
+      renameSync(staging, join(this.root, id));
+      return summary;
+    } finally {
+      rmSync(staging, { recursive: true, force: true });
+    }
+  }
+
+  private read(folder: string, id: string): ProjectSummary {
+    const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
+    try {
+      if (db.prepare("PRAGMA user_version").get()?.user_version !== 1)
+        throw new Error("项目数据库版本不受支持");
+      const row = db
+        .prepare(
+          "SELECT name, mode, status, updated_at FROM project WHERE id=?",
+        )
+        .get(id);
+      if (!row || row.mode !== "technical") throw new Error("项目记录无效");
+      const steps = Object.fromEntries(
+        db
+          .prepare("SELECT step_key,status FROM step_state WHERE project_id=?")
+          .all(id)
+          .map((row) => [row.step_key, row.status]),
+      );
+      return {
+        id,
+        name: String(row.name),
+        mode: "technical",
+        archived: row.status === "archived",
+        updatedAt: String(row.updated_at),
+        steps,
+        lastStep: "import",
+        tenderNo: "",
+        purchaser: "",
+      };
+    } finally {
+      db.close();
+    }
+  }
+
+  open(id: string): ProjectSummary | null {
+    if (typeof id !== "string" || !projectId.test(id)) return null;
+    return this.read(join(this.root, id), id);
+  }
+
+  list(): ProjectSummary[] {
+    mkdirSync(this.root, { recursive: true });
+    const projects: ProjectSummary[] = [];
+    for (const entry of readdirSync(this.root, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !projectId.test(entry.name)) continue;
+      try {
+        projects.push(this.read(join(this.root, entry.name), entry.name));
+      } catch (error) {
+        console.warn("无法读取项目", entry.name, error);
+      }
+    }
+    return projects.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+}

@@ -1,4 +1,5 @@
-import { app, BrowserWindow, nativeTheme } from "electron";
+import { ProjectStore } from "./projects";
+import { app, BrowserWindow, ipcMain, nativeTheme } from "electron";
 import { join } from "node:path";
 
 const WINDOW_BACKGROUND = { light: "#f2f4f5", dark: "#0f1417" } as const;
@@ -36,6 +37,10 @@ async function openWindow() {
 }
 
 app.whenReady().then(async () => {
+  const projects = new ProjectStore(join(app.getPath("userData"), "projects"));
+  ipcMain.handle("project.list", () => projects.list());
+  ipcMain.handle("project.open", (_, id: string) => projects.open(id));
+  ipcMain.handle("project.create", (_, name: string) => projects.create(name));
   await openWindow();
   app.on("activate", () => {
     if (!BrowserWindow.getAllWindows().length) void openWindow();

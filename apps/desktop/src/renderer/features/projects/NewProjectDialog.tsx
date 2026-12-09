@@ -1,3 +1,6 @@
+import { isDemoMode } from "../../queries/dataSource";
+import { queryClient } from "../../queries/projects";
+import { useNavigation } from "../../stores/navigation";
 import { WORK_MODES, type WorkMode } from "@chengtou/contracts";
 import { Info } from "lucide-react";
 import { useState } from "react";
@@ -30,18 +33,45 @@ export function NewProjectDialog({
   onOpenChange,
 }: NewProjectDialogProps) {
   const [mode, setMode] = useState<WorkMode>("technical");
+  const [name, setName] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const navigate = useNavigation((state) => state.navigate);
+  async function create() {
+    setSaving(true);
+    setError("");
+    try {
+      const project = await window.projects.create(name.trim());
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
+      onOpenChange(false);
+      navigate({
+        name: "workbench",
+        projectId: project.id,
+        step: project.lastStep,
+      });
+    } catch {
+      setError("创建失败，请检查本机存储空间和项目目录的写入权限，再试一次。");
+      setSaving(false);
+    }
+  }
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(value) => {
+        if (!saving) onOpenChange(value);
+      }}
       title="新建投标项目"
       description="程序会在保存位置创建项目文件夹和项目数据库。"
       footer={
         <>
-          <Button onClick={() => onOpenChange(false)}>取消</Button>
+          <Button disabled={saving} onClick={() => onOpenChange(false)}>
+            取消
+          </Button>
           <Button
             variant="primary"
-            unavailable="项目创建尚未开放（工作包 M1-00-06）"
+            unavailable={isDemoMode ? "演示模式仅供预览" : undefined}
+            disabled={saving || !name.trim()}
+            onClick={create}
           >
             创建项目
           </Button>
@@ -49,11 +79,20 @@ export function NewProjectDialog({
       }
     >
       <div className="space-y-4">
-        <Notice tone="info" icon={Info}>
-          当前为界面预览，可以填写表单，但还不能创建项目。
-        </Notice>
+        {isDemoMode && (
+          <Notice tone="info" icon={Info}>
+            当前为界面预览，可以填写表单，但还不能创建项目。
+          </Notice>
+        )}
+        {error && <div role="alert">{error}</div>}
         <Field label="项目名称">
-          <Input placeholder="例如：福州市城区智慧路灯运维服务项目（第一标段）" />
+          <Input
+            aria-label="项目名称"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            disabled={saving}
+            placeholder="例如：福州市城区智慧路灯运维服务项目（第一标段）"
+          />
         </Field>
         <div>
           <span className="mb-1.5 block text-sm font-medium text-fg">
@@ -103,14 +142,11 @@ export function NewProjectDialog({
             })}
           </div>
         </div>
-        <Field
-          label="保存位置"
-          hint="项目文件夹可以整体复制到其他电脑继续使用。"
-        >
+        <Field label="保存位置" hint="每个项目使用独立文件夹保存。">
           <div className="flex gap-2">
             <Input
               readOnly
-              value="~/Documents/投标项目"
+              value="应用数据目录 / projects"
               className="text-fg-muted"
             />
             <Button unavailable="选择文件夹尚未开放">选择…</Button>

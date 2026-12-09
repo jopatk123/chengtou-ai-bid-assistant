@@ -1,2 +1,9 @@
-// 首个 IPC 契约落地后，在这里按白名单向渲染进程公开接口。
-export {};
+import { contextBridge, ipcRenderer } from "electron";
+import type { ProjectBridge } from "@chengtou/contracts";
+
+const projects: ProjectBridge = {
+  list: () => ipcRenderer.invoke("project.list"),
+  open: (id) => ipcRenderer.invoke("project.open", id),
+  create: (name) => ipcRenderer.invoke("project.create", name),
+};
+contextBridge.exposeInMainWorld("projects", projects);

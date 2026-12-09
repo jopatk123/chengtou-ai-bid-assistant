@@ -31,7 +31,7 @@ function matches(project: ProjectSummary, filter: Filter, keyword: string) {
 }
 
 export function ProjectListPage() {
-  const { data: projects = [], isPending } = useProjects();
+  const { data: projects = [], isPending, isError, refetch } = useProjects();
   const [filter, setFilter] = useState<Filter>("active");
   const [keyword, setKeyword] = useState("");
   const [creating, setCreating] = useState(false);
@@ -74,7 +74,12 @@ export function ProjectListPage() {
         }
       />
 
-      {!isPending && projects.length === 0 ? (
+      {isError ? (
+        <EmptyState
+          title="无法读取项目列表"
+          actions={<Button onClick={() => void refetch()}>重试</Button>}
+        />
+      ) : !isPending && projects.length === 0 ? (
         <div className="flex flex-1 items-center justify-center">
           <EmptyState
             illustration={
@@ -109,7 +114,7 @@ export function ProjectListPage() {
         </div>
       )}
 
-      <NewProjectDialog open={creating} onOpenChange={setCreating} />
+      {creating && <NewProjectDialog open onOpenChange={setCreating} />}
     </div>
   );
 }

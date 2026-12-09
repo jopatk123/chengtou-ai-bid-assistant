@@ -72,7 +72,9 @@ export function ProjectTable({ projects }: { projects: ProjectSummary[] }) {
                 </div>
                 <div className="mt-0.5 truncate text-xs text-fg-subtle">
                   <span className="font-mono">{project.tenderNo}</span>
-                  <span className="mx-1.5">·</span>
+                  {project.tenderNo && project.purchaser && (
+                    <span className="mx-1.5">·</span>
+                  )}
                   {project.purchaser}
                 </div>
               </td>

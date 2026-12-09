@@ -20,9 +20,26 @@ export type UiDataSource = {
   getSettings(): Promise<AppSettings | null>;
 };
 
-const emptySource: UiDataSource = {
-  listProjects: async () => [],
-  getWorkbench: async () => null,
+const localSource: UiDataSource = {
+  listProjects: () => window.projects.list(),
+  async getWorkbench(id) {
+    const project = await window.projects.open(id);
+    return (
+      project && {
+        project,
+        savedAt: project.updatedAt,
+        outline: [],
+        sources: [],
+        bidScopes: [],
+        addenda: [],
+        analysis: [],
+        scoreItems: [],
+        tasks: [],
+        todos: [],
+        aiCalls: [],
+      }
+    );
+  },
   getOutlineReview: async () => null,
   getFacts: async () => null,
   getChapter: async () => null,
@@ -37,10 +54,10 @@ export const isDemoMode = import.meta.env.MODE === "demo";
 
 let pending: Promise<UiDataSource> | undefined;
 
-/** 演示模式（`--mode demo`）加载本地演示数据；正式构建不含演示数据，接入 IPC 前一律返回空。 */
+/** 演示模式（`--mode demo`）加载本地演示数据；正式构建不含演示数据，项目由主进程读取。 */
 export function dataSource(): Promise<UiDataSource> {
   pending ??= isDemoMode
     ? import("../demo/demoSource").then((module) => module.demoSource)
-    : Promise.resolve(emptySource);
+    : Promise.resolve(localSource);
   return pending;
 }

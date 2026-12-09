@@ -44,7 +44,9 @@ export function ProjectHeader({ project, savedAt, panes }: ProjectHeaderProps) {
         </div>
         <div className="truncate text-2xs text-fg-subtle">
           <span className="font-mono">{project.tenderNo}</span>
-          <span className="mx-1.5">·</span>
+          {project.tenderNo && project.purchaser && (
+            <span className="mx-1.5">·</span>
+          )}
           {project.purchaser}
         </div>
       </div>

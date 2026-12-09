@@ -1,24 +1,5 @@
-import type { StepKey, StepStatus, WorkMode } from "@chengtou/contracts";
-
-/*
- * 渲染层视图模型。对应的 IPC 契约落地后，由 packages/contracts 的类型替换，
- * 字段命名尽量与功能需求 §3 的数据实体保持一致。
- */
-
-export type StepStates = Partial<Record<StepKey, StepStatus>>;
-
-export type ProjectSummary = {
-  id: string;
-  name: string;
-  tenderNo: string;
-  purchaser: string;
-  mode: WorkMode;
-  steps: StepStates;
-  lastStep: StepKey;
-  archived: boolean;
-  updatedAt: string;
-  bidDeadline?: string;
-};
+import type { ProjectSummary, StepKey } from "@chengtou/contracts";
+export type { ProjectSummary, StepStates } from "@chengtou/contracts";
 
 export type SourceTarget = {
   fileId: string;
