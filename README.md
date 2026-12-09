@@ -2,7 +2,7 @@
 
 本地单用户桌面工具：读取招标文件，组织目录和事实，生成技术正文与商务表单，导出可在 Word/WPS 中继续编辑的投标文件。
 
-当前已有工程检查工具和界面外壳：项目列表、工作台布局（步骤条、目录树、原文与评分参考栏、任务底栏）与设计规范页。外壳不接业务，尚未实现的操作一律置灰，悬停时说明开放的里程碑。业务模块按[架构目录](docs/02-架构与技术路线.md#51-目录结构)预留，空目录用 `.gitkeep` 跟踪。下一步是实现项目的创建与重开，再验证任务中断恢复。
+当前已有工程检查工具和界面外壳：项目列表；工作台的导入、招标分析、目录、项目事实、写作、导出各步骤（投标模版步骤属 M2，暂为占位）；资料库、任务中心、设置与设计规范页。外壳不接业务，正式构建下各页显示空状态，尚未实现的操作一律置灰，悬停时说明所属工作包；`npm run dev:demo` 可看到填充演示数据的完整界面。业务模块按[架构目录](docs/02-架构与技术路线.md#51-目录结构)预留，空目录用 `.gitkeep` 跟踪。下一步是实现项目的创建与重开，再验证任务中断恢复。
 
 ## 本地开发
 
@@ -20,7 +20,7 @@ npm run dev
 | `npm run dev:demo` | 以演示模式启动，界面填充 `renderer/demo/` 的虚构项目，用于看界面和调样式 |
 | `npm run build` | 将 main、preload、renderer 构建到 `apps/desktop/out/` |
 | `npm run ui:capture` | 构建演示版并截取主要页面的浅色、深色截图到 `test-results/ui-screens/` |
-| `npm test` / `npm run test:integration` | 分别执行 `tests/unit/`、`tests/integration/` 下的 `*.test.ts`，骨架阶段允许空套件 |
+| `npm test` / `npm run test:integration` | 分别执行 `tests/unit/`、`tests/integration/` 下的 `*.test.ts`；渲染层纯函数的单测在 `tests/unit/renderer/`，骨架阶段允许空套件 |
 | `npm run test:e2e` | 重新构建，使用 Playwright 启动真实 Electron，验证本地页面加载、退出和外壳的空状态。需桌面图形环境 |
 
 演示数据只在 `--mode demo` 下动态加载，正式构建不包含。正式构建没有数据来源，项目列表显示空状态。
