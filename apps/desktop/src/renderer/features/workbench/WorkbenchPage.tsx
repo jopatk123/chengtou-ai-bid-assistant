@@ -10,6 +10,7 @@ import { useWorkbenchUi } from "../../stores/workbench";
 import { ProjectHeader } from "./ProjectHeader";
 import { StepBar } from "./StepBar";
 import { AnalysisStep } from "./steps/analysis/AnalysisStep";
+import { ExportStep } from "./steps/export/ExportStep";
 import { FactsStep } from "./steps/facts/FactsStep";
 import { ImportStep } from "./steps/import/ImportStep";
 import { OutlineStep } from "./steps/outline/OutlineStep";
@@ -98,6 +99,8 @@ function StepContent({
       return <FactsStep data={data} status={status} />;
     case "writing":
       return <WritingStep data={data} status={status} />;
+    case "export":
+      return <ExportStep data={data} status={status} />;
     default:
       return <StepPlaceholder step={step} status={status} />;
   }

@@ -2,6 +2,7 @@ import type { UiDataSource } from "../queries/dataSource";
 import type { OutlineNode } from "../queries/viewModels";
 import { analysis, scoreItems } from "./analysis";
 import { chapterFor, writingOverview } from "./chapters";
+import { exportState } from "./exportState";
 import { facts } from "./facts";
 import { outlineReview } from "./outlineReview";
 import { projects, STREETLIGHT } from "./projects";
@@ -40,6 +41,8 @@ export const demoSource: UiDataSource = {
   },
   getWritingOverview: async (projectId) =>
     projectId === STREETLIGHT ? writingOverview : null,
+  getExportState: async (projectId) =>
+    projectId === STREETLIGHT ? exportState : null,
 };
 
 function findLeaf(nodes: OutlineNode[], id: string): OutlineNode | undefined {

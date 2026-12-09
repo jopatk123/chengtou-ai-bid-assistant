@@ -27,6 +27,7 @@ const PAGES: { name: string; hash: string; node?: string }[] = [
     hash: "#/workbench/p-streetlight/writing",
     node: "故障响应与处置流程",
   },
+  { name: "workbench-export", hash: "#/workbench/p-streetlight/export" },
   { name: "gallery", hash: "#/gallery" },
 ];
 

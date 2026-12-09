@@ -1,0 +1,100 @@
+import type { ExportState } from "../queries/export";
+
+export const exportState: ExportState = {
+  styleTemplate: "城投技术标 · 宋体小四（内置）",
+  tocRoute: "undecided",
+  precheck: {
+    snapshotId: "snap-0009",
+    checkedAt: "2026-12-09T08:28:00+08:00",
+    issues: [
+      {
+        id: "pc-1",
+        category: "待复核章节",
+        message: "2.3 亮灯率保障措施：引用的事实「亮灯率目标」已变更",
+        blocks: "final",
+        step: "writing",
+        nodeId: "n-2-3",
+      },
+      {
+        id: "pc-2",
+        category: "待复核章节",
+        message:
+          "3.2 故障响应与处置流程：引用的事实「故障响应时限」已变更，另有未处理的 AI 候选",
+        blocks: "final",
+        step: "writing",
+        nodeId: "n-3-2",
+      },
+      {
+        id: "pc-3",
+        category: "必填内容缺失",
+        message: "4.2 数据监测与能耗分析：正文为空（上次生成失败）",
+        blocks: "final",
+        step: "writing",
+        nodeId: "n-4-2",
+      },
+      {
+        id: "pc-4",
+        category: "待填写",
+        message: "事实「高空作业车」为【待填写】，3.3、5.2 引用处将保留占位",
+        blocks: "final",
+        step: "facts",
+      },
+      {
+        id: "pc-5",
+        category: "补全值未核实",
+        message: "事实「运维班组配置」为 AI 补全值，尚未核实",
+        blocks: "final",
+        step: "facts",
+      },
+      {
+        id: "pc-6",
+        category: "图片无法嵌入",
+        message: "图 4-1 智慧照明平台架构：Mermaid 渲染失败",
+        blocks: "final",
+        step: "writing",
+        nodeId: "n-4-1",
+      },
+      {
+        id: "pc-7",
+        category: "图片无法嵌入",
+        message: "图 2-2 维护保养作业现场：尚未生成",
+        blocks: "final",
+        step: "writing",
+        nodeId: "n-2-2",
+      },
+      {
+        id: "pc-8",
+        category: "不导出章节",
+        message: "9 类似项目业绩证明：一级目录确认时未勾选，不进入本次导出",
+        blocks: "never",
+        step: "outline",
+        nodeId: "n-9",
+      },
+    ],
+  },
+  records: [
+    {
+      id: "ex-2",
+      kind: "draft",
+      snapshotId: "snap-0008",
+      status: "failed",
+      startedAt: "2026-12-08T14:02:00+08:00",
+      current: false,
+      error:
+        "Open XML 助手退出码 3：表 3-2 列宽合计超出版心宽度。已保留失败现场。",
+    },
+    {
+      id: "ex-1",
+      kind: "draft",
+      snapshotId: "snap-0006",
+      status: "succeeded",
+      startedAt: "2026-12-07T18:10:00+08:00",
+      current: false,
+      fileName: "智慧路灯运维_技术标_草稿_20261207.docx",
+      words: 18_960,
+      placeholders: 3,
+      warnings: 5,
+      pageStatus: "pending_update",
+    },
+  ],
+};

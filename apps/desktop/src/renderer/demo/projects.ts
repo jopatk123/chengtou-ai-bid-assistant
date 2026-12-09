@@ -15,7 +15,7 @@ export const projects: ProjectSummary[] = [
       outline: "completed",
       facts: "completed",
       writing: "in_progress",
-      export: "not_started",
+      export: "stale",
     },
     lastStep: "analysis",
     archived: false,
