@@ -18,7 +18,7 @@ test("改名后进程退出：旧版本与检查点一致，重开只发布一�
     try {
       // 还原上版数据库结构，走正式的项目打开入口升级。
       db.exec(
-        "DROP TRIGGER invalidate_project_info; DROP TABLE project_info_result; DROP TABLE scope_version; DROP TABLE scope_choice; DROP TABLE bid_scope; DROP TABLE source_block; DROP TABLE source_file; DROP TABLE sample_task; PRAGMA user_version=1",
+        "DROP TRIGGER invalidate_project_info; DROP TABLE analysis_result; DROP TABLE scope_version; DROP TABLE scope_choice; DROP TABLE bid_scope; DROP TABLE source_block; DROP TABLE source_file; DROP TABLE sample_task; PRAGMA user_version=1",
       );
       expect(store.list()).toHaveLength(1);
       store.open(id);

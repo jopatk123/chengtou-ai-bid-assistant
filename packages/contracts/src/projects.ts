@@ -1,3 +1,4 @@
+import type { TechnicalScoreState } from "./technical-scores";
 import type { ProjectInfoState } from "./project-info";
 import type { StepKey, StepStatus, WorkMode } from "./workflow";
 
@@ -73,6 +74,8 @@ export interface RangePreview {
 }
 
 export interface ProjectBridge {
+  technicalScores(id: string): Promise<TechnicalScoreState>;
+  runTechnicalScores(id: string, version: number): Promise<void>;
   projectInfo(id: string): Promise<ProjectInfoState>;
   runProjectInfo(id: string, scopeVersion: number): Promise<void>;
   previewRange(id: string): Promise<RangePreview>;

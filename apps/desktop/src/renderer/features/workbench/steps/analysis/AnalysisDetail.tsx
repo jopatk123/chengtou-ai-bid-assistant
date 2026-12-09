@@ -137,69 +137,86 @@ function Body({
         </div>
       );
     case "scores": {
-      const rows = body.scoreItemIds.flatMap(
-        (id) => scoreItems.find((item) => item.id === id) ?? [],
-      );
+      const rows =
+        body.items ??
+        body.scoreItemIds.flatMap(
+          (id) => scoreItems.find((item) => item.id === id) ?? [],
+        );
       const titles = numberedTitles(outline);
       return (
         <div className="overflow-x-auto">
-          <table className="selectable w-full min-w-[680px] border-collapse text-left text-sm">
-            <thead className="bg-subtle text-xs text-fg-muted">
-              <tr className="h-8">
-                <th className="w-40 border border-line px-3 font-medium">
-                  评分项
-                </th>
-                <th className="w-16 border border-line px-3 text-right font-medium">
-                  分值
-                </th>
-                <th className="border border-line px-3 font-medium">
-                  评分标准
-                </th>
-                <th className="w-32 border border-line px-3 font-medium">
-                  出处
-                </th>
-                <th className="w-44 border border-line px-3 font-medium">
-                  响应章节
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.id}>
-                  <td className="border border-line px-3 py-2 font-medium text-fg">
-                    {row.name}
-                  </td>
-                  <td className="border border-line px-3 py-2 text-right font-semibold text-accent-text tabular-nums">
-                    {row.points}
-                  </td>
-                  <td className="border border-line px-3 py-2 text-fg-muted">
-                    {row.criterion}
-                  </td>
-                  <td className="border border-line px-3 py-2">
-                    <SourceRef target={row.source} />
-                  </td>
-                  <td className="border border-line px-3 py-2 text-xs text-fg-muted">
-                    {row.mappedNodeId ? (
-                      titles.get(row.mappedNodeId)
-                    ) : row.category === "business" ? (
-                      "商务回填使用"
-                    ) : (
-                      <Badge tone="stale">未映射</Badge>
-                    )}
-                  </td>
+          {rows.length > 0 && (
+            <table
+              aria-label="解析评分项"
+              className="selectable w-full min-w-[680px] border-collapse text-left text-sm"
+            >
+              <thead className="bg-subtle text-xs text-fg-muted">
+                <tr className="h-8">
+                  <th className="w-40 border border-line px-3 font-medium">
+                    评分项
+                  </th>
+                  <th className="w-16 border border-line px-3 text-right font-medium">
+                    分值
+                  </th>
+                  <th className="border border-line px-3 font-medium">
+                    评分标准
+                  </th>
+                  <th className="w-32 border border-line px-3 font-medium">
+                    出处
+                  </th>
+                  <th className="w-44 border border-line px-3 font-medium">
+                    响应章节
+                  </th>
                 </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.id}>
+                    <td className="border border-line px-3 py-2 font-medium text-fg">
+                      {row.name}
+                    </td>
+                    <td className="border border-line px-3 py-2 text-right font-semibold text-accent-text tabular-nums">
+                      {row.points}
+                    </td>
+                    <td className="border border-line px-3 py-2 text-fg-muted">
+                      {row.criterion}
+                    </td>
+                    <td className="border border-line px-3 py-2">
+                      <SourceRef target={row.source} />
+                    </td>
+                    <td className="border border-line px-3 py-2 text-xs text-fg-muted">
+                      {row.mappedNodeId ? (
+                        titles.get(row.mappedNodeId)
+                      ) : row.category === "business" ? (
+                        "商务回填使用"
+                      ) : (
+                        <Badge tone="stale">未映射</Badge>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                <tr className="bg-subtle">
+                  <td className="border border-line px-3 py-1.5 text-xs text-fg-muted">
+                    合计
+                  </td>
+                  <td className="border border-line px-3 py-1.5 text-right font-semibold tabular-nums">
+                    {rows.reduce((sum, row) => sum + row.points, 0)}
+                  </td>
+                  <td colSpan={3} className="border border-line" />
+                </tr>
+              </tbody>
+            </table>
+          )}
+          {Boolean(body.rules?.length) && (
+            <section className="mt-3 space-y-2">
+              <h4 className="text-sm font-semibold">通用评分说明</h4>
+              {body.rules?.map((rule, index) => (
+                <p key={index} className="text-sm">
+                  {rule.text} <SourceRef target={rule.source} />
+                </p>
               ))}
-              <tr className="bg-subtle">
-                <td className="border border-line px-3 py-1.5 text-xs text-fg-muted">
-                  合计
-                </td>
-                <td className="border border-line px-3 py-1.5 text-right font-semibold tabular-nums">
-                  {rows.reduce((sum, row) => sum + row.points, 0)}
-                </td>
-                <td colSpan={3} className="border border-line" />
-              </tr>
-            </tbody>
-          </table>
+            </section>
+          )}
         </div>
       );
     }

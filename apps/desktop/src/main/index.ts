@@ -1,3 +1,4 @@
+import { technicalScores, runTechnicalScores } from "./technical-scores";
 import { projectInfo, runProjectInfo } from "./project-info";
 import { previewRange, confirmRange } from "./working-range";
 import { projectScopes, confirmScope } from "./bid-scopes";
@@ -64,6 +65,14 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle("project.confirmImport", (_, id: string, token: string) =>
     confirmRange(projects.projectFolder(id), token),
+  );
+  ipcMain.handle("analysis.technicalScores", (_, id: string) =>
+    technicalScores(projects.projectFolder(id)),
+  );
+  ipcMain.handle(
+    "analysis.runTechnicalScores",
+    (_, id: string, version: number) =>
+      runTechnicalScores(projects.projectFolder(id), version),
   );
   ipcMain.handle("analysis.projectInfo", (_, id: string) =>
     projectInfo(projects.projectFolder(id)),

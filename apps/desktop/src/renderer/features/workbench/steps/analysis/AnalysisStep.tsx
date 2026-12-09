@@ -33,7 +33,18 @@ export function AnalysisStep({
   data: WorkbenchSnapshot;
   status: StepStatus;
 }) {
-  const info = data.projectInfo;
+  const items = data.analysis;
+  const [selectedKey, setSelectedKey] = useState(items[0]?.key);
+  const scoring = selectedKey === "techRequirements";
+  const info = scoring ? data.technicalScores : data.projectInfo;
+  const isStale = (item: AnalysisItem) => {
+    const analysis =
+      item.key === "techRequirements" ? data.technicalScores : data.projectInfo;
+    return Boolean(
+      analysis?.result &&
+      analysis.lockedVersion !== analysis.result.scopeVersion,
+    );
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const stale = Boolean(
@@ -44,7 +55,10 @@ export function AnalysisStep({
     setBusy(true);
     setError("");
     try {
-      await window.projects.runProjectInfo(data.project.id, info.lockedVersion);
+      const execute = scoring
+        ? window.projects.runTechnicalScores
+        : window.projects.runProjectInfo;
+      await execute(data.project.id, info.lockedVersion);
     } catch {
       setError("执行未完成，请核对当前锁定范围后重试。");
     } finally {
@@ -60,8 +74,6 @@ export function AnalysisStep({
       }
     }
   }
-  const items = data.analysis;
-  const [selectedKey, setSelectedKey] = useState(items[0]?.key);
   const selected = items.find((item) => item.key === selectedKey);
   const required = items.filter((item) => item.required);
   const optional = items.filter((item) => !item.required);
@@ -76,7 +88,7 @@ export function AnalysisStep({
         <>
           <Metric
             label="必选项"
-            value={`${stale ? 0 : required.filter(settled).length}/${info ? 6 : required.length}`}
+            value={`${required.filter((item) => settled(item) && !isStale(item)).length}/${info ? 6 : required.length}`}
           />
           <Metric
             label="可选项"
@@ -162,7 +174,9 @@ export function AnalysisStep({
           <div className="min-w-0 flex-1 overflow-auto p-5">
             {info && (
               <p className="mb-3 text-sm text-fg-muted">
-                本地按原文明示字段提取项目信息。
+                {scoring
+                  ? "本地按技术评分表逐行提取，出处保留表格行号。"
+                  : "本地按原文明示字段提取项目信息。"}
                 {info.result &&
                   `结果 V${info.result.version} · 投标范围 V${info.result.scopeVersion}`}
                 {stale && " · 待复核，请按当前锁定范围重新执行。"}
@@ -186,7 +200,9 @@ export function AnalysisStep({
                         ? "正在解析…"
                         : info.result
                           ? "重新解析"
-                          : "执行项目信息解析"}
+                          : scoring
+                            ? "执行技术评分解析"
+                            : "执行项目信息解析"}
                     </Button>
                   )
                 }

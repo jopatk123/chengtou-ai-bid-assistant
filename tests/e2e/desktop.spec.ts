@@ -165,7 +165,7 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
         canceled: false,
         filePaths: [file],
       });
-    }, resolve("resources/fixtures/lots.docx"));
+    }, resolve("resources/fixtures/lot-scores.docx"));
     await page.getByRole("button", { name: "添加文件" }).click();
     const confirm = page.getByRole("button", { name: "确认所选标段" });
     const second = page.getByRole("radio", { name: "第二标段：管网维护" });
@@ -173,8 +173,8 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
     await expect(second).not.toBeChecked();
     await expect(confirm).toBeDisabled();
     await page.getByPlaceholder("按关键词搜索原文").fill("不存在的文本");
-    await page.getByRole("button", { name: "lots.docx · 块 2" }).click();
-    await expect(page.locator('[data-ordinal="2"]')).toContainText(
+    await page.getByRole("button", { name: "lot-scores.docx · 块 3" }).click();
+    await expect(page.locator('[data-ordinal="3"]')).toContainText(
       "第二标段：管网维护",
     );
     await second.check();
@@ -217,12 +217,42 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
     await expect(details).toBeVisible();
     await page.getByPlaceholder("按关键词搜索原文").fill("不存在的文本");
     await details
-      .getByRole("button", { name: "lots.docx · 第 1 代 · 块 3" })
+      .getByRole("button", { name: "lot-scores.docx · 第 1 代 · 块 4" })
       .click();
-    await expect(page.locator('[data-ordinal="3"]')).toContainText("LOT-B");
+    await expect(page.locator('[data-ordinal="4"]')).toContainText("LOT-B");
     await page.reload();
     await expect(page.locator("dd").filter({ hasText: "LOT-B" })).toBeVisible();
     await expect(page.getByText(/结果 V1 · 投标范围 V1/)).toBeVisible();
+    const selectScores = page
+      .getByRole("navigation", { name: "解析项" })
+      .getByRole("button", { name: /技术评分要求/ });
+    await selectScores.click();
+    await page.getByRole("button", { name: "执行技术评分解析" }).click();
+    const scoringTable = page.getByRole("table", { name: "解析评分项" });
+    const score = scoringTable
+      .getByRole("row")
+      .filter({ hasText: "管网维护方案" });
+    await expect(
+      score.getByRole("cell", { name: "12.5", exact: true }),
+    ).toBeVisible();
+    await expect(score).toContainText("覆盖巡检和应急修复得 12.5 分。");
+    await expect(
+      scoringTable.getByRole("row").filter({ hasText: "设备巡检方案" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", { name: "通用评分说明" }),
+    ).toBeVisible();
+    await page.getByPlaceholder("按关键词搜索原文").fill("不存在的文本");
+    await score.getByRole("button", { name: /块 5 · 行 2/ }).click();
+    await expect(page.locator('[data-ordinal="5"]')).toContainText(
+      "管网维护方案",
+    );
+    await expect(
+      page.locator('[data-ordinal="5"] tr[aria-current="true"]'),
+    ).toContainText("管网维护方案");
+    await page.reload();
+    await selectScores.click();
+    await expect(score).toBeVisible();
   } finally {
     await reopened.close();
   }

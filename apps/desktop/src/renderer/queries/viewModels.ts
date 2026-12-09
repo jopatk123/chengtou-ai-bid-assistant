@@ -6,6 +6,7 @@ export type {
 } from "@chengtou/contracts";
 
 export type SourceTarget = {
+  row?: number;
   generation?: number;
   block?: SourceBlock;
   fileId: string;
@@ -97,7 +98,12 @@ export type AnalysisBody =
       fields: { label: string; value: string | null; source?: SourceTarget }[];
     }
   | { kind: "text"; paragraphs: string[]; sources: SourceTarget[] }
-  | { kind: "scores"; scoreItemIds: string[] }
+  | {
+      kind: "scores";
+      scoreItemIds: string[];
+      items?: ScoreItem[];
+      rules?: { text: string; source: SourceTarget }[];
+    }
   | {
       kind: "risks";
       explicit: { text: string; source: SourceTarget }[];
@@ -171,6 +177,7 @@ export type WorkbenchSnapshot = {
   bidScopeProvenance?: Provenance;
   addenda: AddendumItem[];
   projectInfo?: import("@chengtou/contracts").ProjectInfoState;
+  technicalScores?: import("@chengtou/contracts").TechnicalScoreState;
   analysis: AnalysisItem[];
   scoreItems: ScoreItem[];
   tasks: TaskItem[];

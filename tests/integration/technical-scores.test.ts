@@ -1,0 +1,91 @@
+import { DatabaseSync } from "node:sqlite";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { expect, test } from "vitest";
+import { ProjectStore } from "../../apps/desktop/src/main/projects";
+import { importDocx } from "../../apps/desktop/src/main/project-sources";
+import { convertDocx } from "../../apps/desktop/src/main/source-conversion";
+import {
+  projectScopes,
+  confirmScope,
+} from "../../apps/desktop/src/main/bid-scopes";
+import {
+  confirmRange,
+  previewRange,
+} from "../../apps/desktop/src/main/working-range";
+import {
+  runProjectInfo,
+  projectInfo,
+} from "../../apps/desktop/src/main/project-info";
+import {
+  runTechnicalScores,
+  technicalScores,
+} from "../../apps/desktop/src/main/technical-scores";
+
+test("两项解析独立发布，换标段后保留旧评分并拒绝旧版本执行", async () => {
+  const root = mkdtempSync(join(tmpdir(), "bid-scores-"));
+  try {
+    const store = new ProjectStore(root),
+      project = store.create("评分"),
+      folder = store.projectFolder(project.id);
+    expect(() => runTechnicalScores(folder, 1)).toThrow();
+    const { sourceId } = await importDocx(
+      folder,
+      resolve("resources/fixtures/lot-scores.docx"),
+    );
+    await convertDocx(folder, sourceId);
+    const opts = projectScopes(folder);
+    function lock(index: number) {
+      confirmScope(folder, opts.revision, opts.candidates[index].id);
+      return confirmRange(folder, previewRange(folder).token);
+    }
+    const v1 = lock(1);
+    runProjectInfo(folder, v1);
+    const info = projectInfo(folder);
+    const previous = new DatabaseSync(join(folder, "project.db"));
+    try {
+      previous.exec(`CREATE TABLE project_info_result(version INTEGER PRIMARY KEY,scope_version INTEGER NOT NULL REFERENCES scope_version(version),fields_json TEXT NOT NULL,error TEXT,created_at TEXT NOT NULL);
+        INSERT INTO project_info_result SELECT version,scope_version,payload_json,error,created_at FROM analysis_result WHERE item_key='projectInfo';
+        DROP TABLE analysis_result; PRAGMA user_version=7;`);
+    } finally {
+      previous.close();
+    }
+    store.open(project.id);
+    expect(projectInfo(folder)).toEqual(info);
+    runTechnicalScores(folder, v1);
+    const initial = technicalScores(folder);
+    expect(initial.result?.items).toMatchObject([
+      {
+        name: "管网维护方案",
+        points: 12.5,
+        criterion: "覆盖巡检和应急修复得 12.5 分。",
+        row: 2,
+      },
+    ]);
+    expect(initial.result?.rules).toMatchObject([
+      { text: "评委独立打分。", row: 3 },
+    ]);
+    const item = initial.result!.items[0];
+    expect(initial.result!.sources[item.sourceKey]).toMatchObject({
+      fileId: sourceId,
+      generation: 1,
+      ordinal: 5,
+    });
+    runTechnicalScores(folder, v1);
+    expect(technicalScores(folder)).toEqual(initial);
+    expect(projectInfo(folder)).toEqual(info);
+    const v2 = lock(0);
+    expect(() => runTechnicalScores(folder, v1)).toThrow();
+    expect(technicalScores(folder)).toEqual({ ...initial, lockedVersion: v2 });
+    runTechnicalScores(folder, v2);
+    expect(technicalScores(folder).result?.items).toMatchObject([
+      { name: "设备巡检方案", points: 7 },
+    ]);
+    expect(store.open(project.id)?.steps.analysis).toBe("stale");
+    runProjectInfo(folder, v2);
+    expect(store.open(project.id)?.steps.analysis).toBe("in_progress");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

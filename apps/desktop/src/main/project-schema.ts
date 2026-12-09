@@ -70,7 +70,15 @@ export function migrateProject(db: DatabaseSync) {
         WHEN NEW.step_key='import' AND OLD.status='completed' AND NEW.status!='completed'
         BEGIN UPDATE step_state SET status='stale' WHERE step_key='analysis' AND status!='not_started'; END;
         PRAGMA user_version=7;`);
-    } else if (version !== 7) {
+    }
+    if (typeof version === "number" && version >= 1 && version <= 7) {
+      db.exec(`CREATE TABLE analysis_result (
+        item_key TEXT NOT NULL, version INTEGER NOT NULL,scope_version INTEGER NOT NULL REFERENCES scope_version(version),
+        payload_json TEXT NOT NULL,error TEXT,created_at TEXT NOT NULL,PRIMARY KEY(item_key,version));
+        INSERT INTO analysis_result SELECT 'projectInfo',version,scope_version,CASE WHEN error IS NULL THEN fields_json ELSE 'null' END,error,created_at FROM project_info_result;
+        DROP TABLE project_info_result;
+        PRAGMA user_version=8;`);
+    } else if (version !== 8) {
       throw new Error("项目数据库版本不受支持");
     }
     db.exec("COMMIT");

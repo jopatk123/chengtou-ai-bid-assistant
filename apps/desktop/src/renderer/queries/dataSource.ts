@@ -25,7 +25,25 @@ const localSource: UiDataSource = {
   async getWorkbench(id) {
     const project = await window.projects.open(id);
     if (!project) return null;
-    const info = await window.projects.projectInfo(id);
+    const [info, technical] = await Promise.all([
+      window.projects.projectInfo(id),
+      window.projects.technicalScores(id),
+    ]);
+    const scores = technical.result;
+    const items =
+      scores?.items.map((item) => ({
+        id: item.id,
+        category: "technical" as const,
+        name: item.name,
+        points: item.points,
+        criterion: item.criterion,
+        source: {
+          ...scores.sources[item.sourceKey],
+          row: item.row,
+          label: scores.sources[item.sourceKey].label + " · 行 " + item.row,
+        },
+      })) ?? [];
+
     const result = info.result;
     return {
       project,
@@ -41,6 +59,7 @@ const localSource: UiDataSource = {
       bidScopes: [],
       addenda: [],
       projectInfo: info,
+      technicalScores: technical,
       analysis: [
         {
           key: "projectInfo",
@@ -54,8 +73,36 @@ const localSource: UiDataSource = {
               ? { kind: "fields", fields: result.fields }
               : undefined,
         },
+        {
+          key: "techRequirements",
+          title: "技术评分要求",
+          group: "scoring",
+          required: true,
+          state: scores ? (scores.error ? "failed" : "found") : "not_run",
+          error: scores?.error,
+          body:
+            scores && !scores.error
+              ? {
+                  kind: "scores",
+                  scoreItemIds: items.map((item) => item.id),
+                  items,
+                  rules: scores.rules.map((rule) => ({
+                    text: rule.text,
+                    source: {
+                      ...scores.sources[rule.sourceKey],
+                      row: rule.row,
+                      label:
+                        scores.sources[rule.sourceKey].label +
+                        " · 行 " +
+                        rule.row,
+                    },
+                  })),
+                }
+              : undefined,
+        },
       ],
-      scoreItems: [],
+      scoreItems:
+        scores && technical.lockedVersion === scores.scopeVersion ? items : [],
       tasks: [],
       todos: [],
       aiCalls: [],

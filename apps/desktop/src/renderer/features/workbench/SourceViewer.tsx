@@ -38,8 +38,11 @@ export function SourceViewer({ files }: { files: SourceFile[] }) {
     setFileId(targetId);
     setKeyword("");
     const frame = requestAnimationFrame(() => {
+      const selector =
+        `[data-ordinal="${revealed.ordinal}"]` +
+        (revealed.row ? ` [data-row="${revealed.row}"]` : "");
       listRef.current
-        ?.querySelector(`[data-ordinal="${revealed.ordinal}"]`)
+        ?.querySelector(selector)
         ?.scrollIntoView({ block: "center", behavior: "smooth" });
     });
     return () => cancelAnimationFrame(frame);
@@ -103,6 +106,9 @@ export function SourceViewer({ files }: { files: SourceFile[] }) {
               key={block.ordinal}
               block={block}
               highlighted={block.ordinal === highlight}
+              activeRow={
+                block.ordinal === highlight ? revealed?.row : undefined
+              }
             />
           ))
         )}
@@ -117,9 +123,11 @@ export function SourceViewer({ files }: { files: SourceFile[] }) {
 function BlockRow({
   block,
   highlighted,
+  activeRow,
 }: {
   block: SourceBlock;
   highlighted: boolean;
+  activeRow?: number;
 }) {
   return (
     <div
@@ -144,6 +152,7 @@ function BlockRow({
           </p>
         ) : block.kind === "table" ? (
           <BlockTable
+            activeRow={activeRow}
             rows={
               block.rows ??
               block.text.split("\n").map((line) => line.split("|"))
@@ -159,7 +168,13 @@ function BlockRow({
   );
 }
 
-function BlockTable({ rows: [head = [], ...rows] }: { rows: string[][] }) {
+function BlockTable({
+  rows: [head = [], ...rows],
+  activeRow,
+}: {
+  rows: string[][];
+  activeRow?: number;
+}) {
   return (
     <table className="w-full border-collapse text-xs">
       <thead>
@@ -176,7 +191,16 @@ function BlockTable({ rows: [head = [], ...rows] }: { rows: string[][] }) {
       </thead>
       <tbody>
         {rows.map((row, index) => (
-          <tr key={index}>
+          <tr
+            key={index}
+            data-row={index + 2}
+            aria-current={activeRow === index + 2 ? true : undefined}
+            className={
+              activeRow === index + 2
+                ? "font-semibold outline outline-accent"
+                : undefined
+            }
+          >
             {row.map((cell, index) => (
               <td
                 key={index}

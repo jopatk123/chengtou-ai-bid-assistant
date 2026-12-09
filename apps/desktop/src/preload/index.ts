@@ -5,6 +5,9 @@ const projects: ProjectBridge = {
   previewRange: (id) => ipcRenderer.invoke("scope.previewRange", id),
   confirmRange: (id, token) =>
     ipcRenderer.invoke("project.confirmImport", id, token),
+  technicalScores: (id) => ipcRenderer.invoke("analysis.technicalScores", id),
+  runTechnicalScores: (id, version) =>
+    ipcRenderer.invoke("analysis.runTechnicalScores", id, version),
   projectInfo: (id) => ipcRenderer.invoke("analysis.projectInfo", id),
   runProjectInfo: (id, version) =>
     ipcRenderer.invoke("analysis.runProjectInfo", id, version),
