@@ -1,12 +1,15 @@
 import type { FactSheet } from "./facts";
 import type { OutlineReview } from "./outline";
 import type { ProjectSummary, WorkbenchSnapshot } from "./viewModels";
+import type { Chapter, WritingOverview } from "./writing";
 
 export type UiDataSource = {
   listProjects(): Promise<ProjectSummary[]>;
   getWorkbench(projectId: string): Promise<WorkbenchSnapshot | null>;
   getOutlineReview(projectId: string): Promise<OutlineReview | null>;
   getFacts(projectId: string): Promise<FactSheet | null>;
+  getChapter(projectId: string, nodeId: string): Promise<Chapter | null>;
+  getWritingOverview(projectId: string): Promise<WritingOverview | null>;
 };
 
 const emptySource: UiDataSource = {
@@ -14,6 +17,8 @@ const emptySource: UiDataSource = {
   getWorkbench: async () => null,
   getOutlineReview: async () => null,
   getFacts: async () => null,
+  getChapter: async () => null,
+  getWritingOverview: async () => null,
 };
 
 export const isDemoMode = import.meta.env.MODE === "demo";

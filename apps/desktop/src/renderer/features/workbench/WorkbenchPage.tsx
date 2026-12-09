@@ -14,6 +14,7 @@ import { FactsStep } from "./steps/facts/FactsStep";
 import { ImportStep } from "./steps/import/ImportStep";
 import { OutlineStep } from "./steps/outline/OutlineStep";
 import { StepPlaceholder } from "./steps/StepPlaceholder";
+import { WritingStep } from "./steps/writing/WritingStep";
 import { WorkbenchLayout } from "./WorkbenchLayout";
 
 type WorkbenchPageProps = {
@@ -95,6 +96,8 @@ function StepContent({
       return <OutlineStep data={data} status={status} />;
     case "facts":
       return <FactsStep data={data} status={status} />;
+    case "writing":
+      return <WritingStep data={data} status={status} />;
     default:
       return <StepPlaceholder step={step} status={status} />;
   }

@@ -1,5 +1,7 @@
 import type { UiDataSource } from "../queries/dataSource";
+import type { OutlineNode } from "../queries/viewModels";
 import { analysis, scoreItems } from "./analysis";
+import { chapterFor, writingOverview } from "./chapters";
 import { facts } from "./facts";
 import { outlineReview } from "./outlineReview";
 import { projects, STREETLIGHT } from "./projects";
@@ -31,4 +33,20 @@ export const demoSource: UiDataSource = {
   getOutlineReview: async (projectId) =>
     projectId === STREETLIGHT ? outlineReview : null,
   getFacts: async (projectId) => (projectId === STREETLIGHT ? facts : null),
+  getChapter: async (projectId, nodeId) => {
+    if (projectId !== STREETLIGHT) return null;
+    const node = findLeaf(outline, nodeId);
+    return node ? chapterFor(node) : null;
+  },
+  getWritingOverview: async (projectId) =>
+    projectId === STREETLIGHT ? writingOverview : null,
 };
+
+function findLeaf(nodes: OutlineNode[], id: string): OutlineNode | undefined {
+  for (const node of nodes) {
+    if (node.id === id && !node.children) return node;
+    const found = findLeaf(node.children ?? [], id);
+    if (found) return found;
+  }
+  return undefined;
+}
