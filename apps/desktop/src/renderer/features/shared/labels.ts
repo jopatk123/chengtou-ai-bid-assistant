@@ -11,6 +11,11 @@ import {
 } from "lucide-react";
 import type { Tone } from "../../components/Badge";
 import type {
+  FactGroup,
+  FactSource,
+  MissingStrategy,
+} from "../../queries/facts";
+import type {
   AddendumDecision,
   AnalysisGroup,
   AnalysisState,
@@ -127,6 +132,44 @@ export const TODO_KIND_META: Record<TodoKind, { label: string; tone: Tone }> = {
   missing: { label: "缺必填", tone: "failed" },
   uncertain: { label: "无法确定", tone: "stale" },
   failed: { label: "失败任务", tone: "failed" },
+};
+
+export const FACT_GROUP_LABEL: Record<FactGroup, string> = {
+  company: "公司信息",
+  people: "人员配置",
+  schedule: "工期与时限",
+  equipment: "设备与物资",
+  technology: "技术路线",
+  commitment: "服务承诺",
+};
+
+export const FACT_SOURCE_META: Record<
+  FactSource,
+  { label: string; tone: Tone }
+> = {
+  library: { label: "资信库", tone: "done" },
+  tender: { label: "招标文件", tone: "running" },
+  knowledge: { label: "知识库", tone: "pending" },
+  user: { label: "用户填写", tone: "neutral" },
+  ai: { label: "AI 补全", tone: "stale" },
+};
+
+export const MISSING_STRATEGY_META: Record<
+  MissingStrategy,
+  { label: string; description: string }
+> = {
+  fabricate: {
+    label: "合理补全",
+    description: "生成待确认的示例值并标明补全来源，适合内部草稿",
+  },
+  omit: {
+    label: "笼统承诺",
+    description: "保留事项，不写具体人名、时间和证书号",
+  },
+  placeholder: {
+    label: "留占位",
+    description: "缺值处写【待填写】，由用户补齐",
+  },
 };
 
 export const NOT_AVAILABLE = "该功能尚未开放";

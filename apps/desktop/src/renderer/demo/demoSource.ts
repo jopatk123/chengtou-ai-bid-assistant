@@ -1,5 +1,6 @@
 import type { UiDataSource } from "../queries/dataSource";
 import { analysis, scoreItems } from "./analysis";
+import { facts } from "./facts";
 import { outlineReview } from "./outlineReview";
 import { projects, STREETLIGHT } from "./projects";
 import { addenda, bidScopeProvenance, bidScopes, sources } from "./sources";
@@ -29,4 +30,5 @@ export const demoSource: UiDataSource = {
   },
   getOutlineReview: async (projectId) =>
     projectId === STREETLIGHT ? outlineReview : null,
+  getFacts: async (projectId) => (projectId === STREETLIGHT ? facts : null),
 };

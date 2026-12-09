@@ -122,6 +122,7 @@ export function WorkbenchLayout({
               onResize={track("right")}
             >
               <ReferencePanel
+                projectId={data.project.id}
                 sources={data.sources}
                 scoreItems={data.scoreItems}
                 outline={data.outline}

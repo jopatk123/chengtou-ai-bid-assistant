@@ -1,4 +1,4 @@
-import { BookOpenCheck, Library } from "lucide-react";
+import { Library } from "lucide-react";
 import { Badge } from "../../components/Badge";
 import { EmptyState } from "../../components/EmptyState";
 import { Tab, Tabs, TabsContent, TabsList } from "../../components/Tabs";
@@ -8,17 +8,20 @@ import type {
   SourceFile,
 } from "../../queries/viewModels";
 import { useWorkbenchUi, type ReferenceTab } from "../../stores/workbench";
+import { FactReferenceList } from "./FactReferenceList";
 import { numberedTitles } from "./outline";
 import { SourceRef } from "./SourceRef";
 import { SourceViewer } from "./SourceViewer";
 
 type ReferencePanelProps = {
+  projectId: string;
   sources: SourceFile[];
   scoreItems: ScoreItem[];
   outline: OutlineNode[];
 };
 
 export function ReferencePanel({
+  projectId,
   sources,
   scoreItems,
   outline,
@@ -45,12 +48,8 @@ export function ReferencePanel({
       <TabsContent value="scores" className="min-h-0 flex-1 overflow-auto">
         <ScoreList items={scoreItems} outline={outline} />
       </TabsContent>
-      <TabsContent value="facts" className="flex-1">
-        <EmptyState
-          icon={BookOpenCheck}
-          title="项目事实视图尚未开放"
-          description="将按当前章节列出引用的事实及其来源。"
-        />
+      <TabsContent value="facts" className="min-h-0 flex-1 overflow-auto">
+        <FactReferenceList projectId={projectId} outline={outline} />
       </TabsContent>
       <TabsContent value="knowledge" className="flex-1">
         <EmptyState
