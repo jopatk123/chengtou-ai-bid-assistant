@@ -5,177 +5,160 @@ import type {
   TodoItem,
 } from "../queries/viewModels";
 
+type Leaf = Omit<OutlineNode, "children">;
+
+const leaf = (
+  id: string,
+  title: string,
+  status: OutlineNode["status"],
+  targetWords: number,
+  extra: Partial<Leaf> = {},
+): OutlineNode => ({ id, title, mode: "ai", status, targetWords, ...extra });
+
+const chapter = (
+  node: Omit<OutlineNode, "children" | "included"> & { included?: boolean },
+  children: OutlineNode[] = [],
+): OutlineNode => ({
+  included: true,
+  ...node,
+  ...(children.length ? { children } : {}),
+});
+
 export const outline: OutlineNode[] = [
-  {
-    id: "n-1",
-    title: "项目理解与需求分析",
-    mode: "ai",
-    status: "draft",
-    children: [
-      {
-        id: "n-1-1",
-        title: "项目概况与服务范围",
-        mode: "ai",
-        status: "draft",
-        words: 1860,
-      },
-      {
-        id: "n-1-2",
-        title: "路灯设施现状分析",
-        mode: "ai",
-        status: "edited",
+  chapter(
+    {
+      id: "n-1",
+      title: "项目理解与需求分析",
+      mode: "ai",
+      status: "draft",
+      attribute: "technical",
+    },
+    [
+      leaf("n-1-1", "项目概况与服务范围", "draft", 1800, { words: 1860 }),
+      leaf("n-1-2", "路灯设施现状分析", "edited", 2400, {
         words: 2410,
-      },
-      {
-        id: "n-1-3",
-        title: "服务重点与难点分析",
-        mode: "ai",
-        status: "draft",
-        words: 2130,
-      },
+        requirement:
+          "结合招标文件附件的设施清单，按区域说明灯杆、灯具、配电箱数量与老化情况。",
+      }),
+      leaf("n-1-3", "服务重点与难点分析", "draft", 2200, { words: 2130 }),
     ],
-  },
-  {
-    id: "n-2",
-    title: "运维服务方案",
-    mode: "ai",
-    status: "stale",
-    scoreItemIds: ["s-1"],
-    children: [
-      {
-        id: "n-2-1",
-        title: "运维管理体系",
-        mode: "ai",
-        status: "edited",
-        words: 3020,
-      },
-      {
-        id: "n-2-2",
-        title: "日常维护保养方案",
-        mode: "ai",
-        status: "draft",
-        words: 2780,
-      },
-      {
-        id: "n-2-3",
-        title: "亮灯率保障措施",
-        mode: "ai",
-        status: "stale",
+  ),
+  chapter(
+    {
+      id: "n-2",
+      title: "运维服务方案",
+      mode: "ai",
+      status: "stale",
+      attribute: "technical",
+      scoreItemIds: ["s-1"],
+    },
+    [
+      leaf("n-2-1", "运维管理体系", "edited", 3000, { words: 3020 }),
+      leaf("n-2-2", "日常维护保养方案", "draft", 2800, { words: 2780 }),
+      leaf("n-2-3", "亮灯率保障措施", "stale", 2000, {
         words: 1950,
-      },
+        requirement: "主干道亮灯率不低于 98%、次干道不低于 96%，写明考核口径。",
+      }),
     ],
-  },
-  {
-    id: "n-3",
-    title: "巡查与故障处置",
-    mode: "ai",
-    status: "stale",
-    scoreItemIds: ["s-2"],
-    children: [
-      {
-        id: "n-3-1",
-        title: "巡查制度与频次",
-        mode: "ai",
-        status: "draft",
-        words: 1680,
-      },
-      {
-        id: "n-3-2",
-        title: "故障响应与处置流程",
-        mode: "ai",
-        status: "stale",
+  ),
+  chapter(
+    {
+      id: "n-3",
+      title: "巡查与故障处置",
+      mode: "ai",
+      status: "stale",
+      attribute: "technical",
+      scoreItemIds: ["s-2"],
+    },
+    [
+      leaf("n-3-1", "巡查制度与频次", "draft", 1800, { words: 1680 }),
+      leaf("n-3-2", "故障响应与处置流程", "stale", 2200, {
         words: 2240,
-      },
-      {
-        id: "n-3-3",
-        title: "故障处置技术措施",
-        mode: "ai",
-        status: "not_started",
-      },
+        requirement:
+          "按故障等级说明响应、到场、修复时限，附处置流程图；时限以项目事实为准。",
+      }),
+      leaf("n-3-3", "故障处置技术措施", "not_started", 2000),
     ],
-  },
-  {
-    id: "n-4",
-    title: "智慧照明平台运维",
-    mode: "ai",
-    status: "failed",
-    scoreItemIds: ["s-3"],
-    children: [
-      {
-        id: "n-4-1",
-        title: "平台架构与运维内容",
-        mode: "ai",
-        status: "draft",
-        words: 2050,
-      },
-      {
-        id: "n-4-2",
-        title: "数据监测与能耗分析",
-        mode: "ai",
-        status: "failed",
-      },
+  ),
+  chapter(
+    {
+      id: "n-4",
+      title: "智慧照明平台运维",
+      mode: "ai",
+      status: "failed",
+      attribute: "technical",
+      scoreItemIds: ["s-3"],
+    },
+    [
+      leaf("n-4-1", "平台架构与运维内容", "draft", 2000, { words: 2050 }),
+      leaf("n-4-2", "数据监测与能耗分析", "failed", 2000),
     ],
-  },
-  {
-    id: "n-5",
-    title: "应急保障方案",
-    mode: "ai",
-    status: "not_started",
-    scoreItemIds: ["s-4"],
-    children: [
-      { id: "n-5-1", title: "应急组织机构", mode: "ai", status: "not_started" },
-      {
-        id: "n-5-2",
-        title: "台风暴雨应急预案",
-        mode: "ai",
-        status: "not_started",
-      },
-      {
-        id: "n-5-3",
-        title: "重大活动照明保障",
-        mode: "ai",
-        status: "not_started",
-      },
+  ),
+  chapter(
+    {
+      id: "n-5",
+      title: "应急保障方案",
+      mode: "ai",
+      status: "not_started",
+      attribute: "technical",
+      scoreItemIds: ["s-4"],
+    },
+    [
+      leaf("n-5-1", "应急组织机构", "not_started", 1200),
+      leaf("n-5-2", "台风暴雨应急预案", "not_started", 1800),
+      leaf("n-5-3", "重大活动照明保障", "not_started", 1500),
     ],
-  },
-  {
-    id: "n-6",
-    title: "人员配置与组织架构",
-    mode: "ai",
-    status: "draft",
-    scoreItemIds: ["s-5"],
-    children: [
-      {
-        id: "n-6-1",
-        title: "项目组织机构",
-        mode: "ai",
-        status: "draft",
-        words: 1320,
-      },
+  ),
+  chapter(
+    {
+      id: "n-6",
+      title: "人员配置与组织架构",
+      mode: "ai",
+      status: "draft",
+      attribute: "technical",
+      scoreItemIds: ["s-5"],
+    },
+    [
+      leaf("n-6-1", "项目组织机构", "draft", 1400, { words: 1320 }),
       {
         id: "n-6-2",
         title: "主要人员配置表",
         mode: "manual",
         status: "not_started",
+        requirement: "按资信库员工填写，附证书编号；不由 AI 生成。",
       },
     ],
-  },
-  {
-    id: "n-7",
-    title: "安全文明施工与环保措施",
-    mode: "ai",
+  ),
+  chapter(
+    {
+      id: "n-7",
+      title: "安全文明施工与环保措施",
+      mode: "ai",
+      status: "not_started",
+      attribute: "technical",
+      scoreItemIds: ["s-6"],
+    },
+    [
+      leaf("n-7-1", "安全生产管理", "not_started", 1500),
+      leaf("n-7-2", "文明施工与环境保护", "not_started", 1200),
+    ],
+  ),
+  chapter({
+    id: "n-8",
+    title: "技术偏离表",
+    mode: "rule",
     status: "not_started",
-    scoreItemIds: ["s-6"],
-    children: [
-      { id: "n-7-1", title: "安全生产管理", mode: "ai", status: "not_started" },
-      {
-        id: "n-7-2",
-        title: "文明施工与环境保护",
-        mode: "ai",
-        status: "not_started",
-      },
-    ],
-  },
+    attribute: "technical",
+    requirement: "按招标文件第六章格式逐条响应技术要求，无偏离写「无偏离」。",
+  }),
+  chapter({
+    id: "n-9",
+    title: "类似项目业绩证明",
+    mode: "manual",
+    status: "not_started",
+    attribute: "performance",
+    included: false,
+  }),
 ];
 
 export const tasks: TaskItem[] = [

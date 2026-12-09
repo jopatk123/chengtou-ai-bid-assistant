@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatRoute,
   parseRoute,
-} from "../../apps/desktop/src/renderer/app/routes";
+} from "../../../apps/desktop/src/renderer/app/routes";
 
 describe("渲染层路由", () => {
   it("空地址与未知地址回到项目列表", () => {

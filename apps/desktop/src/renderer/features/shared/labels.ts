@@ -14,6 +14,7 @@ import type {
   AddendumDecision,
   AnalysisGroup,
   AnalysisState,
+  ChapterAttribute,
   ContentMode,
   OutlineNodeStatus,
   TaskStatus,
@@ -70,6 +71,16 @@ export const CONTENT_MODE_LABEL: Record<ContentMode, string> = {
   other: "其他",
 };
 
+export const CHAPTER_ATTRIBUTE_LABEL: Record<ChapterAttribute, string> = {
+  general: "通用",
+  business: "商务资信",
+  technical: "技术",
+  pricing: "报价",
+  performance: "业绩",
+  toc: "目录",
+  other: "其他",
+};
+
 export const ANALYSIS_GROUP_LABEL: Record<AnalysisGroup, string> = {
   project: "项目基本情况",
   time: "时间与保证金",
@@ -119,3 +130,7 @@ export const TODO_KIND_META: Record<TodoKind, { label: string; tone: Tone }> = {
 };
 
 export const NOT_AVAILABLE = "该功能尚未开放";
+
+/** 未实现操作的置灰说明，指明计划实现它的工作包（实施路线图 §4.2）。 */
+export const notYet = (workPackage: string) =>
+  `该功能尚未开放（工作包 ${workPackage}）`;

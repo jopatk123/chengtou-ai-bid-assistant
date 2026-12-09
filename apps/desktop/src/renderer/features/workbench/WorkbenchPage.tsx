@@ -11,6 +11,7 @@ import { ProjectHeader } from "./ProjectHeader";
 import { StepBar } from "./StepBar";
 import { AnalysisStep } from "./steps/analysis/AnalysisStep";
 import { ImportStep } from "./steps/import/ImportStep";
+import { OutlineStep } from "./steps/outline/OutlineStep";
 import { StepPlaceholder } from "./steps/StepPlaceholder";
 import { WorkbenchLayout } from "./WorkbenchLayout";
 
@@ -89,6 +90,8 @@ function StepContent({
       return <ImportStep data={data} status={status} />;
     case "analysis":
       return <AnalysisStep data={data} status={status} />;
+    case "outline":
+      return <OutlineStep data={data} status={status} />;
     default:
       return <StepPlaceholder step={step} status={status} />;
   }

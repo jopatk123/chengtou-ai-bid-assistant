@@ -3,7 +3,7 @@ import {
   daysUntil,
   formatBytes,
   formatDuration,
-} from "../../apps/desktop/src/renderer/lib/format";
+} from "../../../apps/desktop/src/renderer/lib/format";
 
 describe("界面格式化", () => {
   const now = new Date("2026-12-09T08:00:00+08:00").getTime();

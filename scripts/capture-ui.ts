@@ -7,13 +7,18 @@ import { join, resolve } from "node:path";
 
 const OUTPUT = resolve("test-results/ui-screens");
 const SIZE = { width: 1440, height: 900 };
-const PAGES = [
+/** `node`：截图前在左侧目录树中选中的章节标题。 */
+const PAGES: { name: string; hash: string; node?: string }[] = [
   { name: "projects", hash: "#/projects" },
   { name: "workbench-analysis", hash: "#/workbench/p-streetlight/analysis" },
   { name: "workbench-import", hash: "#/workbench/p-streetlight/import" },
-  { name: "workbench-outline", hash: "#/workbench/p-streetlight/outline" },
+  {
+    name: "workbench-outline",
+    hash: "#/workbench/p-streetlight/outline",
+    node: "故障响应与处置流程",
+  },
   { name: "gallery", hash: "#/gallery" },
-] as const;
+];
 
 await mkdir(OUTPUT, { recursive: true });
 const app = await electron.launch({
@@ -31,9 +36,13 @@ try {
   }, SIZE);
   for (const theme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: theme });
-    for (const { name, hash } of PAGES) {
+    for (const { name, hash, node } of PAGES) {
       await page.evaluate((next) => (window.location.hash = next), hash);
       await page.waitForTimeout(500);
+      if (node) {
+        await page.getByRole("tree").getByText(node, { exact: true }).click();
+        await page.waitForTimeout(200);
+      }
       const path = join(OUTPUT, `${name}-${theme}.png`);
       await page.screenshot({ path });
       console.log(path);

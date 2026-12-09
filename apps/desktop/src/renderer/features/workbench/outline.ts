@@ -42,3 +42,57 @@ export function filterTree(
     return children.length ? [{ ...node, children }] : [];
   });
 }
+
+export function totalTargetWords(node: OutlineNode): number {
+  return (
+    node.children?.reduce((sum, child) => sum + totalTargetWords(child), 0) ??
+    node.targetWords ??
+    0
+  );
+}
+
+export type FlatNode = {
+  node: OutlineNode;
+  number: string;
+  depth: number;
+  /** 所属一级章节是否拟导出。 */
+  included: boolean;
+};
+
+/** 按展示顺序展开目录树，`collapsed` 中的节点不展开子节点。 */
+export function flattenTree(
+  nodes: OutlineNode[],
+  collapsed: ReadonlySet<string> = new Set(),
+): FlatNode[] {
+  const rows: FlatNode[] = [];
+  const walk = (
+    list: OutlineNode[],
+    prefix: string,
+    depth: number,
+    included: boolean,
+  ) => {
+    list.forEach((node, index) => {
+      const number = prefix ? `${prefix}.${index + 1}` : `${index + 1}`;
+      const own = depth === 0 ? node.included !== false : included;
+      rows.push({ node, number, depth, included: own });
+      if (node.children && !collapsed.has(node.id)) {
+        walk(node.children, number, depth + 1, own);
+      }
+    });
+  };
+  walk(nodes, "", 0, true);
+  return rows;
+}
+
+export function findNode(
+  nodes: OutlineNode[],
+  id: string | undefined,
+): OutlineNode | undefined {
+  if (!id) return undefined;
+  for (const node of nodes) {
+    if (node.id === id) return node;
+    const found = findNode(node.children ?? [], id);
+    if (found) return found;
+  }
+  return undefined;
+}

@@ -39,13 +39,28 @@ export type ContentMode =
 export type OutlineNodeStatus =
   "not_started" | "draft" | "edited" | "stale" | "failed";
 
+/** 一级章节属性，约束可用的内容模式（功能需求 FR-OUT-02）。 */
+export type ChapterAttribute =
+  | "general"
+  | "business"
+  | "technical"
+  | "pricing"
+  | "performance"
+  | "toc"
+  | "other";
+
 export type OutlineNode = {
   id: string;
   title: string;
   mode: ContentMode;
   status: OutlineNodeStatus;
   words?: number;
+  targetWords?: number;
+  requirement?: string;
   scoreItemIds?: string[];
+  /** 仅一级章节：属性与「本次投标是否包含」。 */
+  attribute?: ChapterAttribute;
+  included?: boolean;
   children?: OutlineNode[];
 };
 
