@@ -1,11 +1,9 @@
 import { useId, useState } from "react";
 import { PencilLine } from "lucide-react";
-import type {
-  AnalysisFieldEdit,
-  InfoField,
-  PurchaserField,
-  DeliveryField,
-  SourcedPassage,
+import {
+  validScorePoints,
+  type AnalysisFieldEdit,
+  type SourcedPassage,
 } from "@chengtou/contracts";
 import { Button } from "../../../../components/Button";
 import { Dialog } from "../../../../components/Dialog";
@@ -18,7 +16,14 @@ export function AnalysisFieldEditor({
 }: {
   title: string;
   result: { version: number; scopeVersion: number } & (
-    | { fields: (InfoField | PurchaserField | DeliveryField)[] }
+    | {
+        fields: {
+          label: string;
+          value: string;
+          source: { label: string };
+          points?: boolean;
+        }[];
+      }
     | { clauses: SourcedPassage[] }
   );
   busy: boolean;
@@ -32,12 +37,16 @@ export function AnalysisFieldEditor({
     "fields" in result
       ? result.fields
       : result.clauses.map((clause, index) => ({
+          points: false,
           value: clause.text,
           source: clause.source,
           label: `第 ${index + 1} 段`,
         }));
   const changed = values?.some(
     (value, index) => (passages ? value : value.trim()) !== fields[index].value,
+  );
+  const invalidPoints = values?.some(
+    (value, index) => fields[index].points && !validScorePoints(value),
   );
   async function submit() {
     if (!values) return;
@@ -79,7 +88,10 @@ export function AnalysisFieldEditor({
             <Button
               variant="primary"
               disabled={
-                busy || !changed || values?.some((value) => !value.trim())
+                busy ||
+                !changed ||
+                invalidPoints ||
+                values?.some((value) => !value.trim())
               }
               onClick={submit}
             >
@@ -117,6 +129,9 @@ export function AnalysisFieldEditor({
               </div>
             ))}
         </div>
+        {invalidPoints && (
+          <p role="alert">评分分值须为大于零的数，可填写小数。</p>
+        )}
         {error && <p role="alert">{error}</p>}
       </Dialog>
     </>

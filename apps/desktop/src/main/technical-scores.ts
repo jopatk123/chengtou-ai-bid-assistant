@@ -122,6 +122,7 @@ export function technicalScores(folder: string): TechnicalScoreState {
       ...(result.payload ?? emptyScores()),
       version: result.version,
       scopeVersion: result.scopeVersion,
+      userEdited: result.userEdited,
       manual: result.manual,
       error: result.error,
     },

@@ -127,6 +127,7 @@ const localSource: UiDataSource = {
                   })),
                 }
               : undefined,
+          userEdited: scores?.userEdited,
           ...manualFields(scores?.manual),
         },
         {

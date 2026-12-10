@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
+import { editAnalysisFields } from "../../apps/desktop/src/main/analysis-results";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { importDocx } from "../../apps/desktop/src/main/project-sources";
 import { convertDocx } from "../../apps/desktop/src/main/source-conversion";
@@ -75,10 +76,56 @@ test("两项解析独立发布，换标段后保留旧评分并拒绝旧版本�
     runTechnicalScores(folder, v1);
     expect(technicalScores(folder)).toEqual(initial);
     expect(projectInfo(folder)).toEqual(info);
+    const edit = {
+      scopeVersion: v1,
+      resultVersion: 1,
+      values: [
+        "管网维护方案（复核）",
+        "13.25",
+        "覆盖巡检和应急修复得 13.25 分。",
+        "由评委分别打分。",
+      ],
+    };
+    for (const points of ["", "0", "-2", "Infinity", "13分"]) {
+      expect(() =>
+        editAnalysisFields(folder, "techRequirements", {
+          ...edit,
+          values: [item.name, points, item.criterion, "由评委分别打分。"],
+        }),
+      ).toThrow();
+    }
+    expect(technicalScores(folder)).toEqual(initial);
+    editAnalysisFields(folder, "techRequirements", edit);
+    editAnalysisFields(folder, "techRequirements", edit);
+    new ProjectStore(root).open(project.id);
+    const edited = technicalScores(folder);
+    expect(edited.result).toMatchObject({
+      version: 2,
+      userEdited: true,
+      items: [
+        {
+          ...item,
+          name: edit.values[0],
+          points: 13.25,
+          criterion: edit.values[2],
+        },
+      ],
+      rules: [{ ...initial.result!.rules[0], text: edit.values[3] }],
+      sources: initial.result!.sources,
+    });
+    expect(() =>
+      editAnalysisFields(folder, "techRequirements", {
+        ...edit,
+        values: ["旧版本", "8", "旧标准", "旧说明"],
+      }),
+    ).toThrow("版本");
+    expect(() => runTechnicalScores(folder, v1)).toThrow("替换");
     const v2 = lock(0);
     expect(() => runTechnicalScores(folder, v1)).toThrow();
-    expect(technicalScores(folder)).toEqual({ ...initial, lockedVersion: v2 });
-    runTechnicalScores(folder, v2);
+    expect(technicalScores(folder)).toEqual({ ...edited, lockedVersion: v2 });
+    runTechnicalScores(folder, { scopeVersion: v2, pendingOnly: true });
+    expect(technicalScores(folder).result).toEqual(edited.result);
+    runTechnicalScores(folder, { scopeVersion: v2, replaceVersion: 2 });
     expect(technicalScores(folder).result?.items).toMatchObject([
       { name: "设备巡检方案", points: 7 },
     ]);

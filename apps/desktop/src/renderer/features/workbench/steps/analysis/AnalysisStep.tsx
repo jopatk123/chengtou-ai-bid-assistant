@@ -2,6 +2,7 @@ import { queryClient } from "../../../../queries/projects";
 import {
   technicalAnalysisKeys,
   editableFieldKeys,
+  scoreEditFields,
   type AnalysisConfirmation,
   type ManualConclusion,
   type TechnicalAnalysisKey,
@@ -246,7 +247,12 @@ export function AnalysisStep({
     );
   }
   const selected = items.find((item) => item.key === selectedKey);
+  const scores = data.technicalScores?.result;
   const fieldResults = {
+    techRequirements:
+      selectedKey === "techRequirements" && scores
+        ? { ...scores, fields: scoreEditFields(scores) }
+        : null,
     projectOverview: data.projectOverview?.result,
     responseFileRequirements: data.responseRequirements?.result,
     projectInfo: data.projectInfo?.result,

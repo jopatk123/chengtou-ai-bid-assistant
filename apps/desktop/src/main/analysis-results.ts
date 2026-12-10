@@ -1,3 +1,4 @@
+import { updateScoreValues } from "./score-edits";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import {
@@ -118,7 +119,8 @@ export function readAnalysis<T>(folder: string, key: ItemKey) {
             payload: manual
               ? null
               : ((value?.editedFields ?? value) as T | null),
-            userEdited: Array.isArray(value?.editedFields),
+            userEdited:
+              Array.isArray(value?.editedFields) || value?.userEdited === true,
             manual,
             error: row.error ? String(row.error) : undefined,
           }
@@ -149,7 +151,9 @@ export function runAnalysis<T>(
     const previous = latest(db, key);
     const stored = previous && JSON.parse(String(previous.payload_json));
     const protectedResult =
-      stored?.manual || Array.isArray(stored?.editedFields);
+      stored?.manual ||
+      Array.isArray(stored?.editedFields) ||
+      stored?.userEdited === true;
     if (typeof version !== "number" && "pendingOnly" in version) {
       if (version.pendingOnly !== true) throw new Error("批量执行参数无效。");
       if (
@@ -297,26 +301,16 @@ export function editAnalysisFields(
     )
       throw new Error("请核对当前锁定范围后再编辑。");
     const payload = JSON.parse(String(previous.payload_json));
-    const property =
-      key === "projectOverview" || key === "responseFileRequirements"
-        ? "text"
-        : "value";
-    const fields: Partial<Record<"text" | "value", string>>[] =
-      payload?.editedFields ?? payload;
-    const nextValues =
-      property === "text" ? values : values.map((value) => value.trim());
-    if (
-      previous.error ||
-      !Array.isArray(fields) ||
-      fields.length !== values.length
-    )
-      throw new Error("请先取得有效的字段解析结果。");
-    const unchanged = fields.every(
-      (field, index) => field[property] === nextValues[index],
-    );
+    if (previous.error || !payload || payload.manual)
+      throw new Error("请先取得有效的解析结果。");
+    const updated =
+      key === "techRequirements"
+        ? updateScoreValues(payload, values)
+        : updateFieldValues(key, payload, values);
+    const unchanged = updated === null;
     if (previous.version !== resultVersion) {
       if (
-        payload.editedFields &&
+        (payload.editedFields || payload.userEdited) &&
         previous.version === resultVersion + 1 &&
         unchanged
       )
@@ -324,13 +318,33 @@ export function editAnalysisFields(
       throw new Error("结果版本已变化，请重新核对。");
     }
     if (unchanged) return;
-    const editedFields = fields.map((field, index) => ({
-      ...field,
-      [property]: nextValues[index],
-    }));
-    publishResult(db, key, scopeVersion, previous, { editedFields }, null);
+    publishResult(db, key, scopeVersion, previous, updated, null);
     db.exec("COMMIT");
   } finally {
     db.close();
   }
+}
+
+function updateFieldValues(
+  key: EditableFieldKey,
+  payload: { editedFields?: unknown } | unknown[],
+  values: string[],
+) {
+  const property =
+    key === "projectOverview" || key === "responseFileRequirements"
+      ? "text"
+      : "value";
+  const fields = Array.isArray(payload) ? payload : payload.editedFields;
+  if (!Array.isArray(fields) || fields.length !== values.length)
+    throw new Error("请先取得有效的字段解析结果。");
+  const nextValues =
+    property === "text" ? values : values.map((value) => value.trim());
+  if (fields.every((field, index) => field[property] === nextValues[index]))
+    return null;
+  return {
+    editedFields: fields.map((field, index) => ({
+      ...field,
+      [property]: nextValues[index],
+    })),
+  };
 }

@@ -254,6 +254,30 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
     await expect(
       page.getByRole("heading", { name: "通用评分说明" }),
     ).toBeVisible();
+    await page.getByRole("button", { name: "编辑", exact: true }).click();
+    const scoreEditor = page.getByRole("dialog", { name: "编辑技术评分要求" });
+    await scoreEditor.getByLabel("评分项 1 · 分值").fill("0");
+    await expect(
+      scoreEditor.getByRole("button", { name: "保存修改" }),
+    ).toBeDisabled();
+    await scoreEditor.getByLabel("评分项 1 · 分值").fill("13.25");
+    await scoreEditor
+      .getByLabel("评分项 1 · 标准")
+      .fill("巡检和应急修复均达标得 13.25 分。");
+    await scoreEditor.getByLabel("评分说明 1").fill("由评委分别打分。");
+    await scoreEditor.getByRole("button", { name: "保存修改" }).click();
+    await expect(
+      score.getByRole("cell", { name: "13.25", exact: true }),
+    ).toBeVisible();
+    await expect(score).toContainText("巡检和应急修复均达标得 13.25 分。");
+    await page
+      .getByRole("paragraph")
+      .filter({ hasText: "由评委分别打分。" })
+      .getByRole("button", { name: /块 5 · 行 3/ })
+      .click();
+    await expect(
+      page.locator('[data-ordinal="5"] tr[aria-current="true"]'),
+    ).toContainText("评委独立打分。");
     await page.getByPlaceholder("按关键词搜索原文").fill("不存在的文本");
     await score.getByRole("button", { name: /块 5 · 行 2/ }).click();
     await expect(page.locator('[data-ordinal="5"]')).toContainText(
@@ -261,7 +285,7 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
     );
     await expect(
       page.locator('[data-ordinal="5"] tr[aria-current="true"]'),
-    ).toContainText("管网维护方案");
+    ).toContainText("覆盖巡检和应急修复得 12.5 分。");
     await page.reload();
     await selectScores.click();
     await expect(score).toBeVisible();
