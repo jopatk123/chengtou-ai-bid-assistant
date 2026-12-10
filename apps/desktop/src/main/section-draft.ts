@@ -12,15 +12,19 @@ import { readServicePeriodFromDatabase } from "./project-facts";
 
 const recipe = "local_service_period:v1";
 
-function reviewSection(db: DatabaseSync, chapterId: string) {
-  const outline = readOutlineSelectionFromDatabase(db);
+function reviewSection(
+  db: DatabaseSync,
+  chapterId: string,
+  outline = readOutlineSelectionFromDatabase(db),
+  currentPeriod?: ReturnType<typeof readServicePeriodFromDatabase>,
+) {
   if (!outline.confirmation || outline.needsReview)
     return { status: "outline_required" } as const;
   const chapter = outline.confirmation.snapshot.chapters.find(
     ({ id }) => id === chapterId,
   );
   if (!chapter) return { status: "chapter_excluded" } as const;
-  const period = readServicePeriodFromDatabase(db, outline);
+  const period = currentPeriod ?? readServicePeriodFromDatabase(db, outline);
   if (!period.confirmation || period.needsReview)
     return { status: "fact_required" } as const;
   const basisKey = createHash("sha256")
@@ -92,9 +96,11 @@ function checkChapterId(chapterId: string) {
 export function readSectionDraftFromDatabase(
   db: DatabaseSync,
   chapterId: string,
+  outline?: ReturnType<typeof readOutlineSelectionFromDatabase>,
+  period?: ReturnType<typeof readServicePeriodFromDatabase>,
 ): SectionDraftState {
   checkChapterId(chapterId);
-  const current = reviewSection(db, chapterId);
+  const current = reviewSection(db, chapterId, outline, period);
   const review: SectionDraftReview =
     current.status === "ready"
       ? {

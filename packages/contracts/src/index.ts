@@ -11,3 +11,4 @@ export * from "./purchaser";
 
 export * from "./project-facts";
 export * from "./section-draft";
+export * from "./draft-export";
