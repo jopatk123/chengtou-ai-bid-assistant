@@ -83,7 +83,9 @@ export function convertSectionMarkdown(
   const lines = input.split(/\r\n?|\n/);
   for (const [index, raw] of lines.entries()) {
     const line = index + 1;
-    const text = raw.replace(/[ \t]+$/, "");
+    let end = raw.length;
+    while (end > 0 && (raw[end - 1] === " " || raw[end - 1] === "\t")) end--;
+    const text = raw.slice(0, end);
     if (!text) {
       current = undefined;
       continue;
