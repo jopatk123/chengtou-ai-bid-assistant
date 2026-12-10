@@ -4,6 +4,10 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test } from "vitest";
 import { outlineCandidates } from "../../apps/desktop/src/main/outline-candidates";
+import {
+  readOutlineDraft,
+  saveOutlineDraft,
+} from "../../apps/desktop/src/main/outline-draft";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { importDocx } from "../../apps/desktop/src/main/project-sources";
 import { convertDocx } from "../../apps/desktop/src/main/source-conversion";
@@ -94,6 +98,36 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
       ["应急修复方案", 10, 3],
     ]);
     expect(outlineCandidates(folder, version, confirmedAt)).toEqual(candidates);
+    expect(readOutlineDraft(folder)).toBeNull();
+    const draftRequest = {
+      scopeVersion: version,
+      analysisConfirmedAt: confirmedAt,
+      candidateIds: [candidates[1].id, candidates[0].id],
+    };
+    expect(() =>
+      saveOutlineDraft(folder, {
+        ...draftRequest,
+        candidateIds: [candidates[0].id, candidates[0].id],
+      }),
+    ).toThrow("无效");
+    saveOutlineDraft(folder, { ...draftRequest, candidateIds: [] });
+    expect(readOutlineDraft(folder)?.chapters).toEqual([]);
+    saveOutlineDraft(folder, draftRequest);
+    const reopened = new ProjectStore(root);
+    reopened.open(id);
+    const savedDraft = readOutlineDraft(reopened.projectFolder(id));
+    expect(savedDraft).toMatchObject({
+      scopeVersion: version,
+      analysisConfirmedAt: confirmedAt,
+      chapters: candidates,
+      needsReview: false,
+    });
+    saveOutlineDraft(folder, draftRequest);
+    expect(readOutlineDraft(folder)).toEqual(savedDraft);
+    expect(() =>
+      saveOutlineDraft(folder, { ...draftRequest, candidateIds: ["未知章节"] }),
+    ).toThrow("候选");
+    expect(readOutlineDraft(folder)).toEqual(savedDraft);
 
     const db = new DatabaseSync(join(folder, "project.db"));
     try {
@@ -113,6 +147,11 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
       db.close();
     }
     runProjectInfo(folder, version, () => []);
+    expect(readOutlineDraft(folder)).toEqual({
+      ...savedDraft,
+      needsReview: true,
+    });
+    expect(() => saveOutlineDraft(folder, draftRequest)).toThrow("确认");
     expect(technicalScores(folder).confirmedAt).toBeUndefined();
     expect(() => outlineCandidates(folder, version, confirmedAt)).toThrow(
       "确认",

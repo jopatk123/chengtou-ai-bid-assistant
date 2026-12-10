@@ -5,3 +5,17 @@ export interface OutlineCandidate {
   title: string;
   source: InfoField["source"] & { row?: number };
 }
+
+export interface SaveOutlineDraftRequest {
+  scopeVersion: number;
+  analysisConfirmedAt: string;
+  candidateIds: string[];
+}
+
+export interface OutlineDraft {
+  scopeVersion: number;
+  analysisConfirmedAt: string;
+  chapters: OutlineCandidate[];
+  savedAt: string;
+  needsReview: boolean;
+}

@@ -48,7 +48,7 @@ test("两项解析独立发布，换标段后保留旧评分并拒绝旧版本�
     try {
       previous.exec(`CREATE TABLE project_info_result(version INTEGER PRIMARY KEY,scope_version INTEGER NOT NULL REFERENCES scope_version(version),fields_json TEXT NOT NULL,error TEXT,created_at TEXT NOT NULL);
         INSERT INTO project_info_result SELECT version,scope_version,payload_json,error,created_at FROM analysis_result WHERE item_key='projectInfo';
-        DROP TABLE analysis_confirmation; DROP TABLE analysis_result; PRAGMA user_version=7;`);
+        DROP TABLE outline_draft; DROP TABLE analysis_confirmation; DROP TABLE analysis_result; PRAGMA user_version=7;`);
     } finally {
       previous.close();
     }

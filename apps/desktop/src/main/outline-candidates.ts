@@ -75,6 +75,26 @@ export function extractOutlineCandidates(
   return candidates;
 }
 
+export function readCurrentCandidates(
+  db: DatabaseSync,
+  scopeVersion: number,
+  confirmedAt: string,
+) {
+  if (
+    !Number.isSafeInteger(scopeVersion) ||
+    !confirmedAt ||
+    lockedVersion(db) !== scopeVersion ||
+    confirmedAnalysisTime(db, scopeVersion) !== confirmedAt
+  )
+    throw new Error("请先核对并确认当前范围的解析结果。");
+  const row = db
+    .prepare("SELECT payload_json FROM scope_version WHERE version=?")
+    .get(scopeVersion)!;
+  return extractOutlineCandidates(
+    JSON.parse(String(row.payload_json)) as WorkingCopy,
+  );
+}
+
 export function outlineCandidates(
   folder: string,
   scopeVersion: number,
@@ -83,19 +103,7 @@ export function outlineCandidates(
   const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
   try {
     db.exec("BEGIN");
-    if (
-      !Number.isSafeInteger(scopeVersion) ||
-      !confirmedAt ||
-      lockedVersion(db) !== scopeVersion ||
-      confirmedAnalysisTime(db, scopeVersion) !== confirmedAt
-    )
-      throw new Error("请先核对并确认当前范围的解析结果。");
-    const row = db
-      .prepare("SELECT payload_json FROM scope_version WHERE version=?")
-      .get(scopeVersion)!;
-    return extractOutlineCandidates(
-      JSON.parse(String(row.payload_json)) as WorkingCopy,
-    );
+    return readCurrentCandidates(db, scopeVersion, confirmedAt);
   } finally {
     db.close();
   }
