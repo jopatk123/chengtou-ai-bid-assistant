@@ -1,4 +1,9 @@
 import {
+  confirmServicePeriod,
+  readServicePeriod,
+} from "../../apps/desktop/src/main/project-facts";
+import type { DeliveryField } from "@chengtou/contracts";
+import {
   confirmOutlineSelection,
   readOutlineSelection,
 } from "../../apps/desktop/src/main/outline-confirmation";
@@ -130,7 +135,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const legacy = new DatabaseSync(join(folder, "project.db"));
     try {
       legacy.exec(
-        "DROP TABLE outline_confirmation; DROP TABLE outline_score_mapping; ALTER TABLE outline_draft DROP COLUMN analysis_revision; PRAGMA user_version=10",
+        "DROP TABLE project_fact_confirmation; DROP TABLE outline_confirmation; DROP TABLE outline_score_mapping; ALTER TABLE outline_draft DROP COLUMN analysis_revision; PRAGMA user_version=10",
       );
     } finally {
       legacy.close();
@@ -173,7 +178,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const previousSchema = new DatabaseSync(join(folder, "project.db"));
     try {
       previousSchema.exec(
-        "DROP TABLE outline_confirmation; PRAGMA user_version=12",
+        "DROP TABLE project_fact_confirmation; DROP TABLE outline_confirmation; PRAGMA user_version=12",
       );
     } finally {
       previousSchema.close();
@@ -183,6 +188,41 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     expect(reviewed.blockingScoreIds).toEqual([]);
     const firstSelection = confirmOutlineSelection(folder, reviewed.reviewKey);
     expect(firstSelection.snapshot.chapters).toEqual(candidates);
+    const v13 = new DatabaseSync(join(folder, "project.db"));
+    try {
+      v13.exec("DROP TABLE project_fact_confirmation; PRAGMA user_version=13");
+    } finally {
+      v13.close();
+    }
+    reopened.open(id);
+    const fact = readServicePeriod(folder);
+    expect(fact.confirmation).toBeNull();
+    expect(fact.review).toMatchObject({
+      status: "ready",
+      fact: {
+        key: "service_period",
+        scopeVersion: version,
+        outlineConfirmationId: firstSelection.id,
+        analysisResultVersion: 1,
+        value: "自开工通知之日起十二个月",
+        source: { fileId: sourceId, generation: 1, ordinal: 6, row: 2 },
+      },
+    });
+    if (fact.review.status !== "ready") throw new Error("预期有唯一的服务期限");
+    const originalFactKey = fact.review.reviewKey;
+    expect(fact.review.fact.source).not.toHaveProperty("block");
+    expect(() => confirmServicePeriod(folder, "f".repeat(64))).toThrow(
+      "已变化",
+    );
+    const confirmedFact = confirmServicePeriod(folder, originalFactKey);
+    expect(confirmServicePeriod(folder, originalFactKey)).toEqual(
+      confirmedFact,
+    );
+    expect(readServicePeriod(reopened.projectFolder(id))).toEqual({
+      ...fact,
+      confirmation: confirmedFact,
+    });
+
     expect(firstSelection.snapshot.coverage[0].decision).toEqual(
       patch.decision,
     );
@@ -217,6 +257,13 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
       needsReview: true,
     });
     expect(excluded.review?.blockingScoreIds).toEqual([item.scoreId]);
+    expect(readServicePeriod(folder)).toEqual({
+      review: { status: "outline_required" },
+      confirmation: confirmedFact,
+      needsReview: true,
+    });
+    expect(() => confirmServicePeriod(folder, originalFactKey)).toThrow("目录");
+
     expect(() =>
       confirmOutlineSelection(folder, excluded.review!.reviewKey),
     ).toThrow("未覆盖");
@@ -250,6 +297,19 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
       readOutlineSelection(folder).review!.reviewKey,
     );
     expect(secondSelection.id).not.toBe(firstSelection.id);
+    const refreshedFact = readServicePeriod(folder);
+    expect(refreshedFact).toMatchObject({
+      confirmation: confirmedFact,
+      needsReview: true,
+      review: {
+        status: "ready",
+        fact: { outlineConfirmationId: secondSelection.id },
+      },
+    });
+    expect(() => confirmServicePeriod(folder, originalFactKey)).toThrow(
+      "已变化",
+    );
+
     expect(secondSelection.snapshot.coverage[0].decision).toEqual({
       kind: "not_applicable",
       reason: "范围说明已重新核对。",
@@ -420,3 +480,87 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test.each([
+  { label: "缺失", count: 0, expectedStatus: "not_found" },
+  { label: "多处候选", count: 2, expectedStatus: "ambiguous" },
+])(
+  "服务期限状态 $label 不会生成默认的确认值",
+  async ({ count, expectedStatus }) => {
+    const root = mkdtempSync(join(tmpdir(), "bid-fact-"));
+    try {
+      const store = new ProjectStore(root);
+      const { id } = store.create("事实核对");
+      const folder = store.projectFolder(id);
+      const { sourceId } = await importDocx(
+        folder,
+        resolve("resources/fixtures/lot-scores.docx"),
+      );
+      await convertDocx(folder, sourceId);
+      const scope = projectScopes(folder);
+      confirmScope(folder, scope.revision, scope.candidates[1].id);
+      const scopeVersion = confirmRange(folder, previewRange(folder).token);
+      for (const run of [
+        runProjectInfo,
+        runProjectOverview,
+        runPurchaser,
+        runTechnicalScores,
+        runResponseRequirements,
+      ])
+        run(folder, scopeVersion);
+      runDelivery(folder, scopeVersion);
+      const sourceFields = delivery(folder).result!.fields;
+      const [original] = sourceFields;
+      const multiple: DeliveryField[] = [
+        original,
+        { ...original, label: "服务期", value: "自验收之日起六个月" },
+      ];
+      runAnalysis(folder, "deliveryAndServiceRequirements", scopeVersion, () =>
+        count === 0 ? sourceFields.slice(1) : multiple,
+      );
+      confirmAnalysis(folder, {
+        scopeVersion,
+        versions: {
+          projectInfo: 1,
+          projectOverview: 1,
+          partAInfo: 1,
+          techRequirements: 1,
+          deliveryAndServiceRequirements: 2,
+          responseFileRequirements: 1,
+        },
+      });
+      expect(readServicePeriod(folder).review.status).toBe("outline_required");
+      const { confirmedAt, analysisRevision } = technicalScores(folder);
+      const [chapter] = outlineCandidates(folder, scopeVersion, confirmedAt!);
+      saveOutlineDraft(folder, {
+        scopeVersion,
+        analysisConfirmedAt: confirmedAt!,
+        analysisRevision: analysisRevision!,
+        candidateIds: [chapter.id],
+      });
+      const mappings = readOutlineScoreMappings(folder)!;
+      for (const item of mappings.items)
+        saveOutlineScoreMapping(folder, {
+          basisKey: mappings.basisKey,
+          scoreId: item.scoreId,
+          decision: { kind: "chapter", chapterId: chapter.id },
+        });
+      confirmOutlineSelection(
+        folder,
+        readOutlineSelection(folder).review!.reviewKey,
+      );
+      const state = readServicePeriod(folder);
+      expect(state.review.status).toBe(expectedStatus);
+      if (state.review.status === "ambiguous")
+        expect(state.review.candidates.map(({ value }) => value)).toEqual(
+          multiple.map(({ value }) => value),
+        );
+      expect(state.confirmation).toBeNull();
+      expect(() => confirmServicePeriod(folder, "a".repeat(64))).toThrow(
+        "唯一",
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);

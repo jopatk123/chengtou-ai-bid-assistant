@@ -8,3 +8,5 @@ export * from "./delivery";
 export * from "./sourced-text";
 export * from "./response-requirements";
 export * from "./purchaser";
+
+export * from "./project-facts";
