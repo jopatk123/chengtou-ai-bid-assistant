@@ -28,3 +28,15 @@ export type AnalysisRunVersion =
   | number
   | { scopeVersion: number; replaceVersion: number }
   | { scopeVersion: number; pendingOnly: true };
+
+export const editableFieldKeys = [
+  "projectInfo",
+  "partAInfo",
+  "deliveryAndServiceRequirements",
+] as const;
+export type EditableFieldKey = (typeof editableFieldKeys)[number];
+export interface AnalysisFieldEdit {
+  scopeVersion: number;
+  resultVersion: number;
+  values: string[];
+}

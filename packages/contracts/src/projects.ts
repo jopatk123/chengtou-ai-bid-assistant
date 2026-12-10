@@ -83,6 +83,11 @@ export interface RangePreview {
 }
 
 export interface ProjectBridge {
+  editAnalysisFields(
+    id: string,
+    key: import("./analysis-confirmation").EditableFieldKey,
+    edit: import("./analysis-confirmation").AnalysisFieldEdit,
+  ): Promise<void>;
   editProjectInfo(
     id: string,
     edit: import("./project-info").ProjectInfoEdit,

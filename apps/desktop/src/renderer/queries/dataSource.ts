@@ -186,6 +186,7 @@ const localSource: UiDataSource = {
             purchaser.result && !purchaser.result.error
               ? { kind: "fields", fields: purchaser.result.fields }
               : undefined,
+          userEdited: purchaser.result?.userEdited,
           ...manualFields(purchaser.result?.manual),
         },
         {
@@ -203,6 +204,7 @@ const localSource: UiDataSource = {
             delivery.result && !delivery.result.error
               ? { kind: "fields", fields: delivery.result.fields }
               : undefined,
+          userEdited: delivery.result?.userEdited,
           ...manualFields(delivery.result?.manual),
         },
       ],

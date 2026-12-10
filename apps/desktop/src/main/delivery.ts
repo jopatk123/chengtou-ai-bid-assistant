@@ -49,6 +49,7 @@ export function delivery(folder: string): DeliveryState {
     result: result && {
       version: result.version,
       scopeVersion: result.scopeVersion,
+      userEdited: result.userEdited,
       manual: result.manual,
       error: result.error,
       fields: result.payload ?? [],

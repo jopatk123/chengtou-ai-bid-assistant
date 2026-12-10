@@ -5,11 +5,14 @@ import {
 import { projectOverview, runProjectOverview } from "./project-overview";
 import {
   editProjectInfo,
+  editAnalysisFields,
   confirmAnalysis,
   saveManualConclusion,
 } from "./analysis-results";
 import type {
   ProjectInfoEdit,
+  EditableFieldKey,
+  AnalysisFieldEdit,
   AnalysisConfirmation,
   ManualConclusionRequest,
   AnalysisRunVersion,
@@ -88,6 +91,11 @@ app.whenReady().then(async () => {
     "project.confirmAnalysis",
     (_, id: string, confirmation: AnalysisConfirmation) =>
       confirmAnalysis(projects.projectFolder(id), confirmation),
+  );
+  ipcMain.handle(
+    "analysis.editFields",
+    (_, id: string, key: EditableFieldKey, edit: AnalysisFieldEdit) =>
+      editAnalysisFields(projects.projectFolder(id), key, edit),
   );
   ipcMain.handle(
     "analysis.editProjectInfo",

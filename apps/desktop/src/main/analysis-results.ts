@@ -6,7 +6,9 @@ import {
   type AnalysisConfirmation,
   type WorkingCopy,
   type ProjectInfoEdit,
-  type InfoField,
+  type EditableFieldKey,
+  editableFieldKeys,
+  type AnalysisFieldEdit,
   type ManualConclusion,
   type ManualConclusionRequest,
   type AnalysisRunVersion,
@@ -35,7 +37,7 @@ function reviewResults(db: DatabaseSync, scopeVersion: number) {
     SELECT a.item_key, a.version, a.scope_version, a.error,
       CASE WHEN json_extract(a.payload_json,'$.manual.state') IN ('not_mentioned','not_applicable')
         AND length(trim(json_extract(a.payload_json,'$.manual.reason'))) > 0 THEN 1
-      WHEN a.item_key='projectInfo' AND json_type(a.payload_json,'$.editedFields')='array' THEN json_array_length(a.payload_json,'$.editedFields')
+      WHEN json_type(a.payload_json,'$.editedFields')='array' THEN json_array_length(a.payload_json,'$.editedFields')
       WHEN a.item_key='techRequirements' THEN
         coalesce(json_array_length(a.payload_json, '$.items'),0) + coalesce(json_array_length(a.payload_json, '$.rules'),0)
       ELSE json_array_length(a.payload_json) END AS content_count
@@ -264,19 +266,29 @@ export function saveManualConclusion(
 }
 
 export function editProjectInfo(folder: string, edit: ProjectInfoEdit) {
+  return editAnalysisFields(folder, "projectInfo", edit);
+}
+
+export function editAnalysisFields(
+  folder: string,
+  key: EditableFieldKey,
+  edit: AnalysisFieldEdit,
+) {
+  if (!editableFieldKeys.includes(key))
+    throw new Error("此解析项不支持字段编辑。");
   const { scopeVersion, resultVersion, values } = edit;
   if (
     !Array.isArray(values) ||
     !values.length ||
     values.some((value) => typeof value !== "string" || !value.trim())
   )
-    throw new Error("项目信息的字段值不能为空。");
+    throw new Error("字段值不能为空。");
   const db = new DatabaseSync(join(folder, "project.db"));
   try {
     db.exec(
       "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE",
     );
-    const previous = latest(db, "projectInfo");
+    const previous = latest(db, key);
     if (
       !previous ||
       !Number.isSafeInteger(scopeVersion) ||
@@ -285,13 +297,13 @@ export function editProjectInfo(folder: string, edit: ProjectInfoEdit) {
     )
       throw new Error("请核对当前锁定范围后再编辑。");
     const payload = JSON.parse(String(previous.payload_json));
-    const fields: InfoField[] = payload?.editedFields ?? payload;
+    const fields: { value: string }[] = payload?.editedFields ?? payload;
     if (
       previous.error ||
       !Array.isArray(fields) ||
       fields.length !== values.length
     )
-      throw new Error("请先取得有效的项目信息结果。");
+      throw new Error("请先取得有效的字段解析结果。");
     const unchanged = fields.every(
       (field, index) => field.value === values[index].trim(),
     );
@@ -309,14 +321,7 @@ export function editProjectInfo(folder: string, edit: ProjectInfoEdit) {
       ...field,
       value: values[index].trim(),
     }));
-    publishResult(
-      db,
-      "projectInfo",
-      scopeVersion,
-      previous,
-      { editedFields },
-      null,
-    );
+    publishResult(db, key, scopeVersion, previous, { editedFields }, null);
     db.exec("COMMIT");
   } finally {
     db.close();

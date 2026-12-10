@@ -1,18 +1,30 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { PencilLine } from "lucide-react";
-import type { ProjectInfoEdit, ProjectInfoResult } from "@chengtou/contracts";
+import type {
+  AnalysisFieldEdit,
+  InfoField,
+  PurchaserField,
+  DeliveryField,
+} from "@chengtou/contracts";
 import { Button } from "../../../../components/Button";
 import { Dialog } from "../../../../components/Dialog";
 
-export function ProjectInfoEditor({
+export function AnalysisFieldEditor({
+  title,
   result,
   busy,
   save,
 }: {
-  result: ProjectInfoResult;
+  title: string;
+  result: {
+    version: number;
+    scopeVersion: number;
+    fields: (InfoField | PurchaserField | DeliveryField)[];
+  };
   busy: boolean;
-  save: (edit: ProjectInfoEdit) => Promise<boolean>;
+  save: (edit: AnalysisFieldEdit) => Promise<boolean>;
 }) {
+  const inputId = useId();
   const [values, setValues] = useState<string[] | null>(null);
   const [error, setError] = useState("");
   const changed = values?.some(
@@ -48,7 +60,7 @@ export function ProjectInfoEditor({
         onOpenChange={(open) => {
           if (!open && !busy) setValues(null);
         }}
-        title="编辑项目信息"
+        title={`编辑${title}`}
         description="修改字段值后，仍可通过原出处核对招标文件。"
         footer={
           <>
@@ -71,20 +83,25 @@ export function ProjectInfoEditor({
           {values &&
             result.fields.map((field, index) => (
               <div key={index}>
-                <label className="block text-sm">
+                <label
+                  htmlFor={`${inputId}-${index}`}
+                  className="block text-sm"
+                >
                   {field.label}
-                  <input
-                    className="mt-1 block w-full rounded-md border border-line p-2"
-                    value={values[index]}
-                    onChange={(event) =>
-                      setValues(
-                        values.map((v, i) =>
-                          i === index ? event.target.value : v,
-                        ),
-                      )
-                    }
-                  />
                 </label>
+                <textarea
+                  id={`${inputId}-${index}`}
+                  rows={2}
+                  className="mt-1 block w-full rounded-md border border-line p-2"
+                  value={values[index]}
+                  onChange={(event) =>
+                    setValues(
+                      values.map((v, i) =>
+                        i === index ? event.target.value : v,
+                      ),
+                    )
+                  }
+                />
                 <span className="text-xs text-fg-subtle">
                   {field.source.label}
                 </span>

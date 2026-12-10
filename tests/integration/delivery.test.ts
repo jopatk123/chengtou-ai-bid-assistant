@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
+import { editAnalysisFields } from "../../apps/desktop/src/main/analysis-results";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { importDocx } from "../../apps/desktop/src/main/project-sources";
 import { convertDocx } from "../../apps/desktop/src/main/source-conversion";
@@ -46,14 +47,42 @@ test("交付要求只读取当前锁定标段，保留期限起算条件与表�
     ]);
     runDelivery(folder, v1);
     expect(delivery(folder)).toEqual(initial);
+    const fields = initial.result!.fields;
+    const values = fields.map((field, index) =>
+      index === fields.length - 1
+        ? "每月底提交经复核的巡检报告。"
+        : field.value,
+    );
+    const edit = { scopeVersion: v1, resultVersion: 1, values };
+    editAnalysisFields(folder, "deliveryAndServiceRequirements", edit);
+    editAnalysisFields(folder, "deliveryAndServiceRequirements", edit);
+    const edited = delivery(folder);
+    expect(edited.result).toMatchObject({
+      userEdited: true,
+      version: 2,
+      fields: fields.map((field, index) => ({
+        ...field,
+        value: values[index],
+      })),
+    });
+    expect(() => runDelivery(folder, v1)).toThrow("替换");
     confirmScope(folder, options.revision, options.candidates[0].id);
     expect(store.open(p.id)?.steps.analysis).toBe("stale");
     const v2 = confirmRange(folder, previewRange(folder).token);
     expect(() => runDelivery(folder, v1)).toThrow();
-    expect(delivery(folder)).toEqual({ ...initial, lockedVersion: v2 });
-    runDelivery(folder, v2);
+    expect(delivery(folder)).toEqual({ ...edited, lockedVersion: v2 });
+    runDelivery(folder, { scopeVersion: v2, pendingOnly: true });
+    expect(delivery(folder).result).toEqual(edited.result);
+    expect(() =>
+      editAnalysisFields(folder, "deliveryAndServiceRequirements", {
+        ...edit,
+        scopeVersion: v2,
+        resultVersion: 2,
+      }),
+    ).toThrow("范围");
+    runDelivery(folder, { scopeVersion: v2, replaceVersion: 2 });
     expect(delivery(folder).result).toMatchObject({
-      version: 2,
+      version: 3,
       scopeVersion: v2,
       fields: [
         {

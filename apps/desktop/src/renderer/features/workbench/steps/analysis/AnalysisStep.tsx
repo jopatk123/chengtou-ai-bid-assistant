@@ -1,6 +1,7 @@
 import { queryClient } from "../../../../queries/projects";
 import {
   technicalAnalysisKeys,
+  editableFieldKeys,
   type AnalysisConfirmation,
   type ManualConclusion,
   type TechnicalAnalysisKey,
@@ -23,7 +24,7 @@ import {
   NOT_AVAILABLE,
 } from "../../../shared/labels";
 import { runPending } from "./runPending";
-import { ProjectInfoEditor } from "./ProjectInfoEditor";
+import { AnalysisFieldEditor } from "./AnalysisFieldEditor";
 import { ManualConclusionForm } from "./ManualConclusionForm";
 import { AnalysisDetail } from "./AnalysisDetail";
 import { Metric, StepFrame } from "../StepFrame";
@@ -245,6 +246,13 @@ export function AnalysisStep({
     );
   }
   const selected = items.find((item) => item.key === selectedKey);
+  const fieldResults = {
+    projectInfo: data.projectInfo?.result,
+    partAInfo: data.purchaser?.result,
+    deliveryAndServiceRequirements: data.delivery?.result,
+  };
+  const fieldKey = editableFieldKeys.find((key) => key === selectedKey);
+  const fieldResult = fieldKey && fieldResults[fieldKey];
   const required = items.filter((item) => item.required);
   const optional = items.filter((item) => !item.required);
   const failed = items.filter((item) => item.state === "failed").length;
@@ -409,21 +417,22 @@ export function AnalysisStep({
             {selected && (
               <AnalysisDetail
                 editor={
-                  selected.key === "projectInfo" &&
-                  !stale &&
-                  data.projectInfo?.result?.fields.length ? (
-                    <ProjectInfoEditor
+                  fieldKey && !stale && fieldResult?.fields.length ? (
+                    <AnalysisFieldEditor
                       key={JSON.stringify([
                         data.project.id,
-                        data.projectInfo.result.version,
+                        fieldKey,
+                        fieldResult.version,
                       ])}
-                      result={data.projectInfo.result}
+                      title={selected.title}
+                      result={fieldResult}
                       busy={busy}
                       save={(edit) =>
                         execute(
                           () =>
-                            window.projects.editProjectInfo(
+                            window.projects.editAnalysisFields(
                               data.project.id,
+                              fieldKey,
                               edit,
                             ),
                           "保存未完成，请核对当前范围和结果版本后重试。",

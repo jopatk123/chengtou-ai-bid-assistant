@@ -18,11 +18,8 @@ export interface InfoField {
     block: SourceBlock;
   };
 }
-export interface ProjectInfoEdit {
-  scopeVersion: number;
-  resultVersion: number;
-  values: string[];
-}
+export type ProjectInfoEdit =
+  import("./analysis-confirmation").AnalysisFieldEdit;
 export interface ProjectInfoResult {
   userEdited?: boolean;
   version: number;

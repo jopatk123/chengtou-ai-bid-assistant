@@ -332,6 +332,21 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
         .locator("dd")
         .filter({ hasText: /代理联络员|00000002|甲标段测试单位/ }),
     ).toHaveCount(0);
+    for (const [title, label, value] of [
+      ["甲方信息", "联系电话", "010-00000003"],
+      ["交货和服务要求", "交付要求", "每月底提交经复核的巡检报告。"],
+    ]) {
+      await page
+        .getByRole("navigation", { name: "解析项" })
+        .getByRole("button", { name: new RegExp(title) })
+        .click();
+      await page.getByRole("button", { name: "编辑", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: `编辑${title}` });
+      await dialog.getByLabel(label, { exact: true }).fill(value);
+      await dialog.getByRole("button", { name: "保存修改" }).click();
+      await expect(page.getByText("用户修改", { exact: true })).toBeVisible();
+      await expect(page.locator("dd").filter({ hasText: value })).toBeVisible();
+    }
     await page.getByRole("button", { name: "确认解析结果" }).click();
     await expect(
       page.getByRole("button", { name: "解析结果已确认" }),
@@ -374,11 +389,11 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
       .click();
     const report = page
       .locator("dd")
-      .filter({ hasText: "每月底提交巡检报告。" });
+      .filter({ hasText: "每月底提交经复核的巡检报告。" });
     await report.getByRole("button", { name: /块 6 · 行 2/ }).click();
     await expect(
       page.locator('[data-ordinal="6"] tr[aria-current="true"]'),
-    ).toContainText("自开工通知之日起十二个月");
+    ).toContainText("每月底提交巡检报告。");
     await page
       .getByRole("navigation", { name: "解析项" })
       .getByRole("button", { name: /响应文件要求/ })
@@ -394,11 +409,11 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
       .getByRole("navigation", { name: "解析项" })
       .getByRole("button", { name: /甲方信息/ })
       .click();
-    const phone = page.locator("dd").filter({ hasText: "010-00000001" });
+    const phone = page.locator("dd").filter({ hasText: "010-00000003" });
     await phone.getByRole("button", { name: /块 7 · 行 3/ }).click();
     await expect(
       page.locator('[data-ordinal="7"] tr[aria-current="true"]'),
-    ).toContainText("测试管网中心");
+    ).toContainText("010-00000001");
   } finally {
     await finalApp.close();
   }
