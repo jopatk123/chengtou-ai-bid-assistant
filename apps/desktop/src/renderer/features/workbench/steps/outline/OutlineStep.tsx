@@ -13,6 +13,7 @@ import { Section } from "../../../../components/Panel";
 import { ScoreList } from "../../ScoreList";
 import { ANALYSIS_STATE_META } from "../../../shared/labels";
 import { Metric, StepFrame } from "../StepFrame";
+import { OutlineCandidates } from "./OutlineCandidates";
 import { OutlineEditor } from "./OutlineEditor";
 import { ScoreCoverage } from "./ScoreCoverage";
 import { OutlineReviewList } from "./OutlineReviewList";
@@ -114,21 +115,31 @@ export function OutlineStep({
               </Section>
             </div>
           )}
-          <EmptyState
-            icon={ListTree}
-            title="尚未生成目录"
-            description="确认招标解析后，按投标文件格式生成一级目录。"
-            actions={
-              <Button
-                variant="primary"
-                icon={Sparkles}
-                unavailable={notYet("M1-03-01")}
-              >
-                生成一级目录
-              </Button>
-            }
-            className={scores ? undefined : "h-full"}
-          />
+          {scores?.confirmedAt && scores.lockedVersion ? (
+            <div className="p-5">
+              <OutlineCandidates
+                projectId={data.project.id}
+                scopeVersion={scores.lockedVersion}
+                confirmedAt={scores.confirmedAt}
+              />
+            </div>
+          ) : (
+            <EmptyState
+              icon={ListTree}
+              title="尚未生成目录"
+              description="确认招标解析后，按投标文件格式生成一级目录。"
+              actions={
+                <Button
+                  variant="primary"
+                  icon={Sparkles}
+                  unavailable={notYet("M1-03-01")}
+                >
+                  生成一级目录
+                </Button>
+              }
+              className={scores ? undefined : "h-full"}
+            />
+          )}
         </>
       ) : (
         <div className="@container min-h-full">

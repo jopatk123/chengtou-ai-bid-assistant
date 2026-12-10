@@ -397,6 +397,19 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
       .getByRole("navigation", { name: "主流程步骤" })
       .getByRole("button", { name: /目录/ })
       .click();
+    const candidates = page.getByRole("list", { name: "一级目录候选" });
+    await expect(candidates.getByRole("listitem")).toHaveCount(2);
+    await expect(candidates.getByRole("listitem").first()).toContainText(
+      "巡检实施方案",
+    );
+    await candidates
+      .getByRole("listitem")
+      .last()
+      .getByRole("button", { name: /块 10 · 行 3/ })
+      .click();
+    await expect(
+      page.locator('[data-ordinal="10"] tr[aria-current="true"]'),
+    ).toContainText("应急修复方案");
     const basis = page
       .locator("section")
       .filter({ has: page.getByRole("heading", { name: "目录评分依据" }) });

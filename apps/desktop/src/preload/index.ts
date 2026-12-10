@@ -5,6 +5,8 @@ const projects: ProjectBridge = {
   previewRange: (id) => ipcRenderer.invoke("scope.previewRange", id),
   confirmRange: (id, token) =>
     ipcRenderer.invoke("project.confirmImport", id, token),
+  outlineCandidates: (id, scopeVersion, confirmedAt) =>
+    ipcRenderer.invoke("outline.candidates", id, scopeVersion, confirmedAt),
   editAnalysisFields: (id, key, edit) =>
     ipcRenderer.invoke("analysis.editFields", id, key, edit),
   editProjectInfo: (id, edit) =>

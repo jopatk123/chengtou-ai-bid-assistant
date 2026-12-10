@@ -2,6 +2,7 @@ import {
   responseRequirements,
   runResponseRequirements,
 } from "./response-requirements";
+import { outlineCandidates } from "./outline-candidates";
 import { projectOverview, runProjectOverview } from "./project-overview";
 import {
   editProjectInfo,
@@ -78,6 +79,11 @@ async function openWindow() {
 
 app.whenReady().then(async () => {
   const projects = new ProjectStore(join(app.getPath("userData"), "projects"));
+  ipcMain.handle(
+    "outline.candidates",
+    (_, id: string, scopeVersion: number, confirmedAt: string) =>
+      outlineCandidates(projects.projectFolder(id), scopeVersion, confirmedAt),
+  );
   ipcMain.handle("project.list", () => projects.list());
   ipcMain.handle("project.open", (_, id: string) => projects.open(id));
   ipcMain.handle("project.create", (_, name: string) => projects.create(name));

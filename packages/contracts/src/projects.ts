@@ -83,6 +83,11 @@ export interface RangePreview {
 }
 
 export interface ProjectBridge {
+  outlineCandidates(
+    id: string,
+    scopeVersion: number,
+    confirmedAt: string,
+  ): Promise<import("./outline").OutlineCandidate[]>;
   editAnalysisFields(
     id: string,
     key: import("./analysis-confirmation").EditableFieldKey,

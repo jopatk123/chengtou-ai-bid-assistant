@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test } from "vitest";
+import { outlineCandidates } from "../../apps/desktop/src/main/outline-candidates";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { importDocx } from "../../apps/desktop/src/main/project-sources";
 import { convertDocx } from "../../apps/desktop/src/main/source-conversion";
@@ -83,7 +84,17 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     confirm();
     runProjectInfo(folder, version);
     expect(status()).toBe("completed");
-    expect(technicalScores(folder).confirmedAt).toBeTruthy();
+    const confirmedAt = technicalScores(folder).confirmedAt!;
+    expect(confirmedAt).toBeTruthy();
+    const candidates = outlineCandidates(folder, version, confirmedAt);
+    expect(
+      candidates.map((c) => [c.title, c.source.ordinal, c.source.row]),
+    ).toEqual([
+      ["巡检实施方案", 10, 2],
+      ["应急修复方案", 10, 3],
+    ]);
+    expect(outlineCandidates(folder, version, confirmedAt)).toEqual(candidates);
+
     const db = new DatabaseSync(join(folder, "project.db"));
     try {
       expect(
@@ -103,6 +114,9 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     }
     runProjectInfo(folder, version, () => []);
     expect(technicalScores(folder).confirmedAt).toBeUndefined();
+    expect(() => outlineCandidates(folder, version, confirmedAt)).toThrow(
+      "确认",
+    );
     expect(status()).toBe("in_progress");
     expect(confirm).toThrow("必选");
     runProjectInfo(folder, pending);
@@ -155,6 +169,9 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     confirm();
     confirmScope(folder, scope.revision, scope.candidates[0].id);
     expect(technicalScores(folder).confirmedAt).toBeUndefined();
+    expect(() => outlineCandidates(folder, version, confirmedAt)).toThrow(
+      "确认",
+    );
     expect(status()).toBe("stale");
     expect(confirm).toThrow("范围");
     expected.scopeVersion = confirmRange(folder, previewRange(folder).token);

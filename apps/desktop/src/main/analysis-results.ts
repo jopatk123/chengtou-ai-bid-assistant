@@ -15,7 +15,7 @@ import {
   type AnalysisRunVersion,
 } from "@chengtou/contracts";
 
-function lockedVersion(db: DatabaseSync) {
+export function lockedVersion(db: DatabaseSync) {
   const row = db
     .prepare(
       "SELECT max(version) AS version FROM scope_version WHERE (SELECT status FROM step_state WHERE step_key='import')='completed'",
@@ -103,7 +103,7 @@ export function confirmAnalysis(
   }
 }
 
-function confirmedAnalysisTime(db: DatabaseSync, scope: number) {
+export function confirmedAnalysisTime(db: DatabaseSync, scope: number) {
   if (
     db.prepare("SELECT status FROM step_state WHERE step_key='analysis'").get()
       ?.status !== "completed"
