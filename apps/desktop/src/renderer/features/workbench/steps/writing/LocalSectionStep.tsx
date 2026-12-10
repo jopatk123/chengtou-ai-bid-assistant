@@ -16,6 +16,7 @@ import { SourceRef } from "../../SourceRef";
 import { StepFrame } from "../StepFrame";
 import { SectionBodyEditor } from "./SectionBodyEditor";
 import { SectionEvidence } from "./SectionEvidence";
+import { SectionPlanPanel } from "./SectionPlanPanel";
 
 function DraftText({
   draft,
@@ -111,8 +112,15 @@ export function LocalSectionStep({
               outlineConfirmationId={outline.data?.confirmation?.id}
               refreshingOutline={outline.isFetching}
             />
+            <SectionPlanPanel
+              key={"plan:" + id}
+              projectId={projectId}
+              chapterId={id}
+              outlineConfirmationId={outline.data?.confirmation?.id}
+              refreshingOutline={outline.isFetching}
+            />
             <SectionDraftPanel
-              key={id}
+              key={"draft:" + id}
               projectId={projectId}
               chapterId={id}
               refreshingOutline={outline.isFetching}

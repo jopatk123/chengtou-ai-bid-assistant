@@ -1,3 +1,8 @@
+import type {
+  SaveSectionPlanRequest,
+  SavedSectionPlan,
+  SectionWritingPlanState,
+} from "./section-plan";
 import type { SectionWritingContext } from "./section-context";
 import type { DraftExportPageState } from "./draft-export";
 import type {
@@ -105,6 +110,15 @@ export interface ProjectBridge {
     id: string,
     chapterId: string,
   ): Promise<SectionWritingContext>;
+  readSectionPlan(
+    id: string,
+    chapterId: string,
+  ): Promise<SectionWritingPlanState>;
+  saveSectionPlan(
+    id: string,
+    chapterId: string,
+    request: SaveSectionPlanRequest,
+  ): Promise<SavedSectionPlan>;
   readSectionDraft(id: string, chapterId: string): Promise<SectionDraftState>;
   generateSectionCandidate(
     id: string,

@@ -3,6 +3,10 @@ import {
   readOutlineSelection,
 } from "./outline-confirmation";
 import { confirmServicePeriod, readServicePeriod } from "./project-facts";
+import {
+  readSectionWritingPlan,
+  saveSectionWritingPlan,
+} from "./modules/writing/section-plan";
 import { readSectionWritingContext } from "./modules/writing/section-context";
 import {
   adoptSectionCandidate,
@@ -35,6 +39,7 @@ import {
 import type {
   ProjectInfoEdit,
   SectionBodyEditRequest,
+  SaveSectionPlanRequest,
   EditableFieldKey,
   AnalysisFieldEdit,
   AnalysisConfirmation,
@@ -141,6 +146,16 @@ app.whenReady().then(async () => {
     "writing.readSectionContext",
     (_, id: string, chapterId: string) =>
       readSectionWritingContext(projects.projectFolder(id), chapterId),
+  );
+  ipcMain.handle(
+    "writing.readSectionPlan",
+    (_, id: string, chapterId: string) =>
+      readSectionWritingPlan(projects.projectFolder(id), chapterId),
+  );
+  ipcMain.handle(
+    "writing.saveSectionPlan",
+    (_, id: string, chapterId: string, request: SaveSectionPlanRequest) =>
+      saveSectionWritingPlan(projects.projectFolder(id), chapterId, request),
   );
   ipcMain.handle(
     "writing.readSectionDraft",

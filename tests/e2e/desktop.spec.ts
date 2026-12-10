@@ -536,6 +536,13 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       has: page.getByRole("heading", { name: "本章写作依据", exact: true }),
     });
     await openWriting();
+    const plan = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "本章写作计划", exact: true }),
+    });
+    await expect(plan).toContainText("请先确认服务期限");
+    await expect(
+      plan.getByRole("button", { name: "拟定写作计划" }),
+    ).toHaveCount(0);
     await expect(evidence).toContainText("服务期限尚未确认");
     await expect(
       evidence.getByRole("list", { name: "本章适用技术评分" }),
@@ -572,6 +579,33 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       page.locator('[data-ordinal="6"] tr[aria-current="true"]'),
     ).toContainText("自开工通知之日起十二个月");
+    await expect(plan).toContainText("本地建议 · 未保存");
+    await plan.getByRole("button", { name: "拟定写作计划" }).click();
+    const planEditor = page.getByRole("dialog", { name: "编辑本章写作计划" });
+    await expect(planEditor.getByLabel("写作重点")).toHaveValue(
+      /逐项回应本章已映射的技术评分/,
+    );
+    await planEditor
+      .getByLabel("写作重点")
+      .fill("按应急响应级别安排联络和复盘。");
+    await planEditor.getByLabel("目标字数").fill("99");
+    await expect(
+      planEditor.getByRole("button", { name: "保存写作计划" }),
+    ).toBeDisabled();
+    await planEditor.getByLabel("目标字数").fill("880");
+    await planEditor.getByLabel("计划使用表格").check();
+    await planEditor.getByRole("button", { name: "取消", exact: true }).click();
+    await expect(
+      planEditor.getByRole("button", { name: "放弃计划修改" }),
+    ).toBeVisible();
+    await planEditor.getByRole("button", { name: "继续编辑" }).click();
+    await expect(planEditor.getByLabel("写作重点")).toHaveValue(
+      "按应急响应级别安排联络和复盘。",
+    );
+    await planEditor.getByRole("button", { name: "保存写作计划" }).click();
+    await expect(planEditor).toHaveCount(0);
+    await expect(plan).toContainText("写作计划已保存");
+    await expect(plan).toContainText("880 字");
     await page.getByRole("button", { name: "生成本地草稿" }).click();
     const candidate = page.locator("section").filter({
       has: page.getByRole("heading", { name: "正文候选", exact: true }),
@@ -847,6 +881,24 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(page.getByText("服务期限已确认")).toBeVisible();
     const writing = factFlow.getByRole("button", { name: /写作与回填/ });
     await writing.click();
+    const reopenedPlan = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "本章写作计划", exact: true }),
+    });
+    await expect(reopenedPlan).toContainText("按应急响应级别安排联络和复盘。");
+    await expect(reopenedPlan).toContainText("880 字");
+    await reopenedPlan
+      .getByRole("button", { name: "编辑写作计划", exact: true })
+      .click();
+    const reopenedPlanEditor = page.getByRole("dialog", {
+      name: "编辑本章写作计划",
+    });
+    await expect(reopenedPlanEditor.getByLabel("计划使用表格")).toBeChecked();
+    await expect(
+      reopenedPlanEditor.getByLabel("计划使用配图"),
+    ).not.toBeChecked();
+    await reopenedPlanEditor
+      .getByRole("button", { name: "取消", exact: true })
+      .click();
     await expect(page.getByText("人工修订", { exact: true })).toBeVisible();
     await expect(page.getByText("按月检查执行记录。")).toBeVisible();
     const exportPage = factFlow.getByRole("button", { name: /复核与导出/ });
@@ -877,6 +929,12 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(writing).toContainText("待复核");
     await writing.click();
     await expect(page.getByText("已采用正文待复核")).toBeVisible();
+    await expect(reopenedPlan).toContainText("旧计划待复核");
+    await expect(reopenedPlan).toContainText("按应急响应级别安排联络和复盘。");
+    await expect(
+      reopenedPlan.getByRole("button", { name: "按新依据复核计划" }),
+    ).toHaveCount(0);
+
     const reviewEvidence = page.locator("section").filter({
       has: page.getByRole("heading", { name: "本章写作依据", exact: true }),
     });

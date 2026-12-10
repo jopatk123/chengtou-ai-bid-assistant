@@ -16,6 +16,10 @@ const projects: ProjectBridge = {
     ipcRenderer.invoke("export.revealDraft", id, snapshotId),
   readSectionContext: (id, chapterId) =>
     ipcRenderer.invoke("writing.readSectionContext", id, chapterId),
+  readSectionPlan: (id, chapterId) =>
+    ipcRenderer.invoke("writing.readSectionPlan", id, chapterId),
+  saveSectionPlan: (id, chapterId, request) =>
+    ipcRenderer.invoke("writing.saveSectionPlan", id, chapterId, request),
   readSectionDraft: (id, chapterId) =>
     ipcRenderer.invoke("writing.readSectionDraft", id, chapterId),
   generateSectionCandidate: (id, chapterId, basisKey) =>
