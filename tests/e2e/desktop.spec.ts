@@ -1,3 +1,5 @@
+import { readFile, readdir } from "node:fs/promises";
+import mammoth from "mammoth";
 import {
   expect,
   test,
@@ -524,6 +526,16 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       page.locator('[data-ordinal="6"] tr[aria-current="true"]'),
     ).toContainText("自开工通知之日起十二个月");
+    const openExport = () =>
+      flow.getByRole("button", { name: /复核与导出/ }).click();
+    await openExport();
+    await expect(
+      page.getByText("请先采用至少一节基于当前版本的正文。"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "导出 Word 草稿" }),
+    ).toHaveCount(0);
+    await openWriting();
     await candidate.getByRole("button", { name: "采用此候选" }).click();
     await expect(
       adopted.getByText("本项目服务期限：自开工通知之日起十二个月"),
@@ -531,6 +543,33 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       flow.getByRole("button", { name: /写作与回填/ }),
     ).toContainText("进行中");
+    await openExport();
+    await expect(page.getByRole("list", { name: "待导出章节" })).toContainText(
+      "应急修复方案",
+    );
+    await page.getByRole("button", { name: "导出 Word 草稿" }).click();
+    await expect(
+      page.getByRole("button", { name: "当前草稿已保存" }),
+    ).toBeDisabled();
+    const history = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "最近一次草稿导出" }),
+    });
+    const nameOnDisk = await history
+      .getByText(/^技术标草稿-.*[.]docx$/)
+      .textContent();
+    const profile = await finalApp.evaluate(({ app }) =>
+      app.getPath("userData"),
+    );
+    const directories = await readdir(resolve(profile, "projects"));
+    expect(directories).toHaveLength(1);
+    const buffer = await readFile(
+      resolve(profile, "projects", directories[0], "exports", nameOnDisk!),
+    );
+    const extracted = (await mammoth.extractRawText({ buffer })).value;
+    expect(extracted).toContain("技术标草稿");
+    expect(extracted).toContain("应急修复方案");
+    expect(extracted).toContain("自开工通知之日起十二个月");
+    expect(extracted).toContain("不可作为定稿");
 
     await page
       .getByRole("navigation", { name: "主流程步骤" })
@@ -634,6 +673,14 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     const writing = factFlow.getByRole("button", { name: /写作与回填/ });
     await writing.click();
     await expect(page.getByText("已采用草稿")).toBeVisible();
+    const exportPage = factFlow.getByRole("button", { name: /复核与导出/ });
+    await exportPage.click();
+    await expect(
+      page.getByRole("button", { name: "当前草稿已保存" }),
+    ).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: "在文件夹中显示" }),
+    ).toBeEnabled();
 
     await factFlow.getByRole("button", { name: /目录/ }).click();
 
@@ -652,6 +699,12 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(writing).toContainText("待复核");
     await writing.click();
     await expect(page.getByText("已采用正文待复核")).toBeVisible();
+    await exportPage.click();
+    await expect(page.getByText("历史版本 · 不代表当前正文")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "导出 Word 草稿" }),
+    ).toHaveCount(0);
+
     await expect(page.getByRole("button", { name: "采用此候选" })).toHaveCount(
       0,
     );

@@ -1,4 +1,9 @@
 import {
+  publishDraftExport,
+  readDraftExportPage,
+  verifiedDraftExportPath,
+} from "../../apps/desktop/src/main/draft-export-file";
+import {
   previewDraftExport,
   freezeDraftExport,
   readFrozenDraftExport,
@@ -23,7 +28,7 @@ import {
   readOutlineScoreMappings,
   saveOutlineScoreMapping,
 } from "../../apps/desktop/src/main/outline-score-mapping";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -147,7 +152,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const legacy = new DatabaseSync(join(folder, "project.db"));
     try {
       legacy.exec(
-        "DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; DROP TABLE project_fact_confirmation; DROP TABLE outline_confirmation; DROP TABLE outline_score_mapping; ALTER TABLE outline_draft DROP COLUMN analysis_revision; PRAGMA user_version=10",
+        "DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; DROP TABLE project_fact_confirmation; DROP TABLE outline_confirmation; DROP TABLE outline_score_mapping; ALTER TABLE outline_draft DROP COLUMN analysis_revision; PRAGMA user_version=10",
       );
     } finally {
       legacy.close();
@@ -190,7 +195,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const previousSchema = new DatabaseSync(join(folder, "project.db"));
     try {
       previousSchema.exec(
-        "DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; DROP TABLE project_fact_confirmation; DROP TABLE outline_confirmation; PRAGMA user_version=12",
+        "DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; DROP TABLE project_fact_confirmation; DROP TABLE outline_confirmation; PRAGMA user_version=12",
       );
     } finally {
       previousSchema.close();
@@ -203,7 +208,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const v13 = new DatabaseSync(join(folder, "project.db"));
     try {
       v13.exec(
-        "DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; DROP TABLE project_fact_confirmation; PRAGMA user_version=13",
+        "DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; DROP TABLE project_fact_confirmation; PRAGMA user_version=13",
       );
     } finally {
       v13.close();
@@ -243,7 +248,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const v14 = new DatabaseSync(join(folder, "project.db"));
     try {
       v14.exec(
-        "DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; PRAGMA user_version=14",
+        "DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; PRAGMA user_version=14",
       );
     } finally {
       v14.close();
@@ -297,7 +302,9 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     );
     const v15 = new DatabaseSync(join(folder, "project.db"));
     try {
-      v15.exec("DROP TABLE draft_export_snapshot; PRAGMA user_version=15");
+      v15.exec(
+        "DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; PRAGMA user_version=15",
+      );
       v15.prepare("UPDATE project SET name=?").run("草稿核对 <A&B>");
     } finally {
       v15.close();
@@ -324,6 +331,38 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     expect(extracted).toContain("【待填写】本章尚无采用的正文。");
     expect(extracted).toContain("本项目服务期限：自开工通知之日起十二个月");
     expect(extracted).toContain("块 6 · 行 2");
+    expect((await readDraftExportPage(folder)).latest).toBeNull();
+    await Promise.all([
+      publishDraftExport(folder, exportPreview.reviewKey),
+      publishDraftExport(folder, exportPreview.reviewKey),
+    ]);
+    const exported = await readDraftExportPage(folder);
+    expect(exported.latest).toMatchObject({
+      id: lockedDraft.id,
+      fileStatus: "verified",
+      isCurrent: true,
+      pendingCount: 1,
+    });
+    const savedPath = await verifiedDraftExportPath(folder, lockedDraft.id);
+    expect(readFileSync(savedPath)).toEqual(docx);
+    writeFileSync(savedPath, "用户手工修改的副本");
+    expect((await readDraftExportPage(folder)).latest?.fileStatus).toBe(
+      "changed",
+    );
+    await expect(
+      verifiedDraftExportPath(folder, lockedDraft.id),
+    ).rejects.toThrow("已被修改");
+    await expect(
+      publishDraftExport(folder, exportPreview.reviewKey),
+    ).rejects.toThrow("未覆盖");
+    expect(readFileSync(savedPath, "utf8")).toBe("用户手工修改的副本");
+    rmSync(savedPath);
+    expect((await readDraftExportPage(folder)).latest?.fileStatus).toBe(
+      "missing",
+    );
+    await publishDraftExport(folder, exportPreview.reviewKey);
+    expect(readFileSync(savedPath)).toEqual(docx);
+
     expect(extracted.indexOf("巡检实施方案")).toBeLessThan(
       extracted.indexOf("应急修复方案"),
     );
@@ -478,6 +517,11 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     expect(() => freezeDraftExport(folder, exportPreview.reviewKey)).toThrow(
       "已变化",
     );
+    expect((await readDraftExportPage(folder)).latest).toMatchObject({
+      id: lockedDraft.id,
+      isCurrent: false,
+      fileStatus: "verified",
+    });
     const newerExport = previewDraftExport(folder);
     expect(newerExport).toMatchObject({
       status: "ready",

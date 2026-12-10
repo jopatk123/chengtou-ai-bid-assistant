@@ -26,7 +26,7 @@ test("固定识别响应只能引用当前原文；用户选择独立保存，�
     const previous = new DatabaseSync(join(folder, "project.db"));
     try {
       previous.exec(
-        "DROP TRIGGER invalidate_project_info; DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; DROP TABLE project_fact_confirmation; DROP TABLE outline_confirmation; DROP TABLE outline_score_mapping; DROP TABLE outline_draft; DROP TABLE analysis_confirmation; DROP TABLE analysis_result; DROP TABLE scope_version; DROP TABLE scope_choice; DROP TABLE bid_scope; PRAGMA user_version=4",
+        "DROP TRIGGER invalidate_project_info; DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; DROP TABLE project_fact_confirmation; DROP TABLE outline_confirmation; DROP TABLE outline_score_mapping; DROP TABLE outline_draft; DROP TABLE analysis_confirmation; DROP TABLE analysis_result; DROP TABLE scope_version; DROP TABLE scope_choice; DROP TABLE bid_scope; PRAGMA user_version=4",
       );
     } finally {
       previous.close();

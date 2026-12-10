@@ -8,6 +8,11 @@ import {
   generateSectionCandidate,
   readSectionDraft,
 } from "./section-draft";
+import {
+  publishDraftExport,
+  readDraftExportPage,
+  verifiedDraftExportPath,
+} from "./draft-export-file";
 import { readOutlineDraft, saveOutlineDraft } from "./outline-draft";
 import {
   readOutlineScoreMappings,
@@ -46,7 +51,14 @@ import type {
   SaveOutlineScoreMappingRequest,
 } from "@chengtou/contracts";
 import { ProjectStore } from "./projects";
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  nativeTheme,
+  shell,
+} from "electron";
 import { join } from "node:path";
 
 const WINDOW_BACKGROUND = { light: "#f2f4f5", dark: "#0f1417" } as const;
@@ -105,6 +117,22 @@ app.whenReady().then(async () => {
     "outline.saveScoreMapping",
     (_, id: string, request: SaveOutlineScoreMappingRequest) =>
       saveOutlineScoreMapping(projects.projectFolder(id), request),
+  );
+  ipcMain.handle("export.readDraft", (_, id: string) =>
+    readDraftExportPage(projects.projectFolder(id)),
+  );
+  ipcMain.handle("export.publishDraft", (_, id: string, reviewKey: string) =>
+    publishDraftExport(projects.projectFolder(id), reviewKey),
+  );
+  ipcMain.handle(
+    "export.revealDraft",
+    async (_, id: string, snapshotId: string) => {
+      const path = await verifiedDraftExportPath(
+        projects.projectFolder(id),
+        snapshotId,
+      );
+      shell.showItemInFolder(path);
+    },
   );
   ipcMain.handle(
     "writing.readSectionDraft",

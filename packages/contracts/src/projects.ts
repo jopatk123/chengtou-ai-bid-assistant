@@ -1,3 +1,4 @@
+import type { DraftExportPageState } from "./draft-export";
 import type { SectionDraftState } from "./section-draft";
 import type { ServicePeriodState } from "./project-facts";
 import type {
@@ -92,6 +93,9 @@ export interface RangePreview {
 }
 
 export interface ProjectBridge {
+  readDraftExportPage(id: string): Promise<DraftExportPageState>;
+  publishDraftExport(id: string, reviewKey: string): Promise<void>;
+  revealDraftExport(id: string, snapshotId: string): Promise<void>;
   readSectionDraft(id: string, chapterId: string): Promise<SectionDraftState>;
   generateSectionCandidate(
     id: string,

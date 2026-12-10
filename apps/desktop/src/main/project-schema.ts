@@ -2,7 +2,7 @@ import type { SourceBlock } from "@chengtou/contracts";
 import { headingCandidates, recordScopeCandidates } from "./bid-scopes";
 import type { DatabaseSync } from "node:sqlite";
 
-export const PROJECT_SCHEMA_VERSION = 16;
+export const PROJECT_SCHEMA_VERSION = 17;
 
 export function migrateProject(db: DatabaseSync) {
   db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
@@ -175,6 +175,16 @@ export function migrateProject(db: DatabaseSync) {
         review_key TEXT NOT NULL UNIQUE,
         snapshot_json TEXT NOT NULL,
         frozen_at TEXT NOT NULL
+      );
+      PRAGMA user_version=16;`);
+    }
+    if (typeof version === "number" && version >= 1 && version <= 16) {
+      db.exec(`CREATE TABLE draft_export_file (
+        sequence INTEGER PRIMARY KEY,
+        snapshot_id TEXT NOT NULL UNIQUE REFERENCES draft_export_snapshot(id),
+        sha256 TEXT NOT NULL,
+        published_at TEXT NOT NULL,
+        pending_count INTEGER NOT NULL
       );
       PRAGMA user_version=${PROJECT_SCHEMA_VERSION};`);
     } else if (version !== PROJECT_SCHEMA_VERSION) {

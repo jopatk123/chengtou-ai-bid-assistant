@@ -9,6 +9,11 @@ const projects: ProjectBridge = {
     ipcRenderer.invoke("outline.readScoreMappings", id),
   saveOutlineScoreMapping: (id, request) =>
     ipcRenderer.invoke("outline.saveScoreMapping", id, request),
+  readDraftExportPage: (id) => ipcRenderer.invoke("export.readDraft", id),
+  publishDraftExport: (id, reviewKey) =>
+    ipcRenderer.invoke("export.publishDraft", id, reviewKey),
+  revealDraftExport: (id, snapshotId) =>
+    ipcRenderer.invoke("export.revealDraft", id, snapshotId),
   readSectionDraft: (id, chapterId) =>
     ipcRenderer.invoke("writing.readSectionDraft", id, chapterId),
   generateSectionCandidate: (id, chapterId, basisKey) =>

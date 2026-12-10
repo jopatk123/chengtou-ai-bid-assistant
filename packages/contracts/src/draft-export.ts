@@ -30,3 +30,17 @@ export interface FrozenDraftExport {
   frozenAt: string;
   snapshot: TechnicalDraftSnapshot;
 }
+
+export interface DraftExportFileSummary {
+  id: string;
+  fileName: string;
+  publishedAt: string;
+  pendingCount: number;
+  isCurrent: boolean;
+  fileStatus: "verified" | "missing" | "changed";
+}
+
+export interface DraftExportPageState {
+  review: DraftExportReview;
+  latest: DraftExportFileSummary | null;
+}
