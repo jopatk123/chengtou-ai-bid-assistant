@@ -3,10 +3,12 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type {
   AdoptedSectionDraft,
+  SectionBodyEditRequest,
   SectionDraftCandidate,
   SectionDraftReview,
   SectionDraftState,
 } from "@chengtou/contracts";
+import { assertDocumentText } from "./document-text";
 import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
 import { readServicePeriodFromDatabase } from "./project-facts";
 
@@ -69,6 +71,24 @@ function latestCandidate(
   };
 }
 
+function initialAdoption(
+  id: string,
+  adoptedAt: string,
+  candidate: SectionDraftCandidate,
+): AdoptedSectionDraft {
+  return {
+    id,
+    adoptedAt,
+    candidate,
+    body: {
+      id,
+      origin: candidate.origin,
+      paragraphs: candidate.paragraphs,
+      savedAt: adoptedAt,
+    },
+  };
+}
+
 function latestAdoption(db: DatabaseSync, chapterId: string) {
   const row = db
     .prepare(
@@ -76,11 +96,23 @@ function latestAdoption(db: DatabaseSync, chapterId: string) {
     )
     .get(chapterId);
   if (!row) return null;
-  const adopted: AdoptedSectionDraft = {
-    id: String(row.id),
-    adoptedAt: String(row.adopted_at),
-    candidate: JSON.parse(String(row.content_json)) as SectionDraftCandidate,
-  };
+  const adopted = initialAdoption(
+    String(row.id),
+    String(row.adopted_at),
+    JSON.parse(String(row.content_json)) as SectionDraftCandidate,
+  );
+  const edit = db
+    .prepare(
+      "SELECT id, paragraphs_json, saved_at FROM section_body_edit WHERE adoption_id=? ORDER BY sequence DESC LIMIT 1",
+    )
+    .get(adopted.id);
+  if (edit)
+    adopted.body = {
+      id: String(edit.id),
+      origin: "manual",
+      paragraphs: JSON.parse(String(edit.paragraphs_json)) as string[],
+      savedAt: String(edit.saved_at),
+    };
   return { basisKey: String(row.basis_key), adopted };
 }
 
@@ -219,7 +251,7 @@ export function adoptSectionCandidate(
     ).run(id, candidateId, adoptedAt);
     db.prepare("UPDATE project SET updated_at=?").run(adoptedAt);
     db.exec("COMMIT");
-    return { id, adoptedAt, candidate: usable.candidate };
+    return initialAdoption(id, adoptedAt, usable.candidate);
   } finally {
     db.close();
   }
@@ -262,4 +294,62 @@ export function readWritingProgress(
   )
     return "stale";
   return "in_progress";
+}
+
+export function saveSectionBodyEdit(
+  folder: string,
+  chapterId: string,
+  request: SectionBodyEditRequest,
+): AdoptedSectionDraft {
+  checkChapterId(chapterId);
+  const paragraphs = request?.paragraphs;
+  if (
+    typeof request?.expectedBodyId !== "string" ||
+    !Array.isArray(paragraphs) ||
+    paragraphs.length === 0 ||
+    paragraphs.length > 100
+  )
+    throw new Error("保存正文需要当前版本及 1 至 100 个非空段落。");
+  let length = 0;
+  for (const text of paragraphs) {
+    if (typeof text !== "string" || !text.trim())
+      throw new Error("正文段落不能为空。");
+    length += text.length;
+    if (length > 50000) throw new Error("本节正文不能超过 50,000 个字符。");
+    assertDocumentText(text);
+  }
+  const db = new DatabaseSync(join(folder, "project.db"));
+  try {
+    db.exec(
+      "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE",
+    );
+    const current = reviewSection(db, chapterId);
+    const latest = latestAdoption(db, chapterId);
+    if (
+      current.status !== "ready" ||
+      !latest ||
+      latest.basisKey !== current.basisKey
+    )
+      throw new Error("请先采用基于当前目录和项目事实的正文。");
+    if (latest.adopted.body.id !== request.expectedBodyId)
+      throw new Error("正文版本已变化，请重新核对后保存。");
+    const serialized = JSON.stringify(paragraphs);
+    if (JSON.stringify(latest.adopted.body.paragraphs) === serialized) {
+      db.exec("COMMIT");
+      return latest.adopted;
+    }
+    const id = randomUUID();
+    const savedAt = new Date().toISOString();
+    db.prepare(
+      "INSERT INTO section_body_edit (id, adoption_id, parent_body_id, paragraphs_json, saved_at) VALUES (?,?,?,?,?)",
+    ).run(id, latest.adopted.id, request.expectedBodyId, serialized, savedAt);
+    db.prepare("UPDATE project SET updated_at=?").run(savedAt);
+    db.exec("COMMIT");
+    return {
+      ...latest.adopted,
+      body: { id, origin: "manual", paragraphs: [...paragraphs], savedAt },
+    };
+  } finally {
+    db.close();
+  }
 }

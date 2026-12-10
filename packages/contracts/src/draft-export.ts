@@ -6,6 +6,7 @@ export type DraftExportChapter =
       title: string;
       status: "ready";
       adoptedId: string;
+      bodyVersionId?: string;
       paragraphs: string[];
       source: SectionDraftCandidate["source"];
     }

@@ -30,14 +30,15 @@ function preflight(db: DatabaseSync): DraftExportReview {
       const section = readSectionDraftFromDatabase(db, id, outline, period);
       if (!section.adopted) return { id, title, status: "missing" };
       if (section.adoptedNeedsReview) return { id, title, status: "stale" };
-      const { paragraphs, source } = section.adopted.candidate;
+      const { body, candidate } = section.adopted;
       return {
         id,
         title,
         status: "ready",
         adoptedId: section.adopted.id,
-        paragraphs,
-        source,
+        ...(body.origin === "manual" ? { bodyVersionId: body.id } : {}),
+        paragraphs: body.paragraphs,
+        source: candidate.source,
       };
     },
   );

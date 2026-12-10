@@ -13,6 +13,7 @@ import mammoth from "mammoth";
 import {
   adoptSectionCandidate,
   generateSectionCandidate,
+  saveSectionBodyEdit,
   readSectionDraft,
 } from "../../apps/desktop/src/main/section-draft";
 import {
@@ -152,7 +153,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const legacy = new DatabaseSync(join(folder, "project.db"));
     try {
       legacy.exec(
-        "DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; DROP TABLE project_fact_confirmation; DROP TABLE outline_confirmation; DROP TABLE outline_score_mapping; ALTER TABLE outline_draft DROP COLUMN analysis_revision; PRAGMA user_version=10",
+        "DROP TABLE section_body_edit; DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; DROP TABLE project_fact_confirmation; DROP TABLE outline_confirmation; DROP TABLE outline_score_mapping; ALTER TABLE outline_draft DROP COLUMN analysis_revision; PRAGMA user_version=10",
       );
     } finally {
       legacy.close();
@@ -195,7 +196,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const previousSchema = new DatabaseSync(join(folder, "project.db"));
     try {
       previousSchema.exec(
-        "DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; DROP TABLE project_fact_confirmation; DROP TABLE outline_confirmation; PRAGMA user_version=12",
+        "DROP TABLE section_body_edit; DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; DROP TABLE project_fact_confirmation; DROP TABLE outline_confirmation; PRAGMA user_version=12",
       );
     } finally {
       previousSchema.close();
@@ -208,7 +209,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const v13 = new DatabaseSync(join(folder, "project.db"));
     try {
       v13.exec(
-        "DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; DROP TABLE project_fact_confirmation; PRAGMA user_version=13",
+        "DROP TABLE section_body_edit; DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; DROP TABLE project_fact_confirmation; PRAGMA user_version=13",
       );
     } finally {
       v13.close();
@@ -248,7 +249,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const v14 = new DatabaseSync(join(folder, "project.db"));
     try {
       v14.exec(
-        "DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; PRAGMA user_version=14",
+        "DROP TABLE section_body_edit; DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; PRAGMA user_version=14",
       );
     } finally {
       v14.close();
@@ -303,7 +304,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const v15 = new DatabaseSync(join(folder, "project.db"));
     try {
       v15.exec(
-        "DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; PRAGMA user_version=15",
+        "DROP TABLE section_body_edit; DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; PRAGMA user_version=15",
       );
       v15.prepare("UPDATE project SET name=?").run("草稿核对 <A&B>");
     } finally {
@@ -362,6 +363,83 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     );
     await publishDraftExport(folder, exportPreview.reviewKey);
     expect(readFileSync(savedPath)).toEqual(docx);
+    const v17 = new DatabaseSync(join(folder, "project.db"));
+    try {
+      v17.exec("DROP TABLE section_body_edit; PRAGMA user_version=17");
+    } finally {
+      v17.close();
+    }
+    reopened.open(id);
+    expect((await readDraftExportPage(folder)).latest?.fileStatus).toBe(
+      "verified",
+    );
+    const originalBodyId = originalAdoption.body.id;
+    const writeBody = (expectedBodyId: string, paragraphs: string[]) =>
+      saveSectionBodyEdit(folder, writingChapter.id, {
+        expectedBodyId,
+        paragraphs,
+      });
+    expect(writeBody(originalBodyId, originalAdoption.body.paragraphs)).toEqual(
+      originalAdoption,
+    );
+    expect(() => writeBody(originalBodyId, [" "])).toThrow("不能为空");
+    expect(() =>
+      writeBody(originalBodyId, ["不合法" + String.fromCharCode(1)]),
+    ).toThrow("无法写入 Word");
+    const firstEdit = writeBody(originalBodyId, [
+      "人工核对：按原服务期限安排巡检。",
+    ]);
+    expect(() => writeBody(originalBodyId, ["尝试覆盖旧版本"])).toThrow(
+      "版本已变化",
+    );
+    const editedAdoption = writeBody(firstEdit.body.id, [
+      "人工正文：核对 A&B <排期>。",
+      "保留服务期限及原文参照。",
+    ]);
+    expect(editedAdoption.candidate).toEqual(originalAdoption.candidate);
+    expect(editedAdoption.body.origin).toBe("manual");
+    expect(editedAdoption.body.id).not.toBe(originalBodyId);
+    const editDb = new DatabaseSync(join(folder, "project.db"), {
+      readOnly: true,
+    });
+    try {
+      expect(
+        editDb
+          .prepare(
+            "SELECT parent_body_id FROM section_body_edit ORDER BY sequence",
+          )
+          .all(),
+      ).toEqual([
+        { parent_body_id: originalBodyId },
+        { parent_body_id: firstEdit.body.id },
+      ]);
+    } finally {
+      editDb.close();
+    }
+    reopened.open(id);
+    expect(
+      readSectionDraft(reopened.projectFolder(id), writingChapter.id).adopted,
+    ).toEqual(editedAdoption);
+    const editedExport = previewDraftExport(folder);
+    if (editedExport.status !== "ready") throw new Error("预期导出修订正文");
+    expect(editedExport.reviewKey).not.toBe(exportPreview.reviewKey);
+    expect(editedExport.snapshot.chapters[1]).toMatchObject({
+      adoptedId: originalAdoption.id,
+      bodyVersionId: editedAdoption.body.id,
+      paragraphs: editedAdoption.body.paragraphs,
+    });
+    expect(() => freezeDraftExport(folder, exportPreview.reviewKey)).toThrow(
+      "已变化",
+    );
+    const revised = freezeDraftExport(folder, editedExport.reviewKey);
+    const editedBytes = await renderFrozenDraftExport(folder, revised.id);
+    expect(
+      (await mammoth.extractRawText({ buffer: editedBytes })).value,
+    ).toContain("人工正文：核对 A&B <排期>。");
+    expect(
+      (await mammoth.extractRawText({ buffer: editedBytes })).value,
+    ).toContain("原草稿依据");
+    expect(await renderFrozenDraftExport(folder, lockedDraft.id)).toEqual(docx);
 
     expect(extracted.indexOf("巡检实施方案")).toBeLessThan(
       extracted.indexOf("应急修复方案"),
@@ -369,13 +447,13 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
 
     expect(
       adoptSectionCandidate(folder, writingChapter.id, candidate.id),
-    ).toEqual(originalAdoption);
+    ).toEqual(editedAdoption);
     reopened.open(id);
     expect(
       readSectionDraft(reopened.projectFolder(id), writingChapter.id),
     ).toMatchObject({
       candidate,
-      adopted: originalAdoption,
+      adopted: editedAdoption,
       candidateNeedsReview: false,
       adoptedNeedsReview: false,
     });
@@ -423,10 +501,13 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     expect(readSectionDraft(folder, writingChapter.id)).toMatchObject({
       review: { status: "outline_required" },
       candidate,
-      adopted: originalAdoption,
+      adopted: editedAdoption,
       candidateNeedsReview: true,
       adoptedNeedsReview: true,
     });
+    expect(() =>
+      writeBody(editedAdoption.body.id, ["不能改写待复核正文"]),
+    ).toThrow("当前目录");
     expect(() =>
       adoptSectionCandidate(folder, writingChapter.id, candidate.id),
     ).toThrow("依赖版本");
@@ -500,7 +581,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
       adoptSectionCandidate(folder, writingChapter.id, candidate.id),
     ).toThrow("依赖版本");
     expect(readSectionDraft(folder, writingChapter.id)).toMatchObject({
-      adopted: originalAdoption,
+      adopted: editedAdoption,
       adoptedNeedsReview: true,
       candidateNeedsReview: false,
     });

@@ -16,10 +16,23 @@ export interface SectionDraftCandidate {
   createdAt: string;
 }
 
+export interface SectionBodyVersion {
+  id: string;
+  origin: "local_service_period" | "manual";
+  paragraphs: string[];
+  savedAt: string;
+}
+
+export interface SectionBodyEditRequest {
+  expectedBodyId: string;
+  paragraphs: string[];
+}
+
 export interface AdoptedSectionDraft {
   id: string;
   adoptedAt: string;
   candidate: SectionDraftCandidate;
+  body: SectionBodyVersion;
 }
 
 export interface SectionDraftState {

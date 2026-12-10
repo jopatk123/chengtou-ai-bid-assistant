@@ -1,5 +1,6 @@
 import type { TechnicalDraftSnapshot } from "@chengtou/contracts";
 import JSZip from "jszip";
+import { assertDocumentText } from "./document-text";
 
 const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const wordNs = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -11,20 +12,7 @@ const mimePrefix =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.";
 
 function escapeXml(value: string) {
-  for (const char of value) {
-    const n = char.codePointAt(0)!;
-    if (!(
-      n === 9 ||
-      n === 10 ||
-      n === 13 ||
-      (n >= 32 && n <= 0xd7ff) ||
-      (n >= 0xe000 && n <= 0xfffd) ||
-      (n >= 0x10000 && n <= 0x10ffff)
-    ))
-      throw new Error(
-        "草稿中包含无法写入 Word 的字符，请核对项目名、章节或正文。",
-      );
-  }
+  assertDocumentText(value);
   return value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
@@ -65,7 +53,8 @@ export function technicalDraftParagraphs(
     blocks.push(paragraph(`${index + 1}. ${chapter.title}`, "Heading1"));
     if (chapter.status === "ready") {
       for (const text of chapter.paragraphs) blocks.push(paragraph(text));
-      blocks.push(paragraph(`依据：${chapter.source.label}`, "DraftNote"));
+      const label = chapter.bodyVersionId ? "原草稿依据" : "依据";
+      blocks.push(paragraph(`${label}：${chapter.source.label}`, "DraftNote"));
     } else {
       blocks.push(
         paragraph(
