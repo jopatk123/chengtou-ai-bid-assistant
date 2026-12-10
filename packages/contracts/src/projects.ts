@@ -1,3 +1,4 @@
+import type { SectionDraftState } from "./section-draft";
 import type { ServicePeriodState } from "./project-facts";
 import type {
   OutlineDraft,
@@ -91,6 +92,17 @@ export interface RangePreview {
 }
 
 export interface ProjectBridge {
+  readSectionDraft(id: string, chapterId: string): Promise<SectionDraftState>;
+  generateSectionCandidate(
+    id: string,
+    chapterId: string,
+    basisKey: string,
+  ): Promise<void>;
+  adoptSectionCandidate(
+    id: string,
+    chapterId: string,
+    candidateId: string,
+  ): Promise<void>;
   readServicePeriod(id: string): Promise<ServicePeriodState>;
   confirmServicePeriod(id: string, reviewKey: string): Promise<void>;
   readOutlineSelection(id: string): Promise<OutlineSelectionState>;

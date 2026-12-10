@@ -45,6 +45,7 @@ export function ServicePeriodStep({
     onSuccess: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: key }),
+        client.invalidateQueries({ queryKey: ["sectionDraft", projectId] }),
         client.invalidateQueries({ queryKey: ["workbench", projectId] }),
         client.invalidateQueries({ queryKey: ["projects"] }),
       ]),

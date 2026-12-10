@@ -218,3 +218,42 @@ export function adoptSectionCandidate(
     db.close();
   }
 }
+
+export function readWritingProgress(
+  db: DatabaseSync,
+  outline: ReturnType<typeof readOutlineSelectionFromDatabase>,
+  period: ReturnType<typeof readServicePeriodFromDatabase>,
+): "not_started" | "in_progress" | "stale" {
+  if (!outline.confirmation) return "not_started";
+  const chapters = JSON.stringify(
+    outline.confirmation.snapshot.chapters.map(({ id }) => id),
+  );
+  const rows = db
+    .prepare(
+      `SELECT c.chapter_id,
+      MAX(CASE WHEN c.outline_confirmation_id=? AND c.fact_confirmation_id=? THEN 1 ELSE 0 END) AS current_candidate,
+      MAX(CASE WHEN a.sequence IS NOT NULL THEN 1 ELSE 0 END) AS has_adopted,
+      MAX(CASE WHEN a.sequence IS NOT NULL AND c.outline_confirmation_id=? AND c.fact_confirmation_id=? THEN 1 ELSE 0 END) AS current_adopted
+     FROM section_candidate c LEFT JOIN section_adoption a ON a.candidate_id=c.id
+     WHERE c.chapter_id IN (SELECT value FROM json_each(?))
+     GROUP BY c.chapter_id`,
+    )
+    .all(
+      outline.confirmation.id,
+      period.confirmation?.id ?? null,
+      outline.confirmation.id,
+      period.confirmation?.id ?? null,
+      chapters,
+    );
+  if (rows.length === 0) return "not_started";
+  if (
+    outline.needsReview ||
+    period.needsReview ||
+    rows.some(
+      (row) =>
+        !row.current_candidate || (row.has_adopted && !row.current_adopted),
+    )
+  )
+    return "stale";
+  return "in_progress";
+}

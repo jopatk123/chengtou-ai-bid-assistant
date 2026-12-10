@@ -1,5 +1,6 @@
 import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
 import { readServicePeriodFromDatabase } from "./project-facts";
+import { readWritingProgress } from "./section-draft";
 import { recoverWorkingCopies } from "./working-range";
 import { migrateProject, PROJECT_SCHEMA_VERSION } from "./project-schema";
 import { cleanUnpublishedSources, listSources } from "./project-sources";
@@ -119,6 +120,8 @@ export class ProjectStore {
             steps.facts = "awaiting_confirmation";
           else if (service.review.status !== "outline_required")
             steps.facts = "in_progress";
+          if (version >= 15)
+            steps.writing = readWritingProgress(db, outline, service);
         }
       }
       return {

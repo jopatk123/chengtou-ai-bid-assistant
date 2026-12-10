@@ -3,6 +3,11 @@ import {
   readOutlineSelection,
 } from "./outline-confirmation";
 import { confirmServicePeriod, readServicePeriod } from "./project-facts";
+import {
+  adoptSectionCandidate,
+  generateSectionCandidate,
+  readSectionDraft,
+} from "./section-draft";
 import { readOutlineDraft, saveOutlineDraft } from "./outline-draft";
 import {
   readOutlineScoreMappings,
@@ -100,6 +105,23 @@ app.whenReady().then(async () => {
     "outline.saveScoreMapping",
     (_, id: string, request: SaveOutlineScoreMappingRequest) =>
       saveOutlineScoreMapping(projects.projectFolder(id), request),
+  );
+  ipcMain.handle(
+    "writing.readSectionDraft",
+    (_, id: string, chapterId: string) =>
+      readSectionDraft(projects.projectFolder(id), chapterId),
+  );
+  ipcMain.handle(
+    "writing.generateSectionCandidate",
+    (_, id: string, chapterId: string, basisKey: string) => {
+      generateSectionCandidate(projects.projectFolder(id), chapterId, basisKey);
+    },
+  );
+  ipcMain.handle(
+    "writing.adoptSectionCandidate",
+    (_, id: string, chapterId: string, candidateId: string) => {
+      adoptSectionCandidate(projects.projectFolder(id), chapterId, candidateId);
+    },
   );
   ipcMain.handle("facts.readServicePeriod", (_, id: string) =>
     readServicePeriod(projects.projectFolder(id)),

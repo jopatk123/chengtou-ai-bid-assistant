@@ -1,0 +1,261 @@
+import type { SectionDraftCandidate, StepStatus } from "@chengtou/contracts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, FileText, TriangleAlert } from "lucide-react";
+import { useState } from "react";
+import { Badge } from "../../../../components/Badge";
+import { Button } from "../../../../components/Button";
+import { Notice } from "../../../../components/Notice";
+import { Section } from "../../../../components/Panel";
+import { formatDateTime } from "../../../../lib/format";
+import { useOutlineSelection } from "../../../../queries/outlineSelection";
+import { SourceRef } from "../../SourceRef";
+import { StepFrame } from "../StepFrame";
+
+function DraftText({ draft }: { draft: SectionDraftCandidate }) {
+  return (
+    <div className="space-y-3">
+      {draft.paragraphs.map((paragraph, index) => (
+        <p
+          key={index}
+          className="selectable whitespace-pre-wrap break-words text-fg"
+        >
+          {paragraph}
+        </p>
+      ))}
+      <div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
+        <span>本地规则 · 未调用模型</span>
+        <SourceRef target={draft.source} />
+      </div>
+    </div>
+  );
+}
+
+export function LocalSectionStep({
+  projectId,
+  analysisRevision,
+  status,
+}: {
+  projectId: string;
+  analysisRevision?: string;
+  status: StepStatus;
+}) {
+  const outline = useOutlineSelection(projectId, true, analysisRevision);
+  const [selectedId, setSelectedId] = useState("");
+  const chapters = outline.data?.confirmation?.snapshot.chapters ?? [];
+  const id =
+    chapters.find((chapter) => chapter.id === selectedId)?.id ??
+    chapters[0]?.id;
+  return (
+    <StepFrame
+      step="writing"
+      status={status}
+      description="为选定章节起草服务期限段落，核对原文后再采用。候选不会自动替换正文。"
+    >
+      <div className="space-y-4 p-5">
+        {outline.isError ? (
+          <Notice tone="failed" icon={TriangleAlert} title="无法读取确认目录">
+            <Button size="sm" onClick={() => void outline.refetch()}>
+              重试读取
+            </Button>
+          </Notice>
+        ) : outline.isPending ? (
+          <p role="status">正在读取已确认的目录…</p>
+        ) : !id ? (
+          <Notice tone="info" icon={FileText} title="请先确认一级目录">
+            确认目录和服务期限后，才可起草本节正文。
+          </Notice>
+        ) : (
+          <>
+            {outline.data?.needsReview && (
+              <Notice
+                tone="stale"
+                icon={TriangleAlert}
+                title="上次确认的目录已待复核"
+              >
+                可核对已保存的正文，但不能生成或采用新的候选。
+              </Notice>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface p-3">
+              <label className="flex flex-wrap items-center gap-2 text-sm">
+                写作章节
+                <select
+                  className="max-w-full rounded-md border border-line-strong bg-surface px-2 py-1.5 text-fg"
+                  value={id}
+                  onChange={(event) => setSelectedId(event.currentTarget.value)}
+                >
+                  {chapters.map((chapter) => (
+                    <option key={chapter.id} value={chapter.id}>
+                      {chapter.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Badge tone="neutral">技术正文草稿</Badge>
+            </div>
+            <SectionDraftPanel
+              key={id}
+              projectId={projectId}
+              chapterId={id}
+              refreshingOutline={outline.isFetching}
+            />
+          </>
+        )}
+      </div>
+    </StepFrame>
+  );
+}
+
+function SectionDraftPanel({
+  projectId,
+  chapterId,
+  refreshingOutline,
+}: {
+  projectId: string;
+  chapterId: string;
+  refreshingOutline: boolean;
+}) {
+  const client = useQueryClient();
+  const queryKey = ["sectionDraft", projectId, chapterId] as const;
+  const query = useQuery({
+    queryKey,
+    queryFn: () => window.projects.readSectionDraft(projectId, chapterId),
+    refetchOnMount: "always",
+  });
+  const refresh = () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey }),
+      client.invalidateQueries({ queryKey: ["workbench", projectId] }),
+      client.invalidateQueries({ queryKey: ["projects"] }),
+    ]);
+  const mutation = useMutation({
+    mutationFn: (action: { kind: "generate" | "adopt"; token: string }) =>
+      action.kind === "generate"
+        ? window.projects.generateSectionCandidate(
+            projectId,
+            chapterId,
+            action.token,
+          )
+        : window.projects.adoptSectionCandidate(
+            projectId,
+            chapterId,
+            action.token,
+          ),
+    onSuccess: refresh,
+    onError: refresh,
+  });
+  if (query.isError)
+    return (
+      <Notice tone="failed" icon={TriangleAlert} title="无法读取正文草稿">
+        <Button size="sm" onClick={() => void query.refetch()}>
+          重试读取
+        </Button>
+      </Notice>
+    );
+  const draft = query.data;
+  if (!draft) return <p role="status">正在读取章节正文…</p>;
+  const {
+    review,
+    candidate,
+    adopted,
+    candidateNeedsReview,
+    adoptedNeedsReview,
+  } = draft;
+  const busy = query.isFetching || refreshingOutline || mutation.isPending;
+  const currentCandidate =
+    candidate && !candidateNeedsReview ? candidate : null;
+  const alreadyAdopted =
+    !!currentCandidate &&
+    currentCandidate.id === adopted?.candidate.id &&
+    !adoptedNeedsReview;
+
+  return (
+    <div className="space-y-4">
+      {mutation.isError && (
+        <p role="alert" className="rounded-md bg-stale-soft p-3 text-stale-fg">
+          操作未保存。请重新核对当前目录、事实与候选。
+        </p>
+      )}
+      <Section
+        title="正文候选"
+        description="仅根据已确认的服务期限起草一段正文，不代表完整技术方案。"
+        actions={
+          review.status === "ready" && !currentCandidate ? (
+            <Button
+              variant="primary"
+              icon={FileText}
+              disabled={busy}
+              onClick={() =>
+                mutation.mutate({ kind: "generate", token: review.basisKey })
+              }
+            >
+              生成本地草稿
+            </Button>
+          ) : currentCandidate && !alreadyAdopted ? (
+            <Button
+              variant="primary"
+              icon={Check}
+              disabled={busy || review.status !== "ready"}
+              onClick={() =>
+                mutation.mutate({ kind: "adopt", token: currentCandidate.id })
+              }
+            >
+              采用此候选
+            </Button>
+          ) : undefined
+        }
+      >
+        {review.status === "outline_required" && (
+          <p className="mb-2 text-fg-muted">请先确认当前一级目录。</p>
+        )}
+        {review.status === "fact_required" && (
+          <p className="mb-2 text-fg-muted">
+            请先在「项目事实」确认当前服务期限。
+          </p>
+        )}
+        {review.status === "chapter_excluded" && (
+          <p className="mb-2 text-fg-muted">本节已不在当前选章中。</p>
+        )}
+        {candidate ? (
+          <div className="space-y-2">
+            <Badge
+              tone={
+                candidateNeedsReview
+                  ? "stale"
+                  : alreadyAdopted
+                    ? "done"
+                    : "neutral"
+              }
+            >
+              {candidateNeedsReview
+                ? "旧候选待复核"
+                : alreadyAdopted
+                  ? "此候选已采用"
+                  : "候选尚未采用"}
+            </Badge>
+            <DraftText draft={candidate} />
+          </div>
+        ) : (
+          <p className="text-fg-muted">本节尚无候选。</p>
+        )}
+      </Section>
+      <Section
+        title="已采用正文"
+        description="新候选不会覆盖这里的内容，除非你明确采用。"
+      >
+        {adopted ? (
+          <div className="space-y-2">
+            <Badge tone={adoptedNeedsReview ? "stale" : "done"}>
+              {adoptedNeedsReview ? "已采用正文待复核" : "已采用草稿"}
+            </Badge>
+            <DraftText draft={adopted.candidate} />
+            <p className="text-xs text-fg-muted">
+              {formatDateTime(adopted.adoptedAt)} 采用
+            </p>
+          </div>
+        ) : (
+          <p className="text-fg-muted">本节尚无已采用正文。</p>
+        )}
+      </Section>
+    </div>
+  );
+}

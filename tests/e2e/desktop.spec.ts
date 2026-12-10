@@ -153,7 +153,7 @@ test("创建技术标、导入 DOCX 并去重，重启后从同一工作台读�
 });
 
 test("多标段解析和选章可追溯，旧草稿不会套到新解析或新标段", async () => {
-  test.setTimeout(45000);
+  test.setTimeout(60000);
   const name = "标段选择测试";
   const app = await launch();
   try {
@@ -491,11 +491,47 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       page.locator('[data-ordinal="6"] tr[aria-current="true"]'),
     ).toContainText("自开工通知之日起十二个月");
+    const openWriting = () =>
+      flow.getByRole("button", { name: /写作与回填/ }).click();
+    await openWriting();
+    await expect(
+      page.getByText("请先在「项目事实」确认当前服务期限。"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "生成本地草稿" }),
+    ).toHaveCount(0);
+    await openFacts();
     await factPanel.getByRole("button", { name: "确认服务期限" }).click();
     await expect(factPanel.getByText("服务期限已确认")).toBeVisible();
     await expect(flow.getByRole("button", { name: /项目事实/ })).toContainText(
       "已完成",
     );
+    await openWriting();
+    await expect(
+      page.getByLabel("写作章节").locator("option:checked"),
+    ).toHaveText("应急修复方案");
+    await page.getByRole("button", { name: "生成本地草稿" }).click();
+    const candidate = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "正文候选", exact: true }),
+    });
+    const adopted = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "已采用正文", exact: true }),
+    });
+    await expect(candidate.getByText("候选尚未采用")).toBeVisible();
+    await expect(candidate.getByText("本地规则 · 未调用模型")).toBeVisible();
+    await expect(adopted.getByText("本节尚无已采用正文。")).toBeVisible();
+    await candidate.getByRole("button", { name: /块 6 · 行 2/ }).click();
+    await expect(
+      page.locator('[data-ordinal="6"] tr[aria-current="true"]'),
+    ).toContainText("自开工通知之日起十二个月");
+    await candidate.getByRole("button", { name: "采用此候选" }).click();
+    await expect(
+      adopted.getByText("本项目服务期限：自开工通知之日起十二个月"),
+    ).toBeVisible();
+    await expect(
+      flow.getByRole("button", { name: /写作与回填/ }),
+    ).toContainText("进行中");
+
     await page
       .getByRole("navigation", { name: "主流程步骤" })
       .getByRole("button", { name: /招标解析/ })
@@ -595,6 +631,10 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     const facts = factFlow.getByRole("button", { name: /项目事实/ });
     await facts.click();
     await expect(page.getByText("服务期限已确认")).toBeVisible();
+    const writing = factFlow.getByRole("button", { name: /写作与回填/ });
+    await writing.click();
+    await expect(page.getByText("已采用草稿")).toBeVisible();
+
     await factFlow.getByRole("button", { name: /目录/ }).click();
 
     await expect(basis.getByText("已覆盖 1 项")).toBeVisible();
@@ -609,6 +649,13 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(facts).toContainText("待复核");
     await facts.click();
     await expect(page.getByText("已确认的服务期限待复核")).toBeVisible();
+    await expect(writing).toContainText("待复核");
+    await writing.click();
+    await expect(page.getByText("已采用正文待复核")).toBeVisible();
+    await expect(page.getByRole("button", { name: "采用此候选" })).toHaveCount(
+      0,
+    );
+
     await expect(
       page.getByRole("button", { name: "确认服务期限" }),
     ).toHaveCount(0);
