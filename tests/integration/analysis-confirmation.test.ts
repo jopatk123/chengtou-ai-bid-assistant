@@ -103,6 +103,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
       scopeVersion: version,
       analysisConfirmedAt: confirmedAt,
       analysisRevision: technicalScores(folder).analysisRevision!,
+      expectedVersion: 0,
       candidateIds: [candidates[1].id, candidates[0].id],
     };
     expect(() =>
@@ -111,13 +112,28 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
         candidateIds: [candidates[0].id, candidates[0].id],
       }),
     ).toThrow("无效");
-    saveOutlineDraft(folder, { ...draftRequest, candidateIds: [] });
-    expect(readOutlineDraft(folder)?.chapters).toEqual([]);
-    saveOutlineDraft(folder, draftRequest);
+    expect(
+      saveOutlineDraft(folder, { ...draftRequest, candidateIds: [] }),
+    ).toMatchObject({ status: "saved", draft: { version: 1, chapters: [] } });
+    const emptyDraft = readOutlineDraft(folder);
+    expect(saveOutlineDraft(folder, draftRequest)).toEqual({
+      status: "conflict",
+      draft: emptyDraft,
+    });
+    expect(readOutlineDraft(folder)).toEqual(emptyDraft);
+    expect(
+      saveOutlineDraft(folder, { ...draftRequest, expectedVersion: 1 }),
+    ).toMatchObject({
+      status: "saved",
+      draft: { version: 2, chapters: candidates },
+    });
+    expect(
+      saveOutlineDraft(folder, { ...draftRequest, expectedVersion: 1 }),
+    ).toEqual({ status: "saved", draft: readOutlineDraft(folder) });
     const legacy = new DatabaseSync(join(folder, "project.db"));
     try {
       legacy.exec(
-        "ALTER TABLE outline_draft DROP COLUMN analysis_revision; PRAGMA user_version=10",
+        "ALTER TABLE outline_draft DROP COLUMN version; ALTER TABLE outline_draft DROP COLUMN analysis_revision; PRAGMA user_version=10",
       );
     } finally {
       legacy.close();
@@ -128,6 +144,8 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     expect(savedDraft).toMatchObject({
       scopeVersion: version,
       analysisConfirmedAt: confirmedAt,
+      analysisRevision: draftRequest.analysisRevision,
+      version: 1,
       chapters: candidates,
       needsReview: false,
     });
@@ -190,6 +208,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     expect(() => saveOutlineDraft(folder, draftRequest)).toThrow("确认");
     saveOutlineDraft(folder, {
       ...draftRequest,
+      expectedVersion: savedDraft!.version,
       analysisRevision: nextConfirmation.analysisRevision!,
       candidateIds: [candidates[0].id],
     });

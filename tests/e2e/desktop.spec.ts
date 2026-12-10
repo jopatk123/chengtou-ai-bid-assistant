@@ -4,6 +4,7 @@ import {
   _electron as electron,
   type ElectronApplication,
 } from "@playwright/test";
+import type {} from "../../apps/desktop/src/renderer/projects";
 import { resolve } from "node:path";
 
 async function launch(): Promise<ElectronApplication> {
@@ -413,12 +414,45 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     const basis = page
       .locator("section")
       .filter({ has: page.getByRole("heading", { name: "目录评分依据" }) });
+    const oldSaveTime = await page.getByText(/^已保存 \d/).innerText();
+    await finalApp.evaluate(() => {
+      const Clock = Date;
+      const savedAt = Clock.now() + 3_600_000;
+      globalThis.Date = new Proxy(Clock, {
+        construct(target, args) {
+          return Reflect.construct(target, args.length ? args : [savedAt]);
+        },
+      });
+    });
     const second = candidates.getByRole("checkbox", { name: "应急修复方案" });
     await second.check();
-    await page.getByRole("button", { name: "保存一级目录草稿" }).click();
+    const steps = page.getByRole("navigation", { name: "主流程步骤" });
+    await steps.getByRole("button", { name: /招标解析/ }).click();
+    await steps.getByRole("button", { name: /目录/ }).click();
     await expect(
       page.getByText("草稿已保存 · 1 章", { exact: true }),
     ).toBeVisible();
+    await expect(page.getByText(/^已保存 \d/)).not.toHaveText(oldSaveTime);
+    const updatedAt = await page.evaluate(async (projectName) => {
+      const records = await window.projects.list();
+      return records.find((project) => project.name === projectName)!.updatedAt;
+    }, name);
+    const listTime = await page.evaluate(
+      (date) =>
+        new Intl.DateTimeFormat("zh-CN", {
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        }).format(new Date(date)),
+      updatedAt,
+    );
+    await page.getByRole("button", { name: "返回项目列表" }).click();
+    const listRow = page.getByRole("row").filter({ hasText: name });
+    await expect(listRow).toContainText(listTime);
+    await listRow.click();
+    await steps.getByRole("button", { name: /目录/ }).click();
     await expect(
       page.getByRole("button", { name: "确认一级目录" }),
     ).toBeDisabled();
@@ -492,6 +526,20 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       page.locator('[data-ordinal="7"] tr[aria-current="true"]'),
     ).toContainText("010-00000001");
+    await steps.getByRole("button", { name: /目录/ }).click();
+    const first = candidates.getByRole("checkbox", { name: "巡检实施方案" });
+    await expect(first).not.toBeChecked();
+    const clockTime = Date.now();
+    await page.clock.install({ time: clockTime });
+    await page.clock.pauseAt(clockTime + 1_000);
+    await first.evaluate((input: HTMLInputElement) => input.click());
+    expect(
+      await page.evaluate(async () => {
+        const [project] = await window.projects.list();
+        return (await window.projects.readOutlineDraft(project.id))?.chapters
+          .length;
+      }),
+    ).toBe(1);
   } finally {
     await finalApp.close();
   }
@@ -506,13 +554,63 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     const candidates = page.getByRole("list", { name: "一级目录候选" });
     await expect(
       candidates.getByRole("checkbox", { name: "巡检实施方案" }),
-    ).not.toBeChecked();
+    ).toBeChecked();
     await expect(
       candidates.getByRole("checkbox", { name: "应急修复方案" }),
     ).toBeChecked();
     await expect(
-      page.getByText("草稿已保存 · 1 章", { exact: true }),
+      page.getByText("草稿已保存 · 2 章", { exact: true }),
     ).toBeVisible();
+    const otherApp = await launch();
+    try {
+      const other = await otherApp.firstWindow();
+      await other.getByRole("row").filter({ hasText: name }).click();
+      await other
+        .getByRole("navigation", { name: "主流程步骤" })
+        .getByRole("button", { name: /目录/ })
+        .click();
+      const otherCandidates = other.getByRole("list", { name: "一级目录候选" });
+      const otherSecond = otherCandidates.getByRole("checkbox", {
+        name: "应急修复方案",
+      });
+      await expect(otherSecond).toBeChecked();
+      await candidates
+        .getByRole("checkbox", { name: "巡检实施方案" })
+        .uncheck();
+      await expect(
+        page.getByText("草稿已保存 · 1 章", { exact: true }),
+      ).toBeVisible();
+      await otherSecond.uncheck();
+      await expect(
+        other.getByRole("alert").filter({ hasText: "另一窗口已保存新草稿" }),
+      ).toBeVisible();
+      await expect(otherSecond).not.toBeChecked();
+      await expect(
+        other.getByRole("list", { name: "另一窗口已保存的选章" }),
+      ).toContainText("应急修复方案");
+      const didCancelClose = await otherApp.evaluate(
+        ({ BrowserWindow, dialog }) =>
+          new Promise<boolean>((resolve) => {
+            const owner = BrowserWindow.getAllWindows()[0];
+            const showMessageBoxSync = dialog.showMessageBoxSync;
+            dialog.showMessageBoxSync = () => 0;
+            owner.webContents.once("will-prevent-unload", () => {
+              dialog.showMessageBoxSync = showMessageBoxSync;
+              resolve(true);
+            });
+            owner.once("closed", () => resolve(false));
+            owner.close();
+          }),
+      );
+      expect(didCancelClose).toBe(true);
+      await other.getByRole("button", { name: "采用已保存草稿" }).click();
+      await expect(otherSecond).toBeChecked();
+      await expect(
+        otherCandidates.getByRole("checkbox", { name: "巡检实施方案" }),
+      ).not.toBeChecked();
+    } finally {
+      await otherApp.close();
+    }
     const steps = page.getByRole("navigation", { name: "主流程步骤" });
     await steps.getByRole("button", { name: /招标解析/ }).click();
     await page

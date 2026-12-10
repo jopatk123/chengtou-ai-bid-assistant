@@ -8,6 +8,10 @@ const projects: ProjectBridge = {
   readOutlineDraft: (id) => ipcRenderer.invoke("outline.readDraft", id),
   saveOutlineDraft: (id, request) =>
     ipcRenderer.invoke("outline.saveDraft", id, request),
+  flushOutlineDraft: (id, request) =>
+    ipcRenderer.sendSync("outline.flushDraft", id, request),
+  discardUnsavedOutlineOnClose: () =>
+    ipcRenderer.sendSync("outline.discardOnClose"),
   outlineCandidates: (id, scopeVersion, confirmedAt) =>
     ipcRenderer.invoke("outline.candidates", id, scopeVersion, confirmedAt),
   editAnalysisFields: (id, key, edit) =>

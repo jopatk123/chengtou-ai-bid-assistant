@@ -91,6 +91,32 @@ app.whenReady().then(async () => {
     (_, id: string, request: SaveOutlineDraftRequest) =>
       saveOutlineDraft(projects.projectFolder(id), request),
   );
+  ipcMain.on(
+    "outline.flushDraft",
+    (event, id: string, request: SaveOutlineDraftRequest) => {
+      try {
+        event.returnValue = saveOutlineDraft(
+          projects.projectFolder(id),
+          request,
+        );
+      } catch {
+        event.returnValue = { status: "failed" };
+      }
+    },
+  );
+  ipcMain.on("outline.discardOnClose", (event) => {
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    event.returnValue =
+      !!owner &&
+      dialog.showMessageBoxSync(owner, {
+        type: "warning",
+        message: "还有未保存的一级目录选章",
+        detail: "可以返回工作台继续处理，或放弃这些选章并关闭窗口。",
+        buttons: ["返回工作台", "放弃未保存选章"],
+        defaultId: 0,
+        cancelId: 0,
+      }) === 1;
+  });
   ipcMain.handle(
     "outline.candidates",
     (_, id: string, scopeVersion: number, confirmedAt: string) =>

@@ -1,14 +1,15 @@
 import type { OutlineCandidate, OutlineDraft } from "@chengtou/contracts";
-import {
-  skipToken,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
-import { useState } from "react";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import { Button } from "../../../../components/Button";
 import { Section } from "../../../../components/Panel";
 import { SourceRef } from "../../SourceRef";
+import {
+  changeOutlineSelection,
+  discardOutlineEdit,
+  outlineDraftKey,
+  saveOutlineEdit,
+  useOutlineDraftEdit,
+} from "./outline-draft-editor";
 
 export function OutlineCandidates({
   projectId,
@@ -21,17 +22,19 @@ export function OutlineCandidates({
   confirmedAt?: string;
   analysisRevision?: string;
 }) {
-  const draftKey = [
-    "outlineDraft",
-    projectId,
-    scopeVersion,
-    analysisRevision,
-  ] as const;
   const draft = useQuery({
-    queryKey: draftKey,
+    queryKey: outlineDraftKey(projectId, scopeVersion, analysisRevision),
     queryFn: () => window.projects.readOutlineDraft(projectId),
     refetchOnMount: "always",
   });
+  const savedDraft = draft.data;
+  const oldDraft =
+    savedDraft &&
+    (savedDraft.needsReview ||
+      savedDraft.scopeVersion !== scopeVersion ||
+      savedDraft.analysisRevision !== analysisRevision)
+      ? savedDraft
+      : null;
   const candidates = useQuery({
     queryKey: ["outlineCandidates", projectId, scopeVersion, analysisRevision],
     queryFn:
@@ -63,16 +66,16 @@ export function OutlineCandidates({
         <p>正在读取草稿…</p>
       ) : (
         <>
-          {draft.data?.needsReview && (
+          {oldDraft && (
             <div
               role="status"
               className="mb-4 rounded-md bg-stale-soft p-3 text-stale-fg"
             >
               <p className="font-semibold">旧草稿待复核</p>
               <p>投标范围或解析结果已变化，旧选章未套用到当前范围。</p>
-              {draft.data.chapters.length > 0 && (
+              {oldDraft.chapters.length > 0 && (
                 <ul aria-label="旧草稿选章" className="list-disc pl-5">
-                  {draft.data.chapters.map((chapter) => (
+                  {oldDraft.chapters.map((chapter) => (
                     <li key={chapter.id}>{chapter.title}</li>
                   ))}
                 </ul>
@@ -91,18 +94,13 @@ export function OutlineCandidates({
               <p>正在读取投标文件格式…</p>
             ) : candidates.data.length > 0 ? (
               <OutlineChoices
-                key={JSON.stringify([
-                  projectId,
-                  scopeVersion,
-                  analysisRevision,
-                  draft.data?.savedAt,
-                ])}
                 projectId={projectId}
                 scopeVersion={scopeVersion}
                 confirmedAt={confirmedAt}
                 analysisRevision={analysisRevision}
                 candidates={candidates.data}
                 draft={draft.data}
+                needsReview={!!oldDraft}
               />
             ) : (
               <p>未从当前范围的投标文件格式中识别出一级章节，请核对原文。</p>
@@ -121,6 +119,7 @@ function OutlineChoices({
   analysisRevision,
   candidates,
   draft,
+  needsReview,
 }: {
   projectId: string;
   scopeVersion: number;
@@ -128,25 +127,33 @@ function OutlineChoices({
   analysisRevision: string;
   candidates: OutlineCandidate[];
   draft: OutlineDraft | null;
+  needsReview: boolean;
 }) {
-  const currentDraft = draft?.needsReview ? null : draft;
-  const savedIds = currentDraft?.chapters.map((chapter) => chapter.id) ?? [];
-  const [selected, setSelected] = useState(() => new Set(savedIds));
-  const changed =
-    selected.size !== savedIds.length ||
-    savedIds.some((id) => !selected.has(id));
-  const client = useQueryClient();
-  const save = useMutation({
-    mutationFn: () =>
-      window.projects.saveOutlineDraft(projectId, {
+  const key = outlineDraftKey(projectId, scopeVersion, analysisRevision);
+  const edit = useOutlineDraftEdit(key);
+  const savedIds = needsReview
+    ? []
+    : (draft?.chapters.map((chapter) => chapter.id) ?? []);
+  const selected = new Set(edit?.request.candidateIds ?? savedIds);
+
+  function select(id: string, checked: boolean) {
+    const next = new Set(selected);
+    if (checked) next.add(id);
+    else next.delete(id);
+    changeOutlineSelection(
+      key,
+      {
         scopeVersion,
         analysisConfirmedAt: confirmedAt,
         analysisRevision,
-        candidateIds: [...selected],
-      }),
-    onSuccess: () =>
-      client.invalidateQueries({ queryKey: ["outlineDraft", projectId] }),
-  });
+        expectedVersion: edit?.request.expectedVersion ?? draft?.version ?? 0,
+        candidateIds: [...next],
+      },
+      next.size !== savedIds.length ||
+        savedIds.some((savedId) => !next.has(savedId)),
+      needsReview,
+    );
+  }
   return (
     <div className="space-y-3">
       <ol aria-label="一级目录候选" className="list-decimal space-y-2 pl-5">
@@ -157,16 +164,10 @@ function OutlineChoices({
                 type="checkbox"
                 className="accent-accent"
                 checked={selected.has(candidate.id)}
-                disabled={save.isPending}
-                onChange={(event) => {
-                  const checked = event.currentTarget.checked;
-                  setSelected((previous) => {
-                    const next = new Set(previous);
-                    if (checked) next.add(candidate.id);
-                    else next.delete(candidate.id);
-                    return next;
-                  });
-                }}
+                disabled={edit?.status === "saving"}
+                onChange={(event) =>
+                  select(candidate.id, event.currentTarget.checked)
+                }
               />
               {candidate.title}
             </label>
@@ -175,26 +176,61 @@ function OutlineChoices({
         ))}
       </ol>
       <div className="flex flex-wrap items-center gap-2">
-        <Button
-          disabled={!changed || save.isPending}
-          onClick={() => save.mutate()}
-        >
-          {save.isPending
-            ? "正在保存…"
-            : draft?.needsReview
-              ? "保存并替换旧草稿"
-              : "保存一级目录草稿"}
-        </Button>
+        {needsReview &&
+          edit?.status !== "conflict" &&
+          edit?.status !== "failed" && (
+            <Button
+              disabled={edit?.status !== "review"}
+              onClick={() => saveOutlineEdit(key)}
+            >
+              保存并替换旧草稿
+            </Button>
+          )}
         <span role="status">
-          {changed
-            ? `已选 ${selected.size} 章，尚未保存`
-            : currentDraft
-              ? `草稿已保存 · ${savedIds.length} 章`
-              : "保存草稿不会确认一级目录。"}
+          {edit?.status === "scheduled" || edit?.status === "saving"
+            ? "正在保存草稿…"
+            : edit
+              ? `已选 ${selected.size} 章，尚未保存`
+              : draft && !needsReview
+                ? `草稿已保存 · ${savedIds.length} 章`
+                : needsReview
+                  ? null
+                  : "勾选后自动保存草稿。"}
         </span>
       </div>
-      {save.isError && (
-        <p role="alert">草稿未保存，请核对当前解析确认状态后重试。</p>
+      {edit?.status === "conflict" && (
+        <div className="space-y-2">
+          <p role="alert">另一窗口已保存新草稿，请核对后选择保留哪一份。</p>
+          <p>已保存的选章</p>
+          {edit.latest.chapters.length ? (
+            <ul aria-label="另一窗口已保存的选章" className="list-disc pl-5">
+              {edit.latest.chapters.map((chapter) => (
+                <li key={chapter.id}>{chapter.title}</li>
+              ))}
+            </ul>
+          ) : (
+            <p>已保存的草稿未选任何章节。</p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => discardOutlineEdit(key)}>
+              采用已保存草稿
+            </Button>
+            <Button onClick={() => saveOutlineEdit(key, edit.latest.version)}>
+              用本次选章替换
+            </Button>
+          </div>
+        </div>
+      )}
+      {edit?.status === "failed" && (
+        <div className="space-y-2">
+          <p role="alert">草稿保存失败，请核对当前解析确认状态后重试。</p>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => saveOutlineEdit(key)}>重试保存草稿</Button>
+            <Button onClick={() => discardOutlineEdit(key)}>
+              放弃本次修改
+            </Button>
+          </div>
+        </div>
       )}
     </div>
   );
