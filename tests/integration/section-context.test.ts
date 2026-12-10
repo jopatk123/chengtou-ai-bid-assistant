@@ -12,6 +12,7 @@ import {
   projectScopes,
 } from "../../apps/desktop/src/main/bid-scopes";
 import { runDelivery } from "../../apps/desktop/src/main/delivery";
+import { readSectionGenerationInput } from "../../apps/desktop/src/main/modules/writing/section-generation-input";
 import { readSectionWritingContext } from "../../apps/desktop/src/main/modules/writing/section-context";
 import {
   readSectionWritingPlan,
@@ -119,7 +120,10 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     const [a, b] = outlineCandidates(folder, scopeVersion, confirmedAt!);
     const read = (chapterId: string) =>
       readSectionWritingContext(folder, chapterId);
+    const readInput = (chapterId = a.id) =>
+      readSectionGenerationInput(folder, chapterId);
     expect(read(a.id)).toEqual({ status: "outline_required" });
+    expect(readInput()).toEqual({ status: "outline_required" });
     saveOutlineDraft(folder, {
       scopeVersion,
       analysisConfirmedAt: confirmedAt!,
@@ -149,6 +153,8 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     );
     expect(read("not-selected")).toEqual({ status: "chapter_excluded" });
     expect(read(a.id)).toEqual({ status: "fact_required" });
+    expect(readInput()).toEqual({ status: "fact_required" });
+    expect(readInput("not-selected")).toEqual({ status: "chapter_excluded" });
     const readPlan = (chapterId = a.id) =>
       readSectionWritingPlan(folder, chapterId);
     expect(readPlan()).toEqual({
@@ -245,7 +251,16 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     expect(() =>
       savePlan({ ...request, plan: { ...suggested, focus: "  " } }),
     ).toThrow("写作重点");
+    expect(readInput()).toEqual({ status: "plan_required" });
     const savedInitial = savePlan(request);
+    const inputInitial = readInput();
+    expect(inputInitial).toEqual({
+      status: "ready",
+      inputKey: expect.stringMatching(/^[a-f0-9]{64}$/),
+      evidence: first,
+      plan: { id: savedInitial.id, fields: savedInitial.plan },
+    });
+    expect(readInput(b.id)).toEqual({ status: "plan_required" });
     expect(savedInitial.parentId).toBeNull();
     expect(readPlan(b.id).saved).toBeNull();
     const savedSecond = savePlan({
@@ -267,6 +282,19 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
         wantsImage: false,
       },
     });
+    const inputSecond = readInput();
+    expect(inputSecond).toEqual({
+      status: "ready",
+      inputKey: expect.stringMatching(/^[a-f0-9]{64}$/),
+      evidence: first,
+      plan: { id: savedSecond.id, fields: savedSecond.plan },
+    });
+    if (inputInitial.status !== "ready" || inputSecond.status !== "ready")
+      throw new Error("保存当前计划后应可装配写作输入");
+    expect(inputSecond.inputKey).not.toBe(inputInitial.inputKey);
+    expect(JSON.stringify(inputSecond)).not.toMatch(
+      /修复评分|此项不应用于正文|样本仅验证适用项/,
+    );
     expect(() => savePlan(request)).toThrow("已有新版本");
     expect(
       savePlan({
@@ -280,6 +308,8 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       saved: savedSecond,
       needsReview: false,
     });
+    expect(readInput()).toEqual(inputSecond);
+    expect(readInput(b.id)).toEqual({ status: "plan_required" });
     expect(readSectionDraft(folder, a.id)).toEqual(beforePlanBody);
 
     saveOutlineScoreMapping(folder, {
@@ -288,6 +318,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       decision: { kind: "chapter", chapterId: b.id },
     });
     expect(read(a.id)).toEqual({ status: "outline_stale" });
+    expect(readInput()).toEqual({ status: "outline_stale" });
     expect(readPlan()).toEqual({
       review: { status: "outline_stale" },
       saved: savedSecond,
@@ -302,6 +333,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     );
     expect(revised.id).not.toBe(outline.id);
     expect(read(a.id)).toEqual({ status: "fact_stale" });
+    expect(readInput()).toEqual({ status: "fact_stale" });
     const period2 = readServicePeriod(folder).review;
     if (period2.status !== "ready") throw new Error("样本服务期限应可重新确认");
     confirmServicePeriod(folder, period2.reviewKey);
@@ -309,6 +341,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     expect(revisedA).toMatchObject({ status: "ready", scores: [] });
     if (revisedA.status !== "ready") throw new Error("预计重新确认后可读取");
     expect(revisedA.basisKey).not.toBe(first.basisKey);
+    expect(readInput()).toEqual({ status: "plan_stale" });
     const reviewedPlan = readPlan();
     expect(reviewedPlan).toMatchObject({
       saved: savedSecond,
@@ -323,6 +356,15 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       plan: reviewedPlan.review.suggestion,
     });
     expect(readPlan()).toMatchObject({ saved: newPlan, needsReview: false });
+    const reviewedInput = readInput();
+    expect(reviewedInput).toMatchObject({
+      status: "ready",
+      evidence: revisedA,
+      plan: { id: newPlan.id, fields: newPlan.plan },
+    });
+    if (reviewedInput.status !== "ready")
+      throw new Error("重新复核后应可装配写作输入");
+    expect(reviewedInput.inputKey).not.toBe(inputSecond.inputKey);
     const history = new DatabaseSync(join(folder, "project.db"), {
       readOnly: true,
     });

@@ -39,7 +39,11 @@ function suggestion(context: ReadyContext): SectionPlanInput {
   };
 }
 
-function latest(db: DatabaseSync, chapterId: string): SavedSectionPlan | null {
+/** Requires the caller's transaction if used together with chapter evidence. */
+export function readLatestSectionPlanFromDatabase(
+  db: DatabaseSync,
+  chapterId: string,
+): SavedSectionPlan | null {
   const row = db
     .prepare(
       "SELECT id,parent_plan_id,basis_key,plan_json,saved_at FROM section_writing_plan WHERE chapter_id=? ORDER BY sequence DESC LIMIT 1",
@@ -62,7 +66,7 @@ function readState(
   chapterId: string,
 ): SectionWritingPlanState {
   const context = readSectionWritingContextFromDatabase(db, chapterId);
-  const saved = latest(db, chapterId);
+  const saved = readLatestSectionPlanFromDatabase(db, chapterId);
   const review: SectionWritingPlanState["review"] =
     context.status === "ready"
       ? {
@@ -133,7 +137,7 @@ export function saveSectionWritingPlan(
     const context = readSectionWritingContextFromDatabase(db, chapterId);
     if (context.status !== "ready" || context.basisKey !== request.basisKey)
       throw new Error("本章写作依据已变化，请重新核对。");
-    const previous = latest(db, chapterId);
+    const previous = readLatestSectionPlanFromDatabase(db, chapterId);
     const parentId = previous?.id ?? null;
     if (parentId !== request.expectedPlanId)
       throw new Error("写作计划已有新版本，请重新读取。");
