@@ -9,6 +9,9 @@ const projects: ProjectBridge = {
     ipcRenderer.invoke("outline.readScoreMappings", id),
   saveOutlineScoreMapping: (id, request) =>
     ipcRenderer.invoke("outline.saveScoreMapping", id, request),
+  readServicePeriod: (id) => ipcRenderer.invoke("facts.readServicePeriod", id),
+  confirmServicePeriod: (id, reviewKey) =>
+    ipcRenderer.invoke("facts.confirmServicePeriod", id, reviewKey),
   readOutlineSelection: (id) => ipcRenderer.invoke("outline.readSelection", id),
   confirmOutlineSelection: (id, reviewKey) =>
     ipcRenderer.invoke("outline.confirmSelection", id, reviewKey),

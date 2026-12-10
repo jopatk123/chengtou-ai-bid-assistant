@@ -1,3 +1,4 @@
+import type { ServicePeriodState } from "./project-facts";
 import type {
   OutlineDraft,
   OutlineScoreMappings,
@@ -90,6 +91,8 @@ export interface RangePreview {
 }
 
 export interface ProjectBridge {
+  readServicePeriod(id: string): Promise<ServicePeriodState>;
+  confirmServicePeriod(id: string, reviewKey: string): Promise<void>;
   readOutlineSelection(id: string): Promise<OutlineSelectionState>;
   confirmOutlineSelection(id: string, reviewKey: string): Promise<void>;
   readOutlineDraft(id: string): Promise<OutlineDraft | null>;

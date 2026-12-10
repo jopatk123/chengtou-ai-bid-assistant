@@ -423,6 +423,15 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       page.getByRole("button", { name: "确认一级目录" }),
     ).toBeDisabled();
+    const flow = page.getByRole("navigation", { name: "主流程步骤" });
+    const openFacts = () =>
+      flow.getByRole("button", { name: /项目事实/ }).click();
+    await openFacts();
+    await expect(page.getByText("请先确认当前一级目录")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "确认服务期限" }),
+    ).toHaveCount(0);
+    await flow.getByRole("button", { name: /目录/ }).click();
     await expect(basis).toContainText("评分结果 V2");
     await expect(basis).toContainText("巡检和应急修复均达标得 13.25 分。");
     await expect(basis).not.toContainText("由评委分别打分。");
@@ -471,6 +480,22 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       page.locator('[data-ordinal="5"] tr[aria-current="true"]'),
     ).toContainText("覆盖巡检和应急修复得 12.5 分。");
+    await openFacts();
+    const factPanel = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "服务期限", exact: true }),
+    });
+    await expect(
+      factPanel.getByText("自开工通知之日起十二个月", { exact: true }),
+    ).toBeVisible();
+    await factPanel.getByRole("button", { name: /块 6 · 行 2/ }).click();
+    await expect(
+      page.locator('[data-ordinal="6"] tr[aria-current="true"]'),
+    ).toContainText("自开工通知之日起十二个月");
+    await factPanel.getByRole("button", { name: "确认服务期限" }).click();
+    await expect(factPanel.getByText("服务期限已确认")).toBeVisible();
+    await expect(flow.getByRole("button", { name: /项目事实/ })).toContainText(
+      "已完成",
+    );
     await page
       .getByRole("navigation", { name: "主流程步骤" })
       .getByRole("button", { name: /招标解析/ })
@@ -566,6 +591,11 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       name: "一级目录已确认",
     });
     await expect(confirmationStatus).toBeDisabled();
+    const factFlow = page.getByRole("navigation", { name: "主流程步骤" });
+    const facts = factFlow.getByRole("button", { name: /项目事实/ });
+    await facts.click();
+    await expect(page.getByText("服务期限已确认")).toBeVisible();
+    await factFlow.getByRole("button", { name: /目录/ }).click();
 
     await expect(basis.getByText("已覆盖 1 项")).toBeVisible();
     await candidates.getByRole("checkbox", { name: "应急修复方案" }).uncheck();
@@ -576,6 +606,14 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     );
     await expect(basis.getByText("待处理 1 项")).toBeVisible();
     await expect(page.getByText("已确认的一级目录待复核")).toBeVisible();
+    await expect(facts).toContainText("待复核");
+    await facts.click();
+    await expect(page.getByText("已确认的服务期限待复核")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "确认服务期限" }),
+    ).toHaveCount(0);
+    await factFlow.getByRole("button", { name: /目录/ }).click();
+
     await expect(
       page.getByRole("button", { name: "确认一级目录", exact: true }),
     ).toBeDisabled();

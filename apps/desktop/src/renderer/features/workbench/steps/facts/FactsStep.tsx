@@ -20,8 +20,23 @@ import { AiMark } from "../../AiMark";
 import { numberedTitles } from "../../outline";
 import { Metric, StepFrame } from "../StepFrame";
 import { FactTable } from "./FactTable";
+import { ServicePeriodStep } from "./ServicePeriodStep";
 
 export function FactsStep({
+  data,
+  status,
+}: {
+  data: WorkbenchSnapshot;
+  status: StepStatus;
+}) {
+  return data.technicalScores ? (
+    <ServicePeriodStep projectId={data.project.id} status={status} />
+  ) : (
+    <DemoFactsStep data={data} status={status} />
+  );
+}
+
+function DemoFactsStep({
   data,
   status,
 }: {

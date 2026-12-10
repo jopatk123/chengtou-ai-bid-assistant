@@ -1,4 +1,5 @@
 import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
+import { readServicePeriodFromDatabase } from "./project-facts";
 import { recoverWorkingCopies } from "./working-range";
 import { migrateProject, PROJECT_SCHEMA_VERSION } from "./project-schema";
 import { cleanUnpublishedSources, listSources } from "./project-sources";
@@ -110,6 +111,15 @@ export class ProjectStore {
           steps.outline = outline.review.blockingScoreIds.length
             ? "in_progress"
             : "awaiting_confirmation";
+        if (version >= 14) {
+          const service = readServicePeriodFromDatabase(db, outline);
+          if (service.needsReview) steps.facts = "stale";
+          else if (service.confirmation) steps.facts = "completed";
+          else if (service.review.status === "ready")
+            steps.facts = "awaiting_confirmation";
+          else if (service.review.status !== "outline_required")
+            steps.facts = "in_progress";
+        }
       }
       return {
         id,

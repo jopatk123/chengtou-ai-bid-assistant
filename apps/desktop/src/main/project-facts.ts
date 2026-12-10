@@ -13,8 +13,10 @@ import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
 
 const factKey = "service_period";
 
-function reviewServicePeriod(db: DatabaseSync): ServicePeriodReview {
-  const outline = readOutlineSelectionFromDatabase(db);
+function reviewServicePeriod(
+  db: DatabaseSync,
+  outline = readOutlineSelectionFromDatabase(db),
+): ServicePeriodReview {
   if (!outline.confirmation || outline.needsReview)
     return { status: "outline_required" };
   const { id, snapshot } = outline.confirmation;
@@ -71,8 +73,9 @@ function latestConfirmation(db: DatabaseSync) {
 
 export function readServicePeriodFromDatabase(
   db: DatabaseSync,
+  outline?: ReturnType<typeof readOutlineSelectionFromDatabase>,
 ): ServicePeriodState {
-  const review = reviewServicePeriod(db);
+  const review = reviewServicePeriod(db, outline);
   const latest = latestConfirmation(db);
   return {
     review,

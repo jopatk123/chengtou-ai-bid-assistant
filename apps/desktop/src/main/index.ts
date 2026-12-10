@@ -2,6 +2,7 @@ import {
   confirmOutlineSelection,
   readOutlineSelection,
 } from "./outline-confirmation";
+import { confirmServicePeriod, readServicePeriod } from "./project-facts";
 import { readOutlineDraft, saveOutlineDraft } from "./outline-draft";
 import {
   readOutlineScoreMappings,
@@ -99,6 +100,15 @@ app.whenReady().then(async () => {
     "outline.saveScoreMapping",
     (_, id: string, request: SaveOutlineScoreMappingRequest) =>
       saveOutlineScoreMapping(projects.projectFolder(id), request),
+  );
+  ipcMain.handle("facts.readServicePeriod", (_, id: string) =>
+    readServicePeriod(projects.projectFolder(id)),
+  );
+  ipcMain.handle(
+    "facts.confirmServicePeriod",
+    (_, id: string, reviewKey: string) => {
+      confirmServicePeriod(projects.projectFolder(id), reviewKey);
+    },
   );
   ipcMain.handle("outline.readSelection", (_, id: string) =>
     readOutlineSelection(projects.projectFolder(id)),
