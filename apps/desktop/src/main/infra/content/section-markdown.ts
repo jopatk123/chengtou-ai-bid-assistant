@@ -1,0 +1,186 @@
+import { isDocumentCharacter } from "../../document-text";
+import { validateSectionHtml } from "./section-html";
+
+type IssueCode =
+  "empty" | "limit" | "scope" | "syntax" | "numbering" | "invalid_html";
+
+type Conversion =
+  | { ok: true; html: string }
+  | { ok: false; issue: { code: IssueCode; line: number; message: string } };
+
+type TextPart = { html: string; hardBreak: boolean };
+type Block =
+  | { kind: "p"; lines: TextPart[] }
+  | { kind: "ul"; bullet: string; items: string[] }
+  | { kind: "ol"; start: number; items: string[] };
+
+const MAX_INPUT_LENGTH = 100_000;
+const MAX_LIST_NUMBER = 2_147_483_647;
+const scopeId = /^[A-Za-z][A-Za-z0-9_-]{0,47}$/;
+const ordered = /^([1-9][0-9]{0,9})\.[ \t]+(.+)$/;
+const unordered = /^([-+*])[ \t]+(.+)$/;
+const blockSyntax = /^(?:#{1,6}(?:[ \t]|$)|>|[-=]+$|(?:[-*_][ \t]*){3,}$)/;
+const otherListSyntax = /^(?:[0-9]+[.)](?:[ \t]|$)|[-+*]$)/;
+const otherInlineSyntax =
+  /[\x60[\]\\|*]|~~|<(?=[!?/A-Za-z])|&(?:#[xX][0-9a-fA-F]+|#[0-9]+|[A-Za-z][A-Za-z0-9]+);|(?:^|[^\p{L}\p{N}])_+\S|\S_+(?=$|[^\p{L}\p{N}])/u;
+
+function escapeText(text: string): string {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+
+function inlineHtml(text: string): string | null {
+  const parts: string[] = [];
+  let cursor = 0;
+  for (const token of text.matchAll(/\*\*([^*]+)\*\*|\*([^*]+)\*/g)) {
+    const raw = text.slice(cursor, token.index);
+    const content = token[1] ?? token[2];
+    if (
+      content.trim() !== content ||
+      !content ||
+      otherInlineSyntax.test(raw) ||
+      otherInlineSyntax.test(content)
+    )
+      return null;
+    const kind = token[1] !== undefined ? "strong" : "em";
+    parts.push(
+      escapeText(raw),
+      "<" + kind + ">" + escapeText(content) + "</" + kind + ">",
+    );
+    cursor = token.index + token[0].length;
+  }
+  const remaining = text.slice(cursor);
+  if (otherInlineSyntax.test(remaining)) return null;
+  parts.push(escapeText(remaining));
+  return parts.join("");
+}
+
+/**
+ * Deliberately narrow fallback for model output, not a Markdown renderer.
+ * Never return partial HTML or try to repair an unsupported construct.
+ */
+export function convertSectionMarkdown(
+  input: string,
+  sectionPrefix: string,
+): Conversion {
+  const fail = (
+    code: IssueCode,
+    line: number,
+    message: string,
+  ): Conversion => ({
+    ok: false,
+    issue: { code, line, message },
+  });
+  if (!scopeId.test(sectionPrefix))
+    return fail("scope", 1, "章节前缀须以英文字母开头，最长 48 个字符。");
+  if (input.length > MAX_INPUT_LENGTH)
+    return fail("limit", 1, "Markdown 正文超过 100,000 个字符。");
+
+  const blocks: Block[] = [];
+  let current: Block | undefined;
+  const lines = input.split(/\r\n?|\n/);
+  for (const [index, raw] of lines.entries()) {
+    const line = index + 1;
+    const text = raw.replace(/[ \t]+$/, "");
+    if (!text) {
+      current = undefined;
+      continue;
+    }
+    if ([...text].some((char) => !isDocumentCharacter(char.codePointAt(0)!)))
+      return fail("syntax", line, "正文包含无法写入文档的字符。");
+    if (/^[ \t]/.test(text) || blockSyntax.test(text))
+      return fail("syntax", line, "仅支持无缩进的段落与单层列表。");
+
+    const order = ordered.exec(text);
+    const bullet = unordered.exec(text);
+    if (!order && !bullet && otherListSyntax.test(text))
+      return fail("numbering", line, "列表项缺少内容或编号不受支持。");
+
+    const kind = order ? "ol" : bullet ? "ul" : "p";
+    if (current && current.kind !== kind)
+      return fail("syntax", line, "段落与不同类型列表之间须留空行。");
+    const content = order?.[2] ?? bullet?.[2] ?? text;
+    const html = inlineHtml(content);
+    if (html === null)
+      return fail("syntax", line, "存在不支持或未闭合的 Markdown 标记。");
+
+    if (order) {
+      const n = Number(order[1]);
+      if (n > MAX_LIST_NUMBER)
+        return fail("numbering", line, "列表编号超过范围。");
+      if (current?.kind === "ol") {
+        if (n !== current.start + current.items.length)
+          return fail("numbering", line, "有序列表编号不连续，请先核对。");
+        current.items.push(html);
+      } else {
+        current = { kind: "ol", start: n, items: [html] };
+        blocks.push(current);
+      }
+    } else if (bullet) {
+      if (current?.kind === "ul") {
+        if (current.bullet !== bullet[1])
+          return fail("syntax", line, "同一列表须使用相同的项目符号。");
+        current.items.push(html);
+      } else {
+        current = { kind: "ul", bullet: bullet[1], items: [html] };
+        blocks.push(current);
+      }
+    } else {
+      const part = { html, hardBreak: raw.endsWith("  ") };
+      if (current?.kind === "p") current.lines.push(part);
+      else {
+        current = { kind: "p", lines: [part] };
+        blocks.push(current);
+      }
+    }
+  }
+  if (!blocks.length) return fail("empty", 1, "Markdown 正文为空。");
+  const html = blocks
+    .map((block, index) => {
+      const id = sectionPrefix + "-b" + (index + 1);
+      let body: string;
+      let extra = "";
+      if (block.kind === "p") {
+        body = block.lines
+          .map(
+            (line, i) =>
+              line.html +
+              (i === block.lines.length - 1
+                ? ""
+                : line.hardBreak
+                  ? "<br>"
+                  : " "),
+          )
+          .join("");
+      } else {
+        body = block.items.map((item) => "<li>" + item + "</li>").join("");
+        if (block.kind === "ol" && block.start !== 1)
+          extra = ' start="' + block.start + '"';
+      }
+      return (
+        "<!-- yibiao:block -->\n<" +
+        block.kind +
+        ' id="' +
+        id +
+        '"' +
+        extra +
+        ">" +
+        body +
+        "</" +
+        block.kind +
+        ">"
+      );
+    })
+    .join("\n\n");
+  const checked = validateSectionHtml(html);
+  if (!checked.ok) {
+    return fail(
+      "invalid_html",
+      1,
+      "转换后的正文未通过校验：" + checked.issue.message,
+    );
+  }
+  return { ok: true, html };
+}

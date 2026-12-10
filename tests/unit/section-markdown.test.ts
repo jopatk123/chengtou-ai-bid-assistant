@@ -1,0 +1,82 @@
+import { expect, test } from "vitest";
+import { validateSectionHtml } from "../../apps/desktop/src/main/infra/content/section-html";
+import { convertSectionMarkdown } from "../../apps/desktop/src/main/infra/content/section-markdown";
+
+test("转换文本、硬换行、简单强调和扁平列表，结果通过独立校验", () => {
+  const markdown = [
+    "本工点 **安全交底** 与 *复核*。  ",
+    "A & B，数量 < 7。",
+    "软换行合并，task_id 保留。",
+    "",
+    "3. 先登记",
+    "4. 再复核",
+    "",
+    "- 台账",
+    "- 报告",
+  ].join("\r\n");
+  const result = convertSectionMarkdown(markdown, "s17");
+  expect(result).toEqual({
+    ok: true,
+    html: [
+      '<!-- yibiao:block -->\n<p id="s17-b1">本工点 <strong>安全交底</strong> 与 <em>复核</em>。<br>A &amp; B，数量 &lt; 7。 软换行合并，task_id 保留。</p>',
+      '<!-- yibiao:block -->\n<ol id="s17-b2" start="3"><li>先登记</li><li>再复核</li></ol>',
+      '<!-- yibiao:block -->\n<ul id="s17-b3"><li>台账</li><li>报告</li></ul>',
+    ].join("\n\n"),
+  });
+  if (!result.ok) return;
+  expect(validateSectionHtml(result.html)).toMatchObject({
+    ok: true,
+    blocks: [
+      { kind: "p", id: "s17-b1" },
+      { kind: "ol", id: "s17-b2", listStart: 3 },
+      { kind: "ul", id: "s17-b3" },
+    ],
+  });
+  expect(convertSectionMarkdown(markdown, "s17")).toEqual(result);
+  expect(convertSectionMarkdown("同文", "s18")).toMatchObject({
+    ok: true,
+    html: expect.stringContaining('id="s18-b1"'),
+  });
+});
+
+test.each([
+  ["empty", 1, " \n\t"],
+  ["limit", 1, "字".repeat(100_001)],
+  ["invalid_html", 1, "&".repeat(100_000)],
+  ["syntax", 3, "已读取\n\n# 标题另在目录"],
+  ["syntax", 2, "正文\n---"],
+  ["syntax", 1, "> 不是正文"],
+  ["syntax", 1, "<p>这是原始标记</p>"],
+  ["syntax", 1, "<notice@example.test>"],
+  ["syntax", 1, "不静默改写预编码的 &amp;"],
+  ["syntax", 1, "\x60\x60\x60md"],
+  ["syntax", 1, "| 工序 | 负责人 |"],
+  ["syntax", 1, "附图 ![描述](asset.png)"],
+  ["syntax", 1, "[外部链接](https://example.test)"],
+  ["syntax", 1, "操作 **未闭合"],
+  ["syntax", 1, "***不支持嵌套***"],
+  ["syntax", 1, "这是 _不支持的强调_"],
+  ["syntax", 2, "- 列表项\n  - 嵌套项目"],
+  ["syntax", 2, "- 列表项\n新段落前没有空行"],
+  ["syntax", 2, "- 第一项\n+ 混用了标记"],
+  ["syntax", 2, "安全正文\n控制码 \u0000"],
+  ["numbering", 2, "5. 巡视\n7. 核对"],
+  ["numbering", 1, "0. 无效"],
+  ["numbering", 1, "2147483648. 无效"],
+  ["numbering", 1, "1) 不支持的格式"],
+  ["numbering", 1, "1. "],
+])("拒绝 %s，不返回部分正文", (code, line, input) => {
+  const result = convertSectionMarkdown(input, "test");
+  expect(result).toMatchObject({ ok: false, issue: { code, line } });
+  expect(result).not.toHaveProperty("html");
+});
+
+test("章节前缀必须可用于稳定、安全的块 ID", () => {
+  for (const id of ["", "第一节", "1_section", 's"2', "a".repeat(49)]) {
+    expect(convertSectionMarkdown("正文", id)).toMatchObject({
+      ok: false,
+      issue: { code: "scope", line: 1 },
+    });
+  }
+  expect(convertSectionMarkdown("正文", "a".repeat(48)).ok).toBe(true);
+});
