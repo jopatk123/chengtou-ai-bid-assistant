@@ -98,6 +98,7 @@ const localSource: UiDataSource = {
             result && !result.error
               ? { kind: "fields", fields: result.fields }
               : undefined,
+          userEdited: result?.userEdited,
           ...manualFields(result?.manual),
         },
         {

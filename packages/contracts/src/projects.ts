@@ -83,6 +83,10 @@ export interface RangePreview {
 }
 
 export interface ProjectBridge {
+  editProjectInfo(
+    id: string,
+    edit: import("./project-info").ProjectInfoEdit,
+  ): Promise<void>;
   saveManualConclusion(
     id: string,
     request: ManualConclusionRequest,

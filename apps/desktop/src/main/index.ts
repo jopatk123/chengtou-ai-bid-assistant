@@ -3,8 +3,13 @@ import {
   runResponseRequirements,
 } from "./response-requirements";
 import { projectOverview, runProjectOverview } from "./project-overview";
-import { confirmAnalysis, saveManualConclusion } from "./analysis-results";
+import {
+  editProjectInfo,
+  confirmAnalysis,
+  saveManualConclusion,
+} from "./analysis-results";
 import type {
+  ProjectInfoEdit,
   AnalysisConfirmation,
   ManualConclusionRequest,
   AnalysisRunVersion,
@@ -83,6 +88,11 @@ app.whenReady().then(async () => {
     "project.confirmAnalysis",
     (_, id: string, confirmation: AnalysisConfirmation) =>
       confirmAnalysis(projects.projectFolder(id), confirmation),
+  );
+  ipcMain.handle(
+    "analysis.editProjectInfo",
+    (_, id: string, edit: ProjectInfoEdit) =>
+      editProjectInfo(projects.projectFolder(id), edit),
   );
   ipcMain.handle(
     "analysis.saveManualConclusion",

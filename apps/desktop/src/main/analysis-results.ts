@@ -5,6 +5,8 @@ import {
   type TechnicalAnalysisKey as ItemKey,
   type AnalysisConfirmation,
   type WorkingCopy,
+  type ProjectInfoEdit,
+  type InfoField,
   type ManualConclusion,
   type ManualConclusionRequest,
   type AnalysisRunVersion,
@@ -33,6 +35,7 @@ function reviewResults(db: DatabaseSync, scopeVersion: number) {
     SELECT a.item_key, a.version, a.scope_version, a.error,
       CASE WHEN json_extract(a.payload_json,'$.manual.state') IN ('not_mentioned','not_applicable')
         AND length(trim(json_extract(a.payload_json,'$.manual.reason'))) > 0 THEN 1
+      WHEN a.item_key='projectInfo' AND json_type(a.payload_json,'$.editedFields')='array' THEN json_array_length(a.payload_json,'$.editedFields')
       WHEN a.item_key='techRequirements' THEN
         coalesce(json_array_length(a.payload_json, '$.items'),0) + coalesce(json_array_length(a.payload_json, '$.rules'),0)
       ELSE json_array_length(a.payload_json) END AS content_count
@@ -110,7 +113,10 @@ export function readAnalysis<T>(folder: string, key: ItemKey) {
         ? {
             version: Number(row.version),
             scopeVersion: Number(row.scope_version),
-            payload: manual ? null : (value as T | null),
+            payload: manual
+              ? null
+              : ((value?.editedFields ?? value) as T | null),
+            userEdited: Array.isArray(value?.editedFields),
             manual,
             error: row.error ? String(row.error) : undefined,
           }
@@ -139,11 +145,14 @@ export function runAnalysis<T>(
     )
       throw new Error("投标范围已变化，请核对当前锁定版本");
     const previous = latest(db, key);
+    const stored = previous && JSON.parse(String(previous.payload_json));
+    const protectedResult =
+      stored?.manual || Array.isArray(stored?.editedFields);
     if (typeof version !== "number" && "pendingOnly" in version) {
       if (version.pendingOnly !== true) throw new Error("批量执行参数无效。");
       if (
         previous &&
-        (JSON.parse(String(previous.payload_json))?.manual ||
+        (protectedResult ||
           (previous.scope_version === expectedVersion &&
             previous.error === null))
       )
@@ -153,12 +162,8 @@ export function runAnalysis<T>(
       version.replaceVersion !== previous?.version
     )
       throw new Error("结果版本已变化，请重新核对。");
-    if (
-      typeof version === "number" &&
-      previous &&
-      JSON.parse(String(previous.payload_json))?.manual
-    )
-      throw new Error("请明确确认替换人工结论。");
+    if (typeof version === "number" && protectedResult)
+      throw new Error("请明确确认替换人工结论或人工修改。");
     const row = db
       .prepare("SELECT payload_json FROM scope_version WHERE version=?")
       .get(expectedVersion)!;
@@ -252,6 +257,66 @@ export function saveManualConclusion(
       throw new Error("结果版本已变化，请重新核对。");
     }
     publishResult(db, key, scopeVersion, previous, payload, null);
+    db.exec("COMMIT");
+  } finally {
+    db.close();
+  }
+}
+
+export function editProjectInfo(folder: string, edit: ProjectInfoEdit) {
+  const { scopeVersion, resultVersion, values } = edit;
+  if (
+    !Array.isArray(values) ||
+    !values.length ||
+    values.some((value) => typeof value !== "string" || !value.trim())
+  )
+    throw new Error("项目信息的字段值不能为空。");
+  const db = new DatabaseSync(join(folder, "project.db"));
+  try {
+    db.exec(
+      "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE",
+    );
+    const previous = latest(db, "projectInfo");
+    if (
+      !previous ||
+      !Number.isSafeInteger(scopeVersion) ||
+      lockedVersion(db) !== scopeVersion ||
+      previous.scope_version !== scopeVersion
+    )
+      throw new Error("请核对当前锁定范围后再编辑。");
+    const payload = JSON.parse(String(previous.payload_json));
+    const fields: InfoField[] = payload?.editedFields ?? payload;
+    if (
+      previous.error ||
+      !Array.isArray(fields) ||
+      fields.length !== values.length
+    )
+      throw new Error("请先取得有效的项目信息结果。");
+    const unchanged = fields.every(
+      (field, index) => field.value === values[index].trim(),
+    );
+    if (previous.version !== resultVersion) {
+      if (
+        payload.editedFields &&
+        previous.version === resultVersion + 1 &&
+        unchanged
+      )
+        return;
+      throw new Error("结果版本已变化，请重新核对。");
+    }
+    if (unchanged) return;
+    const editedFields = fields.map((field, index) => ({
+      ...field,
+      value: values[index].trim(),
+    }));
+    publishResult(
+      db,
+      "projectInfo",
+      scopeVersion,
+      previous,
+      { editedFields },
+      null,
+    );
     db.exec("COMMIT");
   } finally {
     db.close();

@@ -18,7 +18,13 @@ export interface InfoField {
     block: SourceBlock;
   };
 }
+export interface ProjectInfoEdit {
+  scopeVersion: number;
+  resultVersion: number;
+  values: string[];
+}
 export interface ProjectInfoResult {
+  userEdited?: boolean;
   version: number;
   scopeVersion: number;
   fields: InfoField[];

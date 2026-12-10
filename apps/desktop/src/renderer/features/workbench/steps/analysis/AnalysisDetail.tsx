@@ -22,6 +22,7 @@ import { numberedTitles } from "../../outline";
 import { SourceRef } from "../../SourceRef";
 
 type AnalysisDetailProps = {
+  editor?: import("react").ReactNode;
   execution?: import("react").ReactNode;
   item: AnalysisItem;
   scoreItems: ScoreItem[];
@@ -29,6 +30,7 @@ type AnalysisDetailProps = {
 };
 
 export function AnalysisDetail({
+  editor,
   execution,
   item,
   scoreItems,
@@ -55,9 +57,11 @@ export function AnalysisDetail({
       }
       actions={
         <>
-          <Button size="sm" icon={PencilLine} unavailable={NOT_AVAILABLE}>
-            编辑
-          </Button>
+          {editor ?? (
+            <Button size="sm" icon={PencilLine} unavailable={NOT_AVAILABLE}>
+              编辑
+            </Button>
+          )}
           {execution ?? (
             <Button size="sm" icon={RotateCcw} unavailable={NOT_AVAILABLE}>
               重新解析

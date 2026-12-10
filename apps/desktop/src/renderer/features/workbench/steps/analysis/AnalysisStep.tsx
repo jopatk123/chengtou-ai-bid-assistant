@@ -23,6 +23,7 @@ import {
   NOT_AVAILABLE,
 } from "../../../shared/labels";
 import { runPending } from "./runPending";
+import { ProjectInfoEditor } from "./ProjectInfoEditor";
 import { ManualConclusionForm } from "./ManualConclusionForm";
 import { AnalysisDetail } from "./AnalysisDetail";
 import { Metric, StepFrame } from "../StepFrame";
@@ -52,6 +53,7 @@ export function AnalysisStep({
           version: number;
           scopeVersion: number;
           manual?: ManualConclusion;
+          userEdited?: boolean;
         } | null;
       };
       method:
@@ -142,6 +144,7 @@ export function AnalysisStep({
     const result = controls.get(key)?.state?.result;
     return (
       !result?.manual &&
+      !result?.userEdited &&
       (!result ||
         result.scopeVersion !== scopeVersion ||
         items.some((item) => item.key === key && item.state === "failed"))
@@ -181,10 +184,11 @@ export function AnalysisStep({
   }
   function run() {
     if (!control || !info?.lockedVersion) return;
-    const manualResult = info.result?.manual ? info.result : null;
+    const manualResult =
+      info.result?.manual || info.result?.userEdited ? info.result : null;
     if (
       manualResult &&
-      !window.confirm("重新解析将替换当前人工结论和依据，是否继续？")
+      !window.confirm("重新解析将替换当前人工修改或人工结论，是否继续？")
     )
       return;
     const version = manualResult
@@ -404,6 +408,30 @@ export function AnalysisStep({
             )}
             {selected && (
               <AnalysisDetail
+                editor={
+                  selected.key === "projectInfo" &&
+                  !stale &&
+                  data.projectInfo?.result?.fields.length ? (
+                    <ProjectInfoEditor
+                      key={JSON.stringify([
+                        data.project.id,
+                        data.projectInfo.result.version,
+                      ])}
+                      result={data.projectInfo.result}
+                      busy={busy}
+                      save={(edit) =>
+                        execute(
+                          () =>
+                            window.projects.editProjectInfo(
+                              data.project.id,
+                              edit,
+                            ),
+                          "保存未完成，请核对当前范围和结果版本后重试。",
+                        )
+                      }
+                    />
+                  ) : undefined
+                }
                 execution={
                   info && (
                     <Button

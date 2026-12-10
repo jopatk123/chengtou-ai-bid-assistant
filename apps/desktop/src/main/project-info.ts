@@ -88,6 +88,7 @@ export function projectInfo(folder: string): ProjectInfoState {
       version: result.version,
       scopeVersion: result.scopeVersion,
       manual: result.manual,
+      userEdited: result.userEdited,
       error: result.error,
       fields: result.payload ?? [],
     },

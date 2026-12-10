@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
+import { editProjectInfo } from "../../apps/desktop/src/main/analysis-results";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { importDocx } from "../../apps/desktop/src/main/project-sources";
 import { convertDocx } from "../../apps/desktop/src/main/source-conversion";
@@ -60,13 +61,53 @@ test("解析只用锁定快照，拒绝跨标段或无依据的固定响应，�
     ]);
     runProjectInfo(folder, v1);
     expect(projectInfo(folder)).toEqual(before);
+    const version = before.result!.version;
+    const edit = {
+      scopeVersion: v1,
+      resultVersion: version,
+      values: ["LOT-B（复核）"],
+    };
+    expect(() => editProjectInfo(folder, { ...edit, values: [" "] })).toThrow(
+      "不能为空",
+    );
+    expect(() =>
+      editProjectInfo(folder, { ...edit, values: ["一", "二"] }),
+    ).toThrow();
+    editProjectInfo(folder, { ...edit, values: ["LOT-B"] });
+    expect(projectInfo(folder)).toEqual(before);
+    editProjectInfo(folder, edit);
+    editProjectInfo(folder, edit);
+    expect(() =>
+      editProjectInfo(folder, { ...edit, values: ["旧页面修改"] }),
+    ).toThrow("版本");
+    const edited = projectInfo(folder);
+    expect(edited.result).toMatchObject({
+      version: version + 1,
+      userEdited: true,
+      fields: [
+        { value: "LOT-B（复核）", source: before.result!.fields[0].source },
+      ],
+    });
+    expect(() => runProjectInfo(folder, v1)).toThrow("替换");
     choose(0);
     expect(store.open(p.id)?.steps.analysis).toBe("stale");
     expect(() => runProjectInfo(folder, v1)).toThrow();
     const v2 = confirmRange(folder, previewRange(folder).token);
-    expect(projectInfo(folder)).toEqual({ ...before, lockedVersion: v2 });
+    expect(projectInfo(folder)).toEqual({ ...edited, lockedVersion: v2 });
     expect(() => runProjectInfo(folder, v1)).toThrow();
-    runProjectInfo(folder, v2);
+    expect(() =>
+      editProjectInfo(folder, {
+        ...edit,
+        scopeVersion: v2,
+        resultVersion: version + 1,
+      }),
+    ).toThrow("范围");
+    runProjectInfo(folder, { scopeVersion: v2, pendingOnly: true });
+    expect(projectInfo(folder).result).toEqual(edited.result);
+    expect(() =>
+      runProjectInfo(folder, { scopeVersion: v2, replaceVersion: version }),
+    ).toThrow("版本");
+    runProjectInfo(folder, { scopeVersion: v2, replaceVersion: version + 1 });
     expect(projectInfo(folder).result).toMatchObject({
       scopeVersion: v2,
       fields: [{ value: "LOT-A", source: { ordinal: 1 } }],

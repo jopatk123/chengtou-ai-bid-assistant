@@ -226,6 +226,15 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
     await page.reload();
     await expect(page.locator("dd").filter({ hasText: "LOT-B" })).toBeVisible();
     await expect(page.getByText(/结果 V1 · 投标范围 V1/)).toBeVisible();
+    await page.getByRole("button", { name: "编辑", exact: true }).click();
+    const editor = page.getByRole("dialog", { name: "编辑项目信息" });
+    await editor.getByLabel("项目编号").fill("复核编号 B");
+    await editor.getByRole("button", { name: "保存修改" }).click();
+    await expect(page.getByText("用户修改", { exact: true })).toBeVisible();
+    await page.reload();
+    const edited = page.locator("dd").filter({ hasText: "复核编号 B" });
+    await edited.getByRole("button", { name: /块 4/ }).click();
+    await expect(page.locator('[data-ordinal="4"]')).toContainText("LOT-B");
     const selectScores = page
       .getByRole("navigation", { name: "解析项" })
       .getByRole("button", { name: /技术评分要求/ });
