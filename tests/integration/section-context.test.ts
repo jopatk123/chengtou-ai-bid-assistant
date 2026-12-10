@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { expect, test } from "vitest";
 import {
   confirmAnalysis,
@@ -12,6 +13,10 @@ import {
 } from "../../apps/desktop/src/main/bid-scopes";
 import { runDelivery } from "../../apps/desktop/src/main/delivery";
 import { readSectionWritingContext } from "../../apps/desktop/src/main/modules/writing/section-context";
+import {
+  readSectionWritingPlan,
+  saveSectionWritingPlan,
+} from "../../apps/desktop/src/main/modules/writing/section-plan";
 import { outlineCandidates } from "../../apps/desktop/src/main/outline-candidates";
 import {
   confirmOutlineSelection,
@@ -32,6 +37,11 @@ import { importDocx } from "../../apps/desktop/src/main/project-sources";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { runPurchaser } from "../../apps/desktop/src/main/purchaser";
 import { runResponseRequirements } from "../../apps/desktop/src/main/response-requirements";
+import {
+  adoptSectionCandidate,
+  generateSectionCandidate,
+  readSectionDraft,
+} from "../../apps/desktop/src/main/section-draft";
 import { convertDocx } from "../../apps/desktop/src/main/source-conversion";
 import {
   extractTechnicalScores,
@@ -42,7 +52,7 @@ import {
   previewRange,
 } from "../../apps/desktop/src/main/working-range";
 
-test("仅装配指定章节已确认的评分和期限；版本改变时不返回旧材料", async () => {
+test("只装配本章确认依据；本地写作计划保留版本并拒绝过期保存", async () => {
   const root = mkdtempSync(join(tmpdir(), "writing-context-"));
   try {
     const store = new ProjectStore(root);
@@ -139,6 +149,13 @@ test("仅装配指定章节已确认的评分和期限；版本改变时不返�
     );
     expect(read("not-selected")).toEqual({ status: "chapter_excluded" });
     expect(read(a.id)).toEqual({ status: "fact_required" });
+    const readPlan = (chapterId = a.id) =>
+      readSectionWritingPlan(folder, chapterId);
+    expect(readPlan()).toEqual({
+      review: { status: "fact_required" },
+      saved: null,
+      needsReview: false,
+    });
     const period = readServicePeriod(folder).review;
     if (period.status !== "ready") throw new Error("样本服务期限应可确认");
     const fact = confirmServicePeriod(folder, period.reviewKey);
@@ -186,6 +203,84 @@ test("仅装配指定章节已确认的评分和期限；版本改变时不返�
     expect(first.basisKey).not.toBe(second.basisKey);
     expect(new ProjectStore(root).open(id)).toBeTruthy();
     expect(read(a.id)).toEqual(first);
+    const old = new DatabaseSync(join(folder, "project.db"));
+    try {
+      old.exec("DROP TABLE section_writing_plan; PRAGMA user_version=19");
+    } finally {
+      old.close();
+    }
+    expect(new ProjectStore(root).open(id)).toBeTruthy();
+    expect(read(a.id)).toEqual(first);
+    const oldBodyReview = readSectionDraft(folder, a.id).review;
+    if (oldBodyReview.status !== "ready") throw new Error("样本正文可起草");
+    const candidate = generateSectionCandidate(
+      folder,
+      a.id,
+      oldBodyReview.basisKey,
+    );
+    adoptSectionCandidate(folder, a.id, candidate.id);
+    const beforePlanBody = readSectionDraft(folder, a.id);
+    const initial = readPlan();
+    expect(initial).toMatchObject({
+      review: { status: "ready", basisKey: first.basisKey },
+      saved: null,
+      needsReview: false,
+    });
+    if (initial.review.status !== "ready") throw new Error("预计已有计划建议");
+    const suggested = initial.review.suggestion;
+    expect(suggested.focus).toContain("巡检评分");
+    expect(suggested.focus).not.toContain("修复评分");
+    expect(suggested.focus).not.toContain("测试排除标记");
+    expect(suggested).toMatchObject({ wantsTable: false, wantsImage: false });
+    const request = {
+      basisKey: first.basisKey,
+      expectedPlanId: null,
+      plan: suggested,
+    };
+    const savePlan = (patch: Parameters<typeof saveSectionWritingPlan>[2]) =>
+      saveSectionWritingPlan(folder, a.id, patch);
+    expect(() =>
+      savePlan({ ...request, plan: { ...suggested, targetWords: 99 } }),
+    ).toThrow("目标字数");
+    expect(() =>
+      savePlan({ ...request, plan: { ...suggested, focus: "  " } }),
+    ).toThrow("写作重点");
+    const savedInitial = savePlan(request);
+    expect(savedInitial.parentId).toBeNull();
+    expect(readPlan(b.id).saved).toBeNull();
+    const savedSecond = savePlan({
+      ...request,
+      expectedPlanId: savedInitial.id,
+      plan: {
+        ...suggested,
+        focus: " 优先说明项目核对。 ",
+        targetWords: 800,
+        wantsTable: true,
+      },
+    });
+    expect(savedSecond).toMatchObject({
+      parentId: savedInitial.id,
+      plan: {
+        focus: "优先说明项目核对。",
+        targetWords: 800,
+        wantsTable: true,
+        wantsImage: false,
+      },
+    });
+    expect(() => savePlan(request)).toThrow("已有新版本");
+    expect(
+      savePlan({
+        ...request,
+        expectedPlanId: savedSecond.id,
+        plan: savedSecond.plan,
+      }),
+    ).toEqual(savedSecond);
+    expect(new ProjectStore(root).open(id)).toBeTruthy();
+    expect(readPlan()).toMatchObject({
+      saved: savedSecond,
+      needsReview: false,
+    });
+    expect(readSectionDraft(folder, a.id)).toEqual(beforePlanBody);
 
     saveOutlineScoreMapping(folder, {
       basisKey,
@@ -193,6 +288,14 @@ test("仅装配指定章节已确认的评分和期限；版本改变时不返�
       decision: { kind: "chapter", chapterId: b.id },
     });
     expect(read(a.id)).toEqual({ status: "outline_stale" });
+    expect(readPlan()).toEqual({
+      review: { status: "outline_stale" },
+      saved: savedSecond,
+      needsReview: true,
+    });
+    expect(() =>
+      savePlan({ ...request, expectedPlanId: savedSecond.id }),
+    ).toThrow("依据已变化");
     const revised = confirmOutlineSelection(
       folder,
       readOutlineSelection(folder).review!.reviewKey,
@@ -206,6 +309,45 @@ test("仅装配指定章节已确认的评分和期限；版本改变时不返�
     expect(revisedA).toMatchObject({ status: "ready", scores: [] });
     if (revisedA.status !== "ready") throw new Error("预计重新确认后可读取");
     expect(revisedA.basisKey).not.toBe(first.basisKey);
+    const reviewedPlan = readPlan();
+    expect(reviewedPlan).toMatchObject({
+      saved: savedSecond,
+      needsReview: true,
+    });
+    if (reviewedPlan.review.status !== "ready")
+      throw new Error("本章上下文应可复核");
+    expect(reviewedPlan.review.suggestion.focus).toContain("暂无适用评分映射");
+    const newPlan = savePlan({
+      basisKey: revisedA.basisKey,
+      expectedPlanId: savedSecond.id,
+      plan: reviewedPlan.review.suggestion,
+    });
+    expect(readPlan()).toMatchObject({ saved: newPlan, needsReview: false });
+    const history = new DatabaseSync(join(folder, "project.db"), {
+      readOnly: true,
+    });
+    try {
+      expect(history.prepare("PRAGMA user_version").get()).toMatchObject({
+        user_version: 20,
+      });
+      const versions = history
+        .prepare(
+          "SELECT id,parent_plan_id,plan_json FROM section_writing_plan WHERE chapter_id=? ORDER BY sequence",
+        )
+        .all(a.id);
+      expect(
+        versions.map(({ id, parent_plan_id }) => [id, parent_plan_id]),
+      ).toEqual([
+        [savedInitial.id, null],
+        [savedSecond.id, savedInitial.id],
+        [newPlan.id, savedSecond.id],
+      ]);
+      expect(JSON.parse(String(versions[0].plan_json))).toEqual(
+        savedInitial.plan,
+      );
+    } finally {
+      history.close();
+    }
 
     runAnalysis(folder, "techRequirements", scopeVersion, () => ({
       ...scoreResult,
