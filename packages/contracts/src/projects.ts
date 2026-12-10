@@ -1,4 +1,9 @@
-import type { OutlineDraft, SaveOutlineDraftRequest } from "./outline";
+import type {
+  OutlineDraft,
+  OutlineScoreMappings,
+  SaveOutlineDraftRequest,
+  SaveOutlineScoreMappingRequest,
+} from "./outline";
 import type {
   ManualConclusionRequest,
   AnalysisConfirmation,
@@ -85,6 +90,11 @@ export interface RangePreview {
 
 export interface ProjectBridge {
   readOutlineDraft(id: string): Promise<OutlineDraft | null>;
+  readOutlineScoreMappings(id: string): Promise<OutlineScoreMappings | null>;
+  saveOutlineScoreMapping(
+    id: string,
+    request: SaveOutlineScoreMappingRequest,
+  ): Promise<void>;
   saveOutlineDraft(id: string, request: SaveOutlineDraftRequest): Promise<void>;
   outlineCandidates(
     id: string,

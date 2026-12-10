@@ -425,6 +425,21 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(basis).toContainText("评分结果 V2");
     await expect(basis).toContainText("巡检和应急修复均达标得 13.25 分。");
     await expect(basis).not.toContainText("由评委分别打分。");
+    const chapter = basis.getByRole("combobox", {
+      name: "管网维护方案的主响应章节",
+    });
+    const inspection = candidates.getByRole("checkbox", {
+      name: "巡检实施方案",
+    });
+    await inspection.check();
+    await expect(
+      chapter.getByRole("option", { name: "巡检实施方案" }),
+    ).toHaveCount(0);
+    await inspection.uncheck();
+    await chapter.selectOption({ label: "应急修复方案" });
+    await basis.getByRole("button", { name: "保存映射" }).click();
+    await expect(basis.getByText("已覆盖 1 项")).toBeVisible();
+    await expect(basis.getByText("待处理 0 项")).toBeVisible();
     await basis.getByRole("button", { name: /块 5 · 行 2/ }).click();
     await expect(
       page.locator('[data-ordinal="5"] tr[aria-current="true"]'),
@@ -513,6 +528,31 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       page.getByText("草稿已保存 · 1 章", { exact: true }),
     ).toBeVisible();
+    const basis = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "目录评分依据" }),
+    });
+    const chapter = basis.getByRole("combobox", {
+      name: "管网维护方案的主响应章节",
+    });
+    await expect(chapter.locator("option:checked")).toHaveText("应急修复方案");
+    await expect(basis.getByText("已覆盖 1 项")).toBeVisible();
+    await candidates.getByRole("checkbox", { name: "应急修复方案" }).uncheck();
+    await candidates.getByRole("checkbox", { name: "巡检实施方案" }).check();
+    await page.getByRole("button", { name: "保存一级目录草稿" }).click();
+    await expect(chapter.locator("option:checked")).toHaveText(
+      "原章节已移出选章",
+    );
+    await expect(basis.getByText("待处理 1 项")).toBeVisible();
+    await chapter.selectOption("not_applicable");
+    const saveMapping = basis.getByRole("button", { name: "保存映射" });
+    await expect(saveMapping).toBeDisabled();
+    await basis.getByLabel("不适用理由").fill("本次范围不含该项服务。");
+    await saveMapping.click();
+    await expect(basis.getByText(/不适用 1 项/)).toBeVisible();
+    await page.reload();
+    await expect(basis.getByLabel("不适用理由")).toHaveValue(
+      "本次范围不含该项服务。",
+    );
     const steps = page.getByRole("navigation", { name: "主流程步骤" });
     await steps.getByRole("button", { name: /招标解析/ }).click();
     await page
@@ -529,7 +569,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await steps.getByRole("button", { name: /目录/ }).click();
     await expect(page.getByText("旧草稿待复核", { exact: true })).toBeVisible();
     const previous = page.getByRole("list", { name: "旧草稿选章" });
-    await expect(previous).toContainText("应急修复方案");
+    await expect(previous).toContainText("巡检实施方案");
     await expect(candidates).toHaveCount(0);
 
     await steps.getByRole("button", { name: /招标解析/ }).click();
@@ -538,7 +578,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       page.getByRole("button", { name: "解析结果已确认" }),
     ).toBeDisabled();
     await steps.getByRole("button", { name: /目录/ }).click();
-    await expect(previous).toContainText("应急修复方案");
+    await expect(previous).toContainText("巡检实施方案");
     const options = candidates.getByRole("checkbox");
     await expect(options).toHaveCount(2);
     await expect(candidates.locator("input:checked")).toHaveCount(0);
@@ -550,6 +590,8 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       page.getByText("草稿已保存 · 1 章", { exact: true }),
     ).toBeVisible();
     await expect(previous).toHaveCount(0);
+    await expect(basis.getByText("待处理 1 项")).toBeVisible();
+    await expect(basis.getByLabel("不适用理由")).toHaveCount(0);
 
     await steps.getByRole("button", { name: "导入招标文件" }).click();
     await page.getByRole("radio", { name: /第一标段/ }).check();

@@ -145,7 +145,12 @@ function OutlineChoices({
         candidateIds: [...selected],
       }),
     onSuccess: () =>
-      client.invalidateQueries({ queryKey: ["outlineDraft", projectId] }),
+      Promise.all([
+        client.invalidateQueries({ queryKey: ["outlineDraft", projectId] }),
+        client.invalidateQueries({
+          queryKey: ["outlineScoreMappings", projectId],
+        }),
+      ]),
   });
   return (
     <div className="space-y-3">

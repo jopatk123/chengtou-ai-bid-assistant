@@ -30,6 +30,7 @@ function currentBasis(db: DatabaseSync) {
     scopeVersion: draft.scopeVersion,
     analysisRevision: scores.analysisRevision,
     chapterIds,
+    chapters: draft.chapters,
     scores: scores.result.payload?.items ?? [],
   };
 }
@@ -62,6 +63,7 @@ export function readOutlineScoreMappings(
     );
     return {
       basisKey: basis.basisKey,
+      chapters: basis.chapters,
       items: basis.scores.map(({ id }) => {
         const decision = byScore.get(id) ?? null;
         const status = !decision

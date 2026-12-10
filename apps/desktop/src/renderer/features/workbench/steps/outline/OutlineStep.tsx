@@ -10,7 +10,7 @@ import type { WorkbenchSnapshot } from "../../../../queries/viewModels";
 import { notYet } from "../../../shared/labels";
 import { countLeaves, numberedTitles, totalTargetWords } from "../../outline";
 import { Section } from "../../../../components/Panel";
-import { ScoreList } from "../../ScoreList";
+import { OutlineScoreMapping } from "./OutlineScoreMapping";
 import { ANALYSIS_STATE_META } from "../../../shared/labels";
 import { Metric, StepFrame } from "../StepFrame";
 import { OutlineCandidates } from "./OutlineCandidates";
@@ -108,7 +108,11 @@ export function OutlineStep({
                     {scores.result.manual.reason}
                   </p>
                 ) : technical.length ? (
-                  <ScoreList items={technical} outline={outline} />
+                  <OutlineScoreMapping
+                    projectId={data.project.id}
+                    analysisRevision={scores.analysisRevision}
+                    items={technical}
+                  />
                 ) : (
                   <p>已确认的结果仅含通用评分说明，没有可映射的评分项。</p>
                 )}

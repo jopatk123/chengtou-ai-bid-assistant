@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Badge } from "../../components/Badge";
 import type { OutlineNode, ScoreItem } from "../../queries/viewModels";
 import { numberedTitles } from "./outline";
@@ -6,9 +7,11 @@ import { SourceRef } from "./SourceRef";
 export function ScoreList({
   items,
   outline,
+  renderMapping,
 }: {
   items: ScoreItem[];
   outline: OutlineNode[];
+  renderMapping?: (item: ScoreItem) => ReactNode;
 }) {
   const titles = numberedTitles(outline);
   const groups = [
@@ -46,6 +49,7 @@ export function ScoreList({
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   <SourceRef target={item.source} />
                   {group.key === "technical" &&
+                    !renderMapping &&
                     (item.mappedNodeId ? (
                       <Badge tone="done">
                         → {titles.get(item.mappedNodeId)}
@@ -54,6 +58,7 @@ export function ScoreList({
                       <Badge tone="stale">未映射章节</Badge>
                     ))}
                 </div>
+                {group.key === "technical" && renderMapping?.(item)}
               </div>
             ))}
           </section>

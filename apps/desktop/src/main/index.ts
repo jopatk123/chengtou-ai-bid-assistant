@@ -1,5 +1,9 @@
 import { readOutlineDraft, saveOutlineDraft } from "./outline-draft";
 import {
+  readOutlineScoreMappings,
+  saveOutlineScoreMapping,
+} from "./outline-score-mapping";
+import {
   responseRequirements,
   runResponseRequirements,
 } from "./response-requirements";
@@ -29,6 +33,7 @@ import createSourceWorker from "./source-worker?nodeWorker";
 import type {
   ImportResult,
   SaveOutlineDraftRequest,
+  SaveOutlineScoreMappingRequest,
 } from "@chengtou/contracts";
 import { ProjectStore } from "./projects";
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme } from "electron";
@@ -83,6 +88,14 @@ async function openWindow() {
 
 app.whenReady().then(async () => {
   const projects = new ProjectStore(join(app.getPath("userData"), "projects"));
+  ipcMain.handle("outline.readScoreMappings", (_, id: string) =>
+    readOutlineScoreMappings(projects.projectFolder(id)),
+  );
+  ipcMain.handle(
+    "outline.saveScoreMapping",
+    (_, id: string, request: SaveOutlineScoreMappingRequest) =>
+      saveOutlineScoreMapping(projects.projectFolder(id), request),
+  );
   ipcMain.handle("outline.readDraft", (_, id: string) =>
     readOutlineDraft(projects.projectFolder(id)),
   );

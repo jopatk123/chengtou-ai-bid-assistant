@@ -33,6 +33,7 @@ export interface SaveOutlineScoreMappingRequest {
 
 export interface OutlineScoreMappings {
   basisKey: string;
+  chapters: OutlineCandidate[];
   items: {
     scoreId: string;
     decision: OutlineScoreDecision | null;
