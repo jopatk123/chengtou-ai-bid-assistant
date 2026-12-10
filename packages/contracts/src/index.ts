@@ -10,3 +10,4 @@ export * from "./response-requirements";
 export * from "./purchaser";
 
 export * from "./project-facts";
+export * from "./section-draft";

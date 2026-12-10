@@ -1,4 +1,9 @@
 import {
+  adoptSectionCandidate,
+  generateSectionCandidate,
+  readSectionDraft,
+} from "../../apps/desktop/src/main/section-draft";
+import {
   confirmServicePeriod,
   readServicePeriod,
 } from "../../apps/desktop/src/main/project-facts";
@@ -135,7 +140,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const legacy = new DatabaseSync(join(folder, "project.db"));
     try {
       legacy.exec(
-        "DROP TABLE project_fact_confirmation; DROP TABLE outline_confirmation; DROP TABLE outline_score_mapping; ALTER TABLE outline_draft DROP COLUMN analysis_revision; PRAGMA user_version=10",
+        "DROP TABLE section_adoption; DROP TABLE section_candidate; DROP TABLE project_fact_confirmation; DROP TABLE outline_confirmation; DROP TABLE outline_score_mapping; ALTER TABLE outline_draft DROP COLUMN analysis_revision; PRAGMA user_version=10",
       );
     } finally {
       legacy.close();
@@ -178,7 +183,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const previousSchema = new DatabaseSync(join(folder, "project.db"));
     try {
       previousSchema.exec(
-        "DROP TABLE project_fact_confirmation; DROP TABLE outline_confirmation; PRAGMA user_version=12",
+        "DROP TABLE section_adoption; DROP TABLE section_candidate; DROP TABLE project_fact_confirmation; DROP TABLE outline_confirmation; PRAGMA user_version=12",
       );
     } finally {
       previousSchema.close();
@@ -190,7 +195,9 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     expect(firstSelection.snapshot.chapters).toEqual(candidates);
     const v13 = new DatabaseSync(join(folder, "project.db"));
     try {
-      v13.exec("DROP TABLE project_fact_confirmation; PRAGMA user_version=13");
+      v13.exec(
+        "DROP TABLE section_adoption; DROP TABLE section_candidate; DROP TABLE project_fact_confirmation; PRAGMA user_version=13",
+      );
     } finally {
       v13.close();
     }
@@ -214,6 +221,10 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     expect(() => confirmServicePeriod(folder, "f".repeat(64))).toThrow(
       "已变化",
     );
+    const writingChapter = candidates[1];
+    expect(readSectionDraft(folder, writingChapter.id).review.status).toBe(
+      "fact_required",
+    );
     const confirmedFact = confirmServicePeriod(folder, originalFactKey);
     expect(confirmServicePeriod(folder, originalFactKey)).toEqual(
       confirmedFact,
@@ -221,6 +232,67 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     expect(readServicePeriod(reopened.projectFolder(id))).toEqual({
       ...fact,
       confirmation: confirmedFact,
+    });
+    const v14 = new DatabaseSync(join(folder, "project.db"));
+    try {
+      v14.exec(
+        "DROP TABLE section_adoption; DROP TABLE section_candidate; PRAGMA user_version=14",
+      );
+    } finally {
+      v14.close();
+    }
+    reopened.open(id);
+    const section = readSectionDraft(folder, writingChapter.id);
+    expect(section).toMatchObject({
+      review: { status: "ready" },
+      candidate: null,
+      adopted: null,
+    });
+    expect(readSectionDraft(folder, "别的章节").review.status).toBe(
+      "chapter_excluded",
+    );
+    if (section.review.status !== "ready") throw new Error("预期写作依据有效");
+    const writingKey = section.review.basisKey;
+    expect(() =>
+      generateSectionCandidate(folder, writingChapter.id, "旧依据"),
+    ).toThrow("已变化");
+    const candidate = generateSectionCandidate(
+      folder,
+      writingChapter.id,
+      writingKey,
+    );
+    expect(candidate).toMatchObject({
+      chapterId: writingChapter.id,
+      chapterTitle: writingChapter.title,
+      origin: "local_service_period",
+      outlineConfirmationId: firstSelection.id,
+      factConfirmationId: confirmedFact.id,
+      source: confirmedFact.fact.source,
+      paragraphs: ["本项目服务期限：自开工通知之日起十二个月"],
+    });
+    expect(
+      generateSectionCandidate(folder, writingChapter.id, writingKey),
+    ).toEqual(candidate);
+    expect(readSectionDraft(folder, writingChapter.id).adopted).toBeNull();
+    expect(() =>
+      adoptSectionCandidate(folder, candidates[0].id, candidate.id),
+    ).toThrow("当前章节");
+    const originalAdoption = adoptSectionCandidate(
+      folder,
+      writingChapter.id,
+      candidate.id,
+    );
+    expect(
+      adoptSectionCandidate(folder, writingChapter.id, candidate.id),
+    ).toEqual(originalAdoption);
+    reopened.open(id);
+    expect(
+      readSectionDraft(reopened.projectFolder(id), writingChapter.id),
+    ).toMatchObject({
+      candidate,
+      adopted: originalAdoption,
+      candidateNeedsReview: false,
+      adoptedNeedsReview: false,
     });
 
     expect(firstSelection.snapshot.coverage[0].decision).toEqual(
@@ -263,6 +335,16 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
       needsReview: true,
     });
     expect(() => confirmServicePeriod(folder, originalFactKey)).toThrow("目录");
+    expect(readSectionDraft(folder, writingChapter.id)).toMatchObject({
+      review: { status: "outline_required" },
+      candidate,
+      adopted: originalAdoption,
+      candidateNeedsReview: true,
+      adoptedNeedsReview: true,
+    });
+    expect(() =>
+      adoptSectionCandidate(folder, writingChapter.id, candidate.id),
+    ).toThrow("依赖版本");
 
     expect(() =>
       confirmOutlineSelection(folder, excluded.review!.reviewKey),
@@ -310,6 +392,43 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
       "已变化",
     );
 
+    expect(readSectionDraft(folder, writingChapter.id).review.status).toBe(
+      "fact_required",
+    );
+    if (refreshedFact.review.status !== "ready")
+      throw new Error("预期服务期限可重新确认");
+    const newFact = confirmServicePeriod(
+      folder,
+      refreshedFact.review.reviewKey,
+    );
+    const nextSection = readSectionDraft(folder, writingChapter.id);
+    if (nextSection.review.status !== "ready")
+      throw new Error("预期写作依据已更新");
+    const nextCandidate = generateSectionCandidate(
+      folder,
+      writingChapter.id,
+      nextSection.review.basisKey,
+    );
+    expect(nextCandidate.factConfirmationId).toBe(newFact.id);
+    expect(nextCandidate.id).not.toBe(candidate.id);
+    expect(() =>
+      adoptSectionCandidate(folder, writingChapter.id, candidate.id),
+    ).toThrow("依赖版本");
+    expect(readSectionDraft(folder, writingChapter.id)).toMatchObject({
+      adopted: originalAdoption,
+      adoptedNeedsReview: true,
+      candidateNeedsReview: false,
+    });
+    const nextAdoption = adoptSectionCandidate(
+      folder,
+      writingChapter.id,
+      nextCandidate.id,
+    );
+    expect(nextAdoption.id).not.toBe(originalAdoption.id);
+    expect(readSectionDraft(folder, writingChapter.id)).toMatchObject({
+      adopted: nextAdoption,
+      adoptedNeedsReview: false,
+    });
     expect(secondSelection.snapshot.coverage[0].decision).toEqual({
       kind: "not_applicable",
       reason: "范围说明已重新核对。",

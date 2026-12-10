@@ -2,7 +2,7 @@ import type { SourceBlock } from "@chengtou/contracts";
 import { headingCandidates, recordScopeCandidates } from "./bid-scopes";
 import type { DatabaseSync } from "node:sqlite";
 
-export const PROJECT_SCHEMA_VERSION = 14;
+export const PROJECT_SCHEMA_VERSION = 15;
 
 export function migrateProject(db: DatabaseSync) {
   db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
@@ -145,6 +145,27 @@ export function migrateProject(db: DatabaseSync) {
       );
       CREATE INDEX project_fact_confirmation_latest
         ON project_fact_confirmation (fact_key, sequence DESC);
+      PRAGMA user_version=14;`);
+    }
+    if (typeof version === "number" && version >= 1 && version <= 14) {
+      db.exec(`CREATE TABLE section_candidate (
+        sequence INTEGER PRIMARY KEY,
+        id TEXT NOT NULL UNIQUE,
+        chapter_id TEXT NOT NULL,
+        outline_confirmation_id TEXT NOT NULL REFERENCES outline_confirmation(id),
+        fact_confirmation_id TEXT NOT NULL REFERENCES project_fact_confirmation(id),
+        basis_key TEXT NOT NULL,
+        content_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE (chapter_id, basis_key)
+      );
+      CREATE INDEX section_candidate_latest ON section_candidate (chapter_id, sequence DESC);
+      CREATE TABLE section_adoption (
+        sequence INTEGER PRIMARY KEY,
+        id TEXT NOT NULL UNIQUE,
+        candidate_id TEXT NOT NULL UNIQUE REFERENCES section_candidate(id),
+        adopted_at TEXT NOT NULL
+      );
       PRAGMA user_version=${PROJECT_SCHEMA_VERSION};`);
     } else if (version !== PROJECT_SCHEMA_VERSION) {
       throw new Error("项目数据库版本不受支持");
