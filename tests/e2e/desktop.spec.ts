@@ -413,6 +413,15 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
     const basis = page
       .locator("section")
       .filter({ has: page.getByRole("heading", { name: "目录评分依据" }) });
+    const second = candidates.getByRole("checkbox", { name: "应急修复方案" });
+    await second.check();
+    await page.getByRole("button", { name: "保存一级目录草稿" }).click();
+    await expect(
+      page.getByText("草稿已保存 · 1 章", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "确认一级目录" }),
+    ).toBeDisabled();
     await expect(basis).toContainText("评分结果 V2");
     await expect(basis).toContainText("巡检和应急修复均达标得 13.25 分。");
     await expect(basis).not.toContainText("由评委分别打分。");
@@ -485,5 +494,26 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
     ).toContainText("010-00000001");
   } finally {
     await finalApp.close();
+  }
+  const draftApp = await launch();
+  try {
+    const page = await draftApp.firstWindow();
+    await page.getByRole("row").filter({ hasText: name }).click();
+    await page
+      .getByRole("navigation", { name: "主流程步骤" })
+      .getByRole("button", { name: /目录/ })
+      .click();
+    const candidates = page.getByRole("list", { name: "一级目录候选" });
+    await expect(
+      candidates.getByRole("checkbox", { name: "巡检实施方案" }),
+    ).not.toBeChecked();
+    await expect(
+      candidates.getByRole("checkbox", { name: "应急修复方案" }),
+    ).toBeChecked();
+    await expect(
+      page.getByText("草稿已保存 · 1 章", { exact: true }),
+    ).toBeVisible();
+  } finally {
+    await draftApp.close();
   }
 });

@@ -115,11 +115,11 @@ export function OutlineStep({
               </Section>
             </div>
           )}
-          {scores?.confirmedAt && scores.lockedVersion ? (
+          {scores ? (
             <div className="p-5">
               <OutlineCandidates
                 projectId={data.project.id}
-                scopeVersion={scores.lockedVersion}
+                scopeVersion={scores.lockedVersion ?? undefined}
                 confirmedAt={scores.confirmedAt}
               />
             </div>

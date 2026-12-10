@@ -1,3 +1,4 @@
+import { readOutlineDraft, saveOutlineDraft } from "./outline-draft";
 import {
   responseRequirements,
   runResponseRequirements,
@@ -25,7 +26,10 @@ import { projectInfo, runProjectInfo } from "./project-info";
 import { previewRange, confirmRange } from "./working-range";
 import { projectScopes, confirmScope } from "./bid-scopes";
 import createSourceWorker from "./source-worker?nodeWorker";
-import type { ImportResult } from "@chengtou/contracts";
+import type {
+  ImportResult,
+  SaveOutlineDraftRequest,
+} from "@chengtou/contracts";
 import { ProjectStore } from "./projects";
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme } from "electron";
 import { join } from "node:path";
@@ -79,6 +83,14 @@ async function openWindow() {
 
 app.whenReady().then(async () => {
   const projects = new ProjectStore(join(app.getPath("userData"), "projects"));
+  ipcMain.handle("outline.readDraft", (_, id: string) =>
+    readOutlineDraft(projects.projectFolder(id)),
+  );
+  ipcMain.handle(
+    "outline.saveDraft",
+    (_, id: string, request: SaveOutlineDraftRequest) =>
+      saveOutlineDraft(projects.projectFolder(id), request),
+  );
   ipcMain.handle(
     "outline.candidates",
     (_, id: string, scopeVersion: number, confirmedAt: string) =>

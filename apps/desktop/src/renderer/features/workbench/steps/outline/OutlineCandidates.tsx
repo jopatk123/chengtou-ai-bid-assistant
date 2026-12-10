@@ -1,4 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
+import type { OutlineCandidate, OutlineDraft } from "@chengtou/contracts";
+import {
+  skipToken,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useState } from "react";
 import { Button } from "../../../../components/Button";
 import { Section } from "../../../../components/Panel";
 import { SourceRef } from "../../SourceRef";
@@ -9,39 +16,180 @@ export function OutlineCandidates({
   confirmedAt,
 }: {
   projectId: string;
-  scopeVersion: number;
-  confirmedAt: string;
+  scopeVersion?: number;
+  confirmedAt?: string;
 }) {
-  const query = useQuery({
-    queryKey: ["outlineCandidates", projectId, scopeVersion, confirmedAt],
-    queryFn: () =>
-      window.projects.outlineCandidates(projectId, scopeVersion, confirmedAt),
-    retry: false,
+  const draftKey = [
+    "outlineDraft",
+    projectId,
+    scopeVersion,
+    confirmedAt,
+  ] as const;
+  const draft = useQuery({
+    queryKey: draftKey,
+    queryFn: () => window.projects.readOutlineDraft(projectId),
+    refetchOnMount: "always",
   });
+  const candidates = useQuery({
+    queryKey: ["outlineCandidates", projectId, scopeVersion, confirmedAt],
+    queryFn:
+      scopeVersion && confirmedAt
+        ? () =>
+            window.projects.outlineCandidates(
+              projectId,
+              scopeVersion,
+              confirmedAt,
+            )
+        : skipToken,
+  });
+
   return (
     <Section
       title="一级目录候选"
-      description={`投标范围 V${scopeVersion} · 按原文顺序`}
+      description={
+        scopeVersion && confirmedAt
+          ? `投标范围 V${scopeVersion} · 按原文顺序`
+          : "确认招标解析后可在这里选章。"
+      }
     >
-      {query.isError ? (
+      {draft.isError ? (
         <p role="alert">
-          读取失败，请核对解析确认状态。{" "}
-          <Button onClick={() => query.refetch()}>重试</Button>
+          无法读取已保存的草稿。{" "}
+          <Button onClick={() => draft.refetch()}>重试读取草稿</Button>
         </p>
-      ) : query.isPending ? (
-        <p>正在读取投标文件格式…</p>
-      ) : query.data.length ? (
-        <ol aria-label="一级目录候选" className="list-decimal space-y-2 pl-5">
-          {query.data.map((candidate) => (
-            <li key={candidate.id}>
-              <span className="mr-2">{candidate.title}</span>
-              <SourceRef target={candidate.source} />
-            </li>
-          ))}
-        </ol>
+      ) : draft.isPending ? (
+        <p>正在读取草稿…</p>
       ) : (
-        <p>未从当前范围的投标文件格式中识别出一级章节，请核对原文。</p>
+        <>
+          {draft.data?.needsReview && (
+            <div
+              role="status"
+              className="mb-4 rounded-md bg-stale-soft p-3 text-stale-fg"
+            >
+              <p className="font-semibold">旧草稿待复核</p>
+              <p>投标范围或解析结果已变化，旧选章未套用到当前范围。</p>
+              {draft.data.chapters.length > 0 && (
+                <ul aria-label="旧草稿选章" className="list-disc pl-5">
+                  {draft.data.chapters.map((chapter) => (
+                    <li key={chapter.id}>{chapter.title}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+          {scopeVersion && confirmedAt ? (
+            candidates.isError ? (
+              <p role="alert">
+                读取候选失败，请核对解析确认状态。{" "}
+                <Button onClick={() => candidates.refetch()}>
+                  重试读取候选
+                </Button>
+              </p>
+            ) : candidates.isPending ? (
+              <p>正在读取投标文件格式…</p>
+            ) : candidates.data.length > 0 ? (
+              <OutlineChoices
+                key={JSON.stringify([
+                  projectId,
+                  scopeVersion,
+                  confirmedAt,
+                  draft.data?.savedAt,
+                ])}
+                projectId={projectId}
+                scopeVersion={scopeVersion}
+                confirmedAt={confirmedAt}
+                candidates={candidates.data}
+                draft={draft.data}
+              />
+            ) : (
+              <p>未从当前范围的投标文件格式中识别出一级章节，请核对原文。</p>
+            )
+          ) : null}
+        </>
       )}
     </Section>
+  );
+}
+
+function OutlineChoices({
+  projectId,
+  scopeVersion,
+  confirmedAt,
+  candidates,
+  draft,
+}: {
+  projectId: string;
+  scopeVersion: number;
+  confirmedAt: string;
+  candidates: OutlineCandidate[];
+  draft: OutlineDraft | null;
+}) {
+  const currentDraft = draft?.needsReview ? null : draft;
+  const savedIds = currentDraft?.chapters.map((chapter) => chapter.id) ?? [];
+  const [selected, setSelected] = useState(() => new Set(savedIds));
+  const changed =
+    selected.size !== savedIds.length ||
+    savedIds.some((id) => !selected.has(id));
+  const client = useQueryClient();
+  const save = useMutation({
+    mutationFn: () =>
+      window.projects.saveOutlineDraft(projectId, {
+        scopeVersion,
+        analysisConfirmedAt: confirmedAt,
+        candidateIds: [...selected],
+      }),
+    onSuccess: () =>
+      client.invalidateQueries({ queryKey: ["outlineDraft", projectId] }),
+  });
+  return (
+    <div className="space-y-3">
+      <ol aria-label="一级目录候选" className="list-decimal space-y-2 pl-5">
+        {candidates.map((candidate) => (
+          <li key={candidate.id}>
+            <label className="mr-2 inline-flex items-center gap-2">
+              <input
+                type="checkbox"
+                className="accent-accent"
+                checked={selected.has(candidate.id)}
+                disabled={save.isPending}
+                onChange={(event) => {
+                  const checked = event.currentTarget.checked;
+                  setSelected((previous) => {
+                    const next = new Set(previous);
+                    if (checked) next.add(candidate.id);
+                    else next.delete(candidate.id);
+                    return next;
+                  });
+                }}
+              />
+              {candidate.title}
+            </label>
+            <SourceRef target={candidate.source} />
+          </li>
+        ))}
+      </ol>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          disabled={!changed || save.isPending}
+          onClick={() => save.mutate()}
+        >
+          {save.isPending
+            ? "正在保存…"
+            : draft?.needsReview
+              ? "保存并替换旧草稿"
+              : "保存一级目录草稿"}
+        </Button>
+        <span role="status">
+          {changed
+            ? `已选 ${selected.size} 章，尚未保存`
+            : currentDraft
+              ? `草稿已保存 · ${savedIds.length} 章`
+              : "保存草稿不会确认一级目录。"}
+        </span>
+      </div>
+      {save.isError && (
+        <p role="alert">草稿未保存，请核对当前解析确认状态后重试。</p>
+      )}
+    </div>
   );
 }
