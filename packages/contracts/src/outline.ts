@@ -40,3 +40,27 @@ export interface OutlineScoreMappings {
     status: "mapped" | "unmapped" | "not_applicable" | "chapter_excluded";
   }[];
 }
+
+export interface OutlineSelectionBasis {
+  scopeVersion: number;
+  analysisRevision: string;
+  chapters: OutlineCandidate[];
+  coverage: OutlineScoreMappings["items"];
+}
+
+export interface OutlineSelectionReview extends OutlineSelectionBasis {
+  reviewKey: string;
+  blockingScoreIds: string[];
+}
+
+export interface OutlineSelectionConfirmation {
+  id: string;
+  confirmedAt: string;
+  snapshot: OutlineSelectionBasis;
+}
+
+export interface OutlineSelectionState {
+  review: OutlineSelectionReview | null;
+  confirmation: OutlineSelectionConfirmation | null;
+  needsReview: boolean;
+}

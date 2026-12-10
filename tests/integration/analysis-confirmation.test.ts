@@ -1,4 +1,8 @@
 import {
+  confirmOutlineSelection,
+  readOutlineSelection,
+} from "../../apps/desktop/src/main/outline-confirmation";
+import {
   readOutlineScoreMappings,
   saveOutlineScoreMapping,
 } from "../../apps/desktop/src/main/outline-score-mapping";
@@ -117,11 +121,16 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     ).toThrow("无效");
     saveOutlineDraft(folder, { ...draftRequest, candidateIds: [] });
     expect(readOutlineDraft(folder)?.chapters).toEqual([]);
+    const emptyReview = readOutlineSelection(folder).review!;
+    expect(() =>
+      confirmOutlineSelection(folder, emptyReview.reviewKey),
+    ).toThrow("至少");
+    expect(readOutlineSelection(folder).confirmation).toBeNull();
     saveOutlineDraft(folder, draftRequest);
     const legacy = new DatabaseSync(join(folder, "project.db"));
     try {
       legacy.exec(
-        "DROP TABLE outline_score_mapping; ALTER TABLE outline_draft DROP COLUMN analysis_revision; PRAGMA user_version=10",
+        "DROP TABLE outline_confirmation; DROP TABLE outline_score_mapping; ALTER TABLE outline_draft DROP COLUMN analysis_revision; PRAGMA user_version=10",
       );
     } finally {
       legacy.close();
@@ -149,11 +158,42 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
       decision: { kind: "chapter", chapterId: candidates[0].id },
     } as const;
     expect(item.status).toBe("unmapped");
+    const unassignedReview = readOutlineSelection(folder).review!;
+    expect(unassignedReview.blockingScoreIds).toEqual([item.scoreId]);
+    expect(() =>
+      confirmOutlineSelection(folder, unassignedReview.reviewKey),
+    ).toThrow("未覆盖");
     expect(() =>
       saveOutlineScoreMapping(folder, { ...patch, scoreId: "旧评分项" }),
     ).toThrow("当前确认");
     saveOutlineScoreMapping(folder, patch);
+    expect(() =>
+      confirmOutlineSelection(folder, unassignedReview.reviewKey),
+    ).toThrow("已变化");
+    const previousSchema = new DatabaseSync(join(folder, "project.db"));
+    try {
+      previousSchema.exec(
+        "DROP TABLE outline_confirmation; PRAGMA user_version=12",
+      );
+    } finally {
+      previousSchema.close();
+    }
     reopened.open(id);
+    const reviewed = readOutlineSelection(folder).review!;
+    expect(reviewed.blockingScoreIds).toEqual([]);
+    const firstSelection = confirmOutlineSelection(folder, reviewed.reviewKey);
+    expect(firstSelection.snapshot.chapters).toEqual(candidates);
+    expect(firstSelection.snapshot.coverage[0].decision).toEqual(
+      patch.decision,
+    );
+    expect(confirmOutlineSelection(folder, reviewed.reviewKey)).toEqual(
+      firstSelection,
+    );
+    reopened.open(id);
+    expect(readOutlineSelection(reopened.projectFolder(id))).toMatchObject({
+      confirmation: firstSelection,
+      needsReview: false,
+    });
     expect(
       readOutlineScoreMappings(reopened.projectFolder(id))?.items[0],
     ).toEqual({
@@ -171,6 +211,15 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
       status: "chapter_excluded",
     });
     expect(() => saveOutlineScoreMapping(folder, patch)).toThrow("已变化");
+    const excluded = readOutlineSelection(folder);
+    expect(excluded).toMatchObject({
+      confirmation: firstSelection,
+      needsReview: true,
+    });
+    expect(excluded.review?.blockingScoreIds).toEqual([item.scoreId]);
+    expect(() =>
+      confirmOutlineSelection(folder, excluded.review!.reviewKey),
+    ).toThrow("未覆盖");
     const current = { ...patch, basisKey: narrowed.basisKey };
     expect(() => saveOutlineScoreMapping(folder, current)).toThrow("已选");
     expect(() =>
@@ -187,6 +236,24 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
       decision: { kind: "not_applicable", reason: "经人工复核不适用" },
       status: "not_applicable",
     });
+    const reviewedExemption = readOutlineSelection(folder).review!;
+    expect(reviewedExemption.blockingScoreIds).toEqual([]);
+    saveOutlineScoreMapping(folder, {
+      ...current,
+      decision: { kind: "not_applicable", reason: "范围说明已重新核对。" },
+    });
+    expect(() =>
+      confirmOutlineSelection(folder, reviewedExemption.reviewKey),
+    ).toThrow("已变化");
+    const secondSelection = confirmOutlineSelection(
+      folder,
+      readOutlineSelection(folder).review!.reviewKey,
+    );
+    expect(secondSelection.id).not.toBe(firstSelection.id);
+    expect(secondSelection.snapshot.coverage[0].decision).toEqual({
+      kind: "not_applicable",
+      reason: "范围说明已重新核对。",
+    });
     saveOutlineScoreMapping(folder, { ...current, decision: null });
     expect(readOutlineScoreMappings(folder)?.items[0]).toMatchObject({
       decision: null,
@@ -198,6 +265,15 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
 
     const db = new DatabaseSync(join(folder, "project.db"));
     try {
+      expect(
+        db.prepare("SELECT count(*) AS n FROM outline_confirmation").get()?.n,
+      ).toBe(2);
+      const original = db
+        .prepare("SELECT snapshot_json FROM outline_confirmation WHERE id=?")
+        .get(firstSelection.id);
+      expect(JSON.parse(String(original?.snapshot_json))).toEqual(
+        firstSelection.snapshot,
+      );
       expect(
         db.prepare("SELECT count(*) AS n FROM analysis_confirmation").get()?.n,
       ).toBe(1);
@@ -219,6 +295,14 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
       needsReview: true,
     });
     expect(readOutlineScoreMappings(folder)).toBeNull();
+    expect(readOutlineSelection(folder)).toEqual({
+      review: null,
+      confirmation: secondSelection,
+      needsReview: true,
+    });
+    expect(() => confirmOutlineSelection(folder, reviewed.reviewKey)).toThrow(
+      "已变化",
+    );
     expect(() => saveOutlineScoreMapping(folder, patch)).toThrow("已变化");
     expect(() => saveOutlineDraft(folder, draftRequest)).toThrow("确认");
     expect(technicalScores(folder).confirmedAt).toBeUndefined();

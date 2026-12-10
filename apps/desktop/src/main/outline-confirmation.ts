@@ -1,0 +1,114 @@
+import { createHash, randomUUID } from "node:crypto";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import type {
+  OutlineSelectionBasis,
+  OutlineSelectionConfirmation,
+  OutlineSelectionReview,
+  OutlineSelectionState,
+} from "@chengtou/contracts";
+import { readOutlineScoreMappingsFromDatabase } from "./outline-score-mapping";
+
+function reviewSelection(db: DatabaseSync) {
+  const state = readOutlineScoreMappingsFromDatabase(db);
+  if (!state) return null;
+  const { scopeVersion, analysisRevision, mappings } = state;
+  const snapshot: OutlineSelectionBasis = {
+    scopeVersion,
+    analysisRevision,
+    chapters: mappings.chapters,
+    coverage: mappings.items,
+  };
+  const snapshotJson = JSON.stringify(snapshot);
+  const review: OutlineSelectionReview = {
+    ...snapshot,
+    reviewKey: createHash("sha256").update(snapshotJson).digest("hex"),
+    blockingScoreIds: snapshot.coverage
+      .filter(
+        ({ status }) => status === "unmapped" || status === "chapter_excluded",
+      )
+      .map(({ scoreId }) => scoreId),
+  };
+  return { review, snapshot, snapshotJson };
+}
+
+function latestConfirmation(db: DatabaseSync) {
+  const row = db
+    .prepare(
+      "SELECT id, confirmed_at, review_key, snapshot_json FROM outline_confirmation ORDER BY sequence DESC LIMIT 1",
+    )
+    .get();
+  if (!row) return null;
+  const confirmation: OutlineSelectionConfirmation = {
+    id: String(row.id),
+    confirmedAt: String(row.confirmed_at),
+    snapshot: JSON.parse(String(row.snapshot_json)) as OutlineSelectionBasis,
+  };
+  return { reviewKey: row.review_key, confirmation };
+}
+
+export function readOutlineSelection(folder: string): OutlineSelectionState {
+  const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
+  try {
+    db.exec("BEGIN");
+    const selection = reviewSelection(db);
+    const latest = latestConfirmation(db);
+    return {
+      review: selection?.review ?? null,
+      confirmation: latest?.confirmation ?? null,
+      needsReview:
+        latest !== null && latest.reviewKey !== selection?.review.reviewKey,
+    };
+  } finally {
+    db.close();
+  }
+}
+
+export function confirmOutlineSelection(
+  folder: string,
+  reviewKey: string,
+): OutlineSelectionConfirmation {
+  if (typeof reviewKey !== "string" || !/^[a-f0-9]{64}$/.test(reviewKey))
+    throw new Error("未取得有效的选章预览，请重新读取。");
+  const db = new DatabaseSync(join(folder, "project.db"));
+  try {
+    db.exec(
+      "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE",
+    );
+    const selection = reviewSelection(db);
+    if (!selection || selection.review.reviewKey !== reviewKey)
+      throw new Error("选章、解析或评分映射已变化，请重新核对。");
+    const { review, snapshot, snapshotJson } = selection;
+    if (snapshot.chapters.length === 0)
+      throw new Error("至少保存一个拟导出的一级章节。");
+    if (review.blockingScoreIds.length > 0)
+      throw new Error(
+        "还有 " +
+          review.blockingScoreIds.length +
+          " 项技术评分未覆盖，请映射到已选章节或填写不适用理由。",
+      );
+
+    const latest = latestConfirmation(db);
+    if (latest?.reviewKey === reviewKey) {
+      db.exec("COMMIT");
+      return latest.confirmation;
+    }
+    const id = randomUUID();
+    const confirmedAt = new Date().toISOString();
+    db.prepare(
+      "INSERT INTO outline_confirmation (id, scope_version, analysis_revision, review_key, snapshot_json, confirmed_at) VALUES (?, ?, ?, ?, ?, ?)",
+    ).run(
+      id,
+      snapshot.scopeVersion,
+      snapshot.analysisRevision,
+      reviewKey,
+      snapshotJson,
+      confirmedAt,
+    );
+    db.prepare("UPDATE project SET updated_at=?").run(confirmedAt);
+    db.exec("COMMIT");
+    return { id, confirmedAt, snapshot };
+  } finally {
+    db.close();
+  }
+}

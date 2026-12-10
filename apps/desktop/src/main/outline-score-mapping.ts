@@ -35,47 +35,56 @@ function currentBasis(db: DatabaseSync) {
   };
 }
 
+export function readOutlineScoreMappingsFromDatabase(db: DatabaseSync) {
+  const basis = currentBasis(db);
+  if (!basis) return null;
+  const rows = db
+    .prepare(
+      `SELECT score_id,chapter_id,not_applicable_reason FROM outline_score_mapping
+        WHERE scope_version=? AND analysis_revision=?`,
+    )
+    .all(basis.scopeVersion, basis.analysisRevision);
+
+  const byScore = new Map(
+    rows.map((row): [string, OutlineScoreDecision] => [
+      String(row.score_id),
+      typeof row.chapter_id === "string"
+        ? { kind: "chapter", chapterId: row.chapter_id }
+        : {
+            kind: "not_applicable",
+            reason: String(row.not_applicable_reason),
+          },
+    ]),
+  );
+  const mappings: OutlineScoreMappings = {
+    basisKey: basis.basisKey,
+    chapters: basis.chapters,
+    items: basis.scores.map(({ id }) => {
+      const decision = byScore.get(id) ?? null;
+      const status = !decision
+        ? "unmapped"
+        : decision.kind === "not_applicable"
+          ? "not_applicable"
+          : basis.chapterIds.has(decision.chapterId)
+            ? "mapped"
+            : "chapter_excluded";
+      return { scoreId: id, decision, status };
+    }),
+  };
+  return {
+    scopeVersion: basis.scopeVersion,
+    analysisRevision: basis.analysisRevision,
+    mappings,
+  };
+}
+
 export function readOutlineScoreMappings(
   folder: string,
 ): OutlineScoreMappings | null {
   const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
   try {
     db.exec("BEGIN");
-    const basis = currentBasis(db);
-    if (!basis) return null;
-    const rows = db
-      .prepare(
-        `SELECT score_id,chapter_id,not_applicable_reason FROM outline_score_mapping
-        WHERE scope_version=? AND analysis_revision=?`,
-      )
-      .all(basis.scopeVersion, basis.analysisRevision);
-
-    const byScore = new Map(
-      rows.map((row): [string, OutlineScoreDecision] => [
-        String(row.score_id),
-        typeof row.chapter_id === "string"
-          ? { kind: "chapter", chapterId: row.chapter_id }
-          : {
-              kind: "not_applicable",
-              reason: String(row.not_applicable_reason),
-            },
-      ]),
-    );
-    return {
-      basisKey: basis.basisKey,
-      chapters: basis.chapters,
-      items: basis.scores.map(({ id }) => {
-        const decision = byScore.get(id) ?? null;
-        const status = !decision
-          ? "unmapped"
-          : decision.kind === "not_applicable"
-            ? "not_applicable"
-            : basis.chapterIds.has(decision.chapterId)
-              ? "mapped"
-              : "chapter_excluded";
-        return { scoreId: id, decision, status };
-      }),
-    };
+    return readOutlineScoreMappingsFromDatabase(db)?.mappings ?? null;
   } finally {
     db.close();
   }
