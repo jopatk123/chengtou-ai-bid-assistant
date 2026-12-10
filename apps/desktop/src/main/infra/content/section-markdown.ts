@@ -17,8 +17,8 @@ type Block =
 const MAX_INPUT_LENGTH = 100_000;
 const MAX_LIST_NUMBER = 2_147_483_647;
 const scopeId = /^[A-Za-z][A-Za-z0-9_-]{0,47}$/;
-const ordered = /^([1-9][0-9]{0,9})\.[ \t]+(.+)$/;
-const unordered = /^([-+*])[ \t]+(.+)$/;
+const ordered = /^([1-9][0-9]{0,9})\.([ \t]+)(.+)$/;
+const unordered = /^([-+*])([ \t]+)(.+)$/;
 const blockSyntax = /^(?:#{1,6}(?:[ \t]|$)|>|[-=]+$|(?:[-*_][ \t]*){3,}$)/;
 const otherListSyntax = /^(?:[0-9]+[.)](?:[ \t]|$)|[-+*]$)/;
 const otherInlineSyntax =
@@ -101,7 +101,21 @@ export function convertSectionMarkdown(
     const kind = order ? "ol" : bullet ? "ul" : "p";
     if (current && current.kind !== kind)
       return fail("syntax", line, "段落与不同类型列表之间须留空行。");
-    const content = order?.[2] ?? bullet?.[2] ?? text;
+    const item = order ?? bullet;
+    const content = item?.[3] ?? text;
+    if (item) {
+      const markerWidth = item[1].length + (order ? 1 : 0);
+      let column = markerWidth;
+      for (const char of item[2])
+        column += char === "\t" ? 4 - (column % 4) : 1;
+      if (
+        column - markerWidth > 4 ||
+        blockSyntax.test(content) ||
+        unordered.test(content) ||
+        otherListSyntax.test(content)
+      )
+        return fail("syntax", line, "列表项只能包含文字与支持的行内格式。");
+    }
     const html = inlineHtml(content);
     if (html === null)
       return fail("syntax", line, "存在不支持或未闭合的 Markdown 标记。");
