@@ -32,18 +32,25 @@ function outlineDraft(
   };
 }
 
+export function readOutlineDraftFromDatabase(
+  db: DatabaseSync,
+): OutlineDraft | null {
+  const row = draftRow(db);
+  if (!row) return null;
+  const scope = lockedVersion(db);
+  return outlineDraft(
+    row,
+    scope === null ||
+      row.scope_version !== scope ||
+      confirmedAnalysis(db, scope)?.revision !== row.analysis_revision,
+  );
+}
+
 export function readOutlineDraft(folder: string): OutlineDraft | null {
   const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
   try {
     db.exec("BEGIN");
-    const row = draftRow(db);
-    if (!row) return null;
-    const scope = lockedVersion(db);
-    const needsReview =
-      scope === null ||
-      row.scope_version !== scope ||
-      confirmedAnalysis(db, scope)?.revision !== row.analysis_revision;
-    return outlineDraft(row, needsReview);
+    return readOutlineDraftFromDatabase(db);
   } finally {
     db.close();
   }

@@ -5,6 +5,39 @@ const projects: ProjectBridge = {
   previewRange: (id) => ipcRenderer.invoke("scope.previewRange", id),
   confirmRange: (id, token) =>
     ipcRenderer.invoke("project.confirmImport", id, token),
+  readOutlineScoreMappings: (id) =>
+    ipcRenderer.invoke("outline.readScoreMappings", id),
+  saveOutlineScoreMapping: (id, request) =>
+    ipcRenderer.invoke("outline.saveScoreMapping", id, request),
+  readDraftExportPage: (id) => ipcRenderer.invoke("export.readDraft", id),
+  publishDraftExport: (id, reviewKey) =>
+    ipcRenderer.invoke("export.publishDraft", id, reviewKey),
+  revealDraftExport: (id, snapshotId) =>
+    ipcRenderer.invoke("export.revealDraft", id, snapshotId),
+  readSectionDraft: (id, chapterId) =>
+    ipcRenderer.invoke("writing.readSectionDraft", id, chapterId),
+  generateSectionCandidate: (id, chapterId, basisKey) =>
+    ipcRenderer.invoke(
+      "writing.generateSectionCandidate",
+      id,
+      chapterId,
+      basisKey,
+    ),
+  adoptSectionCandidate: (id, chapterId, candidateId) =>
+    ipcRenderer.invoke(
+      "writing.adoptSectionCandidate",
+      id,
+      chapterId,
+      candidateId,
+    ),
+  saveSectionBodyEdit: (id, chapterId, request) =>
+    ipcRenderer.invoke("writing.saveSectionBodyEdit", id, chapterId, request),
+  readServicePeriod: (id) => ipcRenderer.invoke("facts.readServicePeriod", id),
+  confirmServicePeriod: (id, reviewKey) =>
+    ipcRenderer.invoke("facts.confirmServicePeriod", id, reviewKey),
+  readOutlineSelection: (id) => ipcRenderer.invoke("outline.readSelection", id),
+  confirmOutlineSelection: (id, reviewKey) =>
+    ipcRenderer.invoke("outline.confirmSelection", id, reviewKey),
   readOutlineDraft: (id) => ipcRenderer.invoke("outline.readDraft", id),
   saveOutlineDraft: (id, request) =>
     ipcRenderer.invoke("outline.saveDraft", id, request),

@@ -1,4 +1,24 @@
+import {
+  confirmOutlineSelection,
+  readOutlineSelection,
+} from "./outline-confirmation";
+import { confirmServicePeriod, readServicePeriod } from "./project-facts";
+import {
+  adoptSectionCandidate,
+  generateSectionCandidate,
+  readSectionDraft,
+  saveSectionBodyEdit,
+} from "./section-draft";
+import {
+  publishDraftExport,
+  readDraftExportPage,
+  verifiedDraftExportPath,
+} from "./draft-export-file";
 import { readOutlineDraft, saveOutlineDraft } from "./outline-draft";
+import {
+  readOutlineScoreMappings,
+  saveOutlineScoreMapping,
+} from "./outline-score-mapping";
 import {
   responseRequirements,
   runResponseRequirements,
@@ -13,6 +33,7 @@ import {
 } from "./analysis-results";
 import type {
   ProjectInfoEdit,
+  SectionBodyEditRequest,
   EditableFieldKey,
   AnalysisFieldEdit,
   AnalysisConfirmation,
@@ -29,9 +50,17 @@ import createSourceWorker from "./source-worker?nodeWorker";
 import type {
   ImportResult,
   SaveOutlineDraftRequest,
+  SaveOutlineScoreMappingRequest,
 } from "@chengtou/contracts";
 import { ProjectStore } from "./projects";
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  nativeTheme,
+  shell,
+} from "electron";
 import { join } from "node:path";
 
 const WINDOW_BACKGROUND = { light: "#f2f4f5", dark: "#0f1417" } as const;
@@ -83,6 +112,71 @@ async function openWindow() {
 
 app.whenReady().then(async () => {
   const projects = new ProjectStore(join(app.getPath("userData"), "projects"));
+  ipcMain.handle("outline.readScoreMappings", (_, id: string) =>
+    readOutlineScoreMappings(projects.projectFolder(id)),
+  );
+  ipcMain.handle(
+    "outline.saveScoreMapping",
+    (_, id: string, request: SaveOutlineScoreMappingRequest) =>
+      saveOutlineScoreMapping(projects.projectFolder(id), request),
+  );
+  ipcMain.handle("export.readDraft", (_, id: string) =>
+    readDraftExportPage(projects.projectFolder(id)),
+  );
+  ipcMain.handle("export.publishDraft", (_, id: string, reviewKey: string) =>
+    publishDraftExport(projects.projectFolder(id), reviewKey),
+  );
+  ipcMain.handle(
+    "export.revealDraft",
+    async (_, id: string, snapshotId: string) => {
+      const path = await verifiedDraftExportPath(
+        projects.projectFolder(id),
+        snapshotId,
+      );
+      shell.showItemInFolder(path);
+    },
+  );
+  ipcMain.handle(
+    "writing.readSectionDraft",
+    (_, id: string, chapterId: string) =>
+      readSectionDraft(projects.projectFolder(id), chapterId),
+  );
+  ipcMain.handle(
+    "writing.generateSectionCandidate",
+    (_, id: string, chapterId: string, basisKey: string) => {
+      generateSectionCandidate(projects.projectFolder(id), chapterId, basisKey);
+    },
+  );
+  ipcMain.handle(
+    "writing.adoptSectionCandidate",
+    (_, id: string, chapterId: string, candidateId: string) => {
+      adoptSectionCandidate(projects.projectFolder(id), chapterId, candidateId);
+    },
+  );
+  ipcMain.handle(
+    "writing.saveSectionBodyEdit",
+    (_, id: string, chapterId: string, request: SectionBodyEditRequest) => {
+      saveSectionBodyEdit(projects.projectFolder(id), chapterId, request);
+    },
+  );
+  ipcMain.handle("facts.readServicePeriod", (_, id: string) =>
+    readServicePeriod(projects.projectFolder(id)),
+  );
+  ipcMain.handle(
+    "facts.confirmServicePeriod",
+    (_, id: string, reviewKey: string) => {
+      confirmServicePeriod(projects.projectFolder(id), reviewKey);
+    },
+  );
+  ipcMain.handle("outline.readSelection", (_, id: string) =>
+    readOutlineSelection(projects.projectFolder(id)),
+  );
+  ipcMain.handle(
+    "outline.confirmSelection",
+    (_, id: string, reviewKey: string) => {
+      confirmOutlineSelection(projects.projectFolder(id), reviewKey);
+    },
+  );
   ipcMain.handle("outline.readDraft", (_, id: string) =>
     readOutlineDraft(projects.projectFolder(id)),
   );

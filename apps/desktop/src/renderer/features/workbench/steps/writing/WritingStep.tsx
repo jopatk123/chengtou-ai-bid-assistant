@@ -17,6 +17,7 @@ import {
 } from "../../outline";
 import { Metric, StepFrame } from "../StepFrame";
 import { AssetsView } from "./AssetsView";
+import { LocalSectionStep } from "./LocalSectionStep";
 import { ChapterEditor } from "./ChapterEditor";
 import { ConsistencyView } from "./ConsistencyView";
 import { WritingProgress } from "./WritingProgress";
@@ -24,6 +25,24 @@ import { WritingProgress } from "./WritingProgress";
 type View = "chapter" | "consistency" | "assets";
 
 export function WritingStep({
+  data,
+  status,
+}: {
+  data: WorkbenchSnapshot;
+  status: StepStatus;
+}) {
+  return data.technicalScores ? (
+    <LocalSectionStep
+      projectId={data.project.id}
+      analysisRevision={data.technicalScores.analysisRevision}
+      status={status}
+    />
+  ) : (
+    <DemoWritingStep data={data} status={status} />
+  );
+}
+
+function DemoWritingStep({
   data,
   status,
 }: {

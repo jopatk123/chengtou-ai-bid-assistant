@@ -1,0 +1,145 @@
+import { createHash, randomUUID } from "node:crypto";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import type {
+  DraftExportChapter,
+  DraftExportReview,
+  FrozenDraftExport,
+  TechnicalDraftSnapshot,
+} from "@chengtou/contracts";
+import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
+import { readServicePeriodFromDatabase } from "./project-facts";
+import { readSectionDraftFromDatabase } from "./section-draft";
+import {
+  buildTechnicalDraftDocx,
+  technicalDraftParagraphs,
+} from "./draft-docx";
+
+const digest = (text: string) =>
+  createHash("sha256").update(text).digest("hex");
+
+function preflight(db: DatabaseSync): DraftExportReview {
+  const outline = readOutlineSelectionFromDatabase(db);
+  if (!outline.confirmation || outline.needsReview)
+    return { status: "outline_required" };
+  const period = readServicePeriodFromDatabase(db, outline);
+  if (!period.confirmation || period.needsReview)
+    return { status: "fact_required" };
+  const chapters = outline.confirmation.snapshot.chapters.map(
+    ({ id, title }): DraftExportChapter => {
+      const section = readSectionDraftFromDatabase(db, id, outline, period);
+      if (!section.adopted) return { id, title, status: "missing" };
+      if (section.adoptedNeedsReview) return { id, title, status: "stale" };
+      const { body, candidate } = section.adopted;
+      return {
+        id,
+        title,
+        status: "ready",
+        adoptedId: section.adopted.id,
+        ...(body.origin === "manual" ? { bodyVersionId: body.id } : {}),
+        paragraphs: body.paragraphs,
+        source: candidate.source,
+      };
+    },
+  );
+  if (!chapters.some(({ status }) => status === "ready"))
+    return { status: "no_current_body", chapters };
+  const snapshot: TechnicalDraftSnapshot = {
+    format: "technical-draft-v1",
+    projectName: String(
+      db.prepare("SELECT name FROM project").get()?.name ?? "",
+    ),
+    scopeVersion: outline.confirmation.snapshot.scopeVersion,
+    outlineConfirmationId: outline.confirmation.id,
+    factConfirmationId: period.confirmation.id,
+    chapters,
+  };
+  // Validate paragraph text before offering a lockable preview.
+  technicalDraftParagraphs(snapshot);
+  return {
+    status: "ready",
+    reviewKey: digest(JSON.stringify(snapshot)),
+    snapshot,
+  };
+}
+
+export function previewDraftExport(folder: string): DraftExportReview {
+  const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
+  try {
+    db.exec("BEGIN");
+    return preflight(db);
+  } finally {
+    db.close();
+  }
+}
+
+export function freezeDraftExport(
+  folder: string,
+  reviewKey: string,
+): FrozenDraftExport {
+  if (typeof reviewKey !== "string" || !/^[a-f0-9]{64}$/.test(reviewKey))
+    throw new Error("导出预检无效，请重新预检。");
+  const db = new DatabaseSync(join(folder, "project.db"));
+  try {
+    db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
+    const review = preflight(db);
+    if (review.status !== "ready" || review.reviewKey !== reviewKey)
+      throw new Error("导出依据已变化或尚无可导出的正文，请重新预检。");
+    const previous = db
+      .prepare(
+        "SELECT id, frozen_at FROM draft_export_snapshot WHERE review_key=?",
+      )
+      .get(reviewKey);
+    if (previous) {
+      db.exec("COMMIT");
+      return {
+        id: String(previous.id),
+        frozenAt: String(previous.frozen_at),
+        snapshot: review.snapshot,
+      };
+    }
+    const id = randomUUID();
+    const frozenAt = new Date().toISOString();
+    db.prepare(
+      "INSERT INTO draft_export_snapshot (id,review_key,snapshot_json,frozen_at) VALUES (?,?,?,?)",
+    ).run(id, reviewKey, JSON.stringify(review.snapshot), frozenAt);
+    db.exec("COMMIT");
+    return { id, frozenAt, snapshot: review.snapshot };
+  } finally {
+    db.close();
+  }
+}
+
+export function readFrozenDraftExport(
+  folder: string,
+  id: string,
+): FrozenDraftExport | null {
+  const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
+  try {
+    const row = db
+      .prepare(
+        "SELECT review_key,snapshot_json,frozen_at FROM draft_export_snapshot WHERE id=?",
+      )
+      .get(id);
+    if (!row) return null;
+    const json = String(row.snapshot_json);
+    if (digest(json) !== row.review_key)
+      throw new Error("导出快照校验失败，请勿使用该历史快照。");
+    return {
+      id,
+      frozenAt: String(row.frozen_at),
+      snapshot: JSON.parse(json) as TechnicalDraftSnapshot,
+    };
+  } finally {
+    db.close();
+  }
+}
+
+export function renderFrozenDraftExport(
+  folder: string,
+  id: string,
+): Promise<Buffer> {
+  const locked = readFrozenDraftExport(folder, id);
+  if (!locked) throw new Error("未找到锁定的导出快照。");
+  return buildTechnicalDraftDocx(locked.snapshot);
+}

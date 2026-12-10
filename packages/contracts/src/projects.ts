@@ -1,7 +1,16 @@
+import type { DraftExportPageState } from "./draft-export";
+import type {
+  SectionBodyEditRequest,
+  SectionDraftState,
+} from "./section-draft";
+import type { ServicePeriodState } from "./project-facts";
 import type {
   OutlineDraft,
-  SaveOutlineDraftRequest,
   SaveOutlineDraftResult,
+  OutlineScoreMappings,
+  OutlineSelectionState,
+  SaveOutlineDraftRequest,
+  SaveOutlineScoreMappingRequest,
 } from "./outline";
 import type {
   ManualConclusionRequest,
@@ -88,7 +97,35 @@ export interface RangePreview {
 }
 
 export interface ProjectBridge {
+  readDraftExportPage(id: string): Promise<DraftExportPageState>;
+  publishDraftExport(id: string, reviewKey: string): Promise<void>;
+  revealDraftExport(id: string, snapshotId: string): Promise<void>;
+  readSectionDraft(id: string, chapterId: string): Promise<SectionDraftState>;
+  generateSectionCandidate(
+    id: string,
+    chapterId: string,
+    basisKey: string,
+  ): Promise<void>;
+  adoptSectionCandidate(
+    id: string,
+    chapterId: string,
+    candidateId: string,
+  ): Promise<void>;
+  saveSectionBodyEdit(
+    id: string,
+    chapterId: string,
+    request: SectionBodyEditRequest,
+  ): Promise<void>;
+  readServicePeriod(id: string): Promise<ServicePeriodState>;
+  confirmServicePeriod(id: string, reviewKey: string): Promise<void>;
+  readOutlineSelection(id: string): Promise<OutlineSelectionState>;
+  confirmOutlineSelection(id: string, reviewKey: string): Promise<void>;
   readOutlineDraft(id: string): Promise<OutlineDraft | null>;
+  readOutlineScoreMappings(id: string): Promise<OutlineScoreMappings | null>;
+  saveOutlineScoreMapping(
+    id: string,
+    request: SaveOutlineScoreMappingRequest,
+  ): Promise<void>;
   saveOutlineDraft(
     id: string,
     request: SaveOutlineDraftRequest,

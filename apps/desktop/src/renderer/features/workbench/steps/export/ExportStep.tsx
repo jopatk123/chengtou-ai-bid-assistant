@@ -13,6 +13,7 @@ import {
 import type { WorkbenchSnapshot } from "../../../../queries/viewModels";
 import { notYet } from "../../../shared/labels";
 import { Metric, StepFrame } from "../StepFrame";
+import { LocalDraftExportStep } from "./LocalDraftExportStep";
 import { ExportHistory } from "./ExportHistory";
 import { groupByOutcome } from "./precheck";
 import { PrecheckReport } from "./PrecheckReport";
@@ -30,6 +31,22 @@ const ROUTE_HINT: Record<TocRoute, string> = {
 };
 
 export function ExportStep({
+  data,
+  status,
+  onLocate,
+}: {
+  data: WorkbenchSnapshot;
+  status: StepStatus;
+  onLocate: (step: StepKey, nodeId?: string) => void;
+}) {
+  return data.technicalScores ? (
+    <LocalDraftExportStep projectId={data.project.id} status={status} />
+  ) : (
+    <DemoExportStep data={data} status={status} onLocate={onLocate} />
+  );
+}
+
+function DemoExportStep({
   data,
   status,
   onLocate,

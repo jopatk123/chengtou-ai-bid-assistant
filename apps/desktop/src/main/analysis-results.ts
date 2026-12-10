@@ -122,36 +122,38 @@ export function confirmedAnalysis(db: DatabaseSync, scope: number) {
     : undefined;
 }
 
+export function readAnalysisFromDatabase<T>(db: DatabaseSync, key: ItemKey) {
+  const row = latest(db, key);
+  const value = row ? JSON.parse(String(row.payload_json)) : null;
+  const scope = lockedVersion(db);
+  const manual: ManualConclusion | undefined = value?.manual;
+  const confirmation =
+    key === "techRequirements" && scope
+      ? confirmedAnalysis(db, scope)
+      : undefined;
+  return {
+    lockedVersion: scope,
+    confirmedAt: confirmation?.confirmedAt,
+    analysisRevision: confirmation?.revision,
+    result: row
+      ? {
+          version: Number(row.version),
+          scopeVersion: Number(row.scope_version),
+          payload: manual ? null : ((value?.editedFields ?? value) as T | null),
+          userEdited:
+            Array.isArray(value?.editedFields) || value?.userEdited === true,
+          manual,
+          error: row.error ? String(row.error) : undefined,
+        }
+      : null,
+  };
+}
+
 export function readAnalysis<T>(folder: string, key: ItemKey) {
   const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
   try {
     db.exec("BEGIN");
-    const row = latest(db, key);
-    const value = row ? JSON.parse(String(row.payload_json)) : null;
-    const scope = lockedVersion(db);
-    const manual: ManualConclusion | undefined = value?.manual;
-    const confirmation =
-      key === "techRequirements" && scope
-        ? confirmedAnalysis(db, scope)
-        : undefined;
-    return {
-      lockedVersion: scope,
-      confirmedAt: confirmation?.confirmedAt,
-      analysisRevision: confirmation?.revision,
-      result: row
-        ? {
-            version: Number(row.version),
-            scopeVersion: Number(row.scope_version),
-            payload: manual
-              ? null
-              : ((value?.editedFields ?? value) as T | null),
-            userEdited:
-              Array.isArray(value?.editedFields) || value?.userEdited === true,
-            manual,
-            error: row.error ? String(row.error) : undefined,
-          }
-        : null,
-    };
+    return readAnalysisFromDatabase<T>(db, key);
   } finally {
     db.close();
   }

@@ -4,6 +4,7 @@ import type {
   SaveOutlineDraftResult,
 } from "@chengtou/contracts";
 import { create } from "zustand";
+import { refreshOutlineSelection } from "../../../../queries/outlineSelection";
 import { queryClient } from "../../../../queries/projects";
 import { useNavigation } from "../../../../stores/navigation";
 
@@ -48,8 +49,10 @@ function cacheDraft(key: DraftKey, draft: OutlineDraft) {
   const [, projectId] = key;
   void queryClient.cancelQueries({ queryKey: key, exact: true });
   queryClient.setQueryData(key, draft);
-  void queryClient.invalidateQueries({ queryKey: ["workbench", projectId] });
-  void queryClient.invalidateQueries({ queryKey: ["projects"] });
+  void refreshOutlineSelection(queryClient, projectId);
+  void queryClient.invalidateQueries({
+    queryKey: ["outlineScoreMappings", projectId],
+  });
 }
 
 function applyResult(

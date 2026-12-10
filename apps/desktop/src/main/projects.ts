@@ -1,3 +1,6 @@
+import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
+import { readServicePeriodFromDatabase } from "./project-facts";
+import { readWritingProgress } from "./section-draft";
 import { recoverWorkingCopies } from "./working-range";
 import { migrateProject, PROJECT_SCHEMA_VERSION } from "./project-schema";
 import { cleanUnpublishedSources, listSources } from "./project-sources";
@@ -81,6 +84,7 @@ export class ProjectStore {
   private read(folder: string, id: string): ProjectSummary {
     const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
     try {
+      db.exec("BEGIN");
       const version = db.prepare("PRAGMA user_version").get()?.user_version;
       if (
         typeof version !== "number" ||
@@ -100,6 +104,24 @@ export class ProjectStore {
           .all(id)
           .map((row) => [row.step_key, row.status]),
       );
+      // Older projects remain visible in the list before open() migrates them.
+      if (version === PROJECT_SCHEMA_VERSION) {
+        const outline = readOutlineSelectionFromDatabase(db);
+        if (outline.needsReview) steps.outline = "stale";
+        else if (outline.confirmation) steps.outline = "completed";
+        else if (outline.review?.chapters.length)
+          steps.outline = outline.review.blockingScoreIds.length
+            ? "in_progress"
+            : "awaiting_confirmation";
+        const service = readServicePeriodFromDatabase(db, outline);
+        if (service.needsReview) steps.facts = "stale";
+        else if (service.confirmation) steps.facts = "completed";
+        else if (service.review.status === "ready")
+          steps.facts = "awaiting_confirmation";
+        else if (service.review.status !== "outline_required")
+          steps.facts = "in_progress";
+        steps.writing = readWritingProgress(db, outline, service);
+      }
       return {
         id,
         name: String(row.name),
@@ -122,11 +144,14 @@ export class ProjectStore {
     const project = this.read(folder, id);
     const db = new DatabaseSync(join(folder, "project.db"));
     try {
+      const upgrading =
+        db.prepare("PRAGMA user_version").get()?.user_version !==
+        PROJECT_SCHEMA_VERSION;
       migrateProject(db);
       cleanUnpublishedSources(db, folder);
       recoverWorkingCopies(db, folder);
       resumeSampleTasks(db, folder);
-      return project;
+      return upgrading ? this.read(folder, id) : project;
     } finally {
       db.close();
     }

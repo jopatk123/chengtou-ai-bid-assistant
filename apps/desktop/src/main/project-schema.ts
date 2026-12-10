@@ -2,7 +2,7 @@ import type { SourceBlock } from "@chengtou/contracts";
 import { headingCandidates, recordScopeCandidates } from "./bid-scopes";
 import type { DatabaseSync } from "node:sqlite";
 
-export const PROJECT_SCHEMA_VERSION = 12;
+export const PROJECT_SCHEMA_VERSION = 19;
 
 export function migrateProject(db: DatabaseSync) {
   db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
@@ -107,9 +107,113 @@ export function migrateProject(db: DatabaseSync) {
         );
         PRAGMA user_version=11;`);
     }
-    if (typeof version === "number" && version >= 1 && version <= 11) {
-      db.exec(`ALTER TABLE outline_draft ADD COLUMN version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0);
-        PRAGMA user_version=${PROJECT_SCHEMA_VERSION};`);
+    // main v12 has the draft revision column; dot v12 has the mapping table.
+    if (typeof version === "number" && version >= 1 && version <= 12) {
+      db.exec(`CREATE TABLE IF NOT EXISTS outline_score_mapping (
+        scope_version INTEGER NOT NULL,
+        analysis_revision TEXT NOT NULL,
+        score_id TEXT NOT NULL,
+        chapter_id TEXT,
+        not_applicable_reason TEXT,
+        PRIMARY KEY (scope_version,analysis_revision,score_id),
+        FOREIGN KEY (scope_version,analysis_revision)
+          REFERENCES analysis_confirmation(scope_version,result_versions),
+        CHECK ((chapter_id IS NULL) != (not_applicable_reason IS NULL))
+      ); PRAGMA user_version=12;`);
+    }
+    if (typeof version === "number" && version >= 1 && version <= 12) {
+      db.exec(`CREATE TABLE outline_confirmation (
+        sequence INTEGER PRIMARY KEY,
+        id TEXT NOT NULL UNIQUE,
+        scope_version INTEGER NOT NULL,
+        analysis_revision TEXT NOT NULL,
+        review_key TEXT NOT NULL,
+        snapshot_json TEXT NOT NULL,
+        confirmed_at TEXT NOT NULL,
+        FOREIGN KEY (scope_version,analysis_revision)
+          REFERENCES analysis_confirmation(scope_version,result_versions)
+      ); PRAGMA user_version=13;`);
+    }
+    if (typeof version === "number" && version >= 1 && version <= 13) {
+      db.exec(`CREATE TABLE project_fact_confirmation (
+        sequence INTEGER PRIMARY KEY,
+        id TEXT NOT NULL UNIQUE,
+        fact_key TEXT NOT NULL,
+        outline_confirmation_id TEXT NOT NULL REFERENCES outline_confirmation(id),
+        review_key TEXT NOT NULL,
+        snapshot_json TEXT NOT NULL,
+        confirmed_at TEXT NOT NULL
+      );
+      CREATE INDEX project_fact_confirmation_latest
+        ON project_fact_confirmation (fact_key, sequence DESC);
+      PRAGMA user_version=14;`);
+    }
+    if (typeof version === "number" && version >= 1 && version <= 14) {
+      db.exec(`CREATE TABLE section_candidate (
+        sequence INTEGER PRIMARY KEY,
+        id TEXT NOT NULL UNIQUE,
+        chapter_id TEXT NOT NULL,
+        outline_confirmation_id TEXT NOT NULL REFERENCES outline_confirmation(id),
+        fact_confirmation_id TEXT NOT NULL REFERENCES project_fact_confirmation(id),
+        basis_key TEXT NOT NULL,
+        content_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE (chapter_id, basis_key)
+      );
+      CREATE INDEX section_candidate_latest ON section_candidate (chapter_id, sequence DESC);
+      CREATE TABLE section_adoption (
+        sequence INTEGER PRIMARY KEY,
+        id TEXT NOT NULL UNIQUE,
+        candidate_id TEXT NOT NULL UNIQUE REFERENCES section_candidate(id),
+        adopted_at TEXT NOT NULL
+      );
+      PRAGMA user_version=15;`);
+    }
+    if (typeof version === "number" && version >= 1 && version <= 15) {
+      db.exec(`CREATE TABLE draft_export_snapshot (
+        sequence INTEGER PRIMARY KEY,
+        id TEXT NOT NULL UNIQUE,
+        review_key TEXT NOT NULL UNIQUE,
+        snapshot_json TEXT NOT NULL,
+        frozen_at TEXT NOT NULL
+      );
+      PRAGMA user_version=16;`);
+    }
+    if (typeof version === "number" && version >= 1 && version <= 16) {
+      db.exec(`CREATE TABLE draft_export_file (
+        sequence INTEGER PRIMARY KEY,
+        snapshot_id TEXT NOT NULL UNIQUE REFERENCES draft_export_snapshot(id),
+        sha256 TEXT NOT NULL,
+        published_at TEXT NOT NULL,
+        pending_count INTEGER NOT NULL
+      );
+      PRAGMA user_version=17;`);
+    }
+    if (typeof version === "number" && version >= 1 && version <= 17) {
+      db.exec(`CREATE TABLE section_body_edit (
+        sequence INTEGER PRIMARY KEY,
+        id TEXT NOT NULL UNIQUE,
+        adoption_id TEXT NOT NULL REFERENCES section_adoption(id),
+        parent_body_id TEXT NOT NULL,
+        paragraphs_json TEXT NOT NULL,
+        saved_at TEXT NOT NULL
+      );
+      CREATE INDEX section_body_edit_latest ON section_body_edit (adoption_id, sequence DESC);
+      PRAGMA user_version=18;`);
+    }
+    if (typeof version === "number" && version >= 1 && version <= 18) {
+      // main v12 already has the draft revision column. dot v12–18 do not.
+      if (
+        !db
+          .prepare(
+            "SELECT 1 FROM pragma_table_info('outline_draft') WHERE name='version'",
+          )
+          .get()
+      )
+        db.exec(
+          "ALTER TABLE outline_draft ADD COLUMN version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0)",
+        );
+      db.exec(`PRAGMA user_version=${PROJECT_SCHEMA_VERSION};`);
     } else if (version !== PROJECT_SCHEMA_VERSION) {
       throw new Error("项目数据库版本不受支持");
     }

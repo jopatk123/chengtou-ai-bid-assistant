@@ -1,3 +1,5 @@
+import { readFile, readdir } from "node:fs/promises";
+import mammoth from "mammoth";
 import {
   expect,
   test,
@@ -154,6 +156,7 @@ test("创建技术标、导入 DOCX 并去重，重启后从同一工作台读�
 });
 
 test("多标段解析和选章可追溯，旧草稿不会套到新解析或新标段", async () => {
+  test.setTimeout(60000);
   const name = "标段选择测试";
   const app = await launch();
   try {
@@ -456,13 +459,206 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       page.getByRole("button", { name: "确认一级目录" }),
     ).toBeDisabled();
+    const flow = page.getByRole("navigation", { name: "主流程步骤" });
+    const openFacts = () =>
+      flow.getByRole("button", { name: /项目事实/ }).click();
+    await openFacts();
+    await expect(page.getByText("请先确认当前一级目录")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "确认服务期限" }),
+    ).toHaveCount(0);
+    await flow.getByRole("button", { name: /目录/ }).click();
     await expect(basis).toContainText("评分结果 V2");
     await expect(basis).toContainText("巡检和应急修复均达标得 13.25 分。");
     await expect(basis).not.toContainText("由评委分别打分。");
+    const chapter = basis.getByRole("combobox", {
+      name: "管网维护方案的主响应章节",
+    });
+    const inspection = candidates.getByRole("checkbox", {
+      name: "巡检实施方案",
+    });
+    await inspection.check();
+    await expect(
+      chapter.getByRole("option", { name: "巡检实施方案" }),
+    ).toHaveCount(1);
+    await inspection.uncheck();
+    await expect(
+      chapter.getByRole("option", { name: "巡检实施方案" }),
+    ).toHaveCount(0);
+    await chapter.selectOption({ label: "应急修复方案" });
+    await basis.getByRole("button", { name: "保存映射" }).click();
+    await expect(basis.getByText("已覆盖 1 项")).toBeVisible();
+    await expect(basis.getByText("待处理 0 项")).toBeVisible();
+    const confirmOutline = page.getByRole("button", {
+      name: "确认一级目录",
+      exact: true,
+    });
+    await inspection.check();
+    await confirmOutline.click();
+    const preview = page.getByRole("dialog", { name: "核对并确认一级目录" });
+    await expect(preview).toContainText("未保存的编辑不会纳入确认");
+    await expect(preview).toContainText("应急修复方案");
+    await expect(preview).toContainText("巡检实施方案");
+    await expect(preview).toContainText("管网维护方案");
+    await preview.getByRole("button", { name: "返回编辑" }).click();
+    await expect(inspection).toBeChecked();
+    await inspection.uncheck();
+    await confirmOutline.click();
+    await preview.getByRole("button", { name: "确认并锁定" }).click();
+    await expect(preview).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "一级目录已确认" }),
+    ).toBeDisabled();
+    await expect(
+      page
+        .getByRole("navigation", { name: "主流程步骤" })
+        .getByRole("button", { name: /目录/ }),
+    ).toContainText("已完成");
+
     await basis.getByRole("button", { name: /块 5 · 行 2/ }).click();
     await expect(
       page.locator('[data-ordinal="5"] tr[aria-current="true"]'),
     ).toContainText("覆盖巡检和应急修复得 12.5 分。");
+    await openFacts();
+    const factPanel = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "服务期限", exact: true }),
+    });
+    await expect(
+      factPanel.getByText("自开工通知之日起十二个月", { exact: true }),
+    ).toBeVisible();
+    await factPanel.getByRole("button", { name: /块 6 · 行 2/ }).click();
+    await expect(
+      page.locator('[data-ordinal="6"] tr[aria-current="true"]'),
+    ).toContainText("自开工通知之日起十二个月");
+    const openWriting = () =>
+      flow.getByRole("button", { name: /写作与回填/ }).click();
+    await openWriting();
+    await expect(
+      page.getByText("请先在「项目事实」确认当前服务期限。"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "生成本地草稿" }),
+    ).toHaveCount(0);
+    await openFacts();
+    await factPanel.getByRole("button", { name: "确认服务期限" }).click();
+    await expect(factPanel.getByText("服务期限已确认")).toBeVisible();
+    await expect(flow.getByRole("button", { name: /项目事实/ })).toContainText(
+      "已完成",
+    );
+    await openWriting();
+    await expect(
+      page.getByLabel("写作章节").locator("option:checked"),
+    ).toHaveText("应急修复方案");
+    await page.getByRole("button", { name: "生成本地草稿" }).click();
+    const candidate = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "正文候选", exact: true }),
+    });
+    const adopted = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "已采用正文", exact: true }),
+    });
+    await expect(candidate.getByText("候选尚未采用")).toBeVisible();
+    await expect(candidate.getByText("本地规则 · 未调用模型")).toBeVisible();
+    await expect(adopted.getByText("本节尚无已采用正文。")).toBeVisible();
+    await candidate.getByRole("button", { name: /块 6 · 行 2/ }).click();
+    await expect(
+      page.locator('[data-ordinal="6"] tr[aria-current="true"]'),
+    ).toContainText("自开工通知之日起十二个月");
+    const openExport = () =>
+      flow.getByRole("button", { name: /复核与导出/ }).click();
+    await openExport();
+    await expect(
+      page.getByText("请先采用至少一节基于当前版本的正文。"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "导出 Word 草稿" }),
+    ).toHaveCount(0);
+    await openWriting();
+    await candidate.getByRole("button", { name: "采用此候选" }).click();
+    await expect(
+      adopted.getByText("本项目服务期限：自开工通知之日起十二个月"),
+    ).toBeVisible();
+    await expect(
+      flow.getByRole("button", { name: /写作与回填/ }),
+    ).toContainText("进行中");
+    await openExport();
+    await expect(page.getByRole("list", { name: "待导出章节" })).toContainText(
+      "应急修复方案",
+    );
+    await page.getByRole("button", { name: "导出 Word 草稿" }).click();
+    await expect(
+      page.getByRole("button", { name: "当前草稿已保存" }),
+    ).toBeDisabled();
+    const history = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "最近一次草稿导出" }),
+    });
+    const nameOnDisk = await history
+      .getByText(/^技术标草稿-.*[.]docx$/)
+      .textContent();
+    const profile = await finalApp.evaluate(({ app }) =>
+      app.getPath("userData"),
+    );
+    const directories = await readdir(resolve(profile, "projects"));
+    expect(directories).toHaveLength(1);
+    const buffer = await readFile(
+      resolve(profile, "projects", directories[0], "exports", nameOnDisk!),
+    );
+    const extracted = (await mammoth.extractRawText({ buffer })).value;
+    expect(extracted).toContain("技术标草稿");
+    expect(extracted).toContain("应急修复方案");
+    expect(extracted).toContain("自开工通知之日起十二个月");
+    expect(extracted).toContain("不可作为定稿");
+
+    await openWriting();
+    await adopted.getByRole("button", { name: "编辑正文" }).click();
+    const editor = page.getByRole("dialog", { name: "编辑已采用正文" });
+    const body = editor.getByRole("textbox", { name: "章节正文" });
+    const saveBody = editor.getByRole("button", { name: "保存正文" });
+    await expect(saveBody).toBeDisabled();
+    await body.fill("   ");
+    await expect(saveBody).toBeDisabled();
+    await body.fill(
+      "人工核对：服务期为十二个月。\n起算以开工通知为准。\n\n按月检查执行记录。",
+    );
+    await body.press("Escape");
+    await expect(
+      editor.getByRole("button", { name: "放弃修改" }),
+    ).toBeVisible();
+    await editor.getByRole("button", { name: "继续编辑" }).click();
+    await expect(body).toHaveValue(/按月检查执行记录/);
+    await saveBody.click();
+    await expect(editor).toHaveCount(0);
+    await expect(adopted.getByText("人工修订", { exact: true })).toBeVisible();
+    await expect(adopted.getByText("原草稿依据")).toBeVisible();
+    await expect(adopted.getByText("按月检查执行记录。")).toBeVisible();
+    await expect(
+      candidate.getByText("本项目服务期限：自开工通知之日起十二个月"),
+    ).toBeVisible();
+    await openExport();
+    await page.getByRole("button", { name: "导出 Word 草稿" }).click();
+    await expect(
+      page.getByRole("button", { name: "当前草稿已保存" }),
+    ).toBeDisabled();
+    const editedName = await history
+      .getByText(/^技术标草稿-.*[.]docx$/)
+      .textContent();
+    expect(editedName).not.toBe(nameOnDisk);
+    const exportFolder = resolve(
+      profile,
+      "projects",
+      directories[0],
+      "exports",
+    );
+    const editedBuffer = await readFile(resolve(exportFolder, editedName!));
+    const editedText = (await mammoth.extractRawText({ buffer: editedBuffer }))
+      .value;
+    expect(editedText).toContain("人工核对：服务期为十二个月。");
+    expect(editedText).toContain("起算以开工通知为准。");
+    expect(editedText).toContain("按月检查执行记录。");
+    expect(editedText).not.toContain(
+      "本项目服务期限：自开工通知之日起十二个月",
+    );
+    expect(await readFile(resolve(exportFolder, nameOnDisk!))).toEqual(buffer);
+
     await page
       .getByRole("navigation", { name: "主流程步骤" })
       .getByRole("button", { name: /招标解析/ })
@@ -611,6 +807,90 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     } finally {
       await otherApp.close();
     }
+    const basis = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "目录评分依据" }),
+    });
+    const chapter = basis.getByRole("combobox", {
+      name: "管网维护方案的主响应章节",
+    });
+    await expect(chapter.locator("option:checked")).toHaveText("应急修复方案");
+    const confirmationStatus = page.getByRole("button", {
+      name: "一级目录已确认",
+    });
+    await expect(confirmationStatus).toBeDisabled();
+    const factFlow = page.getByRole("navigation", { name: "主流程步骤" });
+    const facts = factFlow.getByRole("button", { name: /项目事实/ });
+    await facts.click();
+    await expect(page.getByText("服务期限已确认")).toBeVisible();
+    const writing = factFlow.getByRole("button", { name: /写作与回填/ });
+    await writing.click();
+    await expect(page.getByText("人工修订", { exact: true })).toBeVisible();
+    await expect(page.getByText("按月检查执行记录。")).toBeVisible();
+    const exportPage = factFlow.getByRole("button", { name: /复核与导出/ });
+    await exportPage.click();
+    await expect(
+      page.getByRole("button", { name: "当前草稿已保存" }),
+    ).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: "在文件夹中显示" }),
+    ).toBeEnabled();
+
+    await factFlow.getByRole("button", { name: /目录/ }).click();
+
+    await expect(basis.getByText("已覆盖 1 项")).toBeVisible();
+    await candidates.getByRole("checkbox", { name: "应急修复方案" }).uncheck();
+    await candidates.getByRole("checkbox", { name: "巡检实施方案" }).check();
+    await expect(
+      page.getByText("草稿已保存 · 1 章", { exact: true }),
+    ).toBeVisible();
+    await expect(chapter.locator("option:checked")).toHaveText(
+      "原章节已移出选章",
+    );
+    await expect(basis.getByText("待处理 1 项")).toBeVisible();
+    await expect(page.getByText("已确认的一级目录待复核")).toBeVisible();
+    await expect(facts).toContainText("待复核");
+    await facts.click();
+    await expect(page.getByText("已确认的服务期限待复核")).toBeVisible();
+    await expect(writing).toContainText("待复核");
+    await writing.click();
+    await expect(page.getByText("已采用正文待复核")).toBeVisible();
+    await expect(page.getByText("按月检查执行记录。")).toBeVisible();
+    await expect(page.getByRole("button", { name: "编辑正文" })).toHaveCount(0);
+    await exportPage.click();
+    await expect(page.getByText("历史版本 · 不代表当前正文")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "导出 Word 草稿" }),
+    ).toHaveCount(0);
+
+    await expect(page.getByRole("button", { name: "采用此候选" })).toHaveCount(
+      0,
+    );
+
+    await expect(
+      page.getByRole("button", { name: "确认服务期限" }),
+    ).toHaveCount(0);
+    await factFlow.getByRole("button", { name: /目录/ }).click();
+
+    await expect(
+      page.getByRole("button", { name: "确认一级目录", exact: true }),
+    ).toBeDisabled();
+    await chapter.selectOption("not_applicable");
+    const saveMapping = basis.getByRole("button", { name: "保存映射" });
+    await expect(saveMapping).toBeDisabled();
+    await basis.getByLabel("不适用理由").fill("本次范围不含该项服务。");
+    await saveMapping.click();
+    await expect(basis.getByText(/不适用 1 项/)).toBeVisible();
+    await page
+      .getByRole("button", { name: "确认一级目录", exact: true })
+      .click();
+    const preview = page.getByRole("dialog", { name: "核对并确认一级目录" });
+    await expect(preview).toContainText("不适用：本次范围不含该项服务。");
+    await preview.getByRole("button", { name: "确认并锁定" }).click();
+    await expect(confirmationStatus).toBeDisabled();
+    await page.reload();
+    await expect(basis.getByLabel("不适用理由")).toHaveValue(
+      "本次范围不含该项服务。",
+    );
     const steps = page.getByRole("navigation", { name: "主流程步骤" });
     await steps.getByRole("button", { name: /招标解析/ }).click();
     await page
@@ -626,8 +906,9 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     ).toBeEnabled();
     await steps.getByRole("button", { name: /目录/ }).click();
     await expect(page.getByText("旧草稿待复核", { exact: true })).toBeVisible();
+    await expect(page.getByText("已确认的一级目录待复核")).toBeVisible();
     const previous = page.getByRole("list", { name: "旧草稿选章" });
-    await expect(previous).toContainText("应急修复方案");
+    await expect(previous).toContainText("巡检实施方案");
     await expect(candidates).toHaveCount(0);
 
     await steps.getByRole("button", { name: /招标解析/ }).click();
@@ -636,7 +917,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       page.getByRole("button", { name: "解析结果已确认" }),
     ).toBeDisabled();
     await steps.getByRole("button", { name: /目录/ }).click();
-    await expect(previous).toContainText("应急修复方案");
+    await expect(previous).toContainText("巡检实施方案");
     const options = candidates.getByRole("checkbox");
     await expect(options).toHaveCount(2);
     await expect(candidates.locator("input:checked")).toHaveCount(0);
@@ -648,6 +929,8 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       page.getByText("草稿已保存 · 1 章", { exact: true }),
     ).toBeVisible();
     await expect(previous).toHaveCount(0);
+    await expect(basis.getByText("待处理 1 项")).toBeVisible();
+    await expect(basis.getByLabel("不适用理由")).toHaveCount(0);
 
     await steps.getByRole("button", { name: "导入招标文件" }).click();
     await page.getByRole("radio", { name: /第一标段/ }).check();
