@@ -1,0 +1,61 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { expect, test } from "vitest";
+import { ProjectStore } from "../../apps/desktop/src/main/projects";
+import { importDocx } from "../../apps/desktop/src/main/project-sources";
+import { convertDocx } from "../../apps/desktop/src/main/source-conversion";
+import {
+  projectScopes,
+  confirmScope,
+} from "../../apps/desktop/src/main/bid-scopes";
+import {
+  confirmRange,
+  previewRange,
+} from "../../apps/desktop/src/main/working-range";
+import {
+  projectOverview,
+  runProjectOverview,
+} from "../../apps/desktop/src/main/project-overview";
+
+test("概述结果随锁定标段独立发布，重跑幂等，过期版本不能执行", async () => {
+  const root = mkdtempSync(join(tmpdir(), "bid-overview-"));
+  try {
+    const store = new ProjectStore(root),
+      p = store.create("项目概述"),
+      folder = store.projectFolder(p.id);
+    expect(() => runProjectOverview(folder, 1)).toThrow();
+    const { sourceId } = await importDocx(
+      folder,
+      resolve("resources/fixtures/lot-scores.docx"),
+    );
+    await convertDocx(folder, sourceId);
+    const options = projectScopes(folder);
+    const lock = (index: number) => {
+      confirmScope(folder, options.revision, options.candidates[index].id);
+      return confirmRange(folder, previewRange(folder).token);
+    };
+    const v1 = lock(1);
+    runProjectOverview(folder, v1);
+    const initial = projectOverview(folder);
+    expect(initial.result?.clauses).toMatchObject([
+      {
+        text: "本标段负责城区管网维护。",
+        source: { fileId: sourceId, generation: 1, ordinal: 4 },
+      },
+    ]);
+    runProjectOverview(folder, v1);
+    expect(projectOverview(folder)).toEqual(initial);
+    const v2 = lock(0);
+    expect(store.open(p.id)?.steps.analysis).toBe("stale");
+    expect(() => runProjectOverview(folder, v1)).toThrow();
+    expect(projectOverview(folder)).toEqual({ ...initial, lockedVersion: v2 });
+    runProjectOverview(folder, v2);
+    expect(projectOverview(folder).result).toMatchObject({
+      version: 2,
+      clauses: [{ text: "本标段承担设备巡检。", source: { ordinal: 1 } }],
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

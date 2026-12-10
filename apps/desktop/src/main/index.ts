@@ -2,6 +2,7 @@ import {
   responseRequirements,
   runResponseRequirements,
 } from "./response-requirements";
+import { projectOverview, runProjectOverview } from "./project-overview";
 import { purchaser, runPurchaser } from "./purchaser";
 import { delivery, runDelivery } from "./delivery";
 import { technicalScores, runTechnicalScores } from "./technical-scores";
@@ -71,6 +72,14 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle("project.confirmImport", (_, id: string, token: string) =>
     confirmRange(projects.projectFolder(id), token),
+  );
+  ipcMain.handle("analysis.projectOverview", (_, id: string) =>
+    projectOverview(projects.projectFolder(id)),
+  );
+  ipcMain.handle(
+    "analysis.runProjectOverview",
+    (_, id: string, version: number) =>
+      runProjectOverview(projects.projectFolder(id), version),
   );
   ipcMain.handle("analysis.responseRequirements", (_, id: string) =>
     responseRequirements(projects.projectFolder(id)),

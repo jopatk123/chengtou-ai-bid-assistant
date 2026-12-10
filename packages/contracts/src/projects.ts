@@ -1,3 +1,4 @@
+import type { SourcedTextState } from "./sourced-text";
 import type { ResponseRequirementsState } from "./response-requirements";
 import type { PurchaserState } from "./purchaser";
 import type { DeliveryState } from "./delivery";
@@ -77,6 +78,8 @@ export interface RangePreview {
 }
 
 export interface ProjectBridge {
+  projectOverview(id: string): Promise<SourcedTextState>;
+  runProjectOverview(id: string, version: number): Promise<void>;
   responseRequirements(id: string): Promise<ResponseRequirementsState>;
   runResponseRequirements(id: string, version: number): Promise<void>;
   purchaser(id: string): Promise<PurchaserState>;

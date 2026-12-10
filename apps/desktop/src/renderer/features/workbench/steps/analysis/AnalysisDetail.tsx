@@ -120,7 +120,7 @@ function Body({
     case "clauses":
       return (
         <ul
-          aria-label="响应文件要求条款"
+          aria-label={body.label}
           className="selectable list-disc space-y-2 pl-5"
         >
           {body.clauses.map((clause, index) => (

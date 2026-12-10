@@ -25,14 +25,21 @@ const localSource: UiDataSource = {
   async getWorkbench(id) {
     const project = await window.projects.open(id);
     if (!project) return null;
-    const [info, technical, delivery, purchaser, responseRequirements] =
-      await Promise.all([
-        window.projects.projectInfo(id),
-        window.projects.technicalScores(id),
-        window.projects.delivery(id),
-        window.projects.purchaser(id),
-        window.projects.responseRequirements(id),
-      ]);
+    const [
+      info,
+      technical,
+      delivery,
+      purchaser,
+      responseRequirements,
+      projectOverview,
+    ] = await Promise.all([
+      window.projects.projectInfo(id),
+      window.projects.technicalScores(id),
+      window.projects.delivery(id),
+      window.projects.purchaser(id),
+      window.projects.responseRequirements(id),
+      window.projects.projectOverview(id),
+    ]);
     const scores = technical.result;
     const items =
       scores?.items.map((item) => ({
@@ -66,6 +73,7 @@ const localSource: UiDataSource = {
       technicalScores: technical,
       delivery,
       purchaser,
+      projectOverview,
       responseRequirements,
       analysis: [
         {
@@ -108,6 +116,26 @@ const localSource: UiDataSource = {
               : undefined,
         },
         {
+          key: "projectOverview",
+          title: "项目概述",
+          group: "project",
+          required: true,
+          state: projectOverview.result
+            ? projectOverview.result.error
+              ? "failed"
+              : "found"
+            : "not_run",
+          error: projectOverview.result?.error,
+          body:
+            projectOverview.result && !projectOverview.result.error
+              ? {
+                  kind: "clauses",
+                  label: "项目概述原文",
+                  clauses: projectOverview.result.clauses,
+                }
+              : undefined,
+        },
+        {
           key: "responseFileRequirements",
           title: "响应文件要求",
           group: "qualification",
@@ -122,6 +150,7 @@ const localSource: UiDataSource = {
             responseRequirements.result && !responseRequirements.result.error
               ? {
                   kind: "clauses",
+                  label: "响应文件要求条款",
                   clauses: responseRequirements.result.clauses,
                 }
               : undefined,

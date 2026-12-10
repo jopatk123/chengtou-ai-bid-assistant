@@ -99,7 +99,8 @@ export type AnalysisBody =
     }
   | {
       kind: "clauses";
-      clauses: import("@chengtou/contracts").ResponseRequirement[];
+      label: string;
+      clauses: import("@chengtou/contracts").SourcedPassage[];
     }
   | { kind: "text"; paragraphs: string[]; sources: SourceTarget[] }
   | {
@@ -181,6 +182,7 @@ export type WorkbenchSnapshot = {
   bidScopeProvenance?: Provenance;
   addenda: AddendumItem[];
   projectInfo?: import("@chengtou/contracts").ProjectInfoState;
+  projectOverview?: import("@chengtou/contracts").SourcedTextState;
   responseRequirements?: import("@chengtou/contracts").ResponseRequirementsState;
   purchaser?: import("@chengtou/contracts").PurchaserState;
   delivery?: import("@chengtou/contracts").DeliveryState;

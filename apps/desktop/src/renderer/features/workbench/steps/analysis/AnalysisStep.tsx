@@ -46,6 +46,7 @@ export function AnalysisStep({
         | "runProjectInfo"
         | "runTechnicalScores"
         | "runDelivery"
+        | "runProjectOverview"
         | "runResponseRequirements"
         | "runPurchaser";
       description: string;
@@ -68,6 +69,15 @@ export function AnalysisStep({
         method: "runTechnicalScores",
         description: "本地按技术评分表逐行提取，出处保留表格行号。",
         button: "执行技术评分解析",
+      },
+    ],
+    [
+      "projectOverview",
+      {
+        state: data.projectOverview,
+        method: "runProjectOverview",
+        description: "从已锁定标段的概述或概况中摘录原文，每段保留出处。",
+        button: "执行项目概述解析",
       },
     ],
     [

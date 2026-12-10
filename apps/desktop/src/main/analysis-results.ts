@@ -5,6 +5,7 @@ import type { WorkingCopy } from "@chengtou/contracts";
 type ItemKey =
   | "responseFileRequirements"
   | "partAInfo"
+  | "projectOverview"
   | "projectInfo"
   | "techRequirements"
   | "deliveryAndServiceRequirements";

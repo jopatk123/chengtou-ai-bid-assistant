@@ -1,0 +1,14 @@
+import type { WorkingCopy } from "@chengtou/contracts";
+import { runAnalysis } from "./analysis-results";
+import { extractSourcedText, readSourcedText } from "./sourced-text";
+
+const labels = ["项目概述", "项目概况", "项目简介", "工程概况"];
+export function extractProjectOverview(copy: WorkingCopy) {
+  return extractSourcedText(copy, labels, "项目概述");
+}
+export function projectOverview(folder: string) {
+  return readSourcedText(folder, "projectOverview");
+}
+export function runProjectOverview(folder: string, version: number) {
+  runAnalysis(folder, "projectOverview", version, extractProjectOverview);
+}

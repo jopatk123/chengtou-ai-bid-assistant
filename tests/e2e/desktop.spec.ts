@@ -278,6 +278,14 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
     const clauses = page.getByRole("list", { name: "响应文件要求条款" });
     await expect(clauses.getByRole("listitem")).toHaveCount(1);
     await expect(clauses).toContainText("技术部分须附管网巡检目录。");
+    await page
+      .getByRole("navigation", { name: "解析项" })
+      .getByRole("button", { name: /项目概述/ })
+      .click();
+    await page.getByRole("button", { name: "执行项目概述解析" }).click();
+    const overview = page.getByRole("list", { name: "项目概述原文" });
+    await expect(overview.getByRole("listitem")).toHaveCount(1);
+    await expect(overview).toContainText("本标段负责城区管网维护。");
     const selectBuyer = page
       .getByRole("navigation", { name: "解析项" })
       .getByRole("button", { name: /甲方信息/ });
@@ -305,6 +313,17 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
       .getByRole("navigation", { name: "主流程步骤" })
       .getByRole("button", { name: /招标解析/ })
       .click();
+    await page
+      .getByRole("navigation", { name: "解析项" })
+      .getByRole("button", { name: /项目概述/ })
+      .click();
+    await page
+      .getByRole("list", { name: "项目概述原文" })
+      .getByRole("button", { name: /块 4/ })
+      .click();
+    await expect(page.locator('[data-ordinal="4"]')).toContainText(
+      "本标段负责城区管网维护。",
+    );
     await page
       .getByRole("navigation", { name: "解析项" })
       .getByRole("button", { name: /交货和服务要求/ })
