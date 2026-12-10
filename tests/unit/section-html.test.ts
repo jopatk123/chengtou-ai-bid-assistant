@@ -18,12 +18,9 @@ test("读取多个段落范围，保留中文、Unicode、行内格式和 CRLF",
   const result = validateSectionHtml(input);
   expect(result.ok).toBe(true);
   if (!result.ok) return;
-  expect(result.paragraphs.map(({ id }) => id)).toEqual([
-    "s1_first",
-    "s1-second",
-  ]);
+  expect(result.blocks.map(({ id }) => id)).toEqual(["s1_first", "s1-second"]);
   expect(
-    result.paragraphs.map(({ start, end }) => input.slice(start, end)),
+    result.blocks.map(({ start, end }) => input.slice(start, end)),
   ).toEqual([a.split("\n")[1], b.split("\n")[1]]);
 });
 
@@ -34,11 +31,10 @@ test.each([
   ["marker", block("p1", "首段") + "\n\n无块标记"],
   ["separator", block("p1", "首段") + "\n" + block("p2", "次段")],
   ["duplicate_id", block("p1", "首段") + "\n\n" + block("p1", "次段")],
-  ["paragraph", block("1p", "正文")],
-  ["paragraph", block("p".repeat(65), "正文")],
-  ["paragraph", marker + '\n<p id="p1" class="wide">正文</p>'],
-  ["paragraph", marker + '\n<ul id="p1"><li>清单</li></ul>'],
-  ["paragraph", marker + '\n<table id="p1"></table>'],
+  ["block", block("1p", "正文")],
+  ["block", block("p".repeat(65), "正文")],
+  ["block", marker + '\n<p id="p1" class="wide">正文</p>'],
+  ["block", marker + '\n<table id="p1"></table>'],
   ["tag", block("p1", '<strong class="emphasis">加粗</strong>')],
   ["tag", block("p1", "<h2>不是正文段落</h2>")],
   ["tag", block("p1", "<strong/>")],
@@ -74,5 +70,61 @@ test("标注第一个错误的行列位置，不产出部分成功结果", () =>
       offset: input.indexOf("</strong>"),
     },
   });
-  expect(result).not.toHaveProperty("paragraphs");
+  expect(result).not.toHaveProperty("blocks");
+});
+
+const list = (html: string) => marker + "\n" + html;
+
+test("混排段落与单层列表，保留区块顺序、范围和显式起始编号", () => {
+  const p = block("step-intro", "安全交底");
+  const ordered =
+    '<ol start="3" id="step-work">\n <li><strong>巡视</strong></li>\n <li>核验<br>并记录</li>\n</ol>';
+  const unordered = "<ul id='step-records'><li>记录日期 &amp; 人员</li></ul>";
+  const defaultStart = '<ol id="step-finish"><li>复核后归档</li></ol>';
+  const input = [p, list(ordered), list(unordered), list(defaultStart)].join(
+    "\n\n",
+  );
+  const result = validateSectionHtml(input);
+  expect(result.ok).toBe(true);
+  if (!result.ok) return;
+  expect(result.blocks).toMatchObject([
+    { kind: "p", id: "step-intro" },
+    { kind: "ol", id: "step-work", listStart: 3 },
+    { kind: "ul", id: "step-records" },
+    { kind: "ol", id: "step-finish" },
+  ]);
+  expect(result.blocks[3]).not.toHaveProperty("listStart");
+  expect(
+    result.blocks.map(({ start, end }) => input.slice(start, end)),
+  ).toEqual([p.split("\n")[1], ordered, unordered, defaultStart]);
+});
+
+test.each([
+  [
+    "duplicate_id",
+    block("same", "段落") + "\n\n" + list('<ul id="same"><li>清单</li></ul>'),
+  ],
+  ["list_item", list('<ul id="a"></ul>')],
+  ["list_item", list('<ul id="a">不是子项<li>清单</li></ul>')],
+  ["list_item", list('<ol id="a"><strong>非列表项</strong></ol>')],
+  ["list_item", list('<ul id="a"><br><li>清单</li></ul>')],
+  ["list_item", list('<ul id="a"><li/></ul>')],
+  ["tag", list('<ol id="a"><li class="custom">清单</li></ol>')],
+  ["tag", list('<ol id="a"><li><ul><li>不支持嵌套</li></ul></li></ol>')],
+  ["tag", list('<ul id="a"><li><li>缺少闭合</li></ul>')],
+  ["mismatch", list('<ul id="a"><li>清单</ul>')],
+  ["mismatch", list('<ul id="a"><li>清单</li></ol>')],
+  ["unclosed", list('<ul id="a"><li>清单</li>')],
+  ["block", list('<ol start="2"><li>没有区块号</li></ol>')],
+  ["block", list('<ol id="a" id="b"><li>重复区块号属性</li></ol>')],
+  ["block", list('<ul id="a" start="2"><li>无序列表不能编号</li></ul>')],
+  ["block", list('<ol id="a" start="-1"><li>必须为正整数</li></ol>')],
+  ["block", list('<ol id="a" start="2.5"><li>小数编号</li></ol>')],
+  ["block", list('<ol id="a" start="2147483648"><li>编号超限</li></ol>')],
+  ["block", list('<ol id="a" start="1" start="2"><li>重复编号属性</li></ol>')],
+])("拒绝列表问题 %s", (code, input) => {
+  expect(validateSectionHtml(input)).toMatchObject({
+    ok: false,
+    issue: { code },
+  });
 });
