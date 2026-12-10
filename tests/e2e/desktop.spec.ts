@@ -288,7 +288,7 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
       .click();
     await page.getByRole("button", { name: "执行响应文件要求解析" }).click();
     const clauses = page.getByRole("list", { name: "响应文件要求条款" });
-    await expect(clauses.getByRole("listitem")).toHaveCount(1);
+    await expect(clauses.getByRole("listitem")).toHaveCount(2);
     await expect(clauses).toContainText("技术部分须附管网巡检目录。");
     await page
       .getByRole("navigation", { name: "解析项" })
@@ -333,6 +333,8 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
         .filter({ hasText: /代理联络员|00000002|甲标段测试单位/ }),
     ).toHaveCount(0);
     for (const [title, label, value] of [
+      ["项目概述", "第 1 段", "本标段负责城区管网日常维护。"],
+      ["响应文件要求", "第 2 段", "附件应注明复核后的版本号。"],
       ["甲方信息", "联系电话", "010-00000003"],
       ["交货和服务要求", "交付要求", "每月底提交经复核的巡检报告。"],
     ]) {
@@ -345,7 +347,7 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
       await dialog.getByLabel(label, { exact: true }).fill(value);
       await dialog.getByRole("button", { name: "保存修改" }).click();
       await expect(page.getByText("用户修改", { exact: true })).toBeVisible();
-      await expect(page.locator("dd").filter({ hasText: value })).toBeVisible();
+      await expect(page.getByText(value, { exact: true })).toBeVisible();
     }
     await page.getByRole("button", { name: "确认解析结果" }).click();
     await expect(
@@ -378,6 +380,8 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
       .click();
     await page
       .getByRole("list", { name: "项目概述原文" })
+      .getByRole("listitem")
+      .filter({ hasText: "本标段负责城区管网日常维护。" })
       .getByRole("button", { name: /块 4/ })
       .click();
     await expect(page.locator('[data-ordinal="4"]')).toContainText(
@@ -398,13 +402,18 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
       .getByRole("navigation", { name: "解析项" })
       .getByRole("button", { name: /响应文件要求/ })
       .click();
-    await page
-      .getByRole("list", { name: "响应文件要求条款" })
-      .getByRole("button", { name: /块 8 · 行 2/ })
+    const revisedClauses = page.getByRole("list", { name: "响应文件要求条款" });
+    await expect(revisedClauses.getByRole("listitem").first()).toContainText(
+      "技术部分须附管网巡检目录。",
+    );
+    await revisedClauses
+      .getByRole("listitem")
+      .filter({ hasText: "附件应注明复核后的版本号。" })
+      .getByRole("button", { name: /块 8 · 行 3/ })
       .click();
     await expect(
       page.locator('[data-ordinal="8"] tr[aria-current="true"]'),
-    ).toContainText("技术部分须附管网巡检目录。");
+    ).toContainText("附件应注明版本号。");
     await page
       .getByRole("navigation", { name: "解析项" })
       .getByRole("button", { name: /甲方信息/ })

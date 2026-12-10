@@ -297,7 +297,14 @@ export function editAnalysisFields(
     )
       throw new Error("请核对当前锁定范围后再编辑。");
     const payload = JSON.parse(String(previous.payload_json));
-    const fields: { value: string }[] = payload?.editedFields ?? payload;
+    const property =
+      key === "projectOverview" || key === "responseFileRequirements"
+        ? "text"
+        : "value";
+    const fields: Partial<Record<"text" | "value", string>>[] =
+      payload?.editedFields ?? payload;
+    const nextValues =
+      property === "text" ? values : values.map((value) => value.trim());
     if (
       previous.error ||
       !Array.isArray(fields) ||
@@ -305,7 +312,7 @@ export function editAnalysisFields(
     )
       throw new Error("请先取得有效的字段解析结果。");
     const unchanged = fields.every(
-      (field, index) => field.value === values[index].trim(),
+      (field, index) => field[property] === nextValues[index],
     );
     if (previous.version !== resultVersion) {
       if (
@@ -319,7 +326,7 @@ export function editAnalysisFields(
     if (unchanged) return;
     const editedFields = fields.map((field, index) => ({
       ...field,
-      value: values[index].trim(),
+      [property]: nextValues[index],
     }));
     publishResult(db, key, scopeVersion, previous, { editedFields }, null);
     db.exec("COMMIT");

@@ -2,6 +2,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
+import { editAnalysisFields } from "../../apps/desktop/src/main/analysis-results";
+import {
+  runResponseRequirements,
+  responseRequirements,
+} from "../../apps/desktop/src/main/response-requirements";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { importDocx } from "../../apps/desktop/src/main/project-sources";
 import { convertDocx } from "../../apps/desktop/src/main/source-conversion";
@@ -46,7 +51,44 @@ test("概述结果随锁定标段独立发布，重跑幂等，过期版本不�
     ]);
     runProjectOverview(folder, v1);
     expect(projectOverview(folder)).toEqual(initial);
+    runResponseRequirements(folder, v1);
+    const original = responseRequirements(folder).result!;
+    expect(original.clauses).toHaveLength(2);
+    const values = [original.clauses[0].text, "附件要求\n  须标注版本。"];
+    const edit = { scopeVersion: v1, resultVersion: original.version, values };
+    editAnalysisFields(folder, "responseFileRequirements", edit);
+    editAnalysisFields(folder, "responseFileRequirements", edit);
+    const edited = responseRequirements(folder).result!;
+    expect(edited).toMatchObject({
+      version: original.version + 1,
+      userEdited: true,
+      clauses: [
+        original.clauses[0],
+        { ...original.clauses[1], text: values[1] },
+      ],
+    });
+    expect(() =>
+      editAnalysisFields(folder, "responseFileRequirements", {
+        ...edit,
+        values: [values[0], "旧页面修改"],
+      }),
+    ).toThrow("版本");
+    expect(() => runResponseRequirements(folder, v1)).toThrow("替换");
     const v2 = lock(0);
+    runResponseRequirements(folder, { scopeVersion: v2, pendingOnly: true });
+    expect(responseRequirements(folder).result).toEqual(edited);
+    expect(() =>
+      editAnalysisFields(folder, "responseFileRequirements", {
+        ...edit,
+        scopeVersion: v2,
+        resultVersion: edited.version,
+      }),
+    ).toThrow("范围");
+    runResponseRequirements(folder, {
+      scopeVersion: v2,
+      replaceVersion: edited.version,
+    });
+    expect(responseRequirements(folder).result?.userEdited).toBe(false);
     expect(store.open(p.id)?.steps.analysis).toBe("stale");
     expect(() => runProjectOverview(folder, v1)).toThrow();
     expect(projectOverview(folder)).toEqual({ ...initial, lockedVersion: v2 });

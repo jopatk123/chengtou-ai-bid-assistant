@@ -148,6 +148,7 @@ const localSource: UiDataSource = {
                   clauses: projectOverview.result.clauses,
                 }
               : undefined,
+          userEdited: projectOverview.result?.userEdited,
           ...manualFields(projectOverview.result?.manual),
         },
         {
@@ -169,6 +170,7 @@ const localSource: UiDataSource = {
                   clauses: responseRequirements.result.clauses,
                 }
               : undefined,
+          userEdited: responseRequirements.result?.userEdited,
           ...manualFields(responseRequirements.result?.manual),
         },
         {

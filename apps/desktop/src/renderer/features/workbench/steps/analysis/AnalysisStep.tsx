@@ -247,6 +247,8 @@ export function AnalysisStep({
   }
   const selected = items.find((item) => item.key === selectedKey);
   const fieldResults = {
+    projectOverview: data.projectOverview?.result,
+    responseFileRequirements: data.responseRequirements?.result,
     projectInfo: data.projectInfo?.result,
     partAInfo: data.purchaser?.result,
     deliveryAndServiceRequirements: data.delivery?.result,
@@ -417,7 +419,13 @@ export function AnalysisStep({
             {selected && (
               <AnalysisDetail
                 editor={
-                  fieldKey && !stale && fieldResult?.fields.length ? (
+                  fieldKey &&
+                  !stale &&
+                  fieldResult &&
+                  ("fields" in fieldResult
+                    ? fieldResult.fields
+                    : fieldResult.clauses
+                  ).length ? (
                     <AnalysisFieldEditor
                       key={JSON.stringify([
                         data.project.id,

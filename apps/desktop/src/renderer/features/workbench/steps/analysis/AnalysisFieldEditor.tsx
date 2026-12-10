@@ -5,6 +5,7 @@ import type {
   InfoField,
   PurchaserField,
   DeliveryField,
+  SourcedPassage,
 } from "@chengtou/contracts";
 import { Button } from "../../../../components/Button";
 import { Dialog } from "../../../../components/Dialog";
@@ -16,19 +17,27 @@ export function AnalysisFieldEditor({
   save,
 }: {
   title: string;
-  result: {
-    version: number;
-    scopeVersion: number;
-    fields: (InfoField | PurchaserField | DeliveryField)[];
-  };
+  result: { version: number; scopeVersion: number } & (
+    | { fields: (InfoField | PurchaserField | DeliveryField)[] }
+    | { clauses: SourcedPassage[] }
+  );
   busy: boolean;
   save: (edit: AnalysisFieldEdit) => Promise<boolean>;
 }) {
   const inputId = useId();
   const [values, setValues] = useState<string[] | null>(null);
   const [error, setError] = useState("");
+  const passages = "clauses" in result;
+  const fields =
+    "fields" in result
+      ? result.fields
+      : result.clauses.map((clause, index) => ({
+          value: clause.text,
+          source: clause.source,
+          label: `第 ${index + 1} 段`,
+        }));
   const changed = values?.some(
-    (value, index) => value.trim() !== result.fields[index].value,
+    (value, index) => (passages ? value : value.trim()) !== fields[index].value,
   );
   async function submit() {
     if (!values) return;
@@ -49,7 +58,7 @@ export function AnalysisFieldEditor({
         icon={PencilLine}
         disabled={busy}
         onClick={() => {
-          setValues(result.fields.map((field) => field.value));
+          setValues(fields.map((field) => field.value));
           setError("");
         }}
       >
@@ -61,7 +70,7 @@ export function AnalysisFieldEditor({
           if (!open && !busy) setValues(null);
         }}
         title={`编辑${title}`}
-        description="修改字段值后，仍可通过原出处核对招标文件。"
+        description="保存后，仍可通过每项出处核对招标原文。"
         footer={
           <>
             <Button disabled={busy} onClick={() => setValues(null)}>
@@ -81,7 +90,7 @@ export function AnalysisFieldEditor({
       >
         <div className="grid gap-3">
           {values &&
-            result.fields.map((field, index) => (
+            fields.map((field, index) => (
               <div key={index}>
                 <label
                   htmlFor={`${inputId}-${index}`}
@@ -91,7 +100,7 @@ export function AnalysisFieldEditor({
                 </label>
                 <textarea
                   id={`${inputId}-${index}`}
-                  rows={2}
+                  rows={passages ? 4 : 2}
                   className="mt-1 block w-full rounded-md border border-line p-2"
                   value={values[index]}
                   onChange={(event) =>

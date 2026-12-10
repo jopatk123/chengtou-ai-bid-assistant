@@ -9,6 +9,7 @@ export interface SourcedTextState {
   result: {
     version: number;
     scopeVersion: number;
+    userEdited?: boolean;
     clauses: SourcedPassage[];
     manual?: import("./analysis-confirmation").ManualConclusion;
     error?: string;

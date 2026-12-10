@@ -30,6 +30,8 @@ export type AnalysisRunVersion =
   | { scopeVersion: number; pendingOnly: true };
 
 export const editableFieldKeys = [
+  "projectOverview",
+  "responseFileRequirements",
   "projectInfo",
   "partAInfo",
   "deliveryAndServiceRequirements",
