@@ -1,46 +1,17 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { ServicePeriodFact, TechnicalScores } from "@chengtou/contracts";
+import type {
+  SectionScoreEvidence,
+  SectionWritingContext,
+  ServicePeriodFact,
+  TechnicalScores,
+} from "@chengtou/contracts";
 import { readAnalysisFromDatabase } from "../../analysis-results";
 import { readOutlineSelectionFromDatabase } from "../../outline-confirmation";
 import { readServicePeriodFromDatabase } from "../../project-facts";
 
 type Source = ServicePeriodFact["source"];
-type ScoreEvidence = {
-  id: string;
-  name: string;
-  points: number;
-  criterion: string;
-  source: Source;
-};
-
-type SectionWritingContext =
-  | {
-      status:
-        | "outline_required"
-        | "outline_stale"
-        | "chapter_excluded"
-        | "fact_required"
-        | "fact_stale"
-        | "evidence_unavailable";
-    }
-  | {
-      status: "ready";
-      basisKey: string;
-      chapter: { id: string; title: string };
-      versions: {
-        scope: number;
-        analysis: string;
-        outlineConfirmation: string;
-        servicePeriodConfirmation: string;
-        technicalScores: number;
-        servicePeriodAnalysis: number;
-      };
-      servicePeriod: { value: string; source: Source };
-      scores: ScoreEvidence[];
-    };
-
 function citation({ fileId, generation, ordinal, row, label }: Source): Source {
   return {
     fileId,
@@ -92,7 +63,7 @@ export function readSectionWritingContext(
     const byId = new Map(
       result.payload?.items.map((score) => [score.id, score]),
     );
-    const scores: ScoreEvidence[] = [];
+    const scores: SectionScoreEvidence[] = [];
     for (const { status, decision, scoreId } of snapshot.coverage) {
       if (
         status !== "mapped" ||

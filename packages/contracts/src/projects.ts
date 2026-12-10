@@ -1,3 +1,4 @@
+import type { SectionWritingContext } from "./section-context";
 import type { DraftExportPageState } from "./draft-export";
 import type {
   SectionBodyEditRequest,
@@ -100,6 +101,10 @@ export interface ProjectBridge {
   readDraftExportPage(id: string): Promise<DraftExportPageState>;
   publishDraftExport(id: string, reviewKey: string): Promise<void>;
   revealDraftExport(id: string, snapshotId: string): Promise<void>;
+  readSectionContext(
+    id: string,
+    chapterId: string,
+  ): Promise<SectionWritingContext>;
   readSectionDraft(id: string, chapterId: string): Promise<SectionDraftState>;
   generateSectionCandidate(
     id: string,

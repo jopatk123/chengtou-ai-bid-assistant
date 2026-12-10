@@ -15,6 +15,7 @@ import { useOutlineSelection } from "../../../../queries/outlineSelection";
 import { SourceRef } from "../../SourceRef";
 import { StepFrame } from "../StepFrame";
 import { SectionBodyEditor } from "./SectionBodyEditor";
+import { SectionEvidence } from "./SectionEvidence";
 
 function DraftText({
   draft,
@@ -104,6 +105,12 @@ export function LocalSectionStep({
               </label>
               <Badge tone="neutral">技术正文草稿</Badge>
             </div>
+            <SectionEvidence
+              projectId={projectId}
+              chapterId={id}
+              outlineConfirmationId={outline.data?.confirmation?.id}
+              refreshingOutline={outline.isFetching}
+            />
             <SectionDraftPanel
               key={id}
               projectId={projectId}

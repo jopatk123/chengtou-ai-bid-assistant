@@ -3,6 +3,7 @@ import {
   readOutlineSelection,
 } from "./outline-confirmation";
 import { confirmServicePeriod, readServicePeriod } from "./project-facts";
+import { readSectionWritingContext } from "./modules/writing/section-context";
 import {
   adoptSectionCandidate,
   generateSectionCandidate,
@@ -135,6 +136,11 @@ app.whenReady().then(async () => {
       );
       shell.showItemInFolder(path);
     },
+  );
+  ipcMain.handle(
+    "writing.readSectionContext",
+    (_, id: string, chapterId: string) =>
+      readSectionWritingContext(projects.projectFolder(id), chapterId),
   );
   ipcMain.handle(
     "writing.readSectionDraft",

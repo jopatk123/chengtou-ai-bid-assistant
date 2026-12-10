@@ -532,7 +532,14 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     ).toContainText("自开工通知之日起十二个月");
     const openWriting = () =>
       flow.getByRole("button", { name: /写作与回填/ }).click();
+    const evidence = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "本章写作依据", exact: true }),
+    });
     await openWriting();
+    await expect(evidence).toContainText("服务期限尚未确认");
+    await expect(
+      evidence.getByRole("list", { name: "本章适用技术评分" }),
+    ).toHaveCount(0);
     await expect(
       page.getByText("请先在「项目事实」确认当前服务期限。"),
     ).toBeVisible();
@@ -549,6 +556,22 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       page.getByLabel("写作章节").locator("option:checked"),
     ).toHaveText("应急修复方案");
+    const mappedScores = evidence.getByRole("list", {
+      name: "本章适用技术评分",
+    });
+    await expect(mappedScores).toContainText(
+      "巡检和应急修复均达标得 13.25 分。",
+    );
+    await expect(mappedScores).not.toContainText("由评委分别打分。");
+    await expect(evidence.getByText("已确认服务期限")).toBeVisible();
+    await mappedScores.getByRole("button", { name: /块 5 · 行 2/ }).click();
+    await expect(
+      page.locator('[data-ordinal="5"] tr[aria-current="true"]'),
+    ).toContainText("覆盖巡检和应急修复得 12.5 分。");
+    await evidence.getByRole("button", { name: /块 6 · 行 2/ }).click();
+    await expect(
+      page.locator('[data-ordinal="6"] tr[aria-current="true"]'),
+    ).toContainText("自开工通知之日起十二个月");
     await page.getByRole("button", { name: "生成本地草稿" }).click();
     const candidate = page.locator("section").filter({
       has: page.getByRole("heading", { name: "正文候选", exact: true }),
@@ -854,6 +877,13 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(writing).toContainText("待复核");
     await writing.click();
     await expect(page.getByText("已采用正文待复核")).toBeVisible();
+    const reviewEvidence = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "本章写作依据", exact: true }),
+    });
+    await expect(reviewEvidence).toContainText("目录或评分映射已变化");
+    await expect(
+      reviewEvidence.getByRole("button", { name: /块 [56]/ }),
+    ).toHaveCount(0);
     await expect(page.getByText("按月检查执行记录。")).toBeVisible();
     await expect(page.getByRole("button", { name: "编辑正文" })).toHaveCount(0);
     await exportPage.click();
@@ -887,6 +917,20 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(preview).toContainText("不适用：本次范围不含该项服务。");
     await preview.getByRole("button", { name: "确认并锁定" }).click();
     await expect(confirmationStatus).toBeDisabled();
+    await writing.click();
+    await expect(reviewEvidence).toContainText("服务期限已待复核");
+    await facts.click();
+    await page.getByRole("button", { name: "确认服务期限" }).click();
+    await expect(page.getByText("服务期限已确认")).toBeVisible();
+    await writing.click();
+    await expect(
+      page.getByLabel("写作章节").locator("option:checked"),
+    ).toHaveText("巡检实施方案");
+    await expect(reviewEvidence).toContainText(
+      "当前目录未将技术评分项映射到本章。",
+    );
+    await expect(reviewEvidence).not.toContainText("本次范围不含该项服务。");
+    await factFlow.getByRole("button", { name: /目录/ }).click();
     await page.reload();
     await expect(basis.getByLabel("不适用理由")).toHaveValue(
       "本次范围不含该项服务。",
