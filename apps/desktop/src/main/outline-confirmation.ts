@@ -47,18 +47,24 @@ function latestConfirmation(db: DatabaseSync) {
   return { reviewKey: row.review_key, confirmation };
 }
 
+export function readOutlineSelectionFromDatabase(
+  db: DatabaseSync,
+): OutlineSelectionState {
+  const selection = reviewSelection(db);
+  const latest = latestConfirmation(db);
+  return {
+    review: selection?.review ?? null,
+    confirmation: latest?.confirmation ?? null,
+    needsReview:
+      latest !== null && latest.reviewKey !== selection?.review.reviewKey,
+  };
+}
+
 export function readOutlineSelection(folder: string): OutlineSelectionState {
   const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
   try {
     db.exec("BEGIN");
-    const selection = reviewSelection(db);
-    const latest = latestConfirmation(db);
-    return {
-      review: selection?.review ?? null,
-      confirmation: latest?.confirmation ?? null,
-      needsReview:
-        latest !== null && latest.reviewKey !== selection?.review.reviewKey,
-    };
+    return readOutlineSelectionFromDatabase(db);
   } finally {
     db.close();
   }

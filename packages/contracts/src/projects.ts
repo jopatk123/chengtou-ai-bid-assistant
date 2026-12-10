@@ -1,6 +1,7 @@
 import type {
   OutlineDraft,
   OutlineScoreMappings,
+  OutlineSelectionState,
   SaveOutlineDraftRequest,
   SaveOutlineScoreMappingRequest,
 } from "./outline";
@@ -89,6 +90,8 @@ export interface RangePreview {
 }
 
 export interface ProjectBridge {
+  readOutlineSelection(id: string): Promise<OutlineSelectionState>;
+  confirmOutlineSelection(id: string, reviewKey: string): Promise<void>;
   readOutlineDraft(id: string): Promise<OutlineDraft | null>;
   readOutlineScoreMappings(id: string): Promise<OutlineScoreMappings | null>;
   saveOutlineScoreMapping(

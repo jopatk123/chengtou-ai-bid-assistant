@@ -5,6 +5,11 @@ import { Button } from "../../../../components/Button";
 import { EmptyState } from "../../../../components/EmptyState";
 import { Notice } from "../../../../components/Notice";
 import { formatDateTime, formatNumber } from "../../../../lib/format";
+import { useOutlineSelection } from "../../../../queries/outlineSelection";
+import {
+  OutlineConfirmAction,
+  OutlineConfirmationNotice,
+} from "./OutlineConfirmAction";
 import { useOutlineReview } from "../../../../queries/outline";
 import type { WorkbenchSnapshot } from "../../../../queries/viewModels";
 import { notYet } from "../../../shared/labels";
@@ -36,6 +41,11 @@ export function OutlineStep({
   const technical = scoreItems.filter((item) => item.category === "technical");
   const covered = technical.filter((item) => item.mappedNodeId).length;
   const scores = data.technicalScores;
+  const selection = useOutlineSelection(
+    data.project.id,
+    !!scores,
+    scores?.analysisRevision,
+  );
   const confirmation = review?.confirmation;
 
   return (
@@ -77,18 +87,31 @@ export function OutlineStep({
           <Button icon={SearchCheck} unavailable={notYet("M1-03-05")}>
             目录审核
           </Button>
-          <Button
-            variant="primary"
-            icon={CheckCircle2}
-            unavailable={notYet("M1-03-07")}
-          >
-            确认一级目录
-          </Button>
+          {scores ? (
+            <OutlineConfirmAction
+              projectId={data.project.id}
+              selection={selection}
+              scores={technical}
+            />
+          ) : (
+            <Button
+              variant="primary"
+              icon={CheckCircle2}
+              unavailable={notYet("M1-03-07")}
+            >
+              确认一级目录
+            </Button>
+          )}
         </>
       }
     >
       {outline.length === 0 ? (
         <>
+          {scores && (selection.data?.confirmation || selection.isError) && (
+            <div className="px-5 pt-5">
+              <OutlineConfirmationNotice selection={selection} />
+            </div>
+          )}
           {scores && (
             <div className="p-5 pb-0">
               <Section

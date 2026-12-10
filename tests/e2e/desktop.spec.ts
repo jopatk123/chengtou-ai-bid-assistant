@@ -153,6 +153,7 @@ test("创建技术标、导入 DOCX 并去重，重启后从同一工作台读�
 });
 
 test("多标段解析和选章可追溯，旧草稿不会套到新解析或新标段", async () => {
+  test.setTimeout(45000);
   const name = "标段选择测试";
   const app = await launch();
   try {
@@ -440,6 +441,32 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await basis.getByRole("button", { name: "保存映射" }).click();
     await expect(basis.getByText("已覆盖 1 项")).toBeVisible();
     await expect(basis.getByText("待处理 0 项")).toBeVisible();
+    const confirmOutline = page.getByRole("button", {
+      name: "确认一级目录",
+      exact: true,
+    });
+    await inspection.check();
+    await confirmOutline.click();
+    const preview = page.getByRole("dialog", { name: "核对并确认一级目录" });
+    await expect(preview).toContainText("未保存的编辑不会纳入确认");
+    await expect(preview).toContainText("应急修复方案");
+    await expect(preview).not.toContainText("巡检实施方案");
+    await expect(preview).toContainText("管网维护方案");
+    await preview.getByRole("button", { name: "返回编辑" }).click();
+    await expect(inspection).toBeChecked();
+    await inspection.uncheck();
+    await confirmOutline.click();
+    await preview.getByRole("button", { name: "确认并锁定" }).click();
+    await expect(preview).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "一级目录已确认" }),
+    ).toBeDisabled();
+    await expect(
+      page
+        .getByRole("navigation", { name: "主流程步骤" })
+        .getByRole("button", { name: /目录/ }),
+    ).toContainText("已完成");
+
     await basis.getByRole("button", { name: /块 5 · 行 2/ }).click();
     await expect(
       page.locator('[data-ordinal="5"] tr[aria-current="true"]'),
@@ -535,6 +562,11 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       name: "管网维护方案的主响应章节",
     });
     await expect(chapter.locator("option:checked")).toHaveText("应急修复方案");
+    const confirmationStatus = page.getByRole("button", {
+      name: "一级目录已确认",
+    });
+    await expect(confirmationStatus).toBeDisabled();
+
     await expect(basis.getByText("已覆盖 1 项")).toBeVisible();
     await candidates.getByRole("checkbox", { name: "应急修复方案" }).uncheck();
     await candidates.getByRole("checkbox", { name: "巡检实施方案" }).check();
@@ -543,12 +575,23 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       "原章节已移出选章",
     );
     await expect(basis.getByText("待处理 1 项")).toBeVisible();
+    await expect(page.getByText("已确认的一级目录待复核")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "确认一级目录", exact: true }),
+    ).toBeDisabled();
     await chapter.selectOption("not_applicable");
     const saveMapping = basis.getByRole("button", { name: "保存映射" });
     await expect(saveMapping).toBeDisabled();
     await basis.getByLabel("不适用理由").fill("本次范围不含该项服务。");
     await saveMapping.click();
     await expect(basis.getByText(/不适用 1 项/)).toBeVisible();
+    await page
+      .getByRole("button", { name: "确认一级目录", exact: true })
+      .click();
+    const preview = page.getByRole("dialog", { name: "核对并确认一级目录" });
+    await expect(preview).toContainText("不适用：本次范围不含该项服务。");
+    await preview.getByRole("button", { name: "确认并锁定" }).click();
+    await expect(confirmationStatus).toBeDisabled();
     await page.reload();
     await expect(basis.getByLabel("不适用理由")).toHaveValue(
       "本次范围不含该项服务。",
@@ -568,6 +611,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     ).toBeEnabled();
     await steps.getByRole("button", { name: /目录/ }).click();
     await expect(page.getByText("旧草稿待复核", { exact: true })).toBeVisible();
+    await expect(page.getByText("已确认的一级目录待复核")).toBeVisible();
     const previous = page.getByRole("list", { name: "旧草稿选章" });
     await expect(previous).toContainText("巡检实施方案");
     await expect(candidates).toHaveCount(0);

@@ -1,3 +1,7 @@
+import {
+  confirmOutlineSelection,
+  readOutlineSelection,
+} from "./outline-confirmation";
 import { readOutlineDraft, saveOutlineDraft } from "./outline-draft";
 import {
   readOutlineScoreMappings,
@@ -95,6 +99,15 @@ app.whenReady().then(async () => {
     "outline.saveScoreMapping",
     (_, id: string, request: SaveOutlineScoreMappingRequest) =>
       saveOutlineScoreMapping(projects.projectFolder(id), request),
+  );
+  ipcMain.handle("outline.readSelection", (_, id: string) =>
+    readOutlineSelection(projects.projectFolder(id)),
+  );
+  ipcMain.handle(
+    "outline.confirmSelection",
+    (_, id: string, reviewKey: string) => {
+      confirmOutlineSelection(projects.projectFolder(id), reviewKey);
+    },
   );
   ipcMain.handle("outline.readDraft", (_, id: string) =>
     readOutlineDraft(projects.projectFolder(id)),

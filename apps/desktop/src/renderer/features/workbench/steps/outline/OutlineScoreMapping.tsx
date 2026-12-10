@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Badge } from "../../../../components/Badge";
 import { Button } from "../../../../components/Button";
+import { refreshOutlineSelection } from "../../../../queries/outlineSelection";
 import type { ScoreItem } from "../../../../queries/viewModels";
 import { ScoreList } from "../../ScoreList";
 
@@ -44,7 +45,11 @@ export function OutlineScoreMapping({
         basisKey,
         decision,
       }),
-    onSuccess: () => client.invalidateQueries({ queryKey }),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey }),
+        refreshOutlineSelection(client, projectId),
+      ]),
   });
   const data = query.isError ? null : query.data;
   const decisions = new Map(data?.items.map((item) => [item.scoreId, item]));

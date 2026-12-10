@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "../../../../components/Button";
+import { refreshOutlineSelection } from "../../../../queries/outlineSelection";
 import { Section } from "../../../../components/Panel";
 import { SourceRef } from "../../SourceRef";
 
@@ -146,6 +147,7 @@ function OutlineChoices({
       }),
     onSuccess: () =>
       Promise.all([
+        refreshOutlineSelection(client, projectId),
         client.invalidateQueries({ queryKey: ["outlineDraft", projectId] }),
         client.invalidateQueries({
           queryKey: ["outlineScoreMappings", projectId],

@@ -1,3 +1,4 @@
+import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
 import { recoverWorkingCopies } from "./working-range";
 import { migrateProject, PROJECT_SCHEMA_VERSION } from "./project-schema";
 import { cleanUnpublishedSources, listSources } from "./project-sources";
@@ -81,6 +82,7 @@ export class ProjectStore {
   private read(folder: string, id: string): ProjectSummary {
     const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
     try {
+      db.exec("BEGIN");
       const version = db.prepare("PRAGMA user_version").get()?.user_version;
       if (
         typeof version !== "number" ||
@@ -100,6 +102,15 @@ export class ProjectStore {
           .all(id)
           .map((row) => [row.step_key, row.status]),
       );
+      if (version >= 13) {
+        const outline = readOutlineSelectionFromDatabase(db);
+        if (outline.needsReview) steps.outline = "stale";
+        else if (outline.confirmation) steps.outline = "completed";
+        else if (outline.review?.chapters.length)
+          steps.outline = outline.review.blockingScoreIds.length
+            ? "in_progress"
+            : "awaiting_confirmation";
+      }
       return {
         id,
         name: String(row.name),
