@@ -9,6 +9,7 @@ export interface OutlineCandidate {
 export interface SaveOutlineDraftRequest {
   scopeVersion: number;
   analysisConfirmedAt: string;
+  analysisRevision: string;
   candidateIds: string[];
 }
 

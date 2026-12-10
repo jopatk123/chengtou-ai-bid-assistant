@@ -152,7 +152,7 @@ test("创建技术标、导入 DOCX 并去重，重启后从同一工作台读�
   }
 });
 
-test("多标段须明确选择，可定位依据，重启后保留确认", async () => {
+test("多标段解析和选章可追溯，旧草稿不会套到新解析或新标段", async () => {
   const name = "标段选择测试";
   const app = await launch();
   try {
@@ -513,6 +513,55 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
     await expect(
       page.getByText("草稿已保存 · 1 章", { exact: true }),
     ).toBeVisible();
+    const steps = page.getByRole("navigation", { name: "主流程步骤" });
+    await steps.getByRole("button", { name: /招标解析/ }).click();
+    await page
+      .getByRole("navigation", { name: "解析项" })
+      .getByRole("button", { name: /技术评分要求/ })
+      .click();
+    await page.getByRole("button", { name: "编辑", exact: true }).click();
+    const editor = page.getByRole("dialog", { name: "编辑技术评分要求" });
+    await editor.getByLabel("评分项 1 · 分值").fill("14");
+    await editor.getByRole("button", { name: "保存修改" }).click();
+    await expect(
+      page.getByRole("button", { name: "确认解析结果" }),
+    ).toBeEnabled();
+    await steps.getByRole("button", { name: /目录/ }).click();
+    await expect(page.getByText("旧草稿待复核", { exact: true })).toBeVisible();
+    const previous = page.getByRole("list", { name: "旧草稿选章" });
+    await expect(previous).toContainText("应急修复方案");
+    await expect(candidates).toHaveCount(0);
+
+    await steps.getByRole("button", { name: /招标解析/ }).click();
+    await page.getByRole("button", { name: "确认解析结果" }).click();
+    await expect(
+      page.getByRole("button", { name: "解析结果已确认" }),
+    ).toBeDisabled();
+    await steps.getByRole("button", { name: /目录/ }).click();
+    await expect(previous).toContainText("应急修复方案");
+    const options = candidates.getByRole("checkbox");
+    await expect(options).toHaveCount(2);
+    await expect(candidates.locator("input:checked")).toHaveCount(0);
+    const replace = page.getByRole("button", { name: "保存并替换旧草稿" });
+    await expect(replace).toBeDisabled();
+    await candidates.getByRole("checkbox", { name: "巡检实施方案" }).check();
+    await replace.click();
+    await expect(
+      page.getByText("草稿已保存 · 1 章", { exact: true }),
+    ).toBeVisible();
+    await expect(previous).toHaveCount(0);
+
+    await steps.getByRole("button", { name: "导入招标文件" }).click();
+    await page.getByRole("radio", { name: /第一标段/ }).check();
+    await page.getByRole("button", { name: "确认所选标段" }).click();
+    await expect(
+      page.getByRole("button", { name: "标段已确认" }),
+    ).toBeDisabled();
+    await steps.getByRole("button", { name: /目录/ }).click();
+    await expect(page.getByText("旧草稿待复核", { exact: true })).toBeVisible();
+    await expect(previous).toContainText("巡检实施方案");
+    await expect(previous).not.toContainText("应急修复方案");
+    await expect(candidates).toHaveCount(0);
   } finally {
     await draftApp.close();
   }

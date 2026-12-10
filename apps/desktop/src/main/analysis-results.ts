@@ -103,7 +103,7 @@ export function confirmAnalysis(
   }
 }
 
-export function confirmedAnalysisTime(db: DatabaseSync, scope: number) {
+export function confirmedAnalysis(db: DatabaseSync, scope: number) {
   if (
     db.prepare("SELECT status FROM step_state WHERE step_key='analysis'").get()
       ?.status !== "completed"
@@ -111,12 +111,15 @@ export function confirmedAnalysisTime(db: DatabaseSync, scope: number) {
     return undefined;
   const { ready, versions } = reviewResults(db, scope);
   if (!ready) return undefined;
+  const revision = JSON.stringify(versions);
   const record = db
     .prepare(
       "SELECT confirmed_at FROM analysis_confirmation WHERE scope_version=? AND result_versions=?",
     )
-    .get(scope, JSON.stringify(versions));
-  return record ? String(record.confirmed_at) : undefined;
+    .get(scope, revision);
+  return record
+    ? { confirmedAt: String(record.confirmed_at), revision }
+    : undefined;
 }
 
 export function readAnalysis<T>(folder: string, key: ItemKey) {
@@ -127,12 +130,14 @@ export function readAnalysis<T>(folder: string, key: ItemKey) {
     const value = row ? JSON.parse(String(row.payload_json)) : null;
     const scope = lockedVersion(db);
     const manual: ManualConclusion | undefined = value?.manual;
+    const confirmation =
+      key === "techRequirements" && scope
+        ? confirmedAnalysis(db, scope)
+        : undefined;
     return {
       lockedVersion: scope,
-      confirmedAt:
-        key === "techRequirements" && scope
-          ? confirmedAnalysisTime(db, scope)
-          : undefined,
+      confirmedAt: confirmation?.confirmedAt,
+      analysisRevision: confirmation?.revision,
       result: row
         ? {
             version: Number(row.version),

@@ -102,6 +102,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const draftRequest = {
       scopeVersion: version,
       analysisConfirmedAt: confirmedAt,
+      analysisRevision: technicalScores(folder).analysisRevision!,
       candidateIds: [candidates[1].id, candidates[0].id],
     };
     expect(() =>
@@ -113,6 +114,14 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     saveOutlineDraft(folder, { ...draftRequest, candidateIds: [] });
     expect(readOutlineDraft(folder)?.chapters).toEqual([]);
     saveOutlineDraft(folder, draftRequest);
+    const legacy = new DatabaseSync(join(folder, "project.db"));
+    try {
+      legacy.exec(
+        "ALTER TABLE outline_draft DROP COLUMN analysis_revision; PRAGMA user_version=10",
+      );
+    } finally {
+      legacy.close();
+    }
     const reopened = new ProjectStore(root);
     reopened.open(id);
     const savedDraft = readOutlineDraft(reopened.projectFolder(id));
@@ -162,6 +171,32 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     expect(confirm).toThrow("版本");
     expected.versions.projectInfo = 3;
     confirm();
+    const collision = new DatabaseSync(join(folder, "project.db"));
+    try {
+      collision
+        .prepare(
+          "UPDATE analysis_confirmation SET confirmed_at=? WHERE scope_version=?",
+        )
+        .run(confirmedAt, version);
+    } finally {
+      collision.close();
+    }
+    const nextConfirmation = technicalScores(folder);
+    expect(nextConfirmation.confirmedAt).toBe(confirmedAt);
+    expect(nextConfirmation.analysisRevision).not.toBe(
+      draftRequest.analysisRevision,
+    );
+    expect(readOutlineDraft(folder)?.needsReview).toBe(true);
+    expect(() => saveOutlineDraft(folder, draftRequest)).toThrow("确认");
+    saveOutlineDraft(folder, {
+      ...draftRequest,
+      analysisRevision: nextConfirmation.analysisRevision!,
+      candidateIds: [candidates[0].id],
+    });
+    expect(readOutlineDraft(folder)).toMatchObject({
+      chapters: [candidates[0]],
+      needsReview: false,
+    });
     const request = {
       key: "projectInfo",
       scopeVersion: version,

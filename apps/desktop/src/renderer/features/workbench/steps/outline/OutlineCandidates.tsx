@@ -14,16 +14,18 @@ export function OutlineCandidates({
   projectId,
   scopeVersion,
   confirmedAt,
+  analysisRevision,
 }: {
   projectId: string;
   scopeVersion?: number;
   confirmedAt?: string;
+  analysisRevision?: string;
 }) {
   const draftKey = [
     "outlineDraft",
     projectId,
     scopeVersion,
-    confirmedAt,
+    analysisRevision,
   ] as const;
   const draft = useQuery({
     queryKey: draftKey,
@@ -31,9 +33,9 @@ export function OutlineCandidates({
     refetchOnMount: "always",
   });
   const candidates = useQuery({
-    queryKey: ["outlineCandidates", projectId, scopeVersion, confirmedAt],
+    queryKey: ["outlineCandidates", projectId, scopeVersion, analysisRevision],
     queryFn:
-      scopeVersion && confirmedAt
+      scopeVersion && confirmedAt && analysisRevision
         ? () =>
             window.projects.outlineCandidates(
               projectId,
@@ -47,7 +49,7 @@ export function OutlineCandidates({
     <Section
       title="一级目录候选"
       description={
-        scopeVersion && confirmedAt
+        scopeVersion && confirmedAt && analysisRevision
           ? `投标范围 V${scopeVersion} · 按原文顺序`
           : "确认招标解析后可在这里选章。"
       }
@@ -77,7 +79,7 @@ export function OutlineCandidates({
               )}
             </div>
           )}
-          {scopeVersion && confirmedAt ? (
+          {scopeVersion && confirmedAt && analysisRevision ? (
             candidates.isError ? (
               <p role="alert">
                 读取候选失败，请核对解析确认状态。{" "}
@@ -92,12 +94,13 @@ export function OutlineCandidates({
                 key={JSON.stringify([
                   projectId,
                   scopeVersion,
-                  confirmedAt,
+                  analysisRevision,
                   draft.data?.savedAt,
                 ])}
                 projectId={projectId}
                 scopeVersion={scopeVersion}
                 confirmedAt={confirmedAt}
+                analysisRevision={analysisRevision}
                 candidates={candidates.data}
                 draft={draft.data}
               />
@@ -115,12 +118,14 @@ function OutlineChoices({
   projectId,
   scopeVersion,
   confirmedAt,
+  analysisRevision,
   candidates,
   draft,
 }: {
   projectId: string;
   scopeVersion: number;
   confirmedAt: string;
+  analysisRevision: string;
   candidates: OutlineCandidate[];
   draft: OutlineDraft | null;
 }) {
@@ -136,6 +141,7 @@ function OutlineChoices({
       window.projects.saveOutlineDraft(projectId, {
         scopeVersion,
         analysisConfirmedAt: confirmedAt,
+        analysisRevision,
         candidateIds: [...selected],
       }),
     onSuccess: () =>

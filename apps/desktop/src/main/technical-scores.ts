@@ -112,13 +112,12 @@ export function extractTechnicalScores(copy: WorkingCopy): TechnicalScores {
   return result;
 }
 export function technicalScores(folder: string): TechnicalScoreState {
-  const { lockedVersion, result, confirmedAt } = readAnalysis<TechnicalScores>(
-    folder,
-    "techRequirements",
-  );
+  const { lockedVersion, result, confirmedAt, analysisRevision } =
+    readAnalysis<TechnicalScores>(folder, "techRequirements");
   return {
     lockedVersion,
     confirmedAt,
+    analysisRevision,
     result: result && {
       ...(result.payload ?? emptyScores()),
       version: result.version,

@@ -15,6 +15,7 @@ export interface TechnicalScores {
 }
 export interface TechnicalScoreState {
   confirmedAt?: string;
+  analysisRevision?: string;
   lockedVersion: number | null;
   result:
     | ({

@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import type { OutlineCandidate, WorkingCopy } from "@chengtou/contracts";
-import { confirmedAnalysisTime, lockedVersion } from "./analysis-results";
+import { confirmedAnalysis, lockedVersion } from "./analysis-results";
 
 const formatHeading =
   /^(?:第[零〇一二三四五六七八九十百\d]+[章节]\s*[、：:.．]?\s*)?(?:投标|响应)文件格式$/u;
@@ -79,12 +79,16 @@ export function readCurrentCandidates(
   db: DatabaseSync,
   scopeVersion: number,
   confirmedAt: string,
+  analysisRevision?: string,
 ) {
+  const current =
+    Number.isSafeInteger(scopeVersion) && lockedVersion(db) === scopeVersion
+      ? confirmedAnalysis(db, scopeVersion)
+      : undefined;
   if (
-    !Number.isSafeInteger(scopeVersion) ||
     !confirmedAt ||
-    lockedVersion(db) !== scopeVersion ||
-    confirmedAnalysisTime(db, scopeVersion) !== confirmedAt
+    current?.confirmedAt !== confirmedAt ||
+    (analysisRevision !== undefined && current.revision !== analysisRevision)
   )
     throw new Error("请先核对并确认当前范围的解析结果。");
   const row = db

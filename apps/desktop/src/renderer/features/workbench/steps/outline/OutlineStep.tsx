@@ -121,6 +121,7 @@ export function OutlineStep({
                 projectId={data.project.id}
                 scopeVersion={scores.lockedVersion ?? undefined}
                 confirmedAt={scores.confirmedAt}
+                analysisRevision={scores.analysisRevision}
               />
             </div>
           ) : (
