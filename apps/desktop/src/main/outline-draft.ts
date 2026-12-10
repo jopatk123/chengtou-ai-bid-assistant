@@ -7,29 +7,33 @@ import type {
 import { confirmedAnalysis, lockedVersion } from "./analysis-results";
 import { readCurrentCandidates } from "./outline-candidates";
 
+export function readOutlineDraftFromDatabase(
+  db: DatabaseSync,
+): OutlineDraft | null {
+  const row = db
+    .prepare(
+      "SELECT scope_version,analysis_confirmed_at,analysis_revision,chapters_json,saved_at FROM outline_draft WHERE id=1",
+    )
+    .get();
+  if (!row) return null;
+  const scopeVersion = Number(row.scope_version);
+  const analysisConfirmedAt = String(row.analysis_confirmed_at);
+  return {
+    scopeVersion,
+    analysisConfirmedAt,
+    chapters: JSON.parse(String(row.chapters_json)) as OutlineDraft["chapters"],
+    savedAt: String(row.saved_at),
+    needsReview:
+      lockedVersion(db) !== scopeVersion ||
+      confirmedAnalysis(db, scopeVersion)?.revision !== row.analysis_revision,
+  };
+}
+
 export function readOutlineDraft(folder: string): OutlineDraft | null {
   const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
   try {
     db.exec("BEGIN");
-    const row = db
-      .prepare(
-        "SELECT scope_version,analysis_confirmed_at,analysis_revision,chapters_json,saved_at FROM outline_draft WHERE id=1",
-      )
-      .get();
-    if (!row) return null;
-    const scopeVersion = Number(row.scope_version);
-    const analysisConfirmedAt = String(row.analysis_confirmed_at);
-    return {
-      scopeVersion,
-      analysisConfirmedAt,
-      chapters: JSON.parse(
-        String(row.chapters_json),
-      ) as OutlineDraft["chapters"],
-      savedAt: String(row.saved_at),
-      needsReview:
-        lockedVersion(db) !== scopeVersion ||
-        confirmedAnalysis(db, scopeVersion)?.revision !== row.analysis_revision,
-    };
+    return readOutlineDraftFromDatabase(db);
   } finally {
     db.close();
   }

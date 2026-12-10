@@ -20,3 +20,22 @@ export interface OutlineDraft {
   savedAt: string;
   needsReview: boolean;
 }
+
+export type OutlineScoreDecision =
+  | { kind: "chapter"; chapterId: string }
+  | { kind: "not_applicable"; reason: string };
+
+export interface SaveOutlineScoreMappingRequest {
+  basisKey: string;
+  scoreId: string;
+  decision: OutlineScoreDecision | null;
+}
+
+export interface OutlineScoreMappings {
+  basisKey: string;
+  items: {
+    scoreId: string;
+    decision: OutlineScoreDecision | null;
+    status: "mapped" | "unmapped" | "not_applicable" | "chapter_excluded";
+  }[];
+}

@@ -1,3 +1,7 @@
+import {
+  readOutlineScoreMappings,
+  saveOutlineScoreMapping,
+} from "../../apps/desktop/src/main/outline-score-mapping";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -117,7 +121,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const legacy = new DatabaseSync(join(folder, "project.db"));
     try {
       legacy.exec(
-        "ALTER TABLE outline_draft DROP COLUMN analysis_revision; PRAGMA user_version=10",
+        "DROP TABLE outline_score_mapping; ALTER TABLE outline_draft DROP COLUMN analysis_revision; PRAGMA user_version=10",
       );
     } finally {
       legacy.close();
@@ -137,6 +141,60 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
       saveOutlineDraft(folder, { ...draftRequest, candidateIds: ["未知章节"] }),
     ).toThrow("候选");
     expect(readOutlineDraft(folder)).toEqual(savedDraft);
+    const mappings = readOutlineScoreMappings(folder)!;
+    const [item] = mappings.items;
+    const patch = {
+      basisKey: mappings.basisKey,
+      scoreId: item.scoreId,
+      decision: { kind: "chapter", chapterId: candidates[0].id },
+    } as const;
+    expect(item.status).toBe("unmapped");
+    expect(() =>
+      saveOutlineScoreMapping(folder, { ...patch, scoreId: "旧评分项" }),
+    ).toThrow("当前确认");
+    saveOutlineScoreMapping(folder, patch);
+    reopened.open(id);
+    expect(
+      readOutlineScoreMappings(reopened.projectFolder(id))?.items[0],
+    ).toEqual({
+      scoreId: item.scoreId,
+      decision: patch.decision,
+      status: "mapped",
+    });
+    saveOutlineDraft(folder, {
+      ...draftRequest,
+      candidateIds: [candidates[1].id],
+    });
+    const narrowed = readOutlineScoreMappings(folder)!;
+    expect(narrowed.items[0]).toMatchObject({
+      decision: patch.decision,
+      status: "chapter_excluded",
+    });
+    expect(() => saveOutlineScoreMapping(folder, patch)).toThrow("已变化");
+    const current = { ...patch, basisKey: narrowed.basisKey };
+    expect(() => saveOutlineScoreMapping(folder, current)).toThrow("已选");
+    expect(() =>
+      saveOutlineScoreMapping(folder, {
+        ...current,
+        decision: { kind: "not_applicable", reason: " " },
+      }),
+    ).toThrow("理由");
+    saveOutlineScoreMapping(folder, {
+      ...current,
+      decision: { kind: "not_applicable", reason: "  经人工复核不适用  " },
+    });
+    expect(readOutlineScoreMappings(folder)?.items[0]).toMatchObject({
+      decision: { kind: "not_applicable", reason: "经人工复核不适用" },
+      status: "not_applicable",
+    });
+    saveOutlineScoreMapping(folder, { ...current, decision: null });
+    expect(readOutlineScoreMappings(folder)?.items[0]).toMatchObject({
+      decision: null,
+      status: "unmapped",
+    });
+    saveOutlineDraft(folder, draftRequest);
+    saveOutlineScoreMapping(folder, patch);
+    const beforeRevision = readOutlineDraft(folder);
 
     const db = new DatabaseSync(join(folder, "project.db"));
     try {
@@ -157,9 +215,11 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     }
     runProjectInfo(folder, version, () => []);
     expect(readOutlineDraft(folder)).toEqual({
-      ...savedDraft,
+      ...beforeRevision,
       needsReview: true,
     });
+    expect(readOutlineScoreMappings(folder)).toBeNull();
+    expect(() => saveOutlineScoreMapping(folder, patch)).toThrow("已变化");
     expect(() => saveOutlineDraft(folder, draftRequest)).toThrow("确认");
     expect(technicalScores(folder).confirmedAt).toBeUndefined();
     expect(() => outlineCandidates(folder, version, confirmedAt)).toThrow(
@@ -197,6 +257,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
       chapters: [candidates[0]],
       needsReview: false,
     });
+    expect(readOutlineScoreMappings(folder)?.items[0].status).toBe("unmapped");
     const request = {
       key: "projectInfo",
       scopeVersion: version,
