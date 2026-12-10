@@ -25,4 +25,6 @@ export interface ManualConclusionRequest extends ManualConclusion {
 }
 
 export type AnalysisRunVersion =
-  number | { scopeVersion: number; replaceVersion: number };
+  | number
+  | { scopeVersion: number; replaceVersion: number }
+  | { scopeVersion: number; pendingOnly: true };

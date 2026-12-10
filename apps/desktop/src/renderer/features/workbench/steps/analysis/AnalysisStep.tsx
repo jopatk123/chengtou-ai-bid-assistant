@@ -7,7 +7,7 @@ import {
   type StepStatus,
 } from "@chengtou/contracts";
 import { CheckCircle2, Play, ScanSearch } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StatusDot } from "../../../../components/Badge";
 import { Button } from "../../../../components/Button";
 import { EmptyState } from "../../../../components/EmptyState";
@@ -22,6 +22,7 @@ import {
   ANALYSIS_STATE_META,
   NOT_AVAILABLE,
 } from "../../../shared/labels";
+import { runPending } from "./runPending";
 import { ManualConclusionForm } from "./ManualConclusionForm";
 import { AnalysisDetail } from "./AnalysisDetail";
 import { Metric, StepFrame } from "../StepFrame";
@@ -134,6 +135,18 @@ export function AnalysisStep({
     info?.result && info.lockedVersion !== info.result.scopeVersion,
   );
   const scopeVersion = data.projectInfo?.lockedVersion;
+  const batch = useRef<AbortController | null>(null);
+  const [progress, setProgress] = useState("");
+  useEffect(() => () => batch.current?.abort(), [data.project.id]);
+  const pending = technicalAnalysisKeys.filter((key) => {
+    const result = controls.get(key)?.state?.result;
+    return (
+      !result?.manual &&
+      (!result ||
+        result.scopeVersion !== scopeVersion ||
+        items.some((item) => item.key === key && item.state === "failed"))
+    );
+  });
   const ready = Boolean(
     scopeVersion &&
     technicalAnalysisKeys.every((key) => {
@@ -185,6 +198,31 @@ export function AnalysisStep({
       "执行未完成，请核对当前锁定范围后重试。",
     );
   }
+  async function runAll() {
+    if (!scopeVersion || busy || batch.current || !pending.length) return;
+    const controller = new AbortController();
+    batch.current = controller;
+    const ok = await execute(async () => {
+      const processed = await runPending(
+        pending,
+        controller.signal,
+        async (key, index) => {
+          setProgress(
+            `正在处理 ${index + 1}/${pending.length} · ${items.find((item) => item.key === key)?.title}`,
+          );
+          await window.projects[controls.get(key)!.method](data.project.id, {
+            scopeVersion,
+            pendingOnly: true,
+          });
+        },
+      );
+      setProgress(
+        `${processed < pending.length ? "批量执行已停止" : "批量执行结束"}，已处理 ${processed}/${pending.length} 项。`,
+      );
+    }, "批量执行中断，已保存的单项结果可在核对范围后继续使用。");
+    if (!ok) setProgress("");
+    batch.current = null;
+  }
   function confirm() {
     if (!ready || !scopeVersion) return;
     const versions = Object.fromEntries(
@@ -231,9 +269,25 @@ export function AnalysisStep({
       }
       actions={
         <>
-          <Button icon={Play} unavailable={NOT_AVAILABLE}>
+          <Button
+            icon={Play}
+            onClick={runAll}
+            disabled={busy}
+            unavailable={
+              !data.projectInfo
+                ? NOT_AVAILABLE
+                : !scopeVersion
+                  ? "请先锁定投标范围"
+                  : !pending.length
+                    ? "当前没有待批量执行的项目；人工结论请逐项核对"
+                    : undefined
+            }
+          >
             全部执行
           </Button>
+          {batch.current && busy && (
+            <Button onClick={() => batch.current?.abort()}>停止批量执行</Button>
+          )}
           <Button
             variant="primary"
             icon={CheckCircle2}
@@ -318,6 +372,11 @@ export function AnalysisStep({
                 {stale && " · 待复核，请按当前锁定范围重新执行。"}
               </p>
             )}
+            {progress && (
+              <p role="status" className="mb-3 text-sm">
+                {progress}
+              </p>
+            )}
             {error && <p role="alert">{error}</p>}
             {info?.lockedVersion && (
               <ManualConclusionForm
@@ -356,7 +415,7 @@ export function AnalysisStep({
                         !info.lockedVersion ? "请先锁定投标范围" : undefined
                       }
                     >
-                      {busy
+                      {busy && !batch.current
                         ? "正在解析…"
                         : info.result
                           ? "重新解析"

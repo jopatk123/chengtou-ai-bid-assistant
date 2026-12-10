@@ -133,8 +133,22 @@ export function runAnalysis<T>(
     );
     const expectedVersion =
       typeof version === "number" ? version : version.scopeVersion;
-    const previous = latest(db, key);
     if (
+      !Number.isSafeInteger(expectedVersion) ||
+      lockedVersion(db) !== expectedVersion
+    )
+      throw new Error("投标范围已变化，请核对当前锁定版本");
+    const previous = latest(db, key);
+    if (typeof version !== "number" && "pendingOnly" in version) {
+      if (version.pendingOnly !== true) throw new Error("批量执行参数无效。");
+      if (
+        previous &&
+        (JSON.parse(String(previous.payload_json))?.manual ||
+          (previous.scope_version === expectedVersion &&
+            previous.error === null))
+      )
+        return;
+    } else if (
       typeof version !== "number" &&
       version.replaceVersion !== previous?.version
     )
@@ -145,11 +159,6 @@ export function runAnalysis<T>(
       JSON.parse(String(previous.payload_json))?.manual
     )
       throw new Error("请明确确认替换人工结论。");
-    if (
-      !Number.isSafeInteger(expectedVersion) ||
-      lockedVersion(db) !== expectedVersion
-    )
-      throw new Error("投标范围已变化，请核对当前锁定版本");
     const row = db
       .prepare("SELECT payload_json FROM scope_version WHERE version=?")
       .get(expectedVersion)!;

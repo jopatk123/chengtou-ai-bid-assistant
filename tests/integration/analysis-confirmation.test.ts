@@ -17,15 +17,19 @@ import {
 import {
   confirmAnalysis,
   saveManualConclusion,
+  runAnalysis,
 } from "../../apps/desktop/src/main/analysis-results";
 import {
   runProjectInfo,
   projectInfo,
 } from "../../apps/desktop/src/main/project-info";
-import { runProjectOverview } from "../../apps/desktop/src/main/project-overview";
+import {
+  projectOverview,
+  runProjectOverview,
+} from "../../apps/desktop/src/main/project-overview";
 import { runPurchaser } from "../../apps/desktop/src/main/purchaser";
 import { runTechnicalScores } from "../../apps/desktop/src/main/technical-scores";
-import { runDelivery } from "../../apps/desktop/src/main/delivery";
+import { delivery, runDelivery } from "../../apps/desktop/src/main/delivery";
 import { runResponseRequirements } from "../../apps/desktop/src/main/response-requirements";
 
 test("人工确认绑定六项版本，重复确认和相同重跑幂等，结果或范围变化须重新核对", async () => {
@@ -63,6 +67,12 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
       run(folder, version);
     expect(confirm).toThrow("必选");
     runProjectInfo(folder, version);
+    const pending = { scopeVersion: version, pendingOnly: true } as const;
+    const unexpectedExtraction = () => {
+      throw new Error("已完成项不应再次解析");
+    };
+    runProjectInfo(folder, pending, unexpectedExtraction);
+    expect(projectInfo(folder).result?.version).toBe(1);
     const status = () => store.open(id)?.steps.analysis;
     expect(status()).toBe("awaiting_confirmation");
     confirm();
@@ -89,7 +99,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     runProjectInfo(folder, version, () => []);
     expect(status()).toBe("in_progress");
     expect(confirm).toThrow("必选");
-    runProjectInfo(folder, version);
+    runProjectInfo(folder, pending);
     expect(confirm).toThrow("版本");
     expected.versions.projectInfo = 3;
     confirm();
@@ -114,6 +124,8 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     expect(confirm).toThrow("版本");
     expected.versions.projectInfo = 4;
     confirm();
+    runProjectInfo(folder, pending);
+    expect(projectInfo(folder).result?.version).toBe(4);
     expect(() => runProjectInfo(folder, version)).toThrow("替换");
     expect(() =>
       saveManualConclusion(folder, { ...request, state: "not_applicable" }),
@@ -139,10 +151,28 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     expect(status()).toBe("stale");
     expect(confirm).toThrow("范围");
     expected.scopeVersion = confirmRange(folder, previewRange(folder).token);
+    expect(() => runProjectInfo(folder, pending)).toThrow("范围");
+    runProjectInfo(folder, {
+      scopeVersion: expected.scopeVersion,
+      pendingOnly: true,
+    });
+    expect(projectInfo(folder).result?.version).toBe(7);
     expect(confirm).toThrow("必选");
     expect(() =>
       saveManualConclusion(folder, { ...request, resultVersion: 7 }),
     ).toThrow("范围");
+    const nextBatch = {
+      scopeVersion: expected.scopeVersion,
+      pendingOnly: true,
+    } as const;
+    runAnalysis(folder, "projectOverview", nextBatch, () => {
+      throw new Error("原文缺少概述");
+    });
+    runDelivery(folder, nextBatch);
+    expect(projectOverview(folder).result?.error).toBe("原文缺少概述");
+    expect(delivery(folder).result?.scopeVersion).toBe(nextBatch.scopeVersion);
+    runProjectOverview(folder, nextBatch);
+    expect(projectOverview(folder).result?.error).toBeUndefined();
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
