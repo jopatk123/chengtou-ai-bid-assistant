@@ -270,6 +270,14 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
     await expect(
       page.locator('[data-ordinal="6"] tr[aria-current="true"]'),
     ).toContainText("每月底提交巡检报告。");
+    await page
+      .getByRole("navigation", { name: "解析项" })
+      .getByRole("button", { name: /响应文件要求/ })
+      .click();
+    await page.getByRole("button", { name: "执行响应文件要求解析" }).click();
+    const clauses = page.getByRole("list", { name: "响应文件要求条款" });
+    await expect(clauses.getByRole("listitem")).toHaveCount(1);
+    await expect(clauses).toContainText("技术部分须附管网巡检目录。");
     const selectBuyer = page
       .getByRole("navigation", { name: "解析项" })
       .getByRole("button", { name: /甲方信息/ });
@@ -308,6 +316,17 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
     await expect(
       page.locator('[data-ordinal="6"] tr[aria-current="true"]'),
     ).toContainText("自开工通知之日起十二个月");
+    await page
+      .getByRole("navigation", { name: "解析项" })
+      .getByRole("button", { name: /响应文件要求/ })
+      .click();
+    await page
+      .getByRole("list", { name: "响应文件要求条款" })
+      .getByRole("button", { name: /块 8 · 行 2/ })
+      .click();
+    await expect(
+      page.locator('[data-ordinal="8"] tr[aria-current="true"]'),
+    ).toContainText("技术部分须附管网巡检目录。");
     await page
       .getByRole("navigation", { name: "解析项" })
       .getByRole("button", { name: /甲方信息/ })

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { WorkingCopy } from "@chengtou/contracts";
 
 type ItemKey =
+  | "responseFileRequirements"
   | "partAInfo"
   | "projectInfo"
   | "techRequirements"

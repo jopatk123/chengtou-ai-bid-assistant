@@ -5,6 +5,10 @@ const projects: ProjectBridge = {
   previewRange: (id) => ipcRenderer.invoke("scope.previewRange", id),
   confirmRange: (id, token) =>
     ipcRenderer.invoke("project.confirmImport", id, token),
+  responseRequirements: (id) =>
+    ipcRenderer.invoke("analysis.responseRequirements", id),
+  runResponseRequirements: (id, version) =>
+    ipcRenderer.invoke("analysis.runResponseRequirements", id, version),
   purchaser: (id) => ipcRenderer.invoke("analysis.purchaser", id),
   runPurchaser: (id, version) =>
     ipcRenderer.invoke("analysis.runPurchaser", id, version),

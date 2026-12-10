@@ -117,6 +117,20 @@ function Body({
           ))}
         </dl>
       );
+    case "clauses":
+      return (
+        <ul
+          aria-label="响应文件要求条款"
+          className="selectable list-disc space-y-2 pl-5"
+        >
+          {body.clauses.map((clause, index) => (
+            <li key={index}>
+              <span className="mr-2 whitespace-pre-wrap">{clause.text}</span>
+              <SourceRef target={clause.source} />
+            </li>
+          ))}
+        </ul>
+      );
     case "text":
       return (
         <div className="selectable space-y-2.5">

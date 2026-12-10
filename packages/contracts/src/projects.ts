@@ -1,3 +1,4 @@
+import type { ResponseRequirementsState } from "./response-requirements";
 import type { PurchaserState } from "./purchaser";
 import type { DeliveryState } from "./delivery";
 import type { TechnicalScoreState } from "./technical-scores";
@@ -76,6 +77,8 @@ export interface RangePreview {
 }
 
 export interface ProjectBridge {
+  responseRequirements(id: string): Promise<ResponseRequirementsState>;
+  runResponseRequirements(id: string, version: number): Promise<void>;
   purchaser(id: string): Promise<PurchaserState>;
   runPurchaser(id: string, version: number): Promise<void>;
   delivery(id: string): Promise<DeliveryState>;

@@ -39,7 +39,10 @@ export function labeledFields<L extends string>(
   const header = rows[0]?.map(cleanLabel) ?? [];
   if (
     labels.some((label) => header.includes(label)) &&
-    header.every((cell) => knownHeaders.has(cell))
+    header.every(
+      (cell) =>
+        knownHeaders.has(cell) || labels.some((label) => label === cell),
+    )
   ) {
     for (const [index, row] of rows.slice(1).entries()) {
       header.forEach((label, column) =>
