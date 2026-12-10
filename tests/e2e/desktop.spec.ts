@@ -212,6 +212,9 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
       .getByRole("navigation", { name: "主流程步骤" })
       .getByRole("button", { name: /招标解析/ })
       .click();
+    await expect(
+      page.getByRole("button", { name: "确认解析结果" }),
+    ).toBeDisabled();
     await page.getByRole("button", { name: "执行项目信息解析" }).click();
     const details = page.locator("dd").filter({ hasText: "LOT-B" });
     await expect(details).toBeVisible();
@@ -302,6 +305,10 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
         .locator("dd")
         .filter({ hasText: /代理联络员|00000002|甲标段测试单位/ }),
     ).toHaveCount(0);
+    await page.getByRole("button", { name: "确认解析结果" }).click();
+    await expect(
+      page.getByRole("button", { name: "解析结果已确认" }),
+    ).toBeDisabled();
   } finally {
     await reopened.close();
   }
@@ -313,6 +320,9 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
       .getByRole("navigation", { name: "主流程步骤" })
       .getByRole("button", { name: /招标解析/ })
       .click();
+    await expect(
+      page.getByRole("button", { name: "解析结果已确认" }),
+    ).toBeDisabled();
     await page
       .getByRole("navigation", { name: "解析项" })
       .getByRole("button", { name: /项目概述/ })

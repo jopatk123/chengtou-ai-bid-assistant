@@ -1,5 +1,9 @@
 import { queryClient } from "../../../../queries/projects";
-import type { StepStatus } from "@chengtou/contracts";
+import {
+  technicalAnalysisKeys,
+  type AnalysisConfirmation,
+  type StepStatus,
+} from "@chengtou/contracts";
 import { CheckCircle2, Play, ScanSearch } from "lucide-react";
 import { useState } from "react";
 import { StatusDot } from "../../../../components/Badge";
@@ -122,17 +126,24 @@ export function AnalysisStep({
   const stale = Boolean(
     info?.result && info.lockedVersion !== info.result.scopeVersion,
   );
-  async function run() {
-    if (!control || !info?.lockedVersion) return;
+  const scopeVersion = data.projectInfo?.lockedVersion;
+  const ready = Boolean(
+    scopeVersion &&
+    technicalAnalysisKeys.every((key) => {
+      const result = controls.get(key)?.state?.result;
+      return (
+        result?.scopeVersion === scopeVersion &&
+        items.find((item) => item.key === key)?.state === "found"
+      );
+    }),
+  );
+  async function execute(action: () => Promise<void>, message: string) {
     setBusy(true);
     setError("");
     try {
-      await window.projects[control.method](
-        data.project.id,
-        info.lockedVersion,
-      );
+      await action();
     } catch {
-      setError("执行未完成，请核对当前锁定范围后重试。");
+      setError(message);
     } finally {
       try {
         await Promise.all([
@@ -145,6 +156,31 @@ export function AnalysisStep({
         setBusy(false);
       }
     }
+  }
+  function run() {
+    if (!control || !info?.lockedVersion) return;
+    const version = info.lockedVersion;
+    return execute(
+      () => window.projects[control.method](data.project.id, version),
+      "执行未完成，请核对当前锁定范围后重试。",
+    );
+  }
+  function confirm() {
+    if (!ready || !scopeVersion) return;
+    const versions = Object.fromEntries(
+      technicalAnalysisKeys.map((key) => [
+        key,
+        controls.get(key)?.state?.result?.version,
+      ]),
+    ) as AnalysisConfirmation["versions"];
+    return execute(
+      () =>
+        window.projects.confirmAnalysis(data.project.id, {
+          scopeVersion,
+          versions,
+        }),
+      "确认未完成，请核对最新范围和六项解析结果后重试。",
+    );
   }
   const selected = items.find((item) => item.key === selectedKey);
   const required = items.filter((item) => item.required);
@@ -181,9 +217,19 @@ export function AnalysisStep({
           <Button
             variant="primary"
             icon={CheckCircle2}
-            unavailable="确认解析结果尚未开放（工作包 M1-02-07）"
+            onClick={confirm}
+            disabled={busy || status === "completed"}
+            unavailable={
+              !data.projectInfo
+                ? NOT_AVAILABLE
+                : !scopeVersion
+                  ? "请先锁定投标范围"
+                  : !ready
+                    ? "请先完成当前范围的六项必选解析，处理失败或待复核的结果"
+                    : undefined
+            }
           >
-            确认解析结果
+            {status === "completed" ? "解析结果已确认" : "确认解析结果"}
           </Button>
         </>
       }

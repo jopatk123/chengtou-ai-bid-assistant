@@ -78,7 +78,14 @@ export function migrateProject(db: DatabaseSync) {
         INSERT INTO analysis_result SELECT 'projectInfo',version,scope_version,CASE WHEN error IS NULL THEN fields_json ELSE 'null' END,error,created_at FROM project_info_result;
         DROP TABLE project_info_result;
         PRAGMA user_version=8;`);
-    } else if (version !== 8) {
+    }
+    if (typeof version === "number" && version >= 1 && version <= 8) {
+      db.exec(`CREATE TABLE analysis_confirmation (
+        scope_version INTEGER NOT NULL REFERENCES scope_version(version),
+        result_versions TEXT NOT NULL, confirmed_at TEXT NOT NULL,
+        PRIMARY KEY(scope_version, result_versions)
+      ); PRAGMA user_version=9;`);
+    } else if (version !== 9) {
       throw new Error("项目数据库版本不受支持");
     }
     db.exec("COMMIT");

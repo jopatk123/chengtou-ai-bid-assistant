@@ -3,6 +3,8 @@ import {
   runResponseRequirements,
 } from "./response-requirements";
 import { projectOverview, runProjectOverview } from "./project-overview";
+import { confirmAnalysis } from "./analysis-results";
+import type { AnalysisConfirmation } from "@chengtou/contracts";
 import { purchaser, runPurchaser } from "./purchaser";
 import { delivery, runDelivery } from "./delivery";
 import { technicalScores, runTechnicalScores } from "./technical-scores";
@@ -72,6 +74,11 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle("project.confirmImport", (_, id: string, token: string) =>
     confirmRange(projects.projectFolder(id), token),
+  );
+  ipcMain.handle(
+    "project.confirmAnalysis",
+    (_, id: string, confirmation: AnalysisConfirmation) =>
+      confirmAnalysis(projects.projectFolder(id), confirmation),
   );
   ipcMain.handle("analysis.projectOverview", (_, id: string) =>
     projectOverview(projects.projectFolder(id)),

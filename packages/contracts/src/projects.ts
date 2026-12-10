@@ -78,6 +78,10 @@ export interface RangePreview {
 }
 
 export interface ProjectBridge {
+  confirmAnalysis(
+    id: string,
+    confirmation: import("./analysis-confirmation").AnalysisConfirmation,
+  ): Promise<void>;
   projectOverview(id: string): Promise<SourcedTextState>;
   runProjectOverview(id: string, version: number): Promise<void>;
   responseRequirements(id: string): Promise<ResponseRequirementsState>;
