@@ -1,3 +1,8 @@
+import type {
+  ManualConclusionRequest,
+  AnalysisConfirmation,
+  AnalysisRunVersion,
+} from "./analysis-confirmation";
 import type { SourcedTextState } from "./sourced-text";
 import type { ResponseRequirementsState } from "./response-requirements";
 import type { PurchaserState } from "./purchaser";
@@ -78,22 +83,29 @@ export interface RangePreview {
 }
 
 export interface ProjectBridge {
+  saveManualConclusion(
+    id: string,
+    request: ManualConclusionRequest,
+  ): Promise<void>;
   confirmAnalysis(
     id: string,
-    confirmation: import("./analysis-confirmation").AnalysisConfirmation,
+    confirmation: AnalysisConfirmation,
   ): Promise<void>;
   projectOverview(id: string): Promise<SourcedTextState>;
-  runProjectOverview(id: string, version: number): Promise<void>;
+  runProjectOverview(id: string, version: AnalysisRunVersion): Promise<void>;
   responseRequirements(id: string): Promise<ResponseRequirementsState>;
-  runResponseRequirements(id: string, version: number): Promise<void>;
+  runResponseRequirements(
+    id: string,
+    version: AnalysisRunVersion,
+  ): Promise<void>;
   purchaser(id: string): Promise<PurchaserState>;
-  runPurchaser(id: string, version: number): Promise<void>;
+  runPurchaser(id: string, version: AnalysisRunVersion): Promise<void>;
   delivery(id: string): Promise<DeliveryState>;
-  runDelivery(id: string, version: number): Promise<void>;
+  runDelivery(id: string, version: AnalysisRunVersion): Promise<void>;
   technicalScores(id: string): Promise<TechnicalScoreState>;
-  runTechnicalScores(id: string, version: number): Promise<void>;
+  runTechnicalScores(id: string, version: AnalysisRunVersion): Promise<void>;
   projectInfo(id: string): Promise<ProjectInfoState>;
-  runProjectInfo(id: string, scopeVersion: number): Promise<void>;
+  runProjectInfo(id: string, scopeVersion: AnalysisRunVersion): Promise<void>;
   previewRange(id: string): Promise<RangePreview>;
   confirmRange(id: string, token: string): Promise<number>;
   scopes(id: string): Promise<ScopeOptions>;

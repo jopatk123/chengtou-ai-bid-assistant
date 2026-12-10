@@ -21,6 +21,7 @@ export interface DeliveryState {
     version: number;
     scopeVersion: number;
     fields: DeliveryField[];
+    manual?: import("./analysis-confirmation").ManualConclusion;
     error?: string;
   } | null;
 }

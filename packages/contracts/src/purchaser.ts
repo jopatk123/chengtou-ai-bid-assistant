@@ -11,6 +11,7 @@ export interface PurchaserState {
     version: number;
     scopeVersion: number;
     fields: PurchaserField[];
+    manual?: import("./analysis-confirmation").ManualConclusion;
     error?: string;
   } | null;
 }

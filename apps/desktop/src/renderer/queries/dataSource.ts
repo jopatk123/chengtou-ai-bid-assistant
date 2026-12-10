@@ -20,6 +20,17 @@ export type UiDataSource = {
   getSettings(): Promise<AppSettings | null>;
 };
 
+function manualFields(manual?: import("@chengtou/contracts").ManualConclusion) {
+  return manual
+    ? {
+        state: manual.state,
+        reason: manual.reason,
+        userEdited: true,
+        body: undefined,
+      }
+    : {};
+}
+
 const localSource: UiDataSource = {
   listProjects: () => window.projects.list(),
   async getWorkbench(id) {
@@ -87,6 +98,7 @@ const localSource: UiDataSource = {
             result && !result.error
               ? { kind: "fields", fields: result.fields }
               : undefined,
+          ...manualFields(result?.manual),
         },
         {
           key: "techRequirements",
@@ -114,6 +126,7 @@ const localSource: UiDataSource = {
                   })),
                 }
               : undefined,
+          ...manualFields(scores?.manual),
         },
         {
           key: "projectOverview",
@@ -134,6 +147,7 @@ const localSource: UiDataSource = {
                   clauses: projectOverview.result.clauses,
                 }
               : undefined,
+          ...manualFields(projectOverview.result?.manual),
         },
         {
           key: "responseFileRequirements",
@@ -154,6 +168,7 @@ const localSource: UiDataSource = {
                   clauses: responseRequirements.result.clauses,
                 }
               : undefined,
+          ...manualFields(responseRequirements.result?.manual),
         },
         {
           key: "partAInfo",
@@ -170,6 +185,7 @@ const localSource: UiDataSource = {
             purchaser.result && !purchaser.result.error
               ? { kind: "fields", fields: purchaser.result.fields }
               : undefined,
+          ...manualFields(purchaser.result?.manual),
         },
         {
           key: "deliveryAndServiceRequirements",
@@ -186,6 +202,7 @@ const localSource: UiDataSource = {
             delivery.result && !delivery.result.error
               ? { kind: "fields", fields: delivery.result.fields }
               : undefined,
+          ...manualFields(delivery.result?.manual),
         },
       ],
       scoreItems:

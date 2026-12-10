@@ -1,3 +1,4 @@
+import type { AnalysisRunVersion } from "@chengtou/contracts";
 import {
   deliveryLabels,
   type DeliveryField,
@@ -48,12 +49,13 @@ export function delivery(folder: string): DeliveryState {
     result: result && {
       version: result.version,
       scopeVersion: result.scopeVersion,
+      manual: result.manual,
       error: result.error,
       fields: result.payload ?? [],
     },
   };
 }
-export function runDelivery(folder: string, version: number) {
+export function runDelivery(folder: string, version: AnalysisRunVersion) {
   runAnalysis(
     folder,
     "deliveryAndServiceRequirements",

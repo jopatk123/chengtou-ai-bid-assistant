@@ -1,3 +1,4 @@
+import type { AnalysisRunVersion } from "@chengtou/contracts";
 import type { WorkingCopy } from "@chengtou/contracts";
 import { runAnalysis } from "./analysis-results";
 import { extractSourcedText, readSourcedText } from "./sourced-text";
@@ -17,6 +18,9 @@ export function extractResponseRequirements(copy: WorkingCopy) {
 export function responseRequirements(folder: string) {
   return readSourcedText(folder, itemKey);
 }
-export function runResponseRequirements(folder: string, version: number) {
+export function runResponseRequirements(
+  folder: string,
+  version: AnalysisRunVersion,
+) {
   runAnalysis(folder, itemKey, version, extractResponseRequirements);
 }

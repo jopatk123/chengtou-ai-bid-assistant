@@ -1,3 +1,4 @@
+import type { AnalysisRunVersion } from "@chengtou/contracts";
 import type {
   PurchaserField,
   PurchaserState,
@@ -154,11 +155,12 @@ export function purchaser(folder: string): PurchaserState {
     result: result && {
       version: result.version,
       scopeVersion: result.scopeVersion,
+      manual: result.manual,
       error: result.error,
       fields: result.payload ?? [],
     },
   };
 }
-export function runPurchaser(folder: string, version: number) {
+export function runPurchaser(folder: string, version: AnalysisRunVersion) {
   runAnalysis(folder, "partAInfo", version, extractPurchaser);
 }

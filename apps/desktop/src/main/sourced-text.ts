@@ -70,6 +70,7 @@ export function readSourcedText(
     result: result && {
       version: result.version,
       scopeVersion: result.scopeVersion,
+      manual: result.manual,
       clauses: result.payload ?? [],
       error: result.error,
     },

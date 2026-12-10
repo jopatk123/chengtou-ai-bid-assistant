@@ -1,3 +1,4 @@
+import type { AnalysisRunVersion } from "@chengtou/contracts";
 import type {
   TechnicalScores,
   TechnicalScoreState,
@@ -121,11 +122,15 @@ export function technicalScores(folder: string): TechnicalScoreState {
       ...(result.payload ?? emptyScores()),
       version: result.version,
       scopeVersion: result.scopeVersion,
+      manual: result.manual,
       error: result.error,
     },
   };
 }
-export function runTechnicalScores(folder: string, expectedVersion: number) {
+export function runTechnicalScores(
+  folder: string,
+  expectedVersion: AnalysisRunVersion,
+) {
   runAnalysis(
     folder,
     "techRequirements",

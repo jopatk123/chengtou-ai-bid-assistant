@@ -14,8 +14,14 @@ import {
   previewRange,
   confirmRange,
 } from "../../apps/desktop/src/main/working-range";
-import { confirmAnalysis } from "../../apps/desktop/src/main/analysis-results";
-import { runProjectInfo } from "../../apps/desktop/src/main/project-info";
+import {
+  confirmAnalysis,
+  saveManualConclusion,
+} from "../../apps/desktop/src/main/analysis-results";
+import {
+  runProjectInfo,
+  projectInfo,
+} from "../../apps/desktop/src/main/project-info";
 import { runProjectOverview } from "../../apps/desktop/src/main/project-overview";
 import { runPurchaser } from "../../apps/desktop/src/main/purchaser";
 import { runTechnicalScores } from "../../apps/desktop/src/main/technical-scores";
@@ -87,11 +93,56 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     expect(confirm).toThrow("版本");
     expected.versions.projectInfo = 3;
     confirm();
+    const request = {
+      key: "projectInfo",
+      scopeVersion: version,
+      resultVersion: 3,
+      state: "not_mentioned",
+      reason: "核对招标公告第 2 节，仅列联系人。",
+    } as const;
+    expect(() =>
+      saveManualConclusion(folder, { ...request, reason: "   " }),
+    ).toThrow("依据");
+    saveManualConclusion(folder, request);
+    saveManualConclusion(folder, request);
+    expect(projectInfo(folder).result).toMatchObject({
+      version: 4,
+      manual: { state: "not_mentioned", reason: request.reason },
+      fields: [],
+    });
+    expect(status()).toBe("awaiting_confirmation");
+    expect(confirm).toThrow("版本");
+    expected.versions.projectInfo = 4;
+    confirm();
+    expect(() => runProjectInfo(folder, version)).toThrow("替换");
+    expect(() =>
+      saveManualConclusion(folder, { ...request, state: "not_applicable" }),
+    ).toThrow("版本");
+    saveManualConclusion(folder, {
+      ...request,
+      resultVersion: 4,
+      state: "not_applicable",
+      reason: "本标段使用独立项目编号。",
+    });
+    expect(() =>
+      runProjectInfo(folder, { scopeVersion: version, replaceVersion: 4 }),
+    ).toThrow("版本");
+    runProjectInfo(folder, { scopeVersion: version, replaceVersion: 5 });
+    expect(projectInfo(folder).result).toMatchObject({
+      version: 6,
+      manual: undefined,
+    });
+    saveManualConclusion(folder, { ...request, resultVersion: 6 });
+    expected.versions.projectInfo = 7;
+    confirm();
     confirmScope(folder, scope.revision, scope.candidates[0].id);
     expect(status()).toBe("stale");
     expect(confirm).toThrow("范围");
     expected.scopeVersion = confirmRange(folder, previewRange(folder).token);
     expect(confirm).toThrow("必选");
+    expect(() =>
+      saveManualConclusion(folder, { ...request, resultVersion: 7 }),
+    ).toThrow("范围");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

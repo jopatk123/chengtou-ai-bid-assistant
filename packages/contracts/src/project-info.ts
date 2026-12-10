@@ -22,6 +22,7 @@ export interface ProjectInfoResult {
   version: number;
   scopeVersion: number;
   fields: InfoField[];
+  manual?: import("./analysis-confirmation").ManualConclusion;
   error?: string;
 }
 export interface ProjectInfoState {

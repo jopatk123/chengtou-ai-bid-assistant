@@ -1,3 +1,4 @@
+import type { AnalysisRunVersion } from "@chengtou/contracts";
 import { labeledFields } from "./labeled-fields";
 import { readAnalysis, runAnalysis } from "./analysis-results";
 import {
@@ -86,6 +87,7 @@ export function projectInfo(folder: string): ProjectInfoState {
     result: result && {
       version: result.version,
       scopeVersion: result.scopeVersion,
+      manual: result.manual,
       error: result.error,
       fields: result.payload ?? [],
     },
@@ -93,7 +95,7 @@ export function projectInfo(folder: string): ProjectInfoState {
 }
 export function runProjectInfo(
   folder: string,
-  expectedVersion: number,
+  expectedVersion: AnalysisRunVersion,
   extract: (copy: WorkingCopy) => unknown = explicitFields,
 ) {
   runAnalysis(folder, "projectInfo", expectedVersion, (copy) =>

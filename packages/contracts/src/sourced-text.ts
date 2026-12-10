@@ -10,6 +10,7 @@ export interface SourcedTextState {
     version: number;
     scopeVersion: number;
     clauses: SourcedPassage[];
+    manual?: import("./analysis-confirmation").ManualConclusion;
     error?: string;
   } | null;
 }

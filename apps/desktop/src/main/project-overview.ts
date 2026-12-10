@@ -1,3 +1,4 @@
+import type { AnalysisRunVersion } from "@chengtou/contracts";
 import type { WorkingCopy } from "@chengtou/contracts";
 import { runAnalysis } from "./analysis-results";
 import { extractSourcedText, readSourcedText } from "./sourced-text";
@@ -9,6 +10,9 @@ export function extractProjectOverview(copy: WorkingCopy) {
 export function projectOverview(folder: string) {
   return readSourcedText(folder, "projectOverview");
 }
-export function runProjectOverview(folder: string, version: number) {
+export function runProjectOverview(
+  folder: string,
+  version: AnalysisRunVersion,
+) {
   runAnalysis(folder, "projectOverview", version, extractProjectOverview);
 }

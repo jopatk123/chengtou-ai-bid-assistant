@@ -19,6 +19,7 @@ export interface TechnicalScoreState {
     | ({
         version: number;
         scopeVersion: number;
+        manual?: import("./analysis-confirmation").ManualConclusion;
         error?: string;
       } & TechnicalScores)
     | null;

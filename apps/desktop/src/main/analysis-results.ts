@@ -5,6 +5,9 @@ import {
   type TechnicalAnalysisKey as ItemKey,
   type AnalysisConfirmation,
   type WorkingCopy,
+  type ManualConclusion,
+  type ManualConclusionRequest,
+  type AnalysisRunVersion,
 } from "@chengtou/contracts";
 
 function lockedVersion(db: DatabaseSync) {
@@ -28,7 +31,9 @@ function reviewResults(db: DatabaseSync, scopeVersion: number) {
     .prepare(
       `
     SELECT a.item_key, a.version, a.scope_version, a.error,
-      CASE WHEN a.item_key='techRequirements' THEN
+      CASE WHEN json_extract(a.payload_json,'$.manual.state') IN ('not_mentioned','not_applicable')
+        AND length(trim(json_extract(a.payload_json,'$.manual.reason'))) > 0 THEN 1
+      WHEN a.item_key='techRequirements' THEN
         coalesce(json_array_length(a.payload_json, '$.items'),0) + coalesce(json_array_length(a.payload_json, '$.rules'),0)
       ELSE json_array_length(a.payload_json) END AS content_count
     FROM analysis_result a
@@ -97,13 +102,16 @@ export function readAnalysis<T>(folder: string, key: ItemKey) {
   try {
     db.exec("BEGIN");
     const row = latest(db, key);
+    const value = row ? JSON.parse(String(row.payload_json)) : null;
+    const manual: ManualConclusion | undefined = value?.manual;
     return {
       lockedVersion: lockedVersion(db),
       result: row
         ? {
             version: Number(row.version),
             scopeVersion: Number(row.scope_version),
-            payload: JSON.parse(String(row.payload_json)) as T | null,
+            payload: manual ? null : (value as T | null),
+            manual,
             error: row.error ? String(row.error) : undefined,
           }
         : null,
@@ -115,7 +123,7 @@ export function readAnalysis<T>(folder: string, key: ItemKey) {
 export function runAnalysis<T>(
   folder: string,
   key: ItemKey,
-  expectedVersion: number,
+  version: AnalysisRunVersion,
   extract: (copy: WorkingCopy) => T,
 ) {
   const db = new DatabaseSync(join(folder, "project.db"));
@@ -123,6 +131,20 @@ export function runAnalysis<T>(
     db.exec(
       "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE",
     );
+    const expectedVersion =
+      typeof version === "number" ? version : version.scopeVersion;
+    const previous = latest(db, key);
+    if (
+      typeof version !== "number" &&
+      version.replaceVersion !== previous?.version
+    )
+      throw new Error("结果版本已变化，请重新核对。");
+    if (
+      typeof version === "number" &&
+      previous &&
+      JSON.parse(String(previous.payload_json))?.manual
+    )
+      throw new Error("请明确确认替换人工结论。");
     if (
       !Number.isSafeInteger(expectedVersion) ||
       lockedVersion(db) !== expectedVersion
@@ -139,37 +161,88 @@ export function runAnalysis<T>(
     } catch (cause) {
       error = cause instanceof Error ? cause.message : "解析失败";
     }
-    const json = JSON.stringify(payload),
-      previous = latest(db, key);
-    const changed =
-      previous?.scope_version !== expectedVersion ||
-      previous.payload_json !== json ||
-      previous.error !== error;
-    if (changed) {
-      const now = new Date().toISOString();
-      db.prepare(
-        "INSERT INTO analysis_result(item_key,version,scope_version,payload_json,error,created_at) VALUES (?,?,?,?,?,?)",
-      ).run(
-        key,
-        Number(previous?.version ?? 0) + 1,
-        expectedVersion,
-        json,
-        error,
-        now,
-      );
-      db.prepare("UPDATE project SET updated_at=?").run(now);
-    }
-    const review = reviewResults(db, expectedVersion);
+    publishResult(db, key, expectedVersion, previous, payload, error);
+    db.exec("COMMIT");
+  } finally {
+    db.close();
+  }
+}
+
+function publishResult(
+  db: DatabaseSync,
+  key: ItemKey,
+  expectedVersion: number,
+  previous: ReturnType<typeof latest>,
+  payload: unknown,
+  error: string | null,
+) {
+  const json = JSON.stringify(payload);
+  const changed =
+    previous?.scope_version !== expectedVersion ||
+    previous.payload_json !== json ||
+    previous.error !== error;
+  if (changed) {
+    const now = new Date().toISOString();
     db.prepare(
-      "UPDATE step_state SET status=? WHERE step_key='analysis' AND (status!='completed' OR ?)",
+      "INSERT INTO analysis_result(item_key,version,scope_version,payload_json,error,created_at) VALUES (?,?,?,?,?,?)",
     ).run(
-      review.stale
-        ? "stale"
-        : review.ready
-          ? "awaiting_confirmation"
-          : "in_progress",
-      Number(changed),
+      key,
+      Number(previous?.version ?? 0) + 1,
+      expectedVersion,
+      json,
+      error,
+      now,
     );
+    db.prepare("UPDATE project SET updated_at=?").run(now);
+  }
+  const review = reviewResults(db, expectedVersion);
+  db.prepare(
+    "UPDATE step_state SET status=? WHERE step_key='analysis' AND (status!='completed' OR ?)",
+  ).run(
+    review.stale
+      ? "stale"
+      : review.ready
+        ? "awaiting_confirmation"
+        : "in_progress",
+    Number(changed),
+  );
+}
+
+export function saveManualConclusion(
+  folder: string,
+  request: ManualConclusionRequest,
+) {
+  const { key, state, scopeVersion, resultVersion } = request;
+  const reason =
+    typeof request.reason === "string" ? request.reason.trim() : "";
+  if (
+    !technicalAnalysisKeys.includes(key) ||
+    !["not_mentioned", "not_applicable"].includes(state) ||
+    !reason
+  )
+    throw new Error("请选择人工结论并填写核对依据。");
+  const db = new DatabaseSync(join(folder, "project.db"));
+  try {
+    db.exec(
+      "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE",
+    );
+    if (
+      !Number.isSafeInteger(scopeVersion) ||
+      scopeVersion !== lockedVersion(db)
+    )
+      throw new Error("投标范围已变化，请重新核对。");
+    const previous = latest(db, key);
+    const payload = { manual: { state, reason } };
+    if (resultVersion !== (previous?.version ?? 0)) {
+      if (
+        previous?.version === resultVersion + 1 &&
+        previous.scope_version === scopeVersion &&
+        previous.payload_json === JSON.stringify(payload)
+      )
+        return;
+      throw new Error("结果版本已变化，请重新核对。");
+    }
+    publishResult(db, key, scopeVersion, previous, payload, null);
     db.exec("COMMIT");
   } finally {
     db.close();

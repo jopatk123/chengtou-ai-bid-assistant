@@ -3,8 +3,12 @@ import {
   runResponseRequirements,
 } from "./response-requirements";
 import { projectOverview, runProjectOverview } from "./project-overview";
-import { confirmAnalysis } from "./analysis-results";
-import type { AnalysisConfirmation } from "@chengtou/contracts";
+import { confirmAnalysis, saveManualConclusion } from "./analysis-results";
+import type {
+  AnalysisConfirmation,
+  ManualConclusionRequest,
+  AnalysisRunVersion,
+} from "@chengtou/contracts";
 import { purchaser, runPurchaser } from "./purchaser";
 import { delivery, runDelivery } from "./delivery";
 import { technicalScores, runTechnicalScores } from "./technical-scores";
@@ -80,12 +84,17 @@ app.whenReady().then(async () => {
     (_, id: string, confirmation: AnalysisConfirmation) =>
       confirmAnalysis(projects.projectFolder(id), confirmation),
   );
+  ipcMain.handle(
+    "analysis.saveManualConclusion",
+    (_, id: string, request: ManualConclusionRequest) =>
+      saveManualConclusion(projects.projectFolder(id), request),
+  );
   ipcMain.handle("analysis.projectOverview", (_, id: string) =>
     projectOverview(projects.projectFolder(id)),
   );
   ipcMain.handle(
     "analysis.runProjectOverview",
-    (_, id: string, version: number) =>
+    (_, id: string, version: AnalysisRunVersion) =>
       runProjectOverview(projects.projectFolder(id), version),
   );
   ipcMain.handle("analysis.responseRequirements", (_, id: string) =>
@@ -93,34 +102,40 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle(
     "analysis.runResponseRequirements",
-    (_, id: string, version: number) =>
+    (_, id: string, version: AnalysisRunVersion) =>
       runResponseRequirements(projects.projectFolder(id), version),
   );
   ipcMain.handle("analysis.purchaser", (_, id: string) =>
     purchaser(projects.projectFolder(id)),
   );
-  ipcMain.handle("analysis.runPurchaser", (_, id: string, version: number) =>
-    runPurchaser(projects.projectFolder(id), version),
+  ipcMain.handle(
+    "analysis.runPurchaser",
+    (_, id: string, version: AnalysisRunVersion) =>
+      runPurchaser(projects.projectFolder(id), version),
   );
   ipcMain.handle("analysis.delivery", (_, id: string) =>
     delivery(projects.projectFolder(id)),
   );
-  ipcMain.handle("analysis.runDelivery", (_, id: string, version: number) =>
-    runDelivery(projects.projectFolder(id), version),
+  ipcMain.handle(
+    "analysis.runDelivery",
+    (_, id: string, version: AnalysisRunVersion) =>
+      runDelivery(projects.projectFolder(id), version),
   );
   ipcMain.handle("analysis.technicalScores", (_, id: string) =>
     technicalScores(projects.projectFolder(id)),
   );
   ipcMain.handle(
     "analysis.runTechnicalScores",
-    (_, id: string, version: number) =>
+    (_, id: string, version: AnalysisRunVersion) =>
       runTechnicalScores(projects.projectFolder(id), version),
   );
   ipcMain.handle("analysis.projectInfo", (_, id: string) =>
     projectInfo(projects.projectFolder(id)),
   );
-  ipcMain.handle("analysis.runProjectInfo", (_, id: string, version: number) =>
-    runProjectInfo(projects.projectFolder(id), version),
+  ipcMain.handle(
+    "analysis.runProjectInfo",
+    (_, id: string, version: AnalysisRunVersion) =>
+      runProjectInfo(projects.projectFolder(id), version),
   );
   ipcMain.handle("scope.list", (_, id: string) =>
     projectScopes(projects.projectFolder(id)),

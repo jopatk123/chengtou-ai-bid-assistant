@@ -2,6 +2,8 @@ import { queryClient } from "../../../../queries/projects";
 import {
   technicalAnalysisKeys,
   type AnalysisConfirmation,
+  type ManualConclusion,
+  type TechnicalAnalysisKey,
   type StepStatus,
 } from "@chengtou/contracts";
 import { CheckCircle2, Play, ScanSearch } from "lucide-react";
@@ -20,6 +22,7 @@ import {
   ANALYSIS_STATE_META,
   NOT_AVAILABLE,
 } from "../../../shared/labels";
+import { ManualConclusionForm } from "./ManualConclusionForm";
 import { AnalysisDetail } from "./AnalysisDetail";
 import { Metric, StepFrame } from "../StepFrame";
 
@@ -44,7 +47,11 @@ export function AnalysisStep({
     {
       state?: {
         lockedVersion: number | null;
-        result: { version: number; scopeVersion: number } | null;
+        result: {
+          version: number;
+          scopeVersion: number;
+          manual?: ManualConclusion;
+        } | null;
       };
       method:
         | "runProjectInfo"
@@ -133,7 +140,7 @@ export function AnalysisStep({
       const result = controls.get(key)?.state?.result;
       return (
         result?.scopeVersion === scopeVersion &&
-        items.find((item) => item.key === key)?.state === "found"
+        items.some((item) => item.key === key && settled(item))
       );
     }),
   );
@@ -142,8 +149,10 @@ export function AnalysisStep({
     setError("");
     try {
       await action();
+      return true;
     } catch {
       setError(message);
+      return false;
     } finally {
       try {
         await Promise.all([
@@ -159,7 +168,18 @@ export function AnalysisStep({
   }
   function run() {
     if (!control || !info?.lockedVersion) return;
-    const version = info.lockedVersion;
+    const manualResult = info.result?.manual ? info.result : null;
+    if (
+      manualResult &&
+      !window.confirm("重新解析将替换当前人工结论和依据，是否继续？")
+    )
+      return;
+    const version = manualResult
+      ? {
+          scopeVersion: info.lockedVersion,
+          replaceVersion: manualResult.version,
+        }
+      : info.lockedVersion;
     return execute(
       () => window.projects[control.method](data.project.id, version),
       "执行未完成，请核对当前锁定范围后重试。",
@@ -299,6 +319,30 @@ export function AnalysisStep({
               </p>
             )}
             {error && <p role="alert">{error}</p>}
+            {info?.lockedVersion && (
+              <ManualConclusionForm
+                key={JSON.stringify([
+                  data.project.id,
+                  selectedKey,
+                  info.lockedVersion,
+                  info.result?.version,
+                ])}
+                initial={stale ? undefined : info.result?.manual}
+                busy={busy}
+                save={(value) =>
+                  execute(
+                    () =>
+                      window.projects.saveManualConclusion(data.project.id, {
+                        key: selectedKey as TechnicalAnalysisKey,
+                        scopeVersion: info.lockedVersion!,
+                        resultVersion: info.result?.version ?? 0,
+                        ...value,
+                      }),
+                    "保存未完成，请核对当前范围和结果版本后重试。",
+                  )
+                }
+              />
+            )}
             {selected && (
               <AnalysisDetail
                 execution={
