@@ -30,6 +30,8 @@ const projects: ProjectBridge = {
       chapterId,
       candidateId,
     ),
+  saveSectionBodyEdit: (id, chapterId, request) =>
+    ipcRenderer.invoke("writing.saveSectionBodyEdit", id, chapterId, request),
   readServicePeriod: (id) => ipcRenderer.invoke("facts.readServicePeriod", id),
   confirmServicePeriod: (id, reviewKey) =>
     ipcRenderer.invoke("facts.confirmServicePeriod", id, reviewKey),

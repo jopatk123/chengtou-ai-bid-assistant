@@ -7,6 +7,7 @@ import {
   adoptSectionCandidate,
   generateSectionCandidate,
   readSectionDraft,
+  saveSectionBodyEdit,
 } from "./section-draft";
 import {
   publishDraftExport,
@@ -32,6 +33,7 @@ import {
 } from "./analysis-results";
 import type {
   ProjectInfoEdit,
+  SectionBodyEditRequest,
   EditableFieldKey,
   AnalysisFieldEdit,
   AnalysisConfirmation,
@@ -149,6 +151,12 @@ app.whenReady().then(async () => {
     "writing.adoptSectionCandidate",
     (_, id: string, chapterId: string, candidateId: string) => {
       adoptSectionCandidate(projects.projectFolder(id), chapterId, candidateId);
+    },
+  );
+  ipcMain.handle(
+    "writing.saveSectionBodyEdit",
+    (_, id: string, chapterId: string, request: SectionBodyEditRequest) => {
+      saveSectionBodyEdit(projects.projectFolder(id), chapterId, request);
     },
   );
   ipcMain.handle("facts.readServicePeriod", (_, id: string) =>

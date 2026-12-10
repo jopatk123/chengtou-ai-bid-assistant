@@ -1,6 +1,10 @@
-import type { SectionDraftCandidate, StepStatus } from "@chengtou/contracts";
+import type {
+  AdoptedSectionDraft,
+  SectionDraftCandidate,
+  StepStatus,
+} from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, FileText, TriangleAlert } from "lucide-react";
+import { Check, FileText, Pencil, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "../../../../components/Badge";
 import { Button } from "../../../../components/Button";
@@ -10,11 +14,19 @@ import { formatDateTime } from "../../../../lib/format";
 import { useOutlineSelection } from "../../../../queries/outlineSelection";
 import { SourceRef } from "../../SourceRef";
 import { StepFrame } from "../StepFrame";
+import { SectionBodyEditor } from "./SectionBodyEditor";
 
-function DraftText({ draft }: { draft: SectionDraftCandidate }) {
+function DraftText({
+  draft,
+  body,
+}: {
+  draft: SectionDraftCandidate;
+  body?: AdoptedSectionDraft["body"];
+}) {
+  const manual = body?.origin === "manual";
   return (
     <div className="space-y-3">
-      {draft.paragraphs.map((paragraph, index) => (
+      {(body?.paragraphs ?? draft.paragraphs).map((paragraph, index) => (
         <p
           key={index}
           className="selectable whitespace-pre-wrap break-words text-fg"
@@ -23,7 +35,7 @@ function DraftText({ draft }: { draft: SectionDraftCandidate }) {
         </p>
       ))}
       <div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
-        <span>本地规则 · 未调用模型</span>
+        <span>{manual ? "原草稿依据" : "本地规则 · 未调用模型"}</span>
         <SourceRef target={draft.source} />
       </div>
     </div>
@@ -115,6 +127,7 @@ function SectionDraftPanel({
   refreshingOutline: boolean;
 }) {
   const client = useQueryClient();
+  const [editing, setEditing] = useState<AdoptedSectionDraft["body"]>();
   const queryKey = ["sectionDraft", projectId, chapterId] as const;
   const query = useQuery({
     queryKey,
@@ -126,6 +139,7 @@ function SectionDraftPanel({
       client.invalidateQueries({ queryKey }),
       client.invalidateQueries({ queryKey: ["workbench", projectId] }),
       client.invalidateQueries({ queryKey: ["projects"] }),
+      client.invalidateQueries({ queryKey: ["localDraftExport", projectId] }),
     ]);
   const mutation = useMutation({
     mutationFn: (action: { kind: "generate" | "adopt"; token: string }) =>
@@ -143,7 +157,7 @@ function SectionDraftPanel({
     onSuccess: refresh,
     onError: refresh,
   });
-  if (query.isError)
+  if (query.isError && !query.data)
     return (
       <Notice tone="failed" icon={TriangleAlert} title="无法读取正文草稿">
         <Button size="sm" onClick={() => void query.refetch()}>
@@ -160,7 +174,11 @@ function SectionDraftPanel({
     candidateNeedsReview,
     adoptedNeedsReview,
   } = draft;
-  const busy = query.isFetching || refreshingOutline || mutation.isPending;
+  const busy =
+    query.isFetching ||
+    query.isError ||
+    refreshingOutline ||
+    mutation.isPending;
   const currentCandidate =
     candidate && !candidateNeedsReview ? candidate : null;
   const alreadyAdopted =
@@ -240,22 +258,50 @@ function SectionDraftPanel({
       </Section>
       <Section
         title="已采用正文"
-        description="新候选不会覆盖这里的内容，除非你明确采用。"
+        description="手工编辑仅修改当前正文，不会改动候选或已导出的 Word。"
+        actions={
+          adopted && !adoptedNeedsReview ? (
+            <Button
+              icon={Pencil}
+              disabled={busy}
+              onClick={() => setEditing(adopted.body)}
+            >
+              编辑正文
+            </Button>
+          ) : undefined
+        }
       >
         {adopted ? (
           <div className="space-y-2">
             <Badge tone={adoptedNeedsReview ? "stale" : "done"}>
-              {adoptedNeedsReview ? "已采用正文待复核" : "已采用草稿"}
+              {adoptedNeedsReview
+                ? "已采用正文待复核"
+                : adopted.body.origin === "manual"
+                  ? "人工修订"
+                  : "已采用草稿"}
             </Badge>
-            <DraftText draft={adopted.candidate} />
+            <DraftText draft={adopted.candidate} body={adopted.body} />
             <p className="text-xs text-fg-muted">
-              {formatDateTime(adopted.adoptedAt)} 采用
+              {adopted.body.origin === "manual"
+                ? `${formatDateTime(adopted.body.savedAt)} 修订`
+                : `${formatDateTime(adopted.adoptedAt)} 采用`}
             </p>
           </div>
         ) : (
           <p className="text-fg-muted">本节尚无已采用正文。</p>
         )}
       </Section>
+      {editing && (
+        <SectionBodyEditor
+          initial={editing}
+          outdated={adoptedNeedsReview || adopted?.body.id !== editing.id}
+          save={(request) =>
+            window.projects.saveSectionBodyEdit(projectId, chapterId, request)
+          }
+          refresh={refresh}
+          close={() => setEditing(undefined)}
+        />
+      )}
     </div>
   );
 }

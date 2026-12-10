@@ -571,6 +571,57 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     expect(extracted).toContain("自开工通知之日起十二个月");
     expect(extracted).toContain("不可作为定稿");
 
+    await openWriting();
+    await adopted.getByRole("button", { name: "编辑正文" }).click();
+    const editor = page.getByRole("dialog", { name: "编辑已采用正文" });
+    const body = editor.getByRole("textbox", { name: "章节正文" });
+    const saveBody = editor.getByRole("button", { name: "保存正文" });
+    await expect(saveBody).toBeDisabled();
+    await body.fill("   ");
+    await expect(saveBody).toBeDisabled();
+    await body.fill(
+      "人工核对：服务期为十二个月。\n起算以开工通知为准。\n\n按月检查执行记录。",
+    );
+    await body.press("Escape");
+    await expect(
+      editor.getByRole("button", { name: "放弃修改" }),
+    ).toBeVisible();
+    await editor.getByRole("button", { name: "继续编辑" }).click();
+    await expect(body).toHaveValue(/按月检查执行记录/);
+    await saveBody.click();
+    await expect(editor).toHaveCount(0);
+    await expect(adopted.getByText("人工修订", { exact: true })).toBeVisible();
+    await expect(adopted.getByText("原草稿依据")).toBeVisible();
+    await expect(adopted.getByText("按月检查执行记录。")).toBeVisible();
+    await expect(
+      candidate.getByText("本项目服务期限：自开工通知之日起十二个月"),
+    ).toBeVisible();
+    await openExport();
+    await page.getByRole("button", { name: "导出 Word 草稿" }).click();
+    await expect(
+      page.getByRole("button", { name: "当前草稿已保存" }),
+    ).toBeDisabled();
+    const editedName = await history
+      .getByText(/^技术标草稿-.*[.]docx$/)
+      .textContent();
+    expect(editedName).not.toBe(nameOnDisk);
+    const exportFolder = resolve(
+      profile,
+      "projects",
+      directories[0],
+      "exports",
+    );
+    const editedBuffer = await readFile(resolve(exportFolder, editedName!));
+    const editedText = (await mammoth.extractRawText({ buffer: editedBuffer }))
+      .value;
+    expect(editedText).toContain("人工核对：服务期为十二个月。");
+    expect(editedText).toContain("起算以开工通知为准。");
+    expect(editedText).toContain("按月检查执行记录。");
+    expect(editedText).not.toContain(
+      "本项目服务期限：自开工通知之日起十二个月",
+    );
+    expect(await readFile(resolve(exportFolder, nameOnDisk!))).toEqual(buffer);
+
     await page
       .getByRole("navigation", { name: "主流程步骤" })
       .getByRole("button", { name: /招标解析/ })
@@ -672,7 +723,8 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(page.getByText("服务期限已确认")).toBeVisible();
     const writing = factFlow.getByRole("button", { name: /写作与回填/ });
     await writing.click();
-    await expect(page.getByText("已采用草稿")).toBeVisible();
+    await expect(page.getByText("人工修订", { exact: true })).toBeVisible();
+    await expect(page.getByText("按月检查执行记录。")).toBeVisible();
     const exportPage = factFlow.getByRole("button", { name: /复核与导出/ });
     await exportPage.click();
     await expect(
@@ -699,6 +751,8 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(writing).toContainText("待复核");
     await writing.click();
     await expect(page.getByText("已采用正文待复核")).toBeVisible();
+    await expect(page.getByText("按月检查执行记录。")).toBeVisible();
+    await expect(page.getByRole("button", { name: "编辑正文" })).toHaveCount(0);
     await exportPage.click();
     await expect(page.getByText("历史版本 · 不代表当前正文")).toBeVisible();
     await expect(

@@ -1,5 +1,8 @@
 import type { DraftExportPageState } from "./draft-export";
-import type { SectionDraftState } from "./section-draft";
+import type {
+  SectionBodyEditRequest,
+  SectionDraftState,
+} from "./section-draft";
 import type { ServicePeriodState } from "./project-facts";
 import type {
   OutlineDraft,
@@ -106,6 +109,11 @@ export interface ProjectBridge {
     id: string,
     chapterId: string,
     candidateId: string,
+  ): Promise<void>;
+  saveSectionBodyEdit(
+    id: string,
+    chapterId: string,
+    request: SectionBodyEditRequest,
   ): Promise<void>;
   readServicePeriod(id: string): Promise<ServicePeriodState>;
   confirmServicePeriod(id: string, reviewKey: string): Promise<void>;
