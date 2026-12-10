@@ -14,6 +14,7 @@ export interface TechnicalScores {
   sources: Record<string, InfoField["source"]>;
 }
 export interface TechnicalScoreState {
+  confirmedAt?: string;
   lockedVersion: number | null;
   result:
     | ({

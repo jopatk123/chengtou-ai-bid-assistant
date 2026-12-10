@@ -103,15 +103,36 @@ export function confirmAnalysis(
   }
 }
 
+function confirmedAnalysisTime(db: DatabaseSync, scope: number) {
+  if (
+    db.prepare("SELECT status FROM step_state WHERE step_key='analysis'").get()
+      ?.status !== "completed"
+  )
+    return undefined;
+  const { ready, versions } = reviewResults(db, scope);
+  if (!ready) return undefined;
+  const record = db
+    .prepare(
+      "SELECT confirmed_at FROM analysis_confirmation WHERE scope_version=? AND result_versions=?",
+    )
+    .get(scope, JSON.stringify(versions));
+  return record ? String(record.confirmed_at) : undefined;
+}
+
 export function readAnalysis<T>(folder: string, key: ItemKey) {
   const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
   try {
     db.exec("BEGIN");
     const row = latest(db, key);
     const value = row ? JSON.parse(String(row.payload_json)) : null;
+    const scope = lockedVersion(db);
     const manual: ManualConclusion | undefined = value?.manual;
     return {
-      lockedVersion: lockedVersion(db),
+      lockedVersion: scope,
+      confirmedAt:
+        key === "techRequirements" && scope
+          ? confirmedAnalysisTime(db, scope)
+          : undefined,
       result: row
         ? {
             version: Number(row.version),

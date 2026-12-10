@@ -28,7 +28,10 @@ import {
   runProjectOverview,
 } from "../../apps/desktop/src/main/project-overview";
 import { runPurchaser } from "../../apps/desktop/src/main/purchaser";
-import { runTechnicalScores } from "../../apps/desktop/src/main/technical-scores";
+import {
+  runTechnicalScores,
+  technicalScores,
+} from "../../apps/desktop/src/main/technical-scores";
 import { delivery, runDelivery } from "../../apps/desktop/src/main/delivery";
 import { runResponseRequirements } from "../../apps/desktop/src/main/response-requirements";
 
@@ -74,11 +77,13 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     runProjectInfo(folder, pending, unexpectedExtraction);
     expect(projectInfo(folder).result?.version).toBe(1);
     const status = () => store.open(id)?.steps.analysis;
+    expect(technicalScores(folder).confirmedAt).toBeUndefined();
     expect(status()).toBe("awaiting_confirmation");
     confirm();
     confirm();
     runProjectInfo(folder, version);
     expect(status()).toBe("completed");
+    expect(technicalScores(folder).confirmedAt).toBeTruthy();
     const db = new DatabaseSync(join(folder, "project.db"));
     try {
       expect(
@@ -97,6 +102,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
       db.close();
     }
     runProjectInfo(folder, version, () => []);
+    expect(technicalScores(folder).confirmedAt).toBeUndefined();
     expect(status()).toBe("in_progress");
     expect(confirm).toThrow("必选");
     runProjectInfo(folder, pending);
@@ -148,6 +154,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     expected.versions.projectInfo = 7;
     confirm();
     confirmScope(folder, scope.revision, scope.candidates[0].id);
+    expect(technicalScores(folder).confirmedAt).toBeUndefined();
     expect(status()).toBe("stale");
     expect(confirm).toThrow("范围");
     expected.scopeVersion = confirmRange(folder, previewRange(folder).token);

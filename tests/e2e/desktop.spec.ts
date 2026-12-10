@@ -316,7 +316,7 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
     await expect(clauses).toContainText("技术部分须附管网巡检目录。");
     await page
       .getByRole("navigation", { name: "解析项" })
-      .getByRole("button", { name: /技术评分要求/ })
+      .getByRole("button", { name: /项目信息/ })
       .click();
     await page.getByRole("button", { name: "填写人工结论" }).click();
     await page
@@ -327,7 +327,7 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
     ).toBeDisabled();
     await page
       .getByLabel("核对依据")
-      .fill("经人工复核，本次仅使用资格审查部分。");
+      .fill("本标段按框架协议单独登记项目信息。");
     await page.getByRole("button", { name: "确认并保存结论" }).click();
     await expect(page.getByText("人工确认为「不适用」")).toBeVisible();
     await page.getByRole("button", { name: "全部执行" }).click();
@@ -373,6 +373,15 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
       await expect(page.getByText("用户修改", { exact: true })).toBeVisible();
       await expect(page.getByText(value, { exact: true })).toBeVisible();
     }
+    const steps = page.getByRole("navigation", { name: "主流程步骤" });
+    await steps.getByRole("button", { name: /目录/ }).click();
+    await expect(
+      page.getByText("请先确认当前投标范围的招标解析结果。"),
+    ).toBeVisible();
+    await expect(
+      page.getByText("巡检和应急修复均达标得 13.25 分。", { exact: true }),
+    ).toHaveCount(0);
+    await steps.getByRole("button", { name: /招标解析/ }).click();
     await page.getByRole("button", { name: "确认解析结果" }).click();
     await expect(
       page.getByRole("button", { name: "解析结果已确认" }),
@@ -386,6 +395,20 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
     await page.getByRole("row").filter({ hasText: name }).click();
     await page
       .getByRole("navigation", { name: "主流程步骤" })
+      .getByRole("button", { name: /目录/ })
+      .click();
+    const basis = page
+      .locator("section")
+      .filter({ has: page.getByRole("heading", { name: "目录评分依据" }) });
+    await expect(basis).toContainText("评分结果 V2");
+    await expect(basis).toContainText("巡检和应急修复均达标得 13.25 分。");
+    await expect(basis).not.toContainText("由评委分别打分。");
+    await basis.getByRole("button", { name: /块 5 · 行 2/ }).click();
+    await expect(
+      page.locator('[data-ordinal="5"] tr[aria-current="true"]'),
+    ).toContainText("覆盖巡检和应急修复得 12.5 分。");
+    await page
+      .getByRole("navigation", { name: "主流程步骤" })
       .getByRole("button", { name: /招标解析/ })
       .click();
     await expect(
@@ -393,10 +416,10 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
     ).toBeDisabled();
     await page
       .getByRole("navigation", { name: "解析项" })
-      .getByRole("button", { name: /技术评分要求/ })
+      .getByRole("button", { name: /项目信息/ })
       .click();
     await expect(
-      page.getByText("经人工复核，本次仅使用资格审查部分。"),
+      page.getByText("本标段按框架协议单独登记项目信息。"),
     ).toBeVisible();
     await page
       .getByRole("navigation", { name: "解析项" })

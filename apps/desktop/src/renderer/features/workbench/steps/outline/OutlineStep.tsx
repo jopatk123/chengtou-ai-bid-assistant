@@ -9,6 +9,9 @@ import { useOutlineReview } from "../../../../queries/outline";
 import type { WorkbenchSnapshot } from "../../../../queries/viewModels";
 import { notYet } from "../../../shared/labels";
 import { countLeaves, numberedTitles, totalTargetWords } from "../../outline";
+import { Section } from "../../../../components/Panel";
+import { ScoreList } from "../../ScoreList";
+import { ANALYSIS_STATE_META } from "../../../shared/labels";
 import { Metric, StepFrame } from "../StepFrame";
 import { OutlineEditor } from "./OutlineEditor";
 import { ScoreCoverage } from "./ScoreCoverage";
@@ -31,6 +34,7 @@ export function OutlineStep({
   );
   const technical = scoreItems.filter((item) => item.category === "technical");
   const covered = technical.filter((item) => item.mappedNodeId).length;
+  const scores = data.technicalScores;
   const confirmation = review?.confirmation;
 
   return (
@@ -83,21 +87,49 @@ export function OutlineStep({
       }
     >
       {outline.length === 0 ? (
-        <EmptyState
-          icon={ListTree}
-          title="尚未生成目录"
-          description="确认招标解析后，按投标文件格式生成一级目录。"
-          actions={
-            <Button
-              variant="primary"
-              icon={Sparkles}
-              unavailable={notYet("M1-03-01")}
-            >
-              生成一级目录
-            </Button>
-          }
-          className="h-full"
-        />
+        <>
+          {scores && (
+            <div className="p-5 pb-0">
+              <Section
+                title="目录评分依据"
+                description={
+                  scores.confirmedAt && scores.result
+                    ? `投标范围 V${scores.result.scopeVersion} · 评分结果 V${scores.result.version} · 已于 ${formatDateTime(scores.confirmedAt)} 确认`
+                    : undefined
+                }
+              >
+                {!scores.confirmedAt ? (
+                  <p>请先确认当前投标范围的招标解析结果。</p>
+                ) : scores.result?.manual ? (
+                  <p>
+                    技术评分要求已确认为「
+                    {ANALYSIS_STATE_META[scores.result.manual.state].label}」。
+                    {scores.result.manual.reason}
+                  </p>
+                ) : technical.length ? (
+                  <ScoreList items={technical} outline={outline} />
+                ) : (
+                  <p>已确认的结果仅含通用评分说明，没有可映射的评分项。</p>
+                )}
+              </Section>
+            </div>
+          )}
+          <EmptyState
+            icon={ListTree}
+            title="尚未生成目录"
+            description="确认招标解析后，按投标文件格式生成一级目录。"
+            actions={
+              <Button
+                variant="primary"
+                icon={Sparkles}
+                unavailable={notYet("M1-03-01")}
+              >
+                生成一级目录
+              </Button>
+            }
+            className={scores ? undefined : "h-full"}
+          />
+        </>
       ) : (
         <div className="@container min-h-full">
           <div className="grid gap-4 p-5 @5xl:grid-cols-[minmax(0,1fr)_19rem]">

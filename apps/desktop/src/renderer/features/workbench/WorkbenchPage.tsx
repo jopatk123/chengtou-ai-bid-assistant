@@ -52,6 +52,12 @@ export function WorkbenchPage({ projectId, step }: WorkbenchPageProps) {
   const available = stepsForMode(data.project.mode);
   const current =
     step && available.includes(step) ? step : data.project.lastStep;
+  const stepData =
+    current === "outline" &&
+    data.technicalScores &&
+    !data.technicalScores.confirmedAt
+      ? { ...data, scoreItems: [] }
+      : data;
   const goto = (next: StepKey, nodeId?: string) => {
     if (nodeId) useWorkbenchUi.getState().selectNode(nodeId);
     navigate({ name: "workbench", projectId, step: next });
@@ -59,7 +65,7 @@ export function WorkbenchPage({ projectId, step }: WorkbenchPageProps) {
 
   return (
     <WorkbenchLayout
-      data={data}
+      data={stepData}
       header={(panes) => (
         <ProjectHeader
           project={data.project}
@@ -77,7 +83,7 @@ export function WorkbenchPage({ projectId, step }: WorkbenchPageProps) {
       }
       onLocate={goto}
     >
-      <StepContent step={current} data={data} onLocate={goto} />
+      <StepContent step={current} data={stepData} onLocate={goto} />
     </WorkbenchLayout>
   );
 }
