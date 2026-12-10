@@ -270,6 +270,22 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
     await expect(
       page.locator('[data-ordinal="6"] tr[aria-current="true"]'),
     ).toContainText("每月底提交巡检报告。");
+    const selectBuyer = page
+      .getByRole("navigation", { name: "解析项" })
+      .getByRole("button", { name: /甲方信息/ });
+    await selectBuyer.click();
+    await page.getByRole("button", { name: "执行甲方信息解析" }).click();
+    await expect(
+      page.locator("dd").filter({ hasText: "测试管网中心" }),
+    ).toBeVisible();
+    await expect(
+      page.locator("dd").filter({ hasText: "采购联络员" }),
+    ).toBeVisible();
+    await expect(
+      page
+        .locator("dd")
+        .filter({ hasText: /代理联络员|00000002|甲标段测试单位/ }),
+    ).toHaveCount(0);
   } finally {
     await reopened.close();
   }
@@ -292,6 +308,15 @@ test("多标段须明确选择，可定位依据，重启后保留确认", async
     await expect(
       page.locator('[data-ordinal="6"] tr[aria-current="true"]'),
     ).toContainText("自开工通知之日起十二个月");
+    await page
+      .getByRole("navigation", { name: "解析项" })
+      .getByRole("button", { name: /甲方信息/ })
+      .click();
+    const phone = page.locator("dd").filter({ hasText: "010-00000001" });
+    await phone.getByRole("button", { name: /块 7 · 行 3/ }).click();
+    await expect(
+      page.locator('[data-ordinal="7"] tr[aria-current="true"]'),
+    ).toContainText("测试管网中心");
   } finally {
     await finalApp.close();
   }

@@ -1,3 +1,4 @@
+import { purchaser, runPurchaser } from "./purchaser";
 import { delivery, runDelivery } from "./delivery";
 import { technicalScores, runTechnicalScores } from "./technical-scores";
 import { projectInfo, runProjectInfo } from "./project-info";
@@ -66,6 +67,12 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle("project.confirmImport", (_, id: string, token: string) =>
     confirmRange(projects.projectFolder(id), token),
+  );
+  ipcMain.handle("analysis.purchaser", (_, id: string) =>
+    purchaser(projects.projectFolder(id)),
+  );
+  ipcMain.handle("analysis.runPurchaser", (_, id: string, version: number) =>
+    runPurchaser(projects.projectFolder(id), version),
   );
   ipcMain.handle("analysis.delivery", (_, id: string) =>
     delivery(projects.projectFolder(id)),

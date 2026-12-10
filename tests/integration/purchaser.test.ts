@@ -1,0 +1,63 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { expect, test } from "vitest";
+import { ProjectStore } from "../../apps/desktop/src/main/projects";
+import { importDocx } from "../../apps/desktop/src/main/project-sources";
+import { convertDocx } from "../../apps/desktop/src/main/source-conversion";
+import {
+  projectScopes,
+  confirmScope,
+} from "../../apps/desktop/src/main/bid-scopes";
+import {
+  confirmRange,
+  previewRange,
+} from "../../apps/desktop/src/main/working-range";
+import { purchaser, runPurchaser } from "../../apps/desktop/src/main/purchaser";
+
+test("甲方结果随锁定标段独立发布，重跑幂等，过期版本不能执行", async () => {
+  const root = mkdtempSync(join(tmpdir(), "bid-purchaser-"));
+  try {
+    const store = new ProjectStore(root),
+      p = store.create("采购人核对"),
+      folder = store.projectFolder(p.id);
+    expect(() => runPurchaser(folder, 1)).toThrow();
+    const { sourceId } = await importDocx(
+      folder,
+      resolve("resources/fixtures/lot-scores.docx"),
+    );
+    await convertDocx(folder, sourceId);
+    const options = projectScopes(folder);
+    const lock = (index: number) => {
+      confirmScope(folder, options.revision, options.candidates[index].id);
+      return confirmRange(folder, previewRange(folder).token);
+    };
+    const v1 = lock(1);
+    runPurchaser(folder, v1);
+    const initial = purchaser(folder);
+    expect(initial.result?.fields).toMatchObject([
+      {
+        label: "采购人",
+        value: "测试管网中心",
+        source: { fileId: sourceId, generation: 1, ordinal: 7, row: 3 },
+      },
+      { label: "联系人", value: "采购联络员", source: { row: 3 } },
+      { label: "联系电话", value: "010-00000001", source: { row: 3 } },
+    ]);
+    runPurchaser(folder, v1);
+    expect(purchaser(folder)).toEqual(initial);
+    const v2 = lock(0);
+    expect(store.open(p.id)?.steps.analysis).toBe("stale");
+    expect(() => runPurchaser(folder, v1)).toThrow();
+    expect(purchaser(folder)).toEqual({ ...initial, lockedVersion: v2 });
+    runPurchaser(folder, v2);
+    expect(purchaser(folder).result).toMatchObject({
+      version: 2,
+      fields: [
+        { label: "采购人", value: "甲标段测试单位", source: { ordinal: 1 } },
+      ],
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

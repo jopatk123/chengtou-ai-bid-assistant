@@ -42,7 +42,11 @@ export function AnalysisStep({
         lockedVersion: number | null;
         result: { version: number; scopeVersion: number } | null;
       };
-      method: "runProjectInfo" | "runTechnicalScores" | "runDelivery";
+      method:
+        | "runProjectInfo"
+        | "runTechnicalScores"
+        | "runDelivery"
+        | "runPurchaser";
       description: string;
       button: string;
     }
@@ -63,6 +67,15 @@ export function AnalysisStep({
         method: "runTechnicalScores",
         description: "本地按技术评分表逐行提取，出处保留表格行号。",
         button: "执行技术评分解析",
+      },
+    ],
+    [
+      "partAInfo",
+      {
+        state: data.purchaser,
+        method: "runPurchaser",
+        description: "按原文角色归属提取采购人名称、联系人和电话。",
+        button: "执行甲方信息解析",
       },
     ],
     [

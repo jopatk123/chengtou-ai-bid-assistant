@@ -25,10 +25,11 @@ const localSource: UiDataSource = {
   async getWorkbench(id) {
     const project = await window.projects.open(id);
     if (!project) return null;
-    const [info, technical, delivery] = await Promise.all([
+    const [info, technical, delivery, purchaser] = await Promise.all([
       window.projects.projectInfo(id),
       window.projects.technicalScores(id),
       window.projects.delivery(id),
+      window.projects.purchaser(id),
     ]);
     const scores = technical.result;
     const items =
@@ -62,6 +63,7 @@ const localSource: UiDataSource = {
       projectInfo: info,
       technicalScores: technical,
       delivery,
+      purchaser,
       analysis: [
         {
           key: "projectInfo",
@@ -100,6 +102,22 @@ const localSource: UiDataSource = {
                     },
                   })),
                 }
+              : undefined,
+        },
+        {
+          key: "partAInfo",
+          title: "甲方信息",
+          group: "project",
+          required: true,
+          state: purchaser.result
+            ? purchaser.result.error
+              ? "failed"
+              : "found"
+            : "not_run",
+          error: purchaser.result?.error,
+          body:
+            purchaser.result && !purchaser.result.error
+              ? { kind: "fields", fields: purchaser.result.fields }
               : undefined,
         },
         {
