@@ -53,6 +53,13 @@ test.each([
   ["syntax", 1, "| 工序 | 负责人 |"],
   ["syntax", 1, "附图 ![描述](asset.png)"],
   ["syntax", 1, "[外部链接](https://example.test)"],
+  ["syntax", 2, "正文\n![图](a.png)"],
+  ["syntax", 2, "![图](a.png)\n正文"],
+  ["syntax", 1, "![图 *说明*](a.png)"],
+  ["syntax", 1, '![图](a.png "标题")'],
+  ["syntax", 1, "![图](<a.png>)"],
+  ["syntax", 1, "![图]()"],
+  ["syntax", 1, "![图](a.png) 尾部说明"],
   ["syntax", 1, "操作 **未闭合"],
   ["syntax", 1, "***不支持嵌套***"],
   ["syntax", 1, "这是 _不支持的强调_"],
@@ -84,6 +91,34 @@ test("章节前缀必须可用于稳定、安全的块 ID", () => {
     });
   }
   expect(convertSectionMarkdown("正文", "a".repeat(48)).ok).toBe(true);
+});
+
+test("独占一行的图片引用降级为占位段落，转换后仍通过独立校验", () => {
+  const input = [
+    "正文段落。",
+    "",
+    "![巡检路线图](assets/route.png)",
+    "",
+    "![](assets/blank.png)",
+    "",
+    "- 归档",
+  ].join("\n");
+  const result = convertSectionMarkdown(input, "fig");
+  expect(result).toEqual({
+    ok: true,
+    html: [
+      '<!-- yibiao:block -->\n<p id="fig-b1">正文段落。</p>',
+      '<!-- yibiao:block -->\n<p id="fig-b2">【配图占位：巡检路线图】</p>',
+      '<!-- yibiao:block -->\n<p id="fig-b3">【配图占位】</p>',
+      '<!-- yibiao:block -->\n<ul id="fig-b4"><li>归档</li></ul>',
+    ].join("\n\n"),
+  });
+  if (!result.ok) return;
+  expect(validateSectionHtml(result.html)).toMatchObject({
+    ok: true,
+    blocks: [{ kind: "p" }, { kind: "p" }, { kind: "p" }, { kind: "ul" }],
+  });
+  expect(convertSectionMarkdown(input, "fig")).toEqual(result);
 });
 
 const tableLines = [

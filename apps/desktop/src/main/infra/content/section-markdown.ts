@@ -25,12 +25,23 @@ const blockSyntax = /^(?:#{1,6}(?:[ \t]|$)|>|[-=]+$|(?:[-*_][ \t]*){3,}$)/;
 const otherListSyntax = /^(?:[0-9]+[.)](?:[ \t]|$)|[-+*]$)/;
 const otherInlineSyntax =
   /[\x60[\]\\|*]|~~|<(?=[!?/A-Za-z])|&(?:#[xX][0-9a-fA-F]+|#[0-9]+|[A-Za-z][A-Za-z0-9]+);|(?:^|[^\p{L}\p{N}])_+\S|\S_+(?=$|[^\p{L}\p{N}])/u;
+/** 独占一行的图片引用；正文子集没有配图区块，降级成占位段落。 */
+const imageReference = /^!\[([^\][]*)\]\(([^()\s<>"']+)\)$/;
+const unsupportedAlt = /[\x60[\]\\|*_~<>&]/;
 
 function escapeText(text: string): string {
   return text
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
+}
+
+function plainText(text: string): string | null {
+  if (unsupportedAlt.test(text)) return null;
+  for (const char of text) {
+    if (!isDocumentCharacter(char.codePointAt(0)!)) return null;
+  }
+  return escapeText(text);
 }
 
 function inlineHtml(text: string): string | null {
@@ -102,6 +113,25 @@ export function convertSectionMarkdown(
       if (!table.ok) return fail("syntax", table.line, table.message);
       blocks.push({ kind: "table", html: table.html });
       index = table.next - 1;
+      continue;
+    }
+    const image = imageReference.exec(text);
+    if (image) {
+      if (current) return fail("syntax", line, "图片占位前须留空行。");
+      const following = lines[index + 1];
+      if (following !== undefined && /[^ \t]/.test(following))
+        return fail("syntax", line + 1, "图片占位后须留空行。");
+      const alt = plainText(image[1]);
+      if (alt === null) return fail("syntax", line, "图片说明只能包含纯文字。");
+      blocks.push({
+        kind: "p",
+        lines: [
+          {
+            html: alt ? "【配图占位：" + alt + "】" : "【配图占位】",
+            hardBreak: false,
+          },
+        ],
+      });
       continue;
     }
     if (/^[ \t]/.test(text) || blockSyntax.test(text))
