@@ -29,21 +29,23 @@ export type SaveTextModelResult =
     }
   | { status: "changed" | "invalid" | "unreadable" | "write_failed" };
 
+export type TextModelFailure =
+  | "invalid_configuration"
+  | "cancelled"
+  | "timeout"
+  | "network"
+  | "http"
+  | "response_limit"
+  | "invalid_response"
+  | "incomplete";
+
 export type TextModelTestResult =
   | { status: "ready"; elapsedMs: number }
   | { status: "unavailable" | "changed" }
   | {
       status: "failed";
       elapsedMs: number;
-      reason:
-        | "invalid_configuration"
-        | "cancelled"
-        | "timeout"
-        | "network"
-        | "http"
-        | "response_limit"
-        | "invalid_response"
-        | "incomplete";
+      reason: TextModelFailure;
       httpStatus?: number;
     };
 

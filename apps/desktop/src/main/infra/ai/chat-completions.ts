@@ -1,3 +1,5 @@
+import type { TextModelFailure } from "@chengtou/contracts";
+
 export type TextModel = {
   baseUrl: string;
   apiKey: string;
@@ -13,19 +15,9 @@ type Message = {
 
 type Usage = { inputTokens: number; outputTokens: number };
 
-type Failure =
-  | "invalid_configuration"
-  | "cancelled"
-  | "timeout"
-  | "network"
-  | "http"
-  | "response_limit"
-  | "invalid_response"
-  | "incomplete";
-
 type Completion =
   | { ok: true; content: string; usage?: Usage }
-  | { ok: false; reason: Failure; httpStatus?: number; usage?: Usage };
+  | { ok: false; reason: TextModelFailure; httpStatus?: number; usage?: Usage };
 
 const responseLimit = 1024 * 1024;
 

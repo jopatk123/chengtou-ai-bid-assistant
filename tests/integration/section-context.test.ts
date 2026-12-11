@@ -1,3 +1,11 @@
+import {
+  finishModelRun,
+  type ModelRunFinish,
+  insertModelRun,
+  interruptAbandonedModelRuns,
+  latestModelCandidate,
+  readModelRun,
+} from "../../apps/desktop/src/main/modules/writing/section-model-runs";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -231,7 +239,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     const old = new DatabaseSync(join(folder, "project.db"));
     try {
       old.exec(
-        "DROP TABLE section_offline_candidate; DROP TABLE section_writing_plan; PRAGMA user_version=19",
+        "DROP TABLE section_model_run; DROP TABLE section_offline_candidate; DROP TABLE section_writing_plan; PRAGMA user_version=19",
       );
     } finally {
       old.close();
@@ -517,7 +525,9 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     ).resolves.toEqual({ status: "input_changed" });
     const v20 = new DatabaseSync(join(folder, "project.db"));
     try {
-      v20.exec("DROP TABLE section_offline_candidate; PRAGMA user_version=20");
+      v20.exec(
+        "DROP TABLE section_model_run; DROP TABLE section_offline_candidate; PRAGMA user_version=20",
+      );
     } finally {
       v20.close();
     }
@@ -694,7 +704,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     });
     try {
       expect(history.prepare("PRAGMA user_version").get()).toMatchObject({
-        user_version: 21,
+        user_version: 22,
       });
       const versions = history
         .prepare(
@@ -713,6 +723,79 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       );
     } finally {
       history.close();
+    }
+
+    const journal = new DatabaseSync(join(folder, "project.db"));
+    try {
+      journal.exec("DROP TABLE section_model_run; PRAGMA user_version=21");
+      store.open(id);
+      journal.exec("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+      const now = Date.now();
+      const run = {
+        id: "orphaned",
+        chapterId: a.id,
+        planId: newPlan.id,
+        inputKey: reviewedInput.inputKey,
+        requestKey: "request-hash",
+        workerId: "prior-worker",
+        workerPid: process.pid,
+        expiresAt: now - 1,
+        startedAt: new Date(now - 1000).toISOString(),
+        model: "synthetic-model",
+        requestJson: "{}",
+      };
+      expect(insertModelRun(journal, run)).toBe(true);
+      expect(insertModelRun(journal, { ...run, id: "duplicate" })).toBe(false);
+      interruptAbandonedModelRuns(journal, a.id, "new-worker", now);
+      expect(readModelRun(journal, a.id, run.id)).toMatchObject({
+        status: "interrupted",
+      });
+      const current = {
+        ...run,
+        id: "accepted",
+        workerId: "new-worker",
+        expiresAt: now + 1000,
+      };
+      expect(insertModelRun(journal, current)).toBe(true);
+      const completed: ModelRunFinish = {
+        status: "completed",
+        finishedAt: new Date(now).toISOString(),
+        usage: { inputTokens: 8, outputTokens: 9 },
+        body: {
+          markdown: "核对完成",
+          html: htmlFor("chapter-b1"),
+          citations: [],
+        },
+      };
+      expect(finishModelRun(journal, current.id, run.workerId, completed)).toBe(
+        false,
+      );
+      expect(
+        finishModelRun(journal, current.id, current.workerId, completed),
+      ).toBe(true);
+      expect(
+        finishModelRun(journal, current.id, current.workerId, completed),
+      ).toBe(false);
+      journal.exec("COMMIT");
+    } finally {
+      journal.close();
+    }
+    const reopenedJournal = new DatabaseSync(join(folder, "project.db"), {
+      readOnly: true,
+    });
+    try {
+      expect(latestModelCandidate(reopenedJournal, a.id)).toMatchObject({
+        id: "accepted",
+        inputKey: reviewedInput.inputKey,
+        body: { markdown: "核对完成" },
+      });
+      expect(readModelRun(reopenedJournal, a.id, "accepted")).toMatchObject({
+        status: "completed",
+        inputTokens: 8,
+        outputTokens: 9,
+      });
+    } finally {
+      reopenedJournal.close();
     }
 
     runAnalysis(folder, "techRequirements", scopeVersion, () => ({

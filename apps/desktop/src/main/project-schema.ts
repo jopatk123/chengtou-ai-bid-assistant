@@ -2,7 +2,7 @@ import type { SourceBlock } from "@chengtou/contracts";
 import { headingCandidates, recordScopeCandidates } from "./bid-scopes";
 import type { DatabaseSync } from "node:sqlite";
 
-export const PROJECT_SCHEMA_VERSION = 21;
+export const PROJECT_SCHEMA_VERSION = 22;
 
 export function migrateProject(db: DatabaseSync) {
   db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
@@ -246,6 +246,35 @@ export function migrateProject(db: DatabaseSync) {
       );
       CREATE INDEX section_offline_candidate_latest
         ON section_offline_candidate(chapter_id,sequence DESC);
+      PRAGMA user_version=21;`);
+    }
+    if (typeof version === "number" && version >= 1 && version <= 21) {
+      db.exec(`CREATE TABLE section_model_run (
+        sequence INTEGER PRIMARY KEY,
+        id TEXT NOT NULL UNIQUE,
+        chapter_id TEXT NOT NULL,
+        plan_id TEXT NOT NULL REFERENCES section_writing_plan(id),
+        input_key TEXT NOT NULL,
+        request_key TEXT NOT NULL,
+        worker_id TEXT NOT NULL,
+        worker_pid INTEGER NOT NULL CHECK (worker_pid > 0),
+        expires_at INTEGER NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('running','completed','failed','cancelled','interrupted','input_changed')),
+        model TEXT NOT NULL,
+        request_json TEXT NOT NULL,
+        started_at TEXT NOT NULL,
+        finished_at TEXT,
+        elapsed_ms INTEGER,
+        input_tokens INTEGER,
+        output_tokens INTEGER,
+        failure_json TEXT,
+        response_text TEXT,
+        body_json TEXT,
+        CHECK ((status='completed') = (body_json IS NOT NULL)),
+        CHECK ((status='running') = (finished_at IS NULL))
+      );
+      CREATE INDEX section_model_run_latest ON section_model_run(chapter_id,sequence DESC);
+      CREATE UNIQUE INDEX section_model_run_active ON section_model_run(chapter_id) WHERE status='running';
       PRAGMA user_version=${PROJECT_SCHEMA_VERSION};`);
     } else if (version !== PROJECT_SCHEMA_VERSION) {
       throw new Error("项目数据库版本不受支持");
