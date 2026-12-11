@@ -18,6 +18,7 @@ import {
   replaceProjectAsset,
   storeAssetBytes,
 } from "../../apps/desktop/src/main/modules/writing/assets";
+import { PROJECT_SCHEMA_VERSION } from "../../apps/desktop/src/main/project-schema";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 
 let root: string;
@@ -70,7 +71,7 @@ test("新项目库带资源表，待生成资源落盘后记下格式、尺寸�
   const version = withProject(
     (db) => db.prepare("PRAGMA user_version").get()?.user_version,
   );
-  expect(version).toBe(40);
+  expect(version).toBe(PROJECT_SCHEMA_VERSION);
 
   const asset = pending({
     nodeId: "chapter-1",

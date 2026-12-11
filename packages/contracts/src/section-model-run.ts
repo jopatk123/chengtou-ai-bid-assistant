@@ -1,4 +1,5 @@
 import type { SectionBodyBlock } from "./section-body-blocks";
+import type { ModelRunStatus } from "./model-run";
 import type { ServicePeriodFact } from "./project-facts";
 import type { TextModelFailure } from "./text-model-settings";
 
@@ -31,13 +32,7 @@ export type SectionModelRunFailure =
     }
   | { phase: "output"; reason: "markup"; line: number };
 
-export type SectionModelRunStatus =
-  | "running"
-  | "completed"
-  | "failed"
-  | "cancelled"
-  | "interrupted"
-  | "input_changed";
+export type SectionModelRunStatus = ModelRunStatus;
 
 export interface SectionModelRunSummary {
   id: string;

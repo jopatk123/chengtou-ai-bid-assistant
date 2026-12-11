@@ -62,6 +62,7 @@ import {
   replaceProjectAsset,
 } from "./modules/writing/assets";
 import { AssetGenerationRunner } from "./modules/writing/asset-generation";
+import { AssetImageRunner } from "./modules/writing/asset-image-runner";
 import {
   closeMermaidRenderer,
   renderMermaid,
@@ -331,6 +332,32 @@ app.whenReady().then(async () => {
   ipcMain.handle("asset.generate", (_, id: string, assetId: unknown) =>
     assetGeneration.generate(projects.projectFolder(id), assetId),
   );
+  const assetImages = new AssetImageRunner(imageModelSettings);
+  ipcMain.handle(
+    "asset.regenerate",
+    (_, id: string, assetId: unknown, request: unknown) =>
+      assetImages.regenerate(projects.projectFolder(id), assetId, request),
+  );
+  ipcMain.handle(
+    "asset.cancelImageGeneration",
+    (_, id: string, runId: unknown) =>
+      assetImages.cancel(projects.projectFolder(id), runId),
+  );
+  ipcMain.handle("asset.listImageTasks", (_, id?: string) => {
+    if (id !== undefined)
+      return assetImages.list(projects.projectFolder(id), id);
+    return projects
+      .listProjectIds()
+      .flatMap((id) => {
+        try {
+          return assetImages.list(projects.projectFolder(id), id);
+        } catch {
+          console.warn("无法读取项目的图片生成任务", id);
+          return [];
+        }
+      })
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  });
   ipcMain.handle(
     "asset.replace",
     async (event, id: string, assetId: unknown) => {

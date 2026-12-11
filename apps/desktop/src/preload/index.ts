@@ -32,6 +32,11 @@ const projects: ProjectBridge = {
   listAssets: (id, filter) => ipcRenderer.invoke("asset.list", id, filter),
   generateAsset: (id, assetId) =>
     ipcRenderer.invoke("asset.generate", id, assetId),
+  regenerateAsset: (id, assetId, request) =>
+    ipcRenderer.invoke("asset.regenerate", id, assetId, request),
+  cancelAssetImage: (id, runId) =>
+    ipcRenderer.invoke("asset.cancelImageGeneration", id, runId),
+  listAssetImageTasks: (id) => ipcRenderer.invoke("asset.listImageTasks", id),
   replaceAsset: (id, assetId) =>
     ipcRenderer.invoke("asset.replace", id, assetId),
   deleteAsset: (id, assetId) => ipcRenderer.invoke("asset.delete", id, assetId),

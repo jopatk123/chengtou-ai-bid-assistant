@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { interruptRunningReviewRuns } from "./modules/outline/outline-review-ai-runs";
 import { interruptRunningDraftRuns } from "./modules/facts/fact-draft-runs";
 import { interruptRunningConsistencyRuns } from "./modules/writing/consistency-model-runs";
+import { interruptRunningImageRuns } from "./modules/writing/asset-image-runs";
 import { interruptRunningConflictRuns } from "./modules/ingest/conflict-model-runs";
 import { recoverBatches } from "./modules/writing/section-batch-store";
 import { interruptRunningModelRuns } from "./modules/writing/section-model-runs";
@@ -84,6 +85,7 @@ export function reassignProjectIdentity(
       interruptRunningDraftRuns(db, at);
       interruptRunningConsistencyRuns(db, at);
       interruptRunningConflictRuns(db, at);
+      interruptRunningImageRuns(db, at);
       recoverBatches(db, new Set(), at);
       writeManifest(folder, id, name, String(row.mode));
       db.exec("COMMIT");

@@ -38,6 +38,23 @@ function readAsset(folder: string, assetId: string): ProjectAsset | null {
   }
 }
 
+/**
+ * 生成失败不破坏已有内容：已有图片的资源保留原图，其余记下原因并清掉文件。
+ * 资源已不存在时返回 `null`。调用方负责提交事务。
+ */
+export function failAssetGeneration(
+  db: DatabaseSync,
+  folder: string,
+  assetId: string,
+  reason: string,
+): ProjectAsset | null {
+  const current = readProjectAssetFromDatabase(db, assetId);
+  if (!current) return null;
+  return current.status === "ready"
+    ? current
+    : failAsset(db, folder, assetId, reason);
+}
+
 /** 按资源记录里的提示词生成图片内容（FR-WRT-13、FR-WRT-14）。 */
 export class AssetGenerationRunner {
   private readonly active = new Set<string>();
@@ -90,22 +107,16 @@ export class AssetGenerationRunner {
     }));
   }
 
-  /** 失败不破坏已有内容：已有图片的资源保留原图，其余记下原因并清掉文件。 */
   private fail(
     folder: string,
     assetId: string,
     reason: string,
   ): GenerateAssetResult {
     return withProject(folder, (db) => {
-      const current = readProjectAssetFromDatabase(db, assetId);
-      if (!current) return { status: "not_found" };
-      if (current.status === "ready")
-        return { status: "failed", asset: current, reason };
-      return {
-        status: "failed",
-        asset: failAsset(db, folder, assetId, reason),
-        reason,
-      };
+      const asset = failAssetGeneration(db, folder, assetId, reason);
+      return asset
+        ? { status: "failed", asset, reason }
+        : { status: "not_found" };
     });
   }
 }

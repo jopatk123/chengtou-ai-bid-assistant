@@ -65,6 +65,15 @@ export function imageEndpoint(model: ImageModel): URL | undefined {
   return endpoint(model.baseUrl);
 }
 
+function downloadTimeout(model: ImageModel): number {
+  return Math.min(model.timeoutMs, DOWNLOAD_TIMEOUT_MS);
+}
+
+/** 一次生成可能持续的最长时间：生图请求超时加下载限时。 */
+export function imageGenerationDurationMs(model: ImageModel): number {
+  return model.timeoutMs + downloadTimeout(model);
+}
+
 function reservedIPv4(host: string): boolean {
   const [a, b] = host.split(".").map(Number);
   return (
@@ -254,9 +263,7 @@ export async function generateImage(
 
     phase = "download";
     if (!downloadAllowed(reply.url, url)) return failed("blocked_url");
-    deadline = AbortSignal.timeout(
-      Math.min(model.timeoutMs, DOWNLOAD_TIMEOUT_MS),
-    );
+    deadline = AbortSignal.timeout(downloadTimeout(model));
     combined = signal ? AbortSignal.any([signal, deadline]) : deadline;
     const download = await request(reply.url, {
       redirect: "manual",

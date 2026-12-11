@@ -23,6 +23,7 @@ import {
   type ReplaceAssetResult,
 } from "@chengtou/contracts";
 import { readImageInfo } from "../../infra/files/image-info";
+import { deleteImageRunsForAsset } from "./asset-image-runs";
 import { countAssetReferences } from "./asset-references";
 import { snapshotLocksAssetFile } from "./asset-snapshot-lock";
 
@@ -191,6 +192,13 @@ export function createPendingAsset(
   return mustRead(db, id);
 }
 
+/** 落盘后的资源：按表约束，此时状态为就绪，必有文件和内容指纹。 */
+export type StoredAsset = ProjectAsset & {
+  status: "ready";
+  filePath: string;
+  sha256: string;
+};
+
 /**
  * 落盘资源内容并记下格式、尺寸和内容指纹；格式按文件头识别，识别不出时保留原字节。
  * `generationMode` 记下这版内容的来源（本地渲染、图像模型），省略时沿用原值。
@@ -202,7 +210,7 @@ export function storeAssetBytes(
   assetId: string,
   bytes: Uint8Array,
   generationMode?: string,
-): ProjectAsset {
+): StoredAsset {
   const current = mustRead(db, assetId);
   if (bytes.length > MAX_ASSET_BYTES)
     throw new Error("图片超过 20 MB，无法作为项目资源。");
@@ -233,7 +241,7 @@ export function storeAssetBytes(
   );
   if (current.filePath && current.filePath !== relative)
     releaseAssetFile(db, folder, current.filePath);
-  return mustRead(db, current.id);
+  return mustRead(db, current.id) as StoredAsset;
 }
 
 /** 清掉内容记录时的列：状态与内容必须同一条语句改，表约束要求「有文件」与「已就绪」同时成立。 */
@@ -366,6 +374,8 @@ function deleteAssetRecord(
       db.exec("COMMIT");
       return { status: "referenced", references };
     }
+    // 生成记录随资源一起清理，不留指向已删资源的记录。
+    deleteImageRunsForAsset(db, current.id);
     db.prepare("DELETE FROM asset WHERE id=?").run(current.id);
     db.prepare("UPDATE project SET updated_at=?").run(new Date().toISOString());
     // 锁定状态与删除同事务判定；文件等提交后再动。
