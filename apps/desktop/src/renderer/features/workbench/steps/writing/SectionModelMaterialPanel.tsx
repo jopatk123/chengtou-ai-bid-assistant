@@ -57,7 +57,7 @@ export function SectionModelMaterialPanel({
   return (
     <Section
       title="拟发送材料"
-      description="仅在本机核对本章将使用的内容，不调用模型，也不发送材料。"
+      description="查看本章拟发送的内容。确认服务地址和模型后可发送。"
       actions={
         <Button
           size="sm"
@@ -126,7 +126,7 @@ function MaterialDetails({ result }: { result: Ready }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge tone="neutral">本机预览 · 未发送</Badge>
+        <Badge tone="neutral">本机材料预览</Badge>
         <p className="min-w-0 break-words text-sm font-medium text-fg">
           {chapterTitle}
         </p>

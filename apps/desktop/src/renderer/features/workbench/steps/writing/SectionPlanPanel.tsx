@@ -11,9 +11,7 @@ import { Button } from "../../../../components/Button";
 import { Dialog } from "../../../../components/Dialog";
 import { Section } from "../../../../components/Panel";
 import { formatDateTime } from "../../../../lib/format";
-import { offlineRehearsalKey } from "../../../../queries/offlineRehearsal";
 import { sectionPlanOptions } from "../../../../queries/sectionPlan";
-import { sectionModelMaterialKey } from "../../../../queries/sectionModelMaterial";
 
 type Ready = Extract<SectionWritingPlanState["review"], { status: "ready" }>;
 type Session = {
@@ -54,7 +52,6 @@ export function SectionPlanPanel({
     outlineConfirmationId,
   );
   const query = useQuery(options);
-  const { queryKey } = options;
   const data = query.data;
   const saved = data?.saved;
   const pending = refreshingOutline || query.isFetching || query.isPending;
@@ -166,17 +163,15 @@ export function SectionPlanPanel({
           }
           refresh={() =>
             Promise.all([
-              client.invalidateQueries({ queryKey }),
               client.invalidateQueries({
-                queryKey: offlineRehearsalKey(projectId, chapterId),
+                queryKey: ["sectionDraft", projectId, chapterId],
               }),
               client.invalidateQueries({
-                queryKey: sectionModelMaterialKey(projectId, chapterId),
+                queryKey: ["localDraftExport", projectId],
               }),
+              client.invalidateQueries({ queryKey: ["workbench", projectId] }),
+              client.invalidateQueries({ queryKey: ["projects"] }),
             ])
-          }
-          refreshProjects={() =>
-            client.invalidateQueries({ queryKey: ["projects"] })
           }
           close={() => setSession(undefined)}
         />
@@ -191,7 +186,6 @@ function PlanEditor({
   outdated,
   save,
   refresh,
-  refreshProjects,
   close,
 }: {
   session: Session;
@@ -199,7 +193,6 @@ function PlanEditor({
   outdated: boolean;
   save: (request: SaveSectionPlanRequest) => Promise<unknown>;
   refresh: () => Promise<unknown>;
-  refreshProjects: () => Promise<unknown>;
   close: () => void;
 }) {
   const { initial, suggestion, basisKey, expectedPlanId } = session;
@@ -209,7 +202,7 @@ function PlanEditor({
   const mutation = useMutation({
     mutationFn: save,
     onSuccess: async () => {
-      await Promise.all([refresh(), refreshProjects()]);
+      await refresh();
       close();
     },
     onError: () => {

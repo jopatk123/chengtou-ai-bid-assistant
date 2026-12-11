@@ -756,7 +756,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(planEditor).toHaveCount(0);
     await expect(plan).toContainText("写作计划已保存");
     await expect(plan).toContainText("880 字");
-    await expect(materialPanel).toContainText("本机预览 · 未发送");
+    await expect(materialPanel).toContainText("本机材料预览");
     await expect(materialPanel).toContainText("按应急响应级别安排联络和复盘。");
     const previewExcerpts = materialPanel.getByRole("list", {
       name: "拟发送原文摘录",
@@ -1020,11 +1020,24 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       adopted.getByRole("table", { name: "复盘记录" }),
     ).toContainText("核对现场记录");
     await expect(materialPanel).toContainText("模型候选：核对巡检记录");
+    await materialPanel.getByRole("button", { name: "收起材料" }).click();
+    await plan
+      .getByRole("button", { name: "编辑写作计划", exact: true })
+      .click();
+    await planEditor.getByLabel("目标字数").fill("900");
+    await planEditor.getByRole("button", { name: "保存写作计划" }).click();
+    await expect(adopted).toContainText("已采用正文待复核");
+    await expect(adopted.getByRole("button", { name: "编辑正文" })).toHaveCount(
+      0,
+    );
     await candidate.getByRole("button", { name: "采用此候选" }).click();
     await expect(adopted).toContainText(
       "本项目服务期限：自开工通知之日起十二个月",
     );
-    await materialPanel.getByRole("button", { name: "收起材料" }).click();
+    await rehearsal.getByRole("button", { name: "重新演练" }).click();
+    await expect(rehearsal.getByLabel("离线候选预览")).toContainText(
+      "计划篇幅：900 字。",
+    );
     await adopted.getByRole("button", { name: "编辑正文" }).click();
     const editor = page.getByRole("dialog", { name: "编辑已采用正文" });
     const body = editor.getByRole("textbox", { name: "章节正文" });
@@ -1047,7 +1060,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(adopted.getByText("原草稿依据")).toBeVisible();
     await expect(adopted.getByText("按月检查执行记录。")).toBeVisible();
     await expect(bodyLength).toContainText("正文 29 字");
-    await expect(bodyLength).toContainText("计划 880 字");
+    await expect(bodyLength).toContainText("计划 900 字");
     await expect(
       candidate.getByText("本项目服务期限：自开工通知之日起十二个月"),
     ).toBeVisible();
@@ -1246,7 +1259,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       has: page.getByRole("heading", { name: "本章写作计划", exact: true }),
     });
     await expect(reopenedPlan).toContainText("按应急响应级别安排联络和复盘。");
-    await expect(reopenedPlan).toContainText("880 字");
+    await expect(reopenedPlan).toContainText("900 字");
     const reopenedMaterials = page.locator("section").filter({
       has: page.getByRole("heading", { name: "拟发送材料", exact: true }),
     });
@@ -1260,7 +1273,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       has: page.getByRole("heading", { name: "单节离线演练", exact: true }),
     });
     await expect(reopenedRehearsal).toContainText("离线候选已保存");
-    await expect(reopenedRehearsal).toContainText("计划篇幅：880 字。");
+    await expect(reopenedRehearsal).toContainText("计划篇幅：900 字。");
     await reopenedPlan
       .getByRole("button", { name: "编辑写作计划", exact: true })
       .click();
@@ -1277,7 +1290,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(page.getByText("人工修订", { exact: true })).toBeVisible();
     const reopenedLength = page.getByRole("group", { name: "正文字数" });
     await expect(reopenedLength).toContainText("正文 29 字");
-    await expect(reopenedLength).toContainText("计划 880 字");
+    await expect(reopenedLength).toContainText("计划 900 字");
     await expect(page.getByText("按月检查执行记录。")).toBeVisible();
     const exportPage = factFlow.getByRole("button", { name: /复核与导出/ });
     await exportPage.click();
@@ -1394,7 +1407,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(reopenedPlanEditor.getByLabel("写作重点")).toHaveValue(
       "按应急响应级别安排联络和复盘。",
     );
-    await expect(reopenedPlanEditor.getByLabel("目标字数")).toHaveValue("880");
+    await expect(reopenedPlanEditor.getByLabel("目标字数")).toHaveValue("900");
     await expect(reopenedPlanEditor.getByLabel("计划使用表格")).toBeChecked();
     await reopenedPlanEditor.getByText("查看本地建议").click();
     await expect(reopenedPlanEditor).toContainText("本章暂无适用评分映射");
