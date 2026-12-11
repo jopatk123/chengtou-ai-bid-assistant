@@ -1,4 +1,8 @@
 import { createHash } from "node:crypto";
+import type {
+  SectionModelMaterialData,
+  SectionModelMaterialReview,
+} from "@chengtou/contracts";
 import {
   readSectionGenerationInput,
   type SectionGenerationInput,
@@ -21,6 +25,7 @@ export type SectionModelMaterial =
       reviewKey: string;
       /** Plain JSON data, never trusted instructions. Not a signed approval. */
       materialJson: string;
+      data: SectionModelMaterialData;
       materialBytes: number;
       /** Stays local; never serialize the entire review object to a provider. */
       sources: { id: string; source: Source }[];
@@ -71,14 +76,15 @@ export function prepareSectionModelMaterial(
 
   // Explicit allowlist: don't serialize general analysis, project metadata,
   // business records, private locators, or unimplemented table/image intents.
-  const materialJson = JSON.stringify({
+  const data: SectionModelMaterialData = {
     version: materialVersion,
     chapterTitle: evidence.chapter.title,
     plan: { focus: plan.fields.focus, targetWords: plan.fields.targetWords },
     servicePeriod: { value: servicePeriod.value, sourceId: periodId },
     criteria,
     excerpts: dataExcerpts,
-  });
+  };
+  const materialJson = JSON.stringify(data);
   const materialBytes = Buffer.byteLength(materialJson, "utf8");
   if (materialBytes > maxMaterialBytes) return { status: "material_limit" };
 
@@ -86,6 +92,7 @@ export function prepareSectionModelMaterial(
     status: "ready",
     inputKey,
     materialJson,
+    data,
     materialBytes,
     reviewKey: createHash("sha256")
       .update(JSON.stringify([materialVersion, inputKey, materialJson]))
@@ -102,4 +109,20 @@ export function readSectionModelMaterial(
   return prepareSectionModelMaterial(
     readSectionGenerationInput(folder, chapterId),
   );
+}
+
+/** Renderer view of the same projected values, without transport or digests. */
+export function readSectionModelMaterialReview(
+  folder: string,
+  chapterId: string,
+): SectionModelMaterialReview {
+  const material = readSectionModelMaterial(folder, chapterId);
+  if (material.status !== "ready")
+    return { status: "blocked", reason: material.status };
+  return {
+    status: "ready",
+    data: material.data,
+    materialBytes: material.materialBytes,
+    sources: material.sources,
+  };
 }

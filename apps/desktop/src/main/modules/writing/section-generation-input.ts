@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type {
+  SectionGenerationBlocker,
   SectionPlanInput,
   SectionWritingContext,
   WorkingCopy,
@@ -14,17 +15,9 @@ import {
 } from "./section-source-excerpts";
 
 type Evidence = Extract<SectionWritingContext, { status: "ready" }>;
-type UnavailableEvidence = Exclude<SectionWritingContext, { status: "ready" }>;
 
 export type SectionGenerationInput =
-  | UnavailableEvidence
-  | {
-      status:
-        | "plan_required"
-        | "plan_stale"
-        | "source_excerpt_unavailable"
-        | "source_excerpt_limit";
-    }
+  | { status: SectionGenerationBlocker }
   | {
       status: "ready";
       inputKey: string;

@@ -11,6 +11,7 @@ import {
   readOfflineRehearsal,
   runOfflineRehearsal,
 } from "./modules/writing/section-offline-rehearsal";
+import { readSectionModelMaterialReview } from "./modules/writing/section-model-material";
 import { readSectionWritingContext } from "./modules/writing/section-context";
 import {
   adoptSectionCandidate,
@@ -151,6 +152,11 @@ app.whenReady().then(async () => {
     "writing.readSectionContext",
     (_, id: string, chapterId: string) =>
       readSectionWritingContext(projects.projectFolder(id), chapterId),
+  );
+  ipcMain.handle(
+    "writing.readSectionModelMaterial",
+    (_, id: string, chapterId: string) =>
+      readSectionModelMaterialReview(projects.projectFolder(id), chapterId),
   );
   ipcMain.handle(
     "writing.readOfflineRehearsal",

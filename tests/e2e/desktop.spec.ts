@@ -586,6 +586,20 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       page.locator('[data-ordinal="6"] tr[aria-current="true"]'),
     ).toContainText("自开工通知之日起十二个月");
     await expect(rehearsal).toContainText("先保存本章写作计划");
+    const readProposedMaterial = () =>
+      page.evaluate(async () => {
+        const [project] = await window.projects.list();
+        const draft = await window.projects.readOutlineDraft(project.id);
+        const active = draft?.chapters.find(
+          (entry) => entry.title === "应急修复方案",
+        );
+        if (!active) throw new Error("样本应包含应急修复方案");
+        return window.projects.readSectionModelMaterial(project.id, active.id);
+      });
+    expect(await readProposedMaterial()).toEqual({
+      status: "blocked",
+      reason: "plan_required",
+    });
     await expect(plan).toContainText("本地建议 · 未保存");
     await plan.getByRole("button", { name: "拟定写作计划" }).click();
     const planEditor = page.getByRole("dialog", { name: "编辑本章写作计划" });
@@ -613,6 +627,41 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(planEditor).toHaveCount(0);
     await expect(plan).toContainText("写作计划已保存");
     await expect(plan).toContainText("880 字");
+    const proposed = await readProposedMaterial();
+    expect(Object.keys(proposed).sort()).toEqual([
+      "data",
+      "materialBytes",
+      "sources",
+      "status",
+    ]);
+    expect(proposed).toMatchObject({
+      status: "ready",
+      materialBytes: expect.any(Number),
+      data: {
+        chapterTitle: "应急修复方案",
+        plan: { focus: "按应急响应级别安排联络和复盘。", targetWords: 880 },
+        servicePeriod: {
+          value: "自开工通知之日起十二个月",
+          sourceId: "source-1",
+        },
+        criteria: [{ name: "管网维护方案", sourceId: "source-2" }],
+        excerpts: [
+          { id: "source-1", kind: "service_period", truncated: false },
+          {
+            id: "source-2",
+            kind: "technical_criterion",
+            text: "覆盖巡检和应急修复得 12.5 分。",
+          },
+        ],
+      },
+      sources: [
+        { id: "source-1", source: { ordinal: 6, row: 2 } },
+        { id: "source-2", source: { ordinal: 5, row: 2 } },
+      ],
+    });
+    expect(JSON.stringify(proposed)).not.toMatch(
+      /由评委分别打分|wantsTable|materialJson|requestJson|system|reviewKey/,
+    );
     await rehearsal.getByRole("button", { name: "运行离线演练" }).click();
     await expect(rehearsal).toContainText("离线候选已保存");
     await expect(rehearsal.getByLabel("离线候选预览")).toContainText(

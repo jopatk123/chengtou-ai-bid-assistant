@@ -22,7 +22,10 @@ import {
   readSectionModelPreview,
   reviewSectionModelPreview,
 } from "../../apps/desktop/src/main/modules/writing/section-model-preview";
-import { readSectionModelMaterial } from "../../apps/desktop/src/main/modules/writing/section-model-material";
+import {
+  readSectionModelMaterial,
+  readSectionModelMaterialReview,
+} from "../../apps/desktop/src/main/modules/writing/section-model-material";
 import { readSectionWritingContext } from "../../apps/desktop/src/main/modules/writing/section-context";
 import {
   readSectionWritingPlan,
@@ -323,6 +326,12 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     if (material.status !== "ready" || initialMaterial.status !== "ready")
       throw new Error("已保存计划应可准备材料");
     expect(material).toEqual(readMaterial());
+    expect(readSectionModelMaterialReview(folder, a.id)).toEqual({
+      status: "ready",
+      data: JSON.parse(material.materialJson),
+      materialBytes: material.materialBytes,
+      sources: material.sources,
+    });
     expect(material.reviewKey).not.toBe(initialMaterial.reviewKey);
     expect(material.materialBytes).toBe(
       Buffer.byteLength(material.materialJson),
@@ -632,6 +641,10 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     expect(revisedA.basisKey).not.toBe(first.basisKey);
     expect(readInput()).toEqual({ status: "plan_stale" });
     expect(readMaterial()).toEqual({ status: "plan_stale" });
+    expect(readSectionModelMaterialReview(folder, a.id)).toEqual({
+      status: "blocked",
+      reason: "plan_stale",
+    });
     const reviewedPlan = readPlan();
     expect(reviewedPlan).toMatchObject({
       saved: savedSecond,

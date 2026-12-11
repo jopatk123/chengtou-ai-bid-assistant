@@ -16,6 +16,8 @@ const projects: ProjectBridge = {
     ipcRenderer.invoke("export.revealDraft", id, snapshotId),
   readSectionContext: (id, chapterId) =>
     ipcRenderer.invoke("writing.readSectionContext", id, chapterId),
+  readSectionModelMaterial: (id, chapterId) =>
+    ipcRenderer.invoke("writing.readSectionModelMaterial", id, chapterId),
   readOfflineRehearsal: (id, chapterId) =>
     ipcRenderer.invoke("writing.readOfflineRehearsal", id, chapterId),
   runOfflineRehearsal: (id, chapterId, request) =>

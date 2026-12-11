@@ -33,3 +33,11 @@ export type SectionWritingContext =
       servicePeriod: { value: string; source: ServicePeriodFact["source"] };
       scores: SectionScoreEvidence[];
     };
+
+/** Shared prerequisites for preparing any model or simulated chapter input. */
+export type SectionGenerationBlocker =
+  | Exclude<SectionWritingContext["status"], "ready">
+  | "plan_required"
+  | "plan_stale"
+  | "source_excerpt_unavailable"
+  | "source_excerpt_limit";

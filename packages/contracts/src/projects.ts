@@ -8,6 +8,7 @@ import type {
   OfflineRehearsalResult,
   OfflineRehearsalState,
 } from "./section-offline-rehearsal";
+import type { SectionModelMaterialReview } from "./section-model-material";
 import type { SectionWritingContext } from "./section-context";
 import type { DraftExportPageState } from "./draft-export";
 import type {
@@ -115,6 +116,10 @@ export interface ProjectBridge {
     id: string,
     chapterId: string,
   ): Promise<SectionWritingContext>;
+  readSectionModelMaterial(
+    id: string,
+    chapterId: string,
+  ): Promise<SectionModelMaterialReview>;
   readOfflineRehearsal(
     id: string,
     chapterId: string,

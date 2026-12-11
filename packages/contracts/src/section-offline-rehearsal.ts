@@ -1,12 +1,7 @@
 import type { ServicePeriodFact } from "./project-facts";
-import type { SectionWritingContext } from "./section-context";
+import type { SectionGenerationBlocker } from "./section-context";
 
-export type OfflineRehearsalBlocker =
-  | Exclude<SectionWritingContext["status"], "ready">
-  | "plan_required"
-  | "plan_stale"
-  | "source_excerpt_unavailable"
-  | "source_excerpt_limit";
+export type OfflineRehearsalBlocker = SectionGenerationBlocker;
 
 export interface OfflineRehearsalRequest {
   inputKey: string;
