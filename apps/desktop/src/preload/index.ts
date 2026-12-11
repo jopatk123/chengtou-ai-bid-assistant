@@ -13,6 +13,9 @@ const projects: ProjectBridge = {
     ipcRenderer.invoke("project.confirmImport", id, token),
   readOutlineScoreMappings: (id) =>
     ipcRenderer.invoke("outline.readScoreMappings", id),
+  readOutlineReview: (id) => ipcRenderer.invoke("outline.readReview", id),
+  saveOutlineReviewDisposition: (id, request) =>
+    ipcRenderer.invoke("outline.saveReviewDisposition", id, request),
   saveOutlineScoreMapping: (id, request) =>
     ipcRenderer.invoke("outline.saveScoreMapping", id, request),
   readDraftExportPage: (id) => ipcRenderer.invoke("export.readDraft", id),

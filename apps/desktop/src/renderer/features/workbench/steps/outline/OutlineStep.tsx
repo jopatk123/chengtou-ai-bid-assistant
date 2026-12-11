@@ -1,10 +1,11 @@
 import type { StepStatus } from "@chengtou/contracts";
-import { CheckCircle2, ListTree, SearchCheck, Sparkles } from "lucide-react";
+import { CheckCircle2, ListTree, Sparkles } from "lucide-react";
 import { useMemo } from "react";
 import { Button } from "../../../../components/Button";
 import { EmptyState } from "../../../../components/EmptyState";
 import { Notice } from "../../../../components/Notice";
 import { formatDateTime, formatNumber } from "../../../../lib/format";
+import { isDemoMode } from "../../../../queries/dataSource";
 import { useOutlineSelection } from "../../../../queries/outlineSelection";
 import {
   OutlineConfirmAction,
@@ -21,6 +22,7 @@ import { Metric, StepFrame } from "../StepFrame";
 import { outlineDraftKey, useOutlineDraftEdit } from "./outline-draft-editor";
 import { OutlineCandidates } from "./OutlineCandidates";
 import { OutlineEditor } from "./OutlineEditor";
+import { OutlineReviewPanel } from "./OutlineReviewPanel";
 import { SuboutlinePanel } from "./SuboutlinePanel";
 import { ScoreCoverage } from "./ScoreCoverage";
 import { OutlineReviewList } from "./OutlineReviewList";
@@ -95,9 +97,6 @@ export function OutlineStep({
               生成子目录
             </Button>
           )}
-          <Button icon={SearchCheck} unavailable={notYet("M1-03-05")}>
-            目录审核
-          </Button>
           {scores ? (
             <OutlineConfirmAction
               projectId={data.project.id}
@@ -193,6 +192,11 @@ export function OutlineStep({
               />
             </div>
           )}
+          {!isDemoMode && (
+            <div className="px-5 pb-5">
+              <OutlineReviewPanel projectId={data.project.id} />
+            </div>
+          )}
         </>
       ) : (
         <div className="@container min-h-full">
@@ -215,7 +219,17 @@ export function OutlineStep({
             <aside className="grid min-w-0 content-start gap-4 @2xl:grid-cols-2 @5xl:grid-cols-1">
               <ScoreCoverage scoreItems={scoreItems} titles={titles} />
               {review && review.items.length > 0 && (
-                <OutlineReviewList review={review} titles={titles} />
+                <OutlineReviewList
+                  issues={review.items}
+                  titles={titles}
+                  provenance={review.provenance}
+                  description={
+                    review.reviewedAt
+                      ? `${formatDateTime(review.reviewedAt)} 审核 · 意见不会自动修改目录`
+                      : "尚未审核"
+                  }
+                  unavailable="演示数据不保存审核处理记录"
+                />
               )}
             </aside>
           </div>

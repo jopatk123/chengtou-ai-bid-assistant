@@ -3,6 +3,10 @@ import {
   readSuboutline,
 } from "./modules/outline/suboutline";
 import { readWritingOutline } from "./modules/outline/writing-outline";
+import {
+  readOutlineReview,
+  saveOutlineReviewDisposition,
+} from "./modules/outline/outline-review";
 import { SectionBatchRunner } from "./modules/writing/section-batch-runner";
 import { dismissFinishedTasks } from "./modules/writing/dismiss-finished-tasks";
 import { taskLogFileName, writeTaskLogFile } from "./task-log-file";
@@ -18,6 +22,7 @@ import type {
   SaveTextModelSettings,
   SourceRole,
   StartSectionBatchRequest,
+  SaveOutlineReviewDispositionRequest,
 } from "@chengtou/contracts";
 import {
   confirmOutlineSelection,
@@ -405,6 +410,14 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle("outline.readWritingOutline", (_, id: string) =>
     readWritingOutline(projects.projectFolder(id)),
+  );
+  ipcMain.handle("outline.readReview", (_, id: string) =>
+    readOutlineReview(projects.projectFolder(id)),
+  );
+  ipcMain.handle(
+    "outline.saveReviewDisposition",
+    (_, id: string, request: SaveOutlineReviewDispositionRequest) =>
+      saveOutlineReviewDisposition(projects.projectFolder(id), request),
   );
   ipcMain.handle("outline.readSelection", (_, id: string) =>
     readOutlineSelection(projects.projectFolder(id)),

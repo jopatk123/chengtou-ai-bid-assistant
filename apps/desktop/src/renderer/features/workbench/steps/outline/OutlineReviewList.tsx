@@ -1,3 +1,4 @@
+import type { OutlineReviewIssue } from "@chengtou/contracts";
 import {
   AlertOctagon,
   AlertTriangle,
@@ -6,24 +7,21 @@ import {
   Crosshair,
   Lightbulb,
   type LucideIcon,
+  Undo2,
   X,
 } from "lucide-react";
+import { useState } from "react";
 import { Badge } from "../../../../components/Badge";
 import { Button, IconButton } from "../../../../components/Button";
+import { Input } from "../../../../components/Input";
 import { Section } from "../../../../components/Panel";
 import { cn } from "../../../../lib/cn";
-import { formatDateTime } from "../../../../lib/format";
-import type {
-  OutlineReview,
-  OutlineReviewItem,
-  ReviewSeverity,
-} from "../../../../queries/outline";
+import type { Provenance } from "../../../../queries/viewModels";
 import { useWorkbenchUi } from "../../../../stores/workbench";
-import { notYet } from "../../../shared/labels";
 import { AiMark } from "../../AiMark";
 
 const SEVERITY: Record<
-  ReviewSeverity,
+  OutlineReviewIssue["severity"],
   { icon: LucideIcon; className: string; label: string }
 > = {
   error: { icon: AlertOctagon, className: "text-failed-fg", label: "问题" },
@@ -32,27 +30,28 @@ const SEVERITY: Record<
 };
 
 export function OutlineReviewList({
-  review,
+  issues,
+  description,
+  provenance,
   titles,
+  unavailable,
 }: {
-  review: OutlineReview;
-  titles: Map<string, string>;
+  issues: OutlineReviewIssue[];
+  description: string;
+  provenance?: Provenance;
+  titles?: Map<string, string>;
+  unavailable?: string;
 }) {
-  const open = review.items.filter((item) => item.state === "open");
-  const handled = review.items.filter((item) => item.state !== "open");
+  const open = issues.filter((issue) => issue.disposition === "open");
   return (
     <Section
       title={
         <span className="flex items-center gap-2">
           审核意见
-          {review.provenance && <AiMark provenance={review.provenance} />}
+          {provenance && <AiMark provenance={provenance} />}
         </span>
       }
-      description={
-        review.reviewedAt
-          ? `${formatDateTime(review.reviewedAt)} 审核 · 意见不会自动修改目录`
-          : "尚未审核"
-      }
+      description={description}
       actions={
         <Badge tone={open.length ? "stale" : "done"}>
           {open.length} 条待处理
@@ -60,9 +59,56 @@ export function OutlineReviewList({
       }
       flush
     >
+      <OutlineReviewIssues
+        issues={issues}
+        titles={titles}
+        unavailable={unavailable}
+      />
+    </Section>
+  );
+}
+
+/** 意见条目与处理动作；列表外壳由调用方决定。 */
+export function OutlineReviewIssues({
+  issues,
+  titles,
+  onAdopt,
+  onIgnore,
+  onReopen,
+  pending,
+  unavailable,
+}: {
+  issues: OutlineReviewIssue[];
+  /** 传入后可在目录树中定位意见所属节点。 */
+  titles?: Map<string, string>;
+  onAdopt?: (issue: OutlineReviewIssue) => void;
+  onIgnore?: (issue: OutlineReviewIssue, reason: string) => void;
+  onReopen?: (issue: OutlineReviewIssue) => void;
+  pending?: boolean;
+  /** 传入后处理按钮置灰并说明原因（演示数据不保存处理记录）。 */
+  unavailable?: string;
+}) {
+  const open = issues.filter((issue) => issue.disposition === "open");
+  const handled = issues.filter((issue) => issue.disposition !== "open");
+  return (
+    <>
+      {issues.length === 0 && (
+        <p className="px-4 py-3 text-sm text-fg-muted">
+          未发现需要处理的意见。
+        </p>
+      )}
       <ul className="divide-y divide-line">
-        {open.map((item) => (
-          <ReviewRow key={item.id} item={item} titles={titles} />
+        {open.map((issue) => (
+          <ReviewRow
+            key={issue.id}
+            issue={issue}
+            titles={titles}
+            onAdopt={onAdopt}
+            onIgnore={onIgnore}
+            onReopen={onReopen}
+            pending={pending}
+            unavailable={unavailable}
+          />
         ))}
       </ul>
       {handled.length > 0 && (
@@ -71,26 +117,48 @@ export function OutlineReviewList({
             已处理 {handled.length} 条
           </summary>
           <ul className="divide-y divide-line border-t border-line bg-subtle/50">
-            {handled.map((item) => (
-              <ReviewRow key={item.id} item={item} titles={titles} />
+            {handled.map((issue) => (
+              <ReviewRow
+                key={issue.id}
+                issue={issue}
+                titles={titles}
+                onAdopt={onAdopt}
+                onIgnore={onIgnore}
+                onReopen={onReopen}
+                pending={pending}
+                unavailable={unavailable}
+              />
             ))}
           </ul>
         </details>
       )}
-    </Section>
+    </>
   );
 }
 
 function ReviewRow({
-  item,
+  issue,
   titles,
+  onAdopt,
+  onIgnore,
+  onReopen,
+  pending,
+  unavailable,
 }: {
-  item: OutlineReviewItem;
-  titles: Map<string, string>;
+  issue: OutlineReviewIssue;
+  titles?: Map<string, string>;
+  onAdopt?: (issue: OutlineReviewIssue) => void;
+  onIgnore?: (issue: OutlineReviewIssue, reason: string) => void;
+  onReopen?: (issue: OutlineReviewIssue) => void;
+  pending?: boolean;
+  unavailable?: string;
 }) {
   const selectNode = useWorkbenchUi((state) => state.selectNode);
-  const severity = SEVERITY[item.severity];
-  const handled = item.state !== "open";
+  const [ignoring, setIgnoring] = useState(false);
+  const [reason, setReason] = useState("");
+  const severity = SEVERITY[issue.severity];
+  const handled = issue.disposition !== "open";
+  const reasonReady = reason.trim().length > 0;
   return (
     <li className={cn("px-4 py-3", handled && "opacity-70")}>
       <div className="flex items-start gap-2">
@@ -100,47 +168,98 @@ function ReviewRow({
         />
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex items-center gap-1.5 text-2xs text-fg-subtle">
-            <span>{item.checker === "ai" ? "AI 检查" : "程序检查"}</span>
+            <span>{issue.checker === "ai" ? "AI 检查" : "程序检查"}</span>
             <span>·</span>
             <span>{severity.label}</span>
-            {item.state === "adopted" && <Badge tone="done">已采纳</Badge>}
-            {item.state === "ignored" && <Badge>已忽略</Badge>}
+            {issue.disposition === "adopted" && (
+              <Badge tone="done">已采纳</Badge>
+            )}
+            {issue.disposition === "ignored" && <Badge>已忽略</Badge>}
           </div>
-          <p className="selectable text-sm text-fg">{item.message}</p>
-          {item.proposal && (
+          <p className="selectable text-sm text-fg">{issue.message}</p>
+          {issue.proposal && (
             <p className="selectable mt-1.5 flex gap-1.5 rounded-sm bg-subtle px-2 py-1.5 text-xs text-fg-muted">
               <ArrowRight className="mt-px size-3 shrink-0" />
-              {item.proposal}
+              {issue.proposal}
             </p>
           )}
-          {item.ignoreReason && (
+          {issue.ignoreReason && (
             <p className="mt-1 text-xs text-fg-subtle">
-              理由：{item.ignoreReason}
+              理由：{issue.ignoreReason}
             </p>
           )}
-          {!handled && (
+          {!handled && ignoring && onIgnore && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <Input
+                className="h-7 w-64 text-sm"
+                maxLength={200}
+                placeholder="忽略理由（必填）"
+                aria-label="忽略理由"
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+              />
+              <Button
+                size="sm"
+                icon={X}
+                disabled={pending || !reasonReady}
+                onClick={() => onIgnore(issue, reason.trim())}
+              >
+                确认忽略
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setIgnoring(false)}
+              >
+                取消
+              </Button>
+            </div>
+          )}
+          {!handled && !ignoring && (
             <div className="mt-2 flex items-center gap-1.5">
-              <Button size="sm" icon={Check} unavailable={notYet("M1-03-05")}>
-                {item.proposal ? "预览并采纳" : "标记已处理"}
+              <Button
+                size="sm"
+                icon={Check}
+                disabled={pending}
+                unavailable={unavailable}
+                onClick={() => onAdopt?.(issue)}
+              >
+                {issue.proposal ? "采纳意见" : "标记已处理"}
               </Button>
               <Button
                 size="sm"
                 variant="ghost"
                 icon={X}
-                unavailable={notYet("M1-03-05")}
+                disabled={pending}
+                unavailable={unavailable}
+                onClick={() => setIgnoring(true)}
               >
                 忽略
               </Button>
-              {item.nodeId && (
+              {titles && issue.nodeId && (
                 <span className="ml-auto">
                   <IconButton
                     size="sm"
                     icon={Crosshair}
-                    label={`定位到 ${titles.get(item.nodeId) ?? "章节"}`}
-                    onClick={() => item.nodeId && selectNode(item.nodeId)}
+                    label={`定位到 ${titles.get(issue.nodeId) ?? "章节"}`}
+                    onClick={() => issue.nodeId && selectNode(issue.nodeId)}
                   />
                 </span>
               )}
+            </div>
+          )}
+          {handled && onReopen && (
+            <div className="mt-2">
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={Undo2}
+                disabled={pending}
+                unavailable={unavailable}
+                onClick={() => onReopen(issue)}
+              >
+                撤销处理
+              </Button>
             </div>
           )}
         </div>

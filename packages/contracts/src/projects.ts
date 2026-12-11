@@ -59,6 +59,10 @@ import type {
   SaveOutlineScoreMappingRequest,
 } from "./outline";
 import type {
+  OutlineReviewState,
+  SaveOutlineReviewDispositionRequest,
+} from "./outline-review";
+import type {
   ManualConclusionRequest,
   AnalysisConfirmation,
   AnalysisRunVersion,
@@ -258,6 +262,11 @@ export interface ProjectBridge {
     request: ConfirmSuboutlineRequest,
   ): Promise<ConfirmSuboutlineResult>;
   readWritingOutline(id: string): Promise<WritingOutlineNode[]>;
+  readOutlineReview(id: string): Promise<OutlineReviewState>;
+  saveOutlineReviewDisposition(
+    id: string,
+    request: SaveOutlineReviewDispositionRequest,
+  ): Promise<OutlineReviewState>;
   readOutlineSelection(id: string): Promise<OutlineSelectionState>;
   confirmOutlineSelection(id: string, reviewKey: string): Promise<void>;
   readOutlineDraft(id: string): Promise<OutlineDraft | null>;
