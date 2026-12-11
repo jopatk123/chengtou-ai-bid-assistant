@@ -6,6 +6,7 @@ import type {
   GenerateSectionModelResult,
   SectionModelRunState,
 } from "@chengtou/contracts";
+import { sectionPreviewBlocks } from "../../infra/content/section-html-blocks";
 import { completeText } from "../../infra/ai/chat-completions";
 import type { TextModelSettingsStore } from "../../infra/config/text-model-settings";
 import { readSectionGenerationInputFromDatabase } from "./section-generation-input";
@@ -147,6 +148,7 @@ export class SectionModelRunner {
           id: stored.id,
           model: stored.model,
           markdown: stored.body.markdown,
+          blocks: sectionPreviewBlocks(stored.body.html),
           citations: stored.body.citations,
           savedAt: stored.savedAt,
           needsReview:

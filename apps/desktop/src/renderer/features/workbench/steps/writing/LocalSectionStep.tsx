@@ -22,6 +22,8 @@ import { SectionEvidence } from "./SectionEvidence";
 import { SectionModelMaterialPanel } from "./SectionModelMaterialPanel";
 import { SectionPlanPanel } from "./SectionPlanPanel";
 
+import { SectionBodyPreview } from "./SectionBodyPreview";
+
 function DraftText({
   draft,
   body,
@@ -32,17 +34,33 @@ function DraftText({
   const manual = body?.origin === "manual";
   return (
     <div className="space-y-3">
-      {(body?.paragraphs ?? draft.paragraphs).map((paragraph, index) => (
-        <p
-          key={index}
-          className="selectable whitespace-pre-wrap break-words text-fg"
-        >
-          {paragraph}
-        </p>
-      ))}
+      {body?.blocks ? (
+        <SectionBodyPreview blocks={body.blocks} />
+      ) : (
+        (body?.paragraphs ?? draft.paragraphs).map((paragraph, index) => (
+          <p
+            key={index}
+            className="selectable whitespace-pre-wrap break-words text-fg"
+          >
+            {paragraph}
+          </p>
+        ))
+      )}
       <div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
-        <span>{manual ? "原草稿依据" : "本地规则 · 未调用模型"}</span>
-        <SourceRef target={draft.source} />
+        <span>
+          {manual
+            ? "原草稿依据"
+            : draft.origin === "text_model"
+              ? draft.model
+              : "本地规则 · 未调用模型"}
+        </span>
+        {draft.origin === "text_model" ? (
+          draft.citations.map(({ id, source }) => (
+            <SourceRef key={id} target={source} />
+          ))
+        ) : (
+          <SourceRef target={draft.source} />
+        )}
       </div>
     </div>
   );
@@ -310,6 +328,11 @@ function SectionDraftPanel({
             <Button
               icon={Pencil}
               disabled={busy}
+              unavailable={
+                adopted.body.markdown !== undefined
+                  ? "模型正文可从 Word 草稿继续编辑。"
+                  : undefined
+              }
               onClick={() => setEditing(adopted.body)}
             >
               编辑正文

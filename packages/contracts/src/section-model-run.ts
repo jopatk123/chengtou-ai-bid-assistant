@@ -1,3 +1,4 @@
+import type { SectionBodyBlock } from "./section-body-blocks";
 import type { ServicePeriodFact } from "./project-facts";
 import type { TextModelFailure } from "./text-model-settings";
 
@@ -38,6 +39,7 @@ export interface SectionModelRunSummary {
 export interface SectionModelCandidate {
   id: string;
   markdown: string;
+  blocks: SectionBodyBlock[];
   citations: { id: string; source: ServicePeriodFact["source"] }[];
   model: string;
   savedAt: string;

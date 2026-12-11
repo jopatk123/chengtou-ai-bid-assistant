@@ -940,6 +940,23 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     expect(extracted).toContain("不可作为定稿");
 
     await openWriting();
+    await materialPanel.getByRole("button", { name: "查看材料" }).click();
+    await materialPanel
+      .getByRole("button", { name: "采用模型候选", exact: true })
+      .click();
+    const adoptModel = page.getByRole("dialog", { name: "采用模型候选" });
+    await expect(adoptModel).toContainText("本节已有正文");
+    await adoptModel.getByRole("button", { name: "确认采用" }).click();
+    await expect(adopted).toContainText("模型候选：核对巡检记录");
+    await expect(adopted).toContainText("synthetic-section");
+    await expect(
+      materialPanel.getByRole("button", { name: "此模型候选已采用" }),
+    ).toBeDisabled();
+    await candidate.getByRole("button", { name: "采用此候选" }).click();
+    await expect(adopted).toContainText(
+      "本项目服务期限：自开工通知之日起十二个月",
+    );
+    await materialPanel.getByRole("button", { name: "收起材料" }).click();
     await adopted.getByRole("button", { name: "编辑正文" }).click();
     const editor = page.getByRole("dialog", { name: "编辑已采用正文" });
     const body = editor.getByRole("textbox", { name: "章节正文" });

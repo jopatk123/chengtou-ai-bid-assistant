@@ -1,4 +1,5 @@
 import type {
+  AdoptModelSectionRequest,
   GenerateSectionModelRequest,
   GenerateSectionModelResult,
   SectionModelRunSummary,
@@ -13,6 +14,7 @@ import {
   textModelSettingsKey,
 } from "../../../../queries/textModel";
 import { SourceRef } from "../../SourceRef";
+import { SectionBodyPreview } from "./SectionBodyPreview";
 
 const problems: Record<
   Exclude<GenerateSectionModelResult, { status: "stored" }>["status"],
@@ -72,6 +74,8 @@ export function SectionModelRunPanel({
 }) {
   const client = useQueryClient();
   const key = [...sectionModelRunKey(projectId, chapterId), reviewKey];
+  const [adoptRequest, setAdoptRequest] =
+    useState<AdoptModelSectionRequest | null>(null);
   const [confirmation, setConfirmation] = useState<{
     request: GenerateSectionModelRequest;
     model: string;
@@ -113,9 +117,34 @@ export function SectionModelRunPanel({
       }),
   });
 
+  const candidate = state.data?.candidate;
+  const draftKey = ["sectionDraft", projectId, chapterId];
+  const draft = useQuery({
+    queryKey: draftKey,
+    queryFn: () => window.projects.readSectionDraft(projectId, chapterId),
+    enabled: !!candidate && !candidate.needsReview,
+    refetchOnMount: "always",
+  });
+  const adopt = useMutation({
+    mutationFn: (request: AdoptModelSectionRequest) =>
+      window.projects.adoptSectionModel(projectId, chapterId, request),
+    onSettled: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: draftKey }),
+        client.invalidateQueries({ queryKey: ["workbench", projectId] }),
+        client.invalidateQueries({ queryKey: ["projects"] }),
+        client.invalidateQueries({ queryKey: ["localDraftExport", projectId] }),
+        client.invalidateQueries({
+          queryKey: sectionModelRunKey(projectId, chapterId),
+        }),
+      ]),
+  });
+  const adopted = draft.data?.adopted;
+  const alreadyAdopted =
+    adopted?.candidate.origin === "text_model" &&
+    adopted.candidate.modelRunId === candidate?.id;
   const config = settings.data?.status === "ready" ? settings.data : undefined;
   const latest = state.data?.latest;
-  const candidate = state.data?.candidate;
   const runningId = generate.isPending
     ? generate.variables?.runId
     : latest?.status === "running"
@@ -188,9 +217,7 @@ export function SectionModelRunPanel({
           {candidate.needsReview && (
             <p className="text-sm text-stale-fg">依据已变化，候选待复核。</p>
           )}
-          <div className="selectable whitespace-pre-wrap break-words text-sm text-fg">
-            {candidate.markdown}
-          </div>
+          <SectionBodyPreview blocks={candidate.blocks} />
           <div
             className="flex flex-wrap gap-2"
             role="group"
@@ -200,8 +227,66 @@ export function SectionModelRunPanel({
               <SourceRef key={id} target={source} />
             ))}
           </div>
+          <Button
+            size="sm"
+            disabled={
+              !reviewKey ||
+              candidate.needsReview ||
+              alreadyAdopted ||
+              !draft.data ||
+              draft.isFetching ||
+              adopt.isPending
+            }
+            onClick={() =>
+              setAdoptRequest({
+                candidateId: candidate.id,
+                expectedBodyId: adopted?.body.id ?? null,
+              })
+            }
+          >
+            {alreadyAdopted ? "此模型候选已采用" : "采用模型候选"}
+          </Button>
+          {adopt.isError && (
+            <p role="alert" className="text-sm text-failed-fg">
+              候选或当前正文已有变化。请核对后重新采用。
+            </p>
+          )}
         </div>
       )}
+      <Dialog
+        open={adoptRequest !== null}
+        onOpenChange={(open) => {
+          if (!open) setAdoptRequest(null);
+        }}
+        title="采用模型候选"
+        description="采用后将此候选设为当前正文。原有正文和已导出文件会保留。"
+        footer={
+          <>
+            <Button onClick={() => setAdoptRequest(null)}>返回复核</Button>
+            <Button
+              variant="primary"
+              disabled={
+                !reviewKey ||
+                candidate?.needsReview ||
+                candidate?.id !== adoptRequest?.candidateId
+              }
+              onClick={() => {
+                if (!adoptRequest) return;
+                adopt.mutate(adoptRequest);
+                setAdoptRequest(null);
+              }}
+            >
+              确认采用
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-fg-muted">
+          {adoptRequest?.expectedBodyId
+            ? "本节已有正文，采用会切换当前正文版本。"
+            : "本节尚无已采用正文。"}
+        </p>
+      </Dialog>
       <Dialog
         open={confirmation !== null}
         onOpenChange={(open) => {
