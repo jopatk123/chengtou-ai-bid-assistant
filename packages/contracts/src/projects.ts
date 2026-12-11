@@ -39,6 +39,14 @@ import type {
   OfflineRehearsalState,
 } from "./section-offline-rehearsal";
 import type { SectionModelMaterialReview } from "./section-model-material";
+import type {
+  AdjustSectionLengthRequest,
+  AdjustSectionLengthResult,
+  SectionLengthAdjustState,
+  SectionLengthDirection,
+  SectionLengthMaterialReview,
+  SectionLengthTask,
+} from "./section-length-adjust";
 import type { SectionWritingContext } from "./section-context";
 import type { WritingWordCountState } from "./section-word-count";
 import type { WritingConsistencyState } from "./writing-consistency";
@@ -218,6 +226,31 @@ export interface ProjectBridge {
     chapterId: string,
     runId: string,
   ): Promise<boolean>;
+  readLengthAdjust(
+    id: string,
+    chapterId: string,
+  ): Promise<SectionLengthAdjustState>;
+  readLengthMaterial(
+    id: string,
+    chapterId: string,
+    direction: SectionLengthDirection,
+  ): Promise<SectionLengthMaterialReview>;
+  adjustLength(
+    id: string,
+    chapterId: string,
+    request: AdjustSectionLengthRequest,
+  ): Promise<AdjustSectionLengthResult>;
+  adoptLengthAdjust(
+    id: string,
+    chapterId: string,
+    request: AdoptModelSectionRequest,
+  ): Promise<AdoptedSectionDraft>;
+  cancelLengthAdjust(
+    id: string,
+    chapterId: string,
+    runId: string,
+  ): Promise<boolean>;
+  listLengthTasks(projectId?: string): Promise<SectionLengthTask[]>;
   readSectionBatchPreview(id: string): Promise<SectionBatchCandidate[]>;
   readSectionBatch(
     id: string,

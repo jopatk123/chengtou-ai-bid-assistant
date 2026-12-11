@@ -1110,6 +1110,106 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       consistency.getByRole("row").filter({ hasText: "服务期限" }),
     ).toContainText("自开工通知之日起十二个月");
 
+    // 字数调整：核对材料后发送，候选须人工采用；此处只生成候选，不改动已采用正文。
+    const lengthPanel = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "字数调整", exact: true }),
+    });
+    await expect(lengthPanel).toContainText("查看拟发送材料（当前 19 字");
+    const lengthReceived: string[] = [];
+    const lengthProvider = createServer(async (request, response) => {
+      const parts: Buffer[] = [];
+      for await (const part of request) parts.push(Buffer.from(part));
+      const body = Buffer.concat(parts).toString("utf8");
+      lengthReceived.push(body);
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({
+          usage: { prompt_tokens: 13, completion_tokens: 17 },
+          choices: [
+            {
+              finish_reason: "stop",
+              message: {
+                content: JSON.stringify({
+                  format: "markdown",
+                  body: "本项目服务期限：自开工通知之日起十二个月，按月复核并留存巡检记录。",
+                  citationIds: ["source-1"],
+                  factIds: [],
+                }),
+              },
+            },
+          ],
+        }),
+      );
+    });
+    lengthProvider.listen({ host: "127.0.0.1", port: 0 });
+    await once(lengthProvider, "listening");
+    try {
+      const address = lengthProvider.address();
+      if (!address || typeof address === "string")
+        throw new Error("模型测试服务未启动");
+      const baseUrl = `http://127.0.0.1:${address.port}/v1`;
+      const saved = await page.evaluate(async (baseUrl) => {
+        const config = await window.settings.readTextModel();
+        if (config.status !== "ready") throw new Error("模型配置应已保存");
+        return window.settings.saveTextModel({
+          expectedRevision: config.revision,
+          model: {
+            baseUrl,
+            model: "synthetic-length",
+            jsonMode: true,
+            timeoutMs: 5_000,
+          },
+          apiKey: "model-fixture-key",
+        });
+      }, baseUrl);
+      expect(saved.status).toBe("saved");
+      const adjust = lengthPanel.getByRole("button", { name: "调整字数" });
+      await adjust.click();
+      const consent = page.getByRole("dialog", {
+        name: "发送当前正文并调整字数",
+      });
+      expect(lengthReceived).toHaveLength(0);
+      await consent.getByRole("button", { name: "返回核对" }).click();
+      expect(lengthReceived).toHaveLength(0);
+      // 面板挂载时读过旧配置，旧修订会被拒绝；提示后按新修订重发。
+      await adjust.click();
+      await consent.getByRole("button", { name: "发送并调整" }).click();
+      await expect(lengthPanel).toContainText("模型配置已有变化");
+      expect(lengthReceived).toHaveLength(0);
+      await adjust.click();
+      await expect(consent).toContainText(baseUrl);
+      await consent.getByRole("button", { name: "发送并调整" }).click();
+      await expect(lengthPanel).toContainText("调整后的候选");
+      await expect(lengthPanel).toContainText("19 字 → 30 字");
+      expect(lengthReceived).toHaveLength(1);
+      expect(
+        JSON.parse(JSON.parse(lengthReceived[0]).messages[1].content),
+      ).toMatchObject({
+        direction: "expand",
+        currentWords: 19,
+        currentBody: "本项目服务期限：自开工通知之日起十二个月",
+      });
+      expect(lengthReceived[0]).not.toMatch(/model-fixture-key|reviewKey/);
+      // 候选不自动采用，当前正文不变；采用前需再次确认。
+      await expect(adopted).toContainText(
+        "本项目服务期限：自开工通知之日起十二个月",
+      );
+      await lengthPanel
+        .getByRole("button", { name: "采用调整后的正文" })
+        .click();
+      const adoptLength = page.getByRole("dialog", {
+        name: "采用调整后的正文",
+      });
+      await expect(adoptLength).toContainText("本节已有正文");
+      await adoptLength.getByRole("button", { name: "返回复核" }).click();
+      await expect(adopted).toContainText(
+        "本项目服务期限：自开工通知之日起十二个月",
+      );
+    } finally {
+      lengthProvider.closeAllConnections();
+      lengthProvider.close();
+    }
+
     // 模型补充识别：发送前明示确认，结果逐条按材料复核后才列出。
     const consistencyModel = page.locator("section").filter({
       has: page.getByRole("heading", { name: "AI 补充识别", exact: true }),
@@ -1549,7 +1649,11 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     const reopenedLength = page.getByRole("group", { name: "正文字数" });
     await expect(reopenedLength).toContainText("正文 29 字");
     await expect(reopenedLength).toContainText("计划 900 字");
-    await expect(page.getByText("按月检查执行记录。")).toBeVisible();
+    // 字数调整的材料预览也展示当前正文，这里限定在已采用正文一节内核对。
+    const reopenedBody = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "已采用正文", exact: true }),
+    });
+    await expect(reopenedBody.getByText("按月检查执行记录。")).toBeVisible();
     const exportPage = factFlow.getByRole("button", { name: /复核与导出/ });
     await exportPage.click();
     await expect(

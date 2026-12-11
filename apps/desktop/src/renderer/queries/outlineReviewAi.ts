@@ -7,7 +7,7 @@ import type {
 } from "@chengtou/contracts";
 import { queryOptions } from "@tanstack/react-query";
 import type { TaskRecord } from "./tasks";
-import { modelTransportMessages } from "./textModel";
+import { modelTransportMessage } from "./textModel";
 import type { AiCallItem, TaskStatus } from "./viewModels";
 
 /** 键挂在 workbench 前缀下，目录或子目录变更时随既有失效一起刷新。 */
@@ -36,11 +36,7 @@ export const outlineReviewAiProblems: Record<
 export function outlineReviewAiFailureMessage(
   failure: OutlineReviewAiRunFailure,
 ): string {
-  if (failure.phase === "transport")
-    return (
-      modelTransportMessages[failure.reason] +
-      (failure.httpStatus ? ` HTTP ${failure.httpStatus}。` : "")
-    );
+  if (failure.phase === "transport") return modelTransportMessage(failure);
   if (failure.reason === "node")
     return "AI 意见指向了不存在的章节，本次结果已丢弃。可重新检查。";
   if (failure.reason === "limit")

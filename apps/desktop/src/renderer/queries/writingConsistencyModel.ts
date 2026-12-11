@@ -7,7 +7,7 @@ import type {
 } from "@chengtou/contracts";
 import { queryOptions } from "@tanstack/react-query";
 import type { TaskRecord } from "./tasks";
-import { modelTransportMessages } from "./textModel";
+import { modelTransportMessage } from "./textModel";
 import type { AiCallItem, TaskStatus } from "./viewModels";
 
 /** 键挂在 workbench 前缀下，正文、事实和解析变更时随既有失效一起刷新。 */
@@ -38,11 +38,7 @@ export const consistencyModelProblems: Record<
 export function consistencyModelFailureMessage(
   failure: ConsistencyModelRunFailure,
 ): string {
-  if (failure.phase === "transport")
-    return (
-      modelTransportMessages[failure.reason] +
-      (failure.httpStatus ? ` HTTP ${failure.httpStatus}。` : "")
-    );
+  if (failure.phase === "transport") return modelTransportMessage(failure);
   if (failure.reason === "chapter")
     return "模型指向了材料里没有的章节，本次结果已丢弃。可重新识别。";
   if (failure.reason === "subject")

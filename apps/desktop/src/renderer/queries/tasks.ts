@@ -3,6 +3,7 @@ import type {
   FactDraftTask,
   OutlineReviewAiTask,
   SectionBatchTask,
+  SectionLengthTask,
   SectionModelTask,
 } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -24,6 +25,7 @@ export type TaskRecord = TaskItem & {
   aiCalls: number;
   logs: TaskLogEntry[];
   modelTask?: SectionModelTask;
+  lengthTask?: SectionLengthTask;
   batchTask?: SectionBatchTask;
   reviewTask?: OutlineReviewAiTask;
   draftTask?: FactDraftTask;
@@ -38,8 +40,16 @@ export function useTaskCenter() {
     refetchInterval(query) {
       // 暂停的批量仍有在途请求，状态要继续刷新。
       return query.state.data?.some(
-        ({ modelTask, batchTask, reviewTask, draftTask, consistencyTask }) =>
+        ({
+          modelTask,
+          lengthTask,
+          batchTask,
+          reviewTask,
+          draftTask,
+          consistencyTask,
+        }) =>
           modelTask?.status === "running" ||
+          lengthTask?.status === "running" ||
           batchTask?.status === "running" ||
           batchTask?.status === "paused" ||
           reviewTask?.status === "running" ||

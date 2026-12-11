@@ -6,6 +6,7 @@ import type { AppSettings } from "./settings";
 import type { TaskRecord } from "./tasks";
 import { toBatchTaskRecord } from "./batchTasks";
 import { toDraftAiCall, toDraftTaskRecord } from "./factDraft";
+import { toLengthAiCall, toLengthTaskRecord } from "./lengthTasks";
 import { toAiCall, toTaskRecord } from "./modelTasks";
 import { toReviewAiCall, toReviewTaskRecord } from "./outlineReviewAi";
 import {
@@ -52,6 +53,7 @@ const localSource: UiDataSource = {
       responseRequirements,
       projectOverview,
       modelTasks,
+      lengthTasks,
       reviewTasks,
       draftTasks,
       consistencyTasks,
@@ -64,6 +66,7 @@ const localSource: UiDataSource = {
       window.projects.responseRequirements(id),
       window.projects.projectOverview(id),
       window.projects.listModelTasks(id),
+      window.projects.listLengthTasks(id),
       window.projects.listOutlineReviewAiTasks(id),
       window.projects.listFactDraftTasks(id),
       window.projects.listConsistencyModelTasks(id),
@@ -232,6 +235,9 @@ const localSource: UiDataSource = {
         scores && technical.lockedVersion === scores.scopeVersion ? items : [],
       tasks: [
         ...modelTasks.filter((task) => !task.dismissedAt).map(toTaskRecord),
+        ...lengthTasks
+          .filter((task) => !task.dismissedAt)
+          .map(toLengthTaskRecord),
         ...reviewTasks
           .filter((task) => !task.dismissedAt)
           .map(toReviewTaskRecord),
@@ -246,6 +252,7 @@ const localSource: UiDataSource = {
       // 调用追溯不随任务列表清理，章节仍能查到生成时的调用。
       aiCalls: [
         ...modelTasks.flatMap(toAiCall),
+        ...lengthTasks.flatMap(toLengthAiCall),
         ...reviewTasks.flatMap(toReviewAiCall),
         ...draftTasks.flatMap(toDraftAiCall),
         ...consistencyTasks.flatMap(toConsistencyAiCall),
@@ -258,16 +265,26 @@ const localSource: UiDataSource = {
   getWritingOverview: async () => null,
   getExportState: async () => null,
   listTasks: async () => {
-    const [modelTasks, batchTasks, reviewTasks, draftTasks, consistencyTasks] =
-      await Promise.all([
-        window.projects.listModelTasks(),
-        window.projects.listBatchTasks(),
-        window.projects.listOutlineReviewAiTasks(),
-        window.projects.listFactDraftTasks(),
-        window.projects.listConsistencyModelTasks(),
-      ]);
+    const [
+      modelTasks,
+      lengthTasks,
+      batchTasks,
+      reviewTasks,
+      draftTasks,
+      consistencyTasks,
+    ] = await Promise.all([
+      window.projects.listModelTasks(),
+      window.projects.listLengthTasks(),
+      window.projects.listBatchTasks(),
+      window.projects.listOutlineReviewAiTasks(),
+      window.projects.listFactDraftTasks(),
+      window.projects.listConsistencyModelTasks(),
+    ]);
     return [
       ...modelTasks.filter((task) => !task.dismissedAt).map(toTaskRecord),
+      ...lengthTasks
+        .filter((task) => !task.dismissedAt)
+        .map(toLengthTaskRecord),
       ...batchTasks.filter((task) => !task.dismissedAt).map(toBatchTaskRecord),
       ...reviewTasks
         .filter((task) => !task.dismissedAt)

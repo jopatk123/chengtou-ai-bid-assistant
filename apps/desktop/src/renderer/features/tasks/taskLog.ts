@@ -29,7 +29,9 @@ function taskLines(
   task: TaskRecord,
   items: SectionBatchItem[] | undefined,
 ): string[] {
-  const { modelTask: model, batchTask: batch } = task;
+  const { batchTask: batch } = task;
+  // 章节、耗时和用量只有按小节发起的模型请求才有。
+  const model = task.modelTask ?? task.lengthTask;
   const lines = [
     `项目：${task.projectName}`,
     `对象：${task.detail}`,

@@ -7,7 +7,7 @@ import type {
 } from "@chengtou/contracts";
 import { queryOptions } from "@tanstack/react-query";
 import type { TaskRecord } from "./tasks";
-import { modelTransportMessages } from "./textModel";
+import { modelTransportMessage } from "./textModel";
 import type { AiCallItem, TaskStatus } from "./viewModels";
 
 /** 键挂在 workbench 前缀下，目录、解析或事实表变更时随既有失效一起刷新。 */
@@ -34,11 +34,7 @@ export const factDraftProblems: Record<
 };
 
 export function factDraftFailureMessage(failure: FactDraftRunFailure): string {
-  if (failure.phase === "transport")
-    return (
-      modelTransportMessages[failure.reason] +
-      (failure.httpStatus ? ` HTTP ${failure.httpStatus}。` : "")
-    );
+  if (failure.phase === "transport") return modelTransportMessage(failure);
   if (failure.reason === "size")
     return "模型返回的内容超过大小上限，本次结果已丢弃。可重新起草。";
   if (failure.reason === "limit")

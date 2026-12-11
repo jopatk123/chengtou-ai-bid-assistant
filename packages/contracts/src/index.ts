@@ -25,6 +25,7 @@ export * from "./section-offline-rehearsal";
 export * from "./draft-export";
 export * from "./text-model-settings";
 export * from "./section-model-run";
+export * from "./section-length-adjust";
 export * from "./section-batch";
 export * from "./task-records";
 export * from "./source-role";

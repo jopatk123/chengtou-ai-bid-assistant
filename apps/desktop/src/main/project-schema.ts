@@ -3,7 +3,7 @@ import { headingCandidates, recordScopeCandidates } from "./bid-scopes";
 import { hasColumn } from "./infra/db/table-columns";
 import type { DatabaseSync } from "node:sqlite";
 
-export const PROJECT_SCHEMA_VERSION = 36;
+export const PROJECT_SCHEMA_VERSION = 37;
 
 /** 批量写作表从该版本起存在，旧项目库没有这两张表。 */
 export const SECTION_BATCH_SCHEMA_VERSION = 26;
@@ -37,6 +37,9 @@ export const FACT_VERIFICATION_SCHEMA_VERSION = 35;
 
 /** 模型一致性核对的运行记录从该版本起存在，旧项目库没有这张表。 */
 export const CONSISTENCY_MODEL_SCHEMA_VERSION = 36;
+
+/** 字数调整的运行记录从该版本起存在，旧项目库没有这张表。 */
+export const SECTION_LENGTH_SCHEMA_VERSION = 37;
 
 export function migrateProject(db: DatabaseSync) {
   db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
@@ -602,6 +605,45 @@ export function migrateProject(db: DatabaseSync) {
       CREATE UNIQUE INDEX IF NOT EXISTS consistency_model_run_active
         ON consistency_model_run (status) WHERE status='running';
       PRAGMA user_version=${CONSISTENCY_MODEL_SCHEMA_VERSION};`);
+    }
+    if (
+      typeof version === "number" &&
+      version >= 1 &&
+      version < SECTION_LENGTH_SCHEMA_VERSION
+    ) {
+      db.exec(`CREATE TABLE IF NOT EXISTS section_length_run (
+        sequence INTEGER PRIMARY KEY,
+        id TEXT NOT NULL UNIQUE,
+        chapter_id TEXT NOT NULL,
+        plan_id TEXT NOT NULL REFERENCES section_writing_plan(id),
+        input_key TEXT NOT NULL,
+        request_key TEXT NOT NULL,
+        worker_id TEXT NOT NULL,
+        worker_pid INTEGER NOT NULL CHECK (worker_pid > 0),
+        expires_at INTEGER NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('running','completed','failed','cancelled','interrupted','input_changed')),
+        model TEXT NOT NULL,
+        direction TEXT NOT NULL CHECK (direction IN ('expand','compress')),
+        target_words INTEGER NOT NULL CHECK (target_words > 0),
+        current_words INTEGER NOT NULL CHECK (current_words >= 0),
+        request_json TEXT NOT NULL,
+        started_at TEXT NOT NULL,
+        finished_at TEXT,
+        elapsed_ms INTEGER,
+        input_tokens INTEGER,
+        output_tokens INTEGER,
+        failure_json TEXT,
+        response_text TEXT,
+        body_json TEXT,
+        dismissed_at TEXT,
+        CHECK ((status='completed') = (body_json IS NOT NULL)),
+        CHECK ((status='running') = (finished_at IS NULL))
+      );
+      CREATE INDEX IF NOT EXISTS section_length_run_latest
+        ON section_length_run (chapter_id, sequence DESC);
+      CREATE UNIQUE INDEX IF NOT EXISTS section_length_run_active
+        ON section_length_run (chapter_id) WHERE status='running';
+      PRAGMA user_version=${SECTION_LENGTH_SCHEMA_VERSION};`);
     }
     if (
       db.prepare("PRAGMA user_version").get()?.user_version !==

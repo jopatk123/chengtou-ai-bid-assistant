@@ -34,11 +34,12 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
   const unavailable = notYet("M1-09-05");
   const client = useQueryClient();
   const model = task.modelTask;
+  const length = task.lengthTask;
   const batch = task.batchTask;
   const review = task.reviewTask;
   const draft = task.draftTask;
   const consistency = task.consistencyTask;
-  const run = model ?? review ?? draft ?? consistency;
+  const run = model ?? length ?? review ?? draft ?? consistency;
   const cancel = useMutation({
     mutationFn: async () =>
       model
@@ -47,16 +48,22 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
             model.chapterId,
             model.id,
           )
-        : review
-          ? window.projects.cancelOutlineReviewAi(task.projectId, review.id)
-          : draft
-            ? window.projects.cancelFactDraft(task.projectId, draft.id)
-            : consistency
-              ? window.projects.cancelConsistencyModel(
-                  task.projectId,
-                  consistency.id,
-                )
-              : false,
+        : length
+          ? window.projects.cancelLengthAdjust(
+              task.projectId,
+              length.chapterId,
+              length.id,
+            )
+          : review
+            ? window.projects.cancelOutlineReviewAi(task.projectId, review.id)
+            : draft
+              ? window.projects.cancelFactDraft(task.projectId, draft.id)
+              : consistency
+                ? window.projects.cancelConsistencyModel(
+                    task.projectId,
+                    consistency.id,
+                  )
+                : false,
     onSettled: () => client.invalidateQueries({ queryKey: ["tasks"] }),
   });
   const act = useMutation({
@@ -89,7 +96,7 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
       name: "workbench",
       projectId: task.projectId,
       step:
-        model || batch || consistency
+        model || length || batch || consistency
           ? "writing"
           : review
             ? "outline"
@@ -121,7 +128,7 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
           <dd className="min-w-0">
             <button
               type="button"
-              onClick={() => openProject(model?.chapterId)}
+              onClick={() => openProject(model?.chapterId ?? length?.chapterId)}
               className="flex max-w-full items-center gap-1 text-left text-fg hover:text-accent-text"
             >
               <span className="truncate">{task.projectName}</span>
@@ -223,9 +230,11 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
                   size="sm"
                   icon={RotateCcw}
                   unavailable={run ? undefined : unavailable}
-                  onClick={() => openProject(model?.chapterId)}
+                  onClick={() =>
+                    openProject(model?.chapterId ?? length?.chapterId)
+                  }
                 >
-                  {model || consistency
+                  {model || length || consistency
                     ? "返回写作台"
                     : review
                       ? "返回目录审核"

@@ -22,10 +22,16 @@ import {
 } from "./modules/dependencies/dependency";
 import { factRefsAreCurrent } from "./modules/writing/section-fact-refs";
 import type { SectionFactRef } from "./modules/writing/section-model-material";
-import { readSectionGenerationInputFromDatabase } from "./modules/writing/section-generation-input";
+import {
+  readSectionGenerationInputFromDatabase,
+  type SectionGenerationInput,
+} from "./modules/writing/section-generation-input";
 import { readWritingOutlineFromDatabase } from "./modules/outline/writing-outline";
 import { convertModelSectionMarkdown } from "./modules/writing/model-section-markdown";
-import { latestModelCandidate } from "./modules/writing/section-model-runs";
+import {
+  latestModelCandidate,
+  type ModelCandidateBody,
+} from "./modules/writing/section-model-runs";
 import { assertDocumentText } from "./document-text";
 import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
 import { readServicePeriodFromDatabase } from "./project-facts";
@@ -378,66 +384,89 @@ export function adoptModelSectionCandidate(
       throw new Error("模型候选或写作依据已变化，请重新核对。");
     if (!factRefsAreCurrent(db, stored.body.facts))
       throw new Error("事实已变化，请重新生成并核对。");
-    const latest = latestAdoption(db, chapterId);
-    if (
-      latest?.adopted.candidate.origin === "text_model" &&
-      latest.adopted.candidate.modelRunId === stored.id
-    ) {
-      db.exec("COMMIT");
-      return latest.adopted;
-    }
-    if (request.expectedBodyId !== (latest?.adopted.body.id ?? null))
-      throw new Error("当前正文已变化，请重新核对后采用。");
-
-    const source = stored.body.citations[0]?.source;
-    if (!source) throw new Error("模型候选没有可用的出处。");
-    const { outlineConfirmation, servicePeriodConfirmation } =
-      input.evidence.versions;
-    const modelBasis = "text-model:" + stored.id;
-    const prior = latestCandidate(db, chapterId, modelBasis)?.candidate;
-    if (prior) {
-      const adopted = writeModelAdoption(db, prior, stored.body.facts);
-      db.exec("COMMIT");
-      return adopted;
-    }
-    const candidate: SectionDraftCandidate = {
-      id: randomUUID(),
+    const adopted = adoptStoredModelBody(
+      db,
       chapterId,
-      chapterTitle: input.evidence.chapter.title,
-      origin: "text_model",
-      outlineConfirmationId: outlineConfirmation,
-      factConfirmationId: servicePeriodConfirmation,
-      inputKey: stored.inputKey,
-      modelRunId: stored.id,
-      model: stored.model,
-      paragraphs: sectionPreviewParagraphs(
-        sectionPreviewBlocks(stored.body.html),
-      ),
-      contentHtml: stored.body.html,
-      markdown: stored.body.markdown,
-      citations: stored.body.citations,
-      source,
-      createdAt: stored.savedAt,
-    };
-    db.prepare(
-      `INSERT INTO section_candidate
-       (id,chapter_id,outline_confirmation_id,fact_confirmation_id,basis_key,content_json,created_at)
-       VALUES (?,?,?,?,?,?,?)`,
-    ).run(
-      candidate.id,
-      chapterId,
-      outlineConfirmation,
-      servicePeriodConfirmation,
-      modelBasis,
-      JSON.stringify(candidate),
-      candidate.createdAt,
+      stored,
+      input,
+      request.expectedBodyId,
     );
-    const adopted = writeModelAdoption(db, candidate, stored.body.facts);
     db.exec("COMMIT");
     return adopted;
   } finally {
     db.close();
   }
+}
+
+/** 一条已完成的模型运行记录；单节写作与字数调整共用同一种正文结构。 */
+export type StoredModelBody = {
+  id: string;
+  inputKey: string;
+  model: string;
+  savedAt: string;
+  body: ModelCandidateBody;
+};
+
+/**
+ * 依据已核对后落库并采用：正文按写作依据的当前版本记账，
+ * 事实引用记为依赖，事实变化后该正文待复核。调用方负责提交事务。
+ */
+export function adoptStoredModelBody(
+  db: DatabaseSync,
+  chapterId: string,
+  stored: StoredModelBody,
+  input: Extract<SectionGenerationInput, { status: "ready" }>,
+  expectedBodyId: string | null,
+): AdoptedSectionDraft {
+  const latest = latestAdoption(db, chapterId);
+  if (
+    latest?.adopted.candidate.origin === "text_model" &&
+    latest.adopted.candidate.modelRunId === stored.id
+  )
+    return latest.adopted;
+  if (expectedBodyId !== (latest?.adopted.body.id ?? null))
+    throw new Error("当前正文已变化，请重新核对后采用。");
+
+  const source = stored.body.citations[0]?.source;
+  if (!source) throw new Error("模型候选没有可用的出处。");
+  const { outlineConfirmation, servicePeriodConfirmation } =
+    input.evidence.versions;
+  const modelBasis = "text-model:" + stored.id;
+  const prior = latestCandidate(db, chapterId, modelBasis)?.candidate;
+  if (prior) return writeModelAdoption(db, prior, stored.body.facts);
+  const candidate: SectionDraftCandidate = {
+    id: randomUUID(),
+    chapterId,
+    chapterTitle: input.evidence.chapter.title,
+    origin: "text_model",
+    outlineConfirmationId: outlineConfirmation,
+    factConfirmationId: servicePeriodConfirmation,
+    inputKey: input.inputKey,
+    modelRunId: stored.id,
+    model: stored.model,
+    paragraphs: sectionPreviewParagraphs(
+      sectionPreviewBlocks(stored.body.html),
+    ),
+    contentHtml: stored.body.html,
+    markdown: stored.body.markdown,
+    citations: stored.body.citations,
+    source,
+    createdAt: stored.savedAt,
+  };
+  db.prepare(
+    `INSERT INTO section_candidate
+     (id,chapter_id,outline_confirmation_id,fact_confirmation_id,basis_key,content_json,created_at)
+     VALUES (?,?,?,?,?,?,?)`,
+  ).run(
+    candidate.id,
+    chapterId,
+    outlineConfirmation,
+    servicePeriodConfirmation,
+    modelBasis,
+    JSON.stringify(candidate),
+    candidate.createdAt,
+  );
+  return writeModelAdoption(db, candidate, stored.body.facts);
 }
 
 export function readWritingProgress(

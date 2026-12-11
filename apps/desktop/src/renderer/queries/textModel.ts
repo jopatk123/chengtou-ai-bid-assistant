@@ -21,12 +21,19 @@ export const modelTransportMessages: Record<TextModelFailure, string> = {
   incomplete: "模型未完整返回测试结果。",
 };
 
+/** 传输失败的说明在单节写作、字数调整和一致性识别中共用。 */
+export function modelTransportMessage(failure: {
+  reason: TextModelFailure;
+  httpStatus?: number;
+}): string {
+  return (
+    modelTransportMessages[failure.reason] +
+    (failure.httpStatus ? ` HTTP ${failure.httpStatus}。` : "")
+  );
+}
+
 export function modelFailureMessage(failure: SectionModelRunFailure): string {
-  if (failure.phase === "transport")
-    return (
-      modelTransportMessages[failure.reason] +
-      (failure.httpStatus ? ` HTTP ${failure.httpStatus}。` : "")
-    );
+  if (failure.phase === "transport") return modelTransportMessage(failure);
   if (failure.reason === "markup")
     return `候选第 ${failure.line} 行格式无效。可重新生成。`;
   if (failure.reason === "citation") return "候选引用了无效出处。可重新生成。";

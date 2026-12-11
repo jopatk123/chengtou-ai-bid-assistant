@@ -14,6 +14,12 @@ import { SectionBatchRunner } from "./modules/writing/section-batch-runner";
 import { dismissFinishedTasks } from "./modules/writing/dismiss-finished-tasks";
 import { taskLogFileName, writeTaskLogFile } from "./task-log-file";
 import { SectionModelRunner } from "./modules/writing/section-model-runner";
+import { SectionLengthRunner } from "./modules/writing/section-length-runner";
+import { adoptSectionLength } from "./modules/writing/section-length-adopt";
+import {
+  isSectionLengthDirection,
+  readSectionLengthMaterialReview,
+} from "./modules/writing/section-length-material";
 import { TextModelSettingsStore } from "./infra/config/text-model-settings";
 import type {
   AdoptFactDraftRequest,
@@ -23,6 +29,7 @@ import type {
   ConfirmFactSheetRequest,
   DismissFinishedTasksResult,
   ExportTaskLogsResult,
+  AdjustSectionLengthRequest,
   GenerateSectionModelRequest,
   RunFactDraftRequest,
   RunConsistencyModelRequest,
@@ -266,6 +273,54 @@ app.whenReady().then(async () => {
     (_, id: string, chapterId: string, runId: string) =>
       modelRunner.cancel(projects.projectFolder(id), chapterId, runId),
   );
+  const lengthRunner = new SectionLengthRunner(textModelSettings);
+  ipcMain.handle(
+    "writing.readLengthAdjust",
+    (_, id: string, chapterId: string) =>
+      lengthRunner.read(projects.projectFolder(id), chapterId),
+  );
+  ipcMain.handle(
+    "writing.readLengthMaterial",
+    (_, id: string, chapterId: string, direction: unknown) => {
+      if (!isSectionLengthDirection(direction))
+        throw new Error("字数调整方向无效。");
+      return readSectionLengthMaterialReview(
+        projects.projectFolder(id),
+        chapterId,
+        direction,
+      );
+    },
+  );
+  ipcMain.handle(
+    "writing.adjustLength",
+    (_, id: string, chapterId: string, request: AdjustSectionLengthRequest) =>
+      lengthRunner.adjust(projects.projectFolder(id), chapterId, request),
+  );
+  ipcMain.handle(
+    "writing.adoptLengthAdjust",
+    (_, id: string, chapterId: string, request: AdoptModelSectionRequest) =>
+      adoptSectionLength(projects.projectFolder(id), chapterId, request),
+  );
+  ipcMain.handle(
+    "writing.cancelLengthAdjust",
+    (_, id: string, chapterId: string, runId: string) =>
+      lengthRunner.cancel(projects.projectFolder(id), chapterId, runId),
+  );
+  ipcMain.handle("writing.listLengthTasks", (_, id?: string) => {
+    if (id !== undefined)
+      return lengthRunner.list(projects.projectFolder(id), id);
+    return projects
+      .listProjectIds()
+      .flatMap((id) => {
+        try {
+          return lengthRunner.list(projects.projectFolder(id), id);
+        } catch {
+          console.warn("无法读取项目的字数调整任务", id);
+          return [];
+        }
+      })
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  });
   const batchRunner = new SectionBatchRunner(modelRunner, textModelSettings);
   ipcMain.handle("writing.readSectionBatchPreview", (_, id: string) =>
     batchRunner.preview(projects.projectFolder(id)),

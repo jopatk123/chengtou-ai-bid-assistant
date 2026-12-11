@@ -11,7 +11,8 @@ import { containsLabeledSensitiveValue } from "./section-material-privacy";
 import type { SectionSourceExcerpt } from "./section-source-excerpts";
 
 const materialVersion = "section-model-material:v3";
-const maxMaterialBytes = 64 * 1024;
+/** 单节写作与字数调整共用的材料上限。 */
+export const maxSectionMaterialBytes = 64 * 1024;
 
 /** 模型回复里的事实编号对应的本地事实条目及当时的版本；只留在本地。 */
 export type SectionFactRef = { factId: string; version: number };
@@ -108,7 +109,8 @@ export function prepareSectionModelMaterial(
   };
   const materialJson = JSON.stringify(data);
   const materialBytes = Buffer.byteLength(materialJson, "utf8");
-  if (materialBytes > maxMaterialBytes) return { status: "material_limit" };
+  if (materialBytes > maxSectionMaterialBytes)
+    return { status: "material_limit" };
   if (containsLabeledSensitiveValue(data))
     return { status: "sensitive_material" };
 

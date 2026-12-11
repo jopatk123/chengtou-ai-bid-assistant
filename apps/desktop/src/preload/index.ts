@@ -42,6 +42,17 @@ const projects: ProjectBridge = {
     ipcRenderer.invoke("writing.adoptSectionModel", id, chapterId, request),
   cancelSectionModel: (id, chapterId, runId) =>
     ipcRenderer.invoke("writing.cancelSectionModel", id, chapterId, runId),
+  readLengthAdjust: (id, chapterId) =>
+    ipcRenderer.invoke("writing.readLengthAdjust", id, chapterId),
+  readLengthMaterial: (id, chapterId, direction) =>
+    ipcRenderer.invoke("writing.readLengthMaterial", id, chapterId, direction),
+  adjustLength: (id, chapterId, request) =>
+    ipcRenderer.invoke("writing.adjustLength", id, chapterId, request),
+  adoptLengthAdjust: (id, chapterId, request) =>
+    ipcRenderer.invoke("writing.adoptLengthAdjust", id, chapterId, request),
+  cancelLengthAdjust: (id, chapterId, runId) =>
+    ipcRenderer.invoke("writing.cancelLengthAdjust", id, chapterId, runId),
+  listLengthTasks: (id) => ipcRenderer.invoke("writing.listLengthTasks", id),
   readSectionBatchPreview: (id) =>
     ipcRenderer.invoke("writing.readSectionBatchPreview", id),
   readSectionBatch: (id, batchId) =>

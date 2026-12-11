@@ -6,6 +6,7 @@ import { interruptRunningDraftRuns } from "./modules/facts/fact-draft-runs";
 import { interruptRunningConsistencyRuns } from "./modules/writing/consistency-model-runs";
 import { recoverBatches } from "./modules/writing/section-batch-store";
 import { interruptRunningModelRuns } from "./modules/writing/section-model-runs";
+import { interruptRunningLengthRuns } from "./modules/writing/section-length-runs";
 import { writeManifest } from "./project-manifest";
 import { migrateProject } from "./project-schema";
 
@@ -77,6 +78,7 @@ export function reassignProjectIdentity(
       );
       db.prepare("UPDATE step_state SET project_id=?").run(id);
       interruptRunningModelRuns(db, at);
+      interruptRunningLengthRuns(db, at);
       interruptRunningReviewRuns(db, at);
       interruptRunningDraftRuns(db, at);
       interruptRunningConsistencyRuns(db, at);

@@ -6,6 +6,7 @@ import { dismissFinishedDraftRuns } from "../facts/fact-draft-runs";
 import { migrateProject } from "../../project-schema";
 import { dismissFinishedConsistencyRuns } from "./consistency-model-runs";
 import { dismissFinishedBatches } from "./section-batch-store";
+import { dismissFinishedLengthRuns } from "./section-length-runs";
 import { dismissFinishedModelRuns } from "./section-model-runs";
 
 /**
@@ -24,6 +25,7 @@ export function dismissFinishedTasks(folder: string): number {
       const at = new Date().toISOString();
       const dismissed =
         dismissFinishedModelRuns(db, at) +
+        dismissFinishedLengthRuns(db, at) +
         dismissFinishedBatches(db, at) +
         dismissFinishedReviewRuns(db, at) +
         dismissFinishedDraftRuns(db, at) +
