@@ -51,6 +51,13 @@ export function assetReferenceCounts(db: DatabaseSync): Map<string, number> {
   return counts;
 }
 
+/** 图片条目是否在资料库内；资信条目写入时用它核对关联的图片。 */
+export function libraryAssetExists(db: DatabaseSync, assetId: string): boolean {
+  return Boolean(
+    db.prepare("SELECT 1 FROM credential_asset WHERE id=?").get(assetId),
+  );
+}
+
 function readAsset(row: Record<string, unknown>, references: number) {
   return {
     id: String(row.id),

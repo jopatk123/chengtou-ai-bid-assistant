@@ -8,6 +8,11 @@ import { useState } from "react";
 import { Button } from "../../components/Button";
 import { Dialog } from "../../components/Dialog";
 import { Input } from "../../components/Input";
+import {
+  SensitiveField,
+  sensitiveRequestValue,
+  type SensitiveDraft,
+} from "./SensitiveField";
 
 const SENSITIVE_FIELDS = [
   { key: "creditCode", label: "统一社会信用代码" },
@@ -18,7 +23,6 @@ const SENSITIVE_FIELDS = [
 ] as const;
 
 type SensitiveKey = (typeof SENSITIVE_FIELDS)[number]["key"];
-type SensitiveDraft = { value: string; clear: boolean };
 
 type Draft = {
   name: string;
@@ -54,7 +58,6 @@ function initialDraft(company: LibraryCompanyProfile | null): Draft {
   };
 }
 
-/** 敏感字段：清除的传 `null`，填了值的替换，其余省略以保留原值。 */
 function toRequest(draft: Draft): SaveLibraryProfileRequest {
   const request: SaveLibraryProfileRequest = {
     name: draft.name,
@@ -63,9 +66,8 @@ function toRequest(draft: Draft): SaveLibraryProfileRequest {
     contactPerson: draft.contactPerson || null,
   };
   for (const { key } of SENSITIVE_FIELDS) {
-    const field = draft.sensitive[key];
-    if (field.clear) request[key] = null;
-    else if (field.value.trim()) request[key] = field.value;
+    const value = sensitiveRequestValue(draft.sensitive[key]);
+    if (value !== undefined) request[key] = value;
   }
   return request;
 }
@@ -160,55 +162,16 @@ function CompanyForm({
         <p className="text-xs text-fg-subtle">
           敏感字段只用于商务回填，保存后界面只显示脱敏值；留空表示不修改。
         </p>
-        {SENSITIVE_FIELDS.map(({ key, label }) => {
-          const field = draft.sensitive[key];
-          const current = company?.[key];
-          return (
-            <div
-              key={key}
-              role="group"
-              aria-labelledby={`company-${key}-label`}
-              className="space-y-1.5"
-            >
-              <label
-                id={`company-${key}-label`}
-                htmlFor={`company-${key}`}
-                className="block text-sm font-medium text-fg"
-              >
-                {label}
-              </label>
-              <div className="flex gap-2">
-                <Input
-                  id={`company-${key}`}
-                  value={field.clear ? "" : field.value}
-                  disabled={field.clear}
-                  placeholder={
-                    field.clear
-                      ? "保存后清除"
-                      : current
-                        ? `当前 ${current.masked}，留空不修改`
-                        : "未填写"
-                  }
-                  onChange={(event) =>
-                    setSensitive(key, {
-                      ...field,
-                      value: event.currentTarget.value,
-                    })
-                  }
-                />
-                <Button
-                  size="sm"
-                  aria-pressed={field.clear}
-                  onClick={() =>
-                    setSensitive(key, { value: "", clear: !field.clear })
-                  }
-                >
-                  {field.clear ? "撤销清除" : "清除"}
-                </Button>
-              </div>
-            </div>
-          );
-        })}
+        {SENSITIVE_FIELDS.map(({ key, label }) => (
+          <SensitiveField
+            key={key}
+            id={`company-${key}`}
+            label={label}
+            current={company?.[key] ?? null}
+            draft={draft.sensitive[key]}
+            onChange={(next) => setSensitive(key, next)}
+          />
+        ))}
       </div>
       {problem && (
         <p role="alert" className="text-sm text-failed-fg">

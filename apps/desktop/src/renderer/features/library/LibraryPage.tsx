@@ -11,7 +11,8 @@ import { AssetPanel } from "./AssetPanel";
 import { CertificatePanel } from "./CertificatePanel";
 import { CompanyEditor } from "./CompanyEditor";
 import { CompanyPanel } from "./CompanyPanel";
-import { EmployeeTable, PerformanceTable } from "./CredentialPanels";
+import { PerformanceTable } from "./CredentialPanels";
+import { EmployeePanel } from "./EmployeePanel";
 import { KnowledgeTable, StyleTemplateList } from "./ResourcePanels";
 
 export function LibraryPage() {
@@ -86,7 +87,7 @@ export function LibraryPage() {
             value="employees"
             note="写作和事实只使用姓名、角色、职称与证书名称，联系方式只用于商务回填。"
           >
-            <EmployeeTable rows={library.employees} />
+            <EmployeePanel rows={library.employees} assets={library.images} />
           </Panel>
           <Panel value="performances">
             <PerformanceTable rows={library.performances} />

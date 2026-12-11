@@ -2,22 +2,10 @@ import type {
   LibraryAsset,
   LibraryCertificate,
   LibraryCompanyProfile,
-  LibrarySensitive,
+  LibraryEmployee,
 } from "@chengtou/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { dataSource } from "./dataSource";
-
-export type Employee = {
-  id: string;
-  name: string;
-  role: string;
-  title: string;
-  education: string;
-  major: string;
-  certificates: string[];
-  phone: LibrarySensitive | null;
-  hasPhoto: boolean;
-};
 
 export type Performance = {
   id: string;
@@ -50,7 +38,7 @@ export type Library = {
   /** 企业信息尚未录入时为 `null`；其余条目仍可维护。 */
   company: LibraryCompanyProfile | null;
   certificates: LibraryCertificate[];
-  employees: Employee[];
+  employees: LibraryEmployee[];
   performances: Performance[];
   images: LibraryAsset[];
   knowledge: KnowledgeDoc[];

@@ -2678,3 +2678,100 @@ test("资料库证书可新增、编辑并关联图片，被引用的图片不�
     await app.close();
   }
 });
+
+test("资料库员工敏感字段只回显脱敏值，关联照片后图片不能直接删除", async () => {
+  const idCardNo = "350102199001012046";
+  const phone = "13800132046";
+  const logo = resolve("resources/brand/logo-mark.png");
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page
+      .getByRole("navigation", { name: "主导航" })
+      .getByRole("button", { name: "资料库" })
+      .click();
+
+    await page.getByRole("tab", { name: /证件图片/ }).click();
+    const importing = page.getByRole("dialog", { name: "导入证件图片" });
+    await page.getByRole("button", { name: "导入图片" }).click();
+    await importing.getByLabel("分类").selectOption("人员照片");
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [path],
+      });
+    }, logo);
+    await importing.getByRole("button", { name: "选择文件并导入" }).click();
+    await expect(importing).toHaveCount(0);
+
+    await page.getByRole("tab", { name: /员工/ }).click();
+    await expect(page.getByText("还没有员工")).toBeVisible();
+    await page.getByRole("button", { name: "新增员工" }).click();
+    const editor = page.getByRole("dialog", { name: "新增员工" });
+    await expect(editor).toBeVisible();
+    await editor.getByRole("textbox", { name: "姓名" }).fill("张伟");
+    await editor.getByRole("textbox", { name: "角色" }).fill("项目负责人");
+    await editor
+      .getByRole("textbox", { name: "职称" })
+      .fill("电气工程高级工程师");
+    await editor.getByRole("textbox", { name: "学历" }).fill("本科");
+    await editor
+      .getByRole("textbox", { name: "专业" })
+      .fill("电气工程及其自动化");
+    await editor.getByLabel("工作年限").fill("14");
+    await editor
+      .getByRole("textbox", { name: "证书" })
+      .fill("一级建造师（机电）, 安全生产考核 B 证");
+    await editor.getByLabel("照片").selectOption({ label: "logo-mark.png" });
+    await editor.getByRole("textbox", { name: "证件号" }).fill(idCardNo);
+    await editor.getByRole("textbox", { name: "联系电话" }).fill(phone);
+    await editor.getByRole("button", { name: "保存" }).click();
+    await expect(editor).toHaveCount(0);
+
+    const row = page.getByRole("row").filter({ hasText: "张伟" });
+    await expect(row.getByText("项目负责人")).toBeVisible();
+    await expect(row.getByText("一级建造师（机电）")).toBeVisible();
+    await expect(row.getByText("***********")).toBeVisible();
+    // 原值只在主进程本机资料库里，界面拿不到。
+    expect(await page.content()).not.toContain(idCardNo);
+    expect(await page.content()).not.toContain(phone);
+
+    await row.getByRole("button", { name: "编辑" }).click();
+    const editing = page.getByRole("dialog", { name: "编辑员工" });
+    await expect(
+      editing.getByRole("textbox", { name: "证件号" }),
+    ).toHaveAttribute("placeholder", "当前 3501**********2046，留空不修改");
+    await editing
+      .getByRole("group", { name: "联系电话" })
+      .getByRole("button", { name: "清除" })
+      .click();
+    await editing.getByRole("button", { name: "保存" }).click();
+    await expect(editing).toHaveCount(0);
+    await expect(row.getByText("未填写")).toBeVisible();
+
+    // 员工照片被引用时，图片不能直接删除。
+    await page.getByRole("tab", { name: /证件图片/ }).click();
+    const imageRow = page.getByRole("row").filter({ hasText: "logo-mark.png" });
+    await expect(imageRow.getByText("1 处")).toBeVisible();
+    await imageRow.getByRole("button", { name: "删除" }).click();
+    const confirmImage = page.getByRole("dialog", { name: "删除图片" });
+    await confirmImage.getByRole("button", { name: "删除" }).click();
+    await expect(confirmImage).toHaveCount(0);
+    await expect(
+      page.getByText("该图片被 1 处资信条目引用，不能直接删除。"),
+    ).toBeVisible();
+
+    await page.getByRole("tab", { name: /员工/ }).click();
+    await page
+      .getByRole("row")
+      .filter({ hasText: "张伟" })
+      .getByRole("button", { name: "删除" })
+      .click();
+    const confirmEmployee = page.getByRole("dialog", { name: "删除员工" });
+    await confirmEmployee.getByRole("button", { name: "删除" }).click();
+    await expect(confirmEmployee).toHaveCount(0);
+    await expect(page.getByText("还没有员工")).toBeVisible();
+  } finally {
+    await app.close();
+  }
+});

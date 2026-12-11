@@ -5,6 +5,7 @@ import type {
   LibraryCertificate,
   SaveLibraryCertificateResult,
 } from "@chengtou/contracts";
+import { libraryAssetExists } from "./assets";
 import { normalizeSaveCertificateRequest } from "./certificate-request";
 import { entryId } from "./field-rules";
 import { withLibrary } from "./library-db";
@@ -36,8 +37,7 @@ function certificateExists(db: DatabaseSync, id: string): boolean {
 
 /** 关联的图片必须都在资料库里，避免条目指向已删除的图片。 */
 function missingAssetId(db: DatabaseSync, assetIds: string[]): boolean {
-  const exists = db.prepare("SELECT 1 FROM credential_asset WHERE id=?");
-  return assetIds.some((id) => !exists.get(id));
+  return assetIds.some((id) => !libraryAssetExists(db, id));
 }
 
 export function listLibraryCertificates(file: string): LibraryCertificate[] {

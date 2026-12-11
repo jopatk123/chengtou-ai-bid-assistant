@@ -129,6 +129,60 @@ export type SaveLibraryCertificateResult =
         | "unknown_asset";
     };
 
+/** 员工（FR-LIB-03）；证件号与联系方式只回传脱敏值。 */
+export interface LibraryEmployee {
+  id: string;
+  name: string;
+  role: string | null;
+  title: string | null;
+  education: string | null;
+  major: string | null;
+  yearsExperience: number | null;
+  idCardNo: LibrarySensitive | null;
+  phone: LibrarySensitive | null;
+  email: LibrarySensitive | null;
+  certificates: string[];
+  photoAssetId: string | null;
+  bio: string | null;
+  updatedAt: string;
+}
+
+/**
+ * 保存员工。敏感字段三态同企业信息：省略保留原值，`null` 清除，非空字符串替换。
+ * 省略 `id` 表示新增，填写则按该 ID 覆盖。
+ */
+export interface SaveLibraryEmployeeRequest {
+  id?: string;
+  name: string;
+  role: string | null;
+  title: string | null;
+  education: string | null;
+  major: string | null;
+  yearsExperience: number | null;
+  idCardNo?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  certificates: string[];
+  photoAssetId: string | null;
+  bio: string | null;
+}
+
+export type SaveLibraryEmployeeResult =
+  | { status: "saved"; employee: LibraryEmployee }
+  /** 填写了 `id` 但条目已不存在。 */
+  | { status: "not_found" }
+  | {
+      status: "invalid";
+      reason:
+        | "malformed"
+        | "name_required"
+        | "field_too_long"
+        | "empty_sensitive"
+        | "number_invalid"
+        | "list_invalid"
+        | "unknown_asset";
+    };
+
 export interface LibraryBridge {
   getProfile(): Promise<LibraryCompanyProfile | null>;
   saveProfile(
@@ -139,6 +193,11 @@ export interface LibraryBridge {
     request: SaveLibraryCertificateRequest,
   ): Promise<SaveLibraryCertificateResult>;
   deleteCertificate(certificateId: string): Promise<DeleteLibraryEntryResult>;
+  listEmployees(): Promise<LibraryEmployee[]>;
+  saveEmployee(
+    request: SaveLibraryEmployeeRequest,
+  ): Promise<SaveLibraryEmployeeResult>;
+  deleteEmployee(employeeId: string): Promise<DeleteLibraryEntryResult>;
   listAssets(): Promise<LibraryAsset[]>;
   addAssets(request: AddLibraryAssetRequest): Promise<AddLibraryAssetsResult>;
   deleteAsset(assetId: string): Promise<DeleteLibraryAssetResult>;

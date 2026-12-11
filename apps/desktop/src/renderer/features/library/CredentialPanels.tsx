@@ -1,9 +1,7 @@
 import { Image } from "lucide-react";
-import { Badge } from "../../components/Badge";
 import { DataTable } from "../../components/DataTable";
 import { formatNumber } from "../../lib/format";
-import type { Employee, Performance } from "../../queries/library";
-import { Sensitive } from "./Sensitive";
+import type { Performance } from "../../queries/library";
 
 const Count = ({ value }: { value: number }) => (
   <span className="inline-flex items-center gap-1 text-fg-muted">
@@ -11,65 +9,6 @@ const Count = ({ value }: { value: number }) => (
     {value}
   </span>
 );
-
-export function EmployeeTable({ rows }: { rows: Employee[] }) {
-  return (
-    <DataTable
-      rows={rows}
-      rowKey={(row) => row.id}
-      columns={[
-        {
-          key: "name",
-          header: "姓名",
-          width: "w-24",
-          render: (row) => (
-            <span className="font-medium text-fg">{row.name}</span>
-          ),
-        },
-        {
-          key: "role",
-          header: "角色",
-          width: "w-28",
-          render: (row) => <Badge tone="accent">{row.role}</Badge>,
-        },
-        {
-          key: "title",
-          header: "职称 · 学历 · 专业",
-          render: (row) => (
-            <span className="text-fg-muted">{`${row.title} · ${row.education} · ${row.major}`}</span>
-          ),
-        },
-        {
-          key: "certs",
-          header: "证书",
-          width: "w-64",
-          render: (row) => (
-            <span className="flex gap-1 overflow-hidden">
-              {row.certificates.map((cert) => (
-                <Badge key={cert} outline>
-                  {cert}
-                </Badge>
-              ))}
-            </span>
-          ),
-        },
-        {
-          key: "phone",
-          header: "联系方式",
-          width: "w-36",
-          render: (row) => <Sensitive value={row.phone} />,
-        },
-        {
-          key: "photo",
-          header: "照片",
-          width: "w-14",
-          render: (row) =>
-            row.hasPhoto ? "有" : <span className="text-stale-fg">缺</span>,
-        },
-      ]}
-    />
-  );
-}
 
 export function PerformanceTable({ rows }: { rows: Performance[] }) {
   return (
