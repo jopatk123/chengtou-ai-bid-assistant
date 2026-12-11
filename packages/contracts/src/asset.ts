@@ -1,0 +1,65 @@
+/**
+ * 项目内图片资源（FR-WRT-17）。资源本体是项目文件夹里的文件，
+ * 本表只记它的来源、状态和内容指纹；正文通过资源 ID 引用它。
+ */
+export const ASSET_KINDS = [
+  "ai_image",
+  "mermaid",
+  "html_image",
+  "original",
+  "library",
+  "attachment",
+] as const;
+
+export type AssetKind = (typeof ASSET_KINDS)[number];
+
+/** 按文件头识别的图片格式；识别不出时为 `null`，原字节仍保留。 */
+export const IMAGE_FORMATS = ["png", "jpeg", "gif", "bmp", "webp"] as const;
+
+export type ImageFormat = (typeof IMAGE_FORMATS)[number];
+
+/** 待生成、已有文件、生成失败。 */
+export type AssetStatus = "pending" | "ready" | "failed";
+
+export interface ProjectAsset {
+  id: string;
+  /** 所属小节；与具体小节无关的资源为空。 */
+  nodeId: string | null;
+  kind: AssetKind;
+  status: AssetStatus;
+  /** 相对项目文件夹的路径；待生成或失败时为空。 */
+  filePath: string | null;
+  format: ImageFormat | null;
+  width: number | null;
+  height: number | null;
+  sizeBytes: number;
+  /** 文件内容的 SHA-256；尚无文件时为空。 */
+  sha256: string | null;
+  /** 生成提示词。 */
+  prompt: string | null;
+  /** 模型或渲染方式。 */
+  generationMode: string | null;
+  /** 原方案、知识条目等来源。 */
+  sourceRef: string | null;
+  /** 失败原因；仅失败时非空。 */
+  failure: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AssetListFilter {
+  nodeId?: string;
+  kind?: AssetKind;
+}
+
+/** 文件由主进程弹出选择框给出；取消选择时不改动资源。 */
+export type ReplaceAssetResult =
+  | { status: "cancelled" }
+  | { status: "replaced"; asset: ProjectAsset }
+  | { status: "not_found" }
+  | {
+      status: "invalid";
+      reason: "malformed" | "unsupported_file" | "too_large";
+    };
+
+export type DeleteAssetResult = { status: "deleted" } | { status: "not_found" };

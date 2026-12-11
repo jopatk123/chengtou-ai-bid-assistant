@@ -29,6 +29,11 @@ const projects: ProjectBridge = {
     ipcRenderer.invoke("outline.saveReviewDisposition", id, request),
   saveOutlineScoreMapping: (id, request) =>
     ipcRenderer.invoke("outline.saveScoreMapping", id, request),
+  listAssets: (id, filter) => ipcRenderer.invoke("asset.list", id, filter),
+  replaceAsset: (id, assetId) =>
+    ipcRenderer.invoke("asset.replace", id, assetId),
+  deleteAsset: (id, assetId) => ipcRenderer.invoke("asset.delete", id, assetId),
+  openAsset: (id, assetId) => ipcRenderer.invoke("asset.open", id, assetId),
   readDraftExportPage: (id) => ipcRenderer.invoke("export.readDraft", id),
   publishDraftExport: (id, reviewKey) =>
     ipcRenderer.invoke("export.publishDraft", id, reviewKey),

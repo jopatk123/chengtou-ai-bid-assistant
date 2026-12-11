@@ -54,6 +54,12 @@ import {
   listLibraryPerformances,
   saveLibraryPerformance,
 } from "./modules/library/performances";
+import {
+  deleteProjectAsset,
+  listProjectAssets,
+  projectAssetPath,
+  replaceProjectAsset,
+} from "./modules/writing/assets";
 import type {
   ClearPersonSelectionRequest,
   DeletePersonRequirementRequest,
@@ -292,6 +298,40 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle("library.openAsset", async (_, assetId: unknown) => {
     const path = libraryAssetPath(libraryFile, assetId);
+    if (!path) throw new Error("图片不存在");
+    await shell.openPath(path);
+  });
+  ipcMain.handle("asset.list", (_, id: string, filter: unknown) =>
+    listProjectAssets(projects.projectFolder(id), filter),
+  );
+  ipcMain.handle(
+    "asset.replace",
+    async (event, id: string, assetId: unknown) => {
+      const owner = BrowserWindow.fromWebContents(event.sender);
+      if (!owner) throw new Error("项目窗口已关闭");
+      const { canceled, filePaths } = await dialog.showOpenDialog(owner, {
+        title: "替换图片",
+        properties: ["openFile"],
+        filters: [
+          {
+            name: "图片",
+            extensions: ["png", "jpg", "jpeg", "gif", "bmp", "webp"],
+          },
+        ],
+      });
+      if (canceled || !filePaths.length) return { status: "cancelled" };
+      return replaceProjectAsset(
+        projects.projectFolder(id),
+        assetId,
+        filePaths[0],
+      );
+    },
+  );
+  ipcMain.handle("asset.delete", (_, id: string, assetId: unknown) =>
+    deleteProjectAsset(projects.projectFolder(id), assetId),
+  );
+  ipcMain.handle("asset.open", async (_, id: string, assetId: unknown) => {
+    const path = projectAssetPath(projects.projectFolder(id), assetId);
     if (!path) throw new Error("图片不存在");
     await shell.openPath(path);
   });
