@@ -34,5 +34,6 @@ export * from "./addendum";
 export * from "./source-conflict-model";
 export * from "./library";
 export * from "./asset";
+export * from "./section-figure";
 export * from "./section-body-blocks";
 export * from "./suboutline";

@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
   ASSET_KINDS,
+  isAssetId,
   type AssetKind,
   type AssetListFilter,
   type AssetStatus,
@@ -38,7 +39,6 @@ const EXTENSIONS: Record<ImageFormat, string> = {
   bmp: "bmp",
   webp: "webp",
 };
-const ASSET_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 /** 库内只保存本模块写入的相对路径，删除和打开前再核对一次。 */
 const STORED_PATH =
   /^assets\/(?:ai|mermaid|html|original|library|attachment)\/[a-f0-9-]{36}-[a-f0-9]{16}\.(?:png|jpg|gif|bmp|webp|bin)$/;
@@ -87,7 +87,7 @@ export function readProjectAssetFromDatabase(
   db: DatabaseSync,
   assetId: unknown,
 ): ProjectAsset | null {
-  if (typeof assetId !== "string" || !ASSET_ID.test(assetId)) return null;
+  if (!isAssetId(assetId)) return null;
   const row = db
     .prepare(`SELECT ${COLUMNS} FROM asset WHERE id=?`)
     .get(assetId);

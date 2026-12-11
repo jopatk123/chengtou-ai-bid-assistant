@@ -13,6 +13,13 @@ export const ASSET_KINDS = [
 
 export type AssetKind = (typeof ASSET_KINDS)[number];
 
+const ASSET_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+
+/** 资源编号是否为本模块签发的 UUID；不是的编号一律按不存在处理。 */
+export function isAssetId(value: unknown): value is string {
+  return typeof value === "string" && ASSET_ID.test(value);
+}
+
 /** 按文件头识别的图片格式；识别不出时为 `null`，原字节仍保留。 */
 export const IMAGE_FORMATS = ["png", "jpeg", "gif", "bmp", "webp"] as const;
 

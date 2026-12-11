@@ -1,6 +1,11 @@
 import type { DefaultTreeAdapterTypes } from "parse5";
-import { wordParagraph, wordRun } from "../../draft-word-ml";
-import { childElements, parseSectionBlocks } from "./section-html-blocks";
+import { assertDocumentText } from "../../document-text";
+import { wordNamespaces, wordParagraph, wordRun } from "../../draft-word-ml";
+import {
+  attributeText,
+  childElements,
+  parseSectionBlocks,
+} from "./section-html-blocks";
 
 type Node = DefaultTreeAdapterTypes.ChildNode;
 type Element = DefaultTreeAdapterTypes.Element;
@@ -11,6 +16,19 @@ type TextStyle = {
   underlined?: true;
   baseline?: "superscript" | "subscript";
 };
+
+export type SectionImage = {
+  /** word/_rels/document.xml.rels 里的关系编号。 */
+  relationshipId: string;
+  /** 文档内唯一的图形编号。 */
+  drawingId: number;
+  /** 显示尺寸，单位 EMU。 */
+  width: number;
+  height: number;
+};
+
+/** 图片无法嵌入时的占位文字（架构 §11.2）。 */
+export const FIGURE_PLACEHOLDER = "【待填写：图片无法导出】";
 
 const inlineStyles: Readonly<Record<string, TextStyle>> = {
   strong: { bold: true },
@@ -73,12 +91,54 @@ function tableXml(table: Element, columns: number): string {
   );
 }
 
-/** Turns the supported body format into editable Word paragraphs and tables. */
-export function sectionWordXml(html: string): string {
+function attributeValue(value: string): string {
+  assertDocumentText(value);
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function imageParagraph(image: SectionImage, description: string): string {
+  const { relationshipId, drawingId, width, height } = image;
+  const name = attributeValue("图片 " + drawingId);
+  const descr = attributeValue(description);
+  return (
+    `<w:p><w:pPr><w:keepNext/><w:jc w:val="center"/></w:pPr><w:r><w:drawing>` +
+    `<wp:inline distT="0" distB="0" distL="0" distR="0">` +
+    `<wp:extent cx="${width}" cy="${height}"/>` +
+    `<wp:docPr id="${drawingId}" name="${name}" descr="${descr}"/>` +
+    `<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>` +
+    `<a:graphic><a:graphicData uri="${wordNamespaces.pic}">` +
+    `<pic:pic><pic:nvPicPr><pic:cNvPr id="${drawingId}" name="${name}" descr="${descr}"/><pic:cNvPicPr/></pic:nvPicPr>` +
+    `<pic:blipFill><a:blip r:embed="${relationshipId}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+    `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${width}" cy="${height}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>` +
+    `</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`
+  );
+}
+
+/**
+ * Turns the supported body format into editable Word paragraphs and tables.
+ * 配图能解析到图片时嵌入为行内图片，否则写占位段落；图注始终保留。
+ */
+export function sectionWordXml(
+  html: string,
+  resolveImage?: (assetId: string) => SectionImage | null,
+): string {
   return parseSectionBlocks(html)
     .map(({ block, node }) => {
       if (block.table) return tableXml(node, block.table.columns);
       if (block.kind === "p") return wordParagraph(runs(node.childNodes));
+      if (block.kind === "figure") {
+        const [, image, caption] = childElements(node);
+        const assetRef = block.figure!.assetRef;
+        const embedded = assetRef ? (resolveImage?.(assetRef) ?? null) : null;
+        const body = embedded
+          ? imageParagraph(embedded, attributeText(image, "alt"))
+          : wordParagraph(wordRun(FIGURE_PLACEHOLDER), "DraftNote");
+        return body + wordParagraph(runs(caption.childNodes), "FigureCaption");
+      }
 
       return childElements(node)
         .map((item, index) => {

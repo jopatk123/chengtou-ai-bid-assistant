@@ -48,6 +48,8 @@ export type SectionLengthMaterial =
       /** Stays local; the model only sees the aliases. */
       factRefs: { id: string; ref: SectionFactRef }[];
       hasTable: boolean;
+      /** Stays local; the reply must keep these figures unchanged. */
+      figures: string[];
       planId: string;
     };
 
@@ -134,6 +136,7 @@ function build(
     sources: base.sources,
     factRefs: base.factRefs,
     hasTable: body.hasTable,
+    figures: body.figures,
     planId: input.planId,
   };
 }

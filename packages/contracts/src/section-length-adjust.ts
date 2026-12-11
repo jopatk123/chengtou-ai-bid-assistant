@@ -25,6 +25,7 @@ export type SectionLengthRunFailure =
         | "citation"
         | "fact"
         | "table_changed"
+        | "figure_changed"
         | "length_direction"
         | "credential_echo";
     }

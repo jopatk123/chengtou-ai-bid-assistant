@@ -70,6 +70,8 @@ export function sectionLengthFailureMessage(
   if (failure.reason === "fact") return "候选引用了无效事实编号。可重新调整。";
   if (failure.reason === "table_changed")
     return "候选改变了表格的有无。可重新调整。";
+  if (failure.reason === "figure_changed")
+    return "候选增删或改写了配图。可重新调整。";
   if (failure.reason === "length_direction")
     return "候选字数没有按要求变化。可重新调整。";
   if (failure.reason === "credential_echo")

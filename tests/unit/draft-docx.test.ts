@@ -102,3 +102,119 @@ test("草稿预检拒绝快照内结构无效的 HTML", async () => {
     }),
   ).rejects.toThrow("正文格式无效");
 });
+
+const assetId = "0f1c2d3e-4a5b-6c7d-8e9f-0a1b2c3d4e5f";
+const figureBlock = (reference = ` data-yb-asset-ref="${assetId}"`) =>
+  "<!-- yibiao:block -->\n" +
+  '<figure id="route" data-yb-generation="mermaid" data-yb-size="wide" data-yb-fit="contain">' +
+  '<template data-yb-role="prompt">graph TD; A--&gt;B;</template>' +
+  `<img alt="巡检路线 &amp; 复核"${reference}>` +
+  "<figcaption>图 1 巡检路线</figcaption></figure>";
+
+function figureSnapshot(html: string): TechnicalDraftSnapshot {
+  const chapter = fixture.chapters[0];
+  if (chapter.status !== "ready") throw new Error("测试章节尚未采用");
+  return { ...fixture, chapters: [{ ...chapter, contentHtml: html }] };
+}
+
+/** 只造出识别所需的头部字节，Word 端不参与本测试的解码。 */
+function png(width: number, height: number) {
+  const bytes = Buffer.alloc(24);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bytes);
+  bytes.write("IHDR", 12, "ascii");
+  bytes.writeUInt32BE(width, 16);
+  bytes.writeUInt32BE(height, 20);
+  return bytes;
+}
+
+function webp(width: number, height: number) {
+  const bytes = Buffer.alloc(30);
+  bytes.write("RIFF", 0, "ascii");
+  bytes.write("WEBP", 8, "ascii");
+  bytes.write("VP8X", 12, "ascii");
+  bytes.writeUIntLE(width - 1, 24, 3);
+  bytes.writeUIntLE(height - 1, 27, 3);
+  return bytes;
+}
+
+test("正文配图能解析到图片时嵌入为行内图片，并写入媒体部件、关系和内容类型", async () => {
+  const snapshot = figureSnapshot(figureBlock());
+  const image = png(2000, 1000);
+  const readImage = (id: string) => (id === assetId ? image : null);
+  const buffer = await buildTechnicalDraftDocx(snapshot, readImage);
+  expect(await buildTechnicalDraftDocx(snapshot, readImage)).toEqual(buffer);
+  const zip = await JSZip.loadAsync(buffer, { checkCRC32: true });
+  expect(Object.keys(zip.files).sort()).toEqual([
+    "[Content_Types].xml",
+    "_rels/.rels",
+    "word/_rels/document.xml.rels",
+    "word/document.xml",
+    `word/media/${assetId}.png`,
+    "word/styles.xml",
+  ]);
+  expect(
+    await zip.file(`word/media/${assetId}.png`)!.async("nodebuffer"),
+  ).toEqual(image);
+
+  const document = await zip.file("word/document.xml")!.async("string");
+  // 2000×1000 像素超出版心宽度，等比缩放到版心宽度。
+  expect(document).toContain('<wp:extent cx="5731510" cy="2865755"/>');
+  expect(document).toContain(
+    '<wp:docPr id="1" name="图片 1" descr="巡检路线 &amp; 复核"/>',
+  );
+  expect(document).toContain('<a:blip r:embed="rId2"/>');
+  expect(document).toContain('<w:pStyle w:val="FigureCaption"/>');
+  expect(document).toContain("图 1 巡检路线");
+  expect(document).not.toContain("【待填写：图片无法导出】");
+
+  const relations = await zip
+    .file("word/_rels/document.xml.rels")!
+    .async("string");
+  expect(relations).toContain(
+    `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${assetId}.png"/>`,
+  );
+  const types = await zip.file("[Content_Types].xml")!.async("string");
+  expect(types).toContain('<Default Extension="png" ContentType="image/png"/>');
+});
+
+test("同一资源被两处引用时共用媒体部件，图形编号逐处唯一", async () => {
+  const second = figureBlock().replace('id="route"', 'id="flow"');
+  const snapshot = figureSnapshot([figureBlock(), second].join("\n\n"));
+  const zip = await JSZip.loadAsync(
+    await buildTechnicalDraftDocx(snapshot, () => png(100, 50)),
+  );
+  expect(
+    Object.keys(zip.files).filter((name) => name.startsWith("word/media/")),
+  ).toEqual([`word/media/${assetId}.png`]);
+  const document = await zip.file("word/document.xml")!.async("string");
+  expect(document.match(/r:embed="rId2"/g)).toHaveLength(2);
+  expect(document).toContain('<wp:docPr id="1"');
+  expect(document).toContain('<wp:docPr id="2"');
+  // 不放大到超过原始像素尺寸。
+  expect(document).toContain('<wp:extent cx="952500" cy="476250"/>');
+});
+
+test.each([
+  ["尚未绑定资源", figureBlock(""), () => png(100, 50)],
+  ["读不到图片", figureBlock(), () => null],
+  ["格式不能嵌入", figureBlock(), () => webp(100, 50)],
+  ["识别不出格式", figureBlock(), () => Buffer.from("不是图片的文本")],
+])("配图%s时写占位段落并保留图注", async (_, html, readImage) => {
+  const zip = await JSZip.loadAsync(
+    await buildTechnicalDraftDocx(figureSnapshot(html), readImage),
+  );
+  expect(Object.keys(zip.files)).not.toContain(`word/media/${assetId}.png`);
+  const document = await zip.file("word/document.xml")!.async("string");
+  expect(document).toContain("【待填写：图片无法导出】");
+  expect(document).toContain("图 1 巡检路线");
+  expect(document).not.toContain("<w:drawing>");
+});
+
+test("不传图片读取函数时配图一律写占位段落", async () => {
+  const zip = await JSZip.loadAsync(
+    await buildTechnicalDraftDocx(figureSnapshot(figureBlock())),
+  );
+  const document = await zip.file("word/document.xml")!.async("string");
+  expect(document).toContain("【待填写：图片无法导出】");
+  expect(document).not.toContain("<w:drawing>");
+});

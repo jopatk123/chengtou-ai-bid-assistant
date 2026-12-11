@@ -1,5 +1,6 @@
 import { isDocumentCharacter } from "../../document-text";
 import { validateSectionHtml } from "./section-html";
+import { readMarkdownFigure } from "./section-markdown-figure";
 import { readMarkdownTable } from "./section-markdown-table";
 
 type IssueCode =
@@ -13,6 +14,7 @@ type TextPart = { html: string; hardBreak: boolean };
 type Block =
   | { kind: "p"; lines: TextPart[] }
   | { kind: "table"; html: string }
+  | { kind: "figure"; attributes: string; body: string }
   | { kind: "ul"; bullet: string; items: string[] }
   | { kind: "ol"; start: number; items: string[] };
 
@@ -49,6 +51,14 @@ function escapeText(text: string): string {
 
 function plainText(text: string): string | null {
   if (unsupportedAlt.test(text)) return null;
+  for (const char of text) {
+    if (!isDocumentCharacter(char.codePointAt(0)!)) return null;
+  }
+  return escapeText(text);
+}
+
+/** 提示词等字面文字：不做任何标记解析，尖括号和 & 统一写成字符引用。 */
+function literalText(text: string): string | null {
   for (const char of text) {
     if (!isDocumentCharacter(char.codePointAt(0)!)) return null;
   }
@@ -106,7 +116,7 @@ export function convertSectionMarkdown(
     return fail("limit", 1, "Markdown 正文超过 100,000 个字符。");
 
   const blocks: Block[] = [];
-  let current: Exclude<Block, { kind: "table" }> | undefined;
+  let current: Exclude<Block, { kind: "table" | "figure" }> | undefined;
   const lines = input.split(/\r\n?|\n/);
   for (let index = 0; index < lines.length; index++) {
     const line = index + 1;
@@ -124,6 +134,18 @@ export function convertSectionMarkdown(
       if (!table.ok) return fail("syntax", table.line, table.message);
       blocks.push({ kind: "table", html: table.html });
       index = table.next - 1;
+      continue;
+    }
+    if (text.startsWith("图：")) {
+      if (current) return fail("syntax", line, "配图前须留空行。");
+      const figure = readMarkdownFigure(lines, index, plainText, literalText);
+      if (!figure.ok) return fail("syntax", figure.line, figure.message);
+      blocks.push({
+        kind: "figure",
+        attributes: figure.attributes,
+        body: figure.body,
+      });
+      index = figure.next - 1;
       continue;
     }
     const image = imageReference.exec(text);
@@ -230,6 +252,9 @@ export function convertSectionMarkdown(
       } else if (block.kind === "table") {
         body = block.html;
         extra = ' data-yb-preset="headerRow"';
+      } else if (block.kind === "figure") {
+        body = block.body;
+        extra = block.attributes;
       } else {
         body = block.items.map((item) => "<li>" + item + "</li>").join("");
         if (block.kind === "ol" && block.start !== 1)

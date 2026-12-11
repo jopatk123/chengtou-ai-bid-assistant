@@ -1,27 +1,33 @@
-import { isDocumentCharacter } from "../../document-text";
+import {
+  isFigureFit,
+  isFigureGeneration,
+  isFigureSize,
+  type FigureFit,
+  type FigureGeneration,
+  type FigureSize,
+} from "@chengtou/contracts";
+import { readSectionFigure, type SectionFigure } from "./section-html-figure";
+import { at, attribute, readCharacter, tag } from "./section-html-scan";
 import { readSectionTable } from "./section-html-table";
 
 /**
  * Strict subset of the tender body format (FR-WRT §5.7).
  * This is a validator, not a sanitizer: callers must reject the whole result
- * on failure. It accepts paragraphs, flat lists and tables without merged cells.
+ * on failure. It accepts paragraphs, flat lists, tables without merged cells
+ * and standalone figures.
  */
 const marker = "<!-- yibiao:block -->";
 const MAX_LENGTH = 500_000;
 const MAX_DEPTH = 64;
 const inline = new Set(["strong", "em", "u", "sup", "sub"]);
-const topLevel = /<(p|ol|ul|table)([ \t][^<>\r\n]*)>/y;
-const attribute = /[ \t]+([a-z][a-z0-9-]*)[ \t]*=[ \t]*(["'])([^"']*)\2/y;
+const topLevel = /<(p|ol|ul|table|figure)([ \t][^<>\r\n]*)>/y;
 const blockId = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 const orderedStart = /^[1-9][0-9]{0,9}$/;
 const listWhitespace = /[ \t\r\n]/;
-const tag = /<(\/?)([a-z]+)([ \t]*\/?)>/y;
 const leadingLines = /(?:[ \t]*\r?\n)*/y;
 const endOfLine = /\r?\n/y;
 const betweenBlocks = /[ \t]*\r?\n(?:[ \t]*\r?\n)+/y;
 const onlySpace = /[ \t\r\n]*$/y;
-const entity =
-  /&(?:amp|lt|gt|quot|apos|nbsp|#([0-9]{1,7})|#[xX]([0-9a-fA-F]{1,6}));/y;
 
 type ErrorCode =
   | "empty"
@@ -30,6 +36,7 @@ type ErrorCode =
   | "block"
   | "list_item"
   | "table"
+  | "figure"
   | "duplicate_id"
   | "separator"
   | "tag"
@@ -38,7 +45,7 @@ type ErrorCode =
   | "entity"
   | "character";
 
-type BlockKind = "p" | "ol" | "ul" | "table";
+type BlockKind = "p" | "ol" | "ul" | "table" | "figure";
 type Block = {
   kind: BlockKind;
   id: string;
@@ -46,7 +53,12 @@ type Block = {
   end: number;
   listStart?: number;
   table?: { columns: number; rows: number };
+  figure?: SectionFigure;
 };
+
+type BlockAttributes =
+  | { kind: "p" | "ol" | "ul" | "table"; id: string; listStart?: number }
+  | { kind: "figure"; id: string; figure: Omit<SectionFigure, "assetRef"> };
 
 export type SectionHtmlValidation =
   | { ok: true; blocks: Block[] }
@@ -62,16 +74,17 @@ export type SectionHtmlValidation =
       };
     };
 
-function at(pattern: RegExp, input: string, offset: number) {
-  pattern.lastIndex = offset;
-  return pattern.exec(input);
-}
-
-function blockAttributes(kind: BlockKind, source: string) {
+function blockAttributes(
+  kind: BlockKind,
+  source: string,
+): BlockAttributes | null {
   let offset = 0;
   let id: string | undefined;
   let listStart: number | undefined;
   let tablePreset = false;
+  let generation: FigureGeneration | undefined;
+  let size: FigureSize | undefined;
+  let fit: FigureFit | undefined;
   while (!at(onlySpace, source, offset)) {
     const match = at(attribute, source, offset);
     if (!match) return null;
@@ -93,26 +106,55 @@ function blockAttributes(kind: BlockKind, source: string) {
       !tablePreset
     ) {
       tablePreset = true;
+    } else if (
+      kind === "figure" &&
+      name === "data-yb-generation" &&
+      generation === undefined &&
+      isFigureGeneration(value)
+    ) {
+      generation = value;
+    } else if (
+      kind === "figure" &&
+      name === "data-yb-size" &&
+      size === undefined &&
+      isFigureSize(value)
+    ) {
+      size = value;
+    } else if (
+      kind === "figure" &&
+      name === "data-yb-fit" &&
+      fit === undefined &&
+      isFigureFit(value)
+    ) {
+      fit = value;
     } else {
       return null;
     }
     offset += match[0].length;
   }
-  if (!id || (kind === "table" && !tablePreset)) return null;
-  return { id, ...(listStart === undefined ? {} : { listStart }) };
+  if (!id) return null;
+  if (kind === "figure") {
+    if (!generation || !size || !fit) return null;
+    return { kind, id, figure: { generation, size, fit } };
+  }
+  if (kind === "table" && !tablePreset) return null;
+  return { kind, id, ...(listStart === undefined ? {} : { listStart }) };
 }
 
 type InlineResult =
-  | { ok: true; end: number }
+  | { ok: true; end: number; text: string }
   | { ok: false; offset: number; code: ErrorCode; message: string };
 
+/** 读到结束标签为止的内容；`textOnly` 时只接受文字与字符引用。 */
 function readInline(
   input: string,
   start: number,
   endTag: string,
   outerDepth = 0,
+  textOnly = false,
 ): InlineResult {
   let offset = start;
+  let text = "";
   const fail = (code: ErrorCode, message: string): InlineResult => ({
     ok: false,
     offset,
@@ -126,38 +168,39 @@ function readInline(
     const char = input[offset];
     if (char === "<") {
       const match = at(tag, input, offset);
-      if (!match) return fail("tag", "标签格式不正确，或使用了不允许的属性。");
+      if (!match)
+        return fail(
+          "tag",
+          textOnly
+            ? "此处只允许文字与字符引用。"
+            : "标签格式不正确，或使用了不允许的属性。",
+        );
       const [, closing, name, tail] = match;
       const selfClosing = tail.endsWith("/");
       if (closing) {
         if (selfClosing || stack.at(-1) !== name)
           return fail("mismatch", "此处需要结束标签 </" + stack.at(-1) + ">。");
         stack.pop();
+      } else if (textOnly) {
+        return fail("tag", "此处只允许文字与字符引用。");
       } else if (name !== "br") {
         if (selfClosing || !inline.has(name))
           return fail("tag", "此处只允许受支持的行内标签及换行。");
         if (stack.length + outerDepth >= MAX_DEPTH)
           return fail("limit", "行内标签嵌套过深。");
         stack.push(name);
-      }
-      offset += match[0].length;
-    } else if (char === "&") {
-      const match = at(entity, input, offset);
-      if (!match) return fail("entity", "此处的字符引用无效或不受支持。");
-      if (match[1] || match[2]) {
-        const code = match[1] ? Number(match[1]) : parseInt(match[2], 16);
-        if (!isDocumentCharacter(code) || (code >= 0x7f && code <= 0x9f))
-          return fail("entity", "此处的数字字符引用不能写入正文。");
+      } else {
+        text += "\n";
       }
       offset += match[0].length;
     } else {
-      const code = input.codePointAt(offset)!;
-      if (!isDocumentCharacter(code))
-        return fail("character", "正文包含无法写入文档的字符。");
-      offset += code > 0xffff ? 2 : 1;
+      const result = readCharacter(input, offset);
+      if (!result.ok) return fail(result.code, result.message);
+      text += result.text;
+      offset += result.length;
     }
   }
-  return { ok: true, end: offset };
+  return { ok: true, end: offset, text };
 }
 
 export function validateSectionHtml(input: string): SectionHtmlValidation {
@@ -192,7 +235,8 @@ export function validateSectionHtml(input: string): SectionHtmlValidation {
 
     const start = offset;
     const open = at(topLevel, input, offset);
-    if (!open) return fail("block", "此处需要带合法 id 的段落、列表或表格。");
+    if (!open)
+      return fail("block", "此处需要带合法 id 的段落、列表、表格或配图。");
     const kind = open[1] as BlockKind;
     const attrs = blockAttributes(kind, open[2]);
     if (!attrs) return fail("block", "区块 id 或属性无效。");
@@ -202,6 +246,7 @@ export function validateSectionHtml(input: string): SectionHtmlValidation {
     offset += open[0].length;
 
     let table: Block["table"];
+    let figure: Block["figure"];
     if (kind === "p") {
       const result = readInline(input, offset, kind);
       if (!result.ok) {
@@ -227,6 +272,28 @@ export function validateSectionHtml(input: string): SectionHtmlValidation {
       }
       offset = result.end;
       table = { columns: result.columns, rows: result.rows };
+    } else if (attrs.kind === "figure") {
+      const result = readSectionFigure(
+        input,
+        offset,
+        (start, endTag, textOnly) => {
+          const inline = readInline(input, start, endTag, 0, textOnly);
+          return inline.ok
+            ? inline
+            : { ok: false, offset: inline.offset, reason: "inline" };
+        },
+      );
+      if (!result.ok) {
+        offset = result.offset;
+        return fail(
+          "figure",
+          result.reason === "inline"
+            ? "提示词只允许文字和字符引用，图注只允许文字、行内格式和换行，且必须正确闭合。"
+            : "配图须依次包含非空提示词 template、带非空 alt 的 img 和 figcaption，且属性取值合法。",
+        );
+      }
+      offset = result.end;
+      figure = { ...attrs.figure, assetRef: result.assetRef };
     } else {
       let items = 0;
       while (true) {
@@ -264,10 +331,13 @@ export function validateSectionHtml(input: string): SectionHtmlValidation {
     }
     blocks.push({
       kind,
-      ...attrs,
+      id: attrs.id,
       start,
       end: offset,
+      ...(attrs.kind === "ol" &&
+        attrs.listStart !== undefined && { listStart: attrs.listStart }),
       ...(table && { table }),
+      ...(figure && { figure }),
     });
     if (at(onlySpace, input, offset)) break;
     const separator = at(betweenBlocks, input, offset);

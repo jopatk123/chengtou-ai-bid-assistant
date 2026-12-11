@@ -1,10 +1,13 @@
+import type {
+  AssetStatus,
+  FigureGeneration,
+  FigureSize,
+} from "@chengtou/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { dataSource } from "./dataSource";
 import type { Provenance } from "./viewModels";
 
-export type FigureGeneration = "ai_image" | "mermaid";
-export type FigureSize = "square" | "wide" | "tall" | "panorama";
-export type AssetStatus = "pending" | "ready" | "failed";
+export type { AssetStatus, FigureGeneration, FigureSize };
 
 /**
  * 受限 HTML 正文解析后的顶层块（功能需求 §5.7.1 正文格式）。

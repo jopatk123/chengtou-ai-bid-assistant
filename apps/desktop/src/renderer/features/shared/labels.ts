@@ -1,6 +1,15 @@
-import type { StepKey, StepStatus, WorkMode } from "@chengtou/contracts";
+import type {
+  FigureFit,
+  FigureGeneration,
+  FigureSize,
+  StepKey,
+  StepStatus,
+  WorkMode,
+} from "@chengtou/contracts";
 import {
   BookOpenCheck,
+  FileCode,
+  FileImage,
   FileInput,
   FileOutput,
   FileStack,
@@ -12,7 +21,6 @@ import {
   Workflow,
 } from "lucide-react";
 import type { Tone } from "../../components/Badge";
-import type { FigureGeneration, FigureSize } from "../../queries/writing";
 import type {
   DemoFactGroup,
   FactSource,
@@ -195,6 +203,8 @@ export const GENERATION_META: Record<
 > = {
   ai_image: { label: "AI 图片", icon: Image },
   mermaid: { label: "Mermaid", icon: Workflow },
+  html_image: { label: "HTML 信息图", icon: FileCode },
+  original: { label: "原方案图片", icon: FileImage },
 };
 
 export const SIZE_LABEL: Record<FigureSize, string> = {
@@ -202,4 +212,9 @@ export const SIZE_LABEL: Record<FigureSize, string> = {
   wide: "横图",
   tall: "竖图",
   panorama: "通栏",
+};
+
+export const FIT_LABEL: Record<FigureFit, string> = {
+  contain: "完整显示",
+  cover: "铺满裁切",
 };
