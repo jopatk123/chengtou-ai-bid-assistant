@@ -1,3 +1,5 @@
+import { TextModelSettingsStore } from "./infra/config/text-model-settings";
+import type { SaveTextModelSettings } from "@chengtou/contracts";
 import {
   confirmOutlineSelection,
   readOutlineSelection,
@@ -123,7 +125,19 @@ async function openWindow() {
 }
 
 app.whenReady().then(async () => {
-  const projects = new ProjectStore(join(app.getPath("userData"), "projects"));
+  const userData = app.getPath("userData");
+  const projects = new ProjectStore(join(userData, "projects"));
+  const textModelSettings = new TextModelSettingsStore(
+    join(userData, "config"),
+  );
+  ipcMain.handle("settings.readTextModel", () => textModelSettings.read());
+  ipcMain.handle(
+    "settings.saveTextModel",
+    (_, request: SaveTextModelSettings) => textModelSettings.save(request),
+  );
+  ipcMain.handle("settings.testTextModel", (_, revision: string) =>
+    textModelSettings.test(revision),
+  );
   ipcMain.handle("outline.readScoreMappings", (_, id: string) =>
     readOutlineScoreMappings(projects.projectFolder(id)),
   );

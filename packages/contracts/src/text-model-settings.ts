@@ -1,0 +1,54 @@
+export interface TextModelPreferences {
+  baseUrl: string;
+  model: string;
+  jsonMode: boolean;
+  timeoutMs: number;
+}
+
+export type TextModelSettings =
+  | {
+      status: "ready";
+      revision: string;
+      recovered: boolean;
+      model: TextModelPreferences;
+    }
+  | { status: "empty"; revision: string }
+  | { status: "unreadable" };
+
+export interface SaveTextModelSettings {
+  expectedRevision: string;
+  model: TextModelPreferences;
+  /** If omitted, keep the current key. */
+  apiKey?: string;
+}
+
+export type SaveTextModelResult =
+  | {
+      status: "saved";
+      settings: Extract<TextModelSettings, { status: "ready" }>;
+    }
+  | { status: "changed" | "invalid" | "unreadable" | "write_failed" };
+
+export type TextModelTestResult =
+  | { status: "ready"; elapsedMs: number }
+  | { status: "unavailable" | "changed" }
+  | {
+      status: "failed";
+      elapsedMs: number;
+      reason:
+        | "invalid_configuration"
+        | "cancelled"
+        | "timeout"
+        | "network"
+        | "http"
+        | "response_limit"
+        | "invalid_response"
+        | "incomplete";
+      httpStatus?: number;
+    };
+
+export interface SettingsBridge {
+  readTextModel(): Promise<TextModelSettings>;
+  saveTextModel(request: SaveTextModelSettings): Promise<SaveTextModelResult>;
+  testTextModel(expectedRevision: string): Promise<TextModelTestResult>;
+}

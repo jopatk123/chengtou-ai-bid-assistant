@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
-import type { ProjectBridge } from "@chengtou/contracts";
+import type { ProjectBridge, SettingsBridge } from "@chengtou/contracts";
 
 const projects: ProjectBridge = {
   previewRange: (id) => ipcRenderer.invoke("scope.previewRange", id),
@@ -98,3 +98,12 @@ const projects: ProjectBridge = {
   create: (name) => ipcRenderer.invoke("project.create", name),
 };
 contextBridge.exposeInMainWorld("projects", projects);
+
+const settings: SettingsBridge = {
+  readTextModel: () => ipcRenderer.invoke("settings.readTextModel"),
+  saveTextModel: (request) =>
+    ipcRenderer.invoke("settings.saveTextModel", request),
+  testTextModel: (revision) =>
+    ipcRenderer.invoke("settings.testTextModel", revision),
+};
+contextBridge.exposeInMainWorld("settings", settings);

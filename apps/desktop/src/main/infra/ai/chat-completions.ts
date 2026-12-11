@@ -51,6 +51,22 @@ function endpoint(baseUrl: string): URL | undefined {
   return url;
 }
 
+export function modelEndpoint(model: TextModel): URL | undefined {
+  if (
+    typeof model.baseUrl !== "string" ||
+    typeof model.apiKey !== "string" ||
+    typeof model.model !== "string" ||
+    typeof model.jsonMode !== "boolean" ||
+    !/^[!-~]+$/.test(model.apiKey) ||
+    !model.model.trim() ||
+    !Number.isSafeInteger(model.timeoutMs) ||
+    model.timeoutMs < 1 ||
+    model.timeoutMs > 300_000
+  )
+    return;
+  return endpoint(model.baseUrl);
+}
+
 function record(value: unknown): Record<string, unknown> | undefined {
   if (typeof value === "object" && value !== null && !Array.isArray(value))
     return value as Record<string, unknown>;
@@ -131,17 +147,8 @@ export async function completeText(
     ...result,
     elapsedMs: Math.round(performance.now() - started),
   });
-  const url = endpoint(model.baseUrl);
-  if (
-    !url ||
-    !/^[!-~]+$/.test(model.apiKey) ||
-    !model.model.trim() ||
-    !Number.isSafeInteger(model.timeoutMs) ||
-    model.timeoutMs < 1 ||
-    model.timeoutMs > 300_000 ||
-    !Number.isSafeInteger(maxTokens) ||
-    maxTokens < 1
-  )
+  const url = modelEndpoint(model);
+  if (!url || !Number.isSafeInteger(maxTokens) || maxTokens < 1)
     return finish({ ok: false, reason: "invalid_configuration" });
   if (signal?.aborted) return finish({ ok: false, reason: "cancelled" });
 

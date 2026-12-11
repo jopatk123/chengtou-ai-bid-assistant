@@ -17,3 +17,4 @@ export * from "./section-plan";
 export * from "./section-model-material";
 export * from "./section-offline-rehearsal";
 export * from "./draft-export";
+export * from "./text-model-settings";
