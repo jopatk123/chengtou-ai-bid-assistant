@@ -60,8 +60,13 @@ const revision = /^[a-f0-9]{64}$/;
 const maxItems = 200;
 const maxConcurrency = 4;
 
+function activeKey(folder: string, batchId: string) {
+  return JSON.stringify([folder, batchId]);
+}
+
 type Active = {
   folder: string;
+  batchId: string;
   paused: boolean;
   cancelled: boolean;
   inFlight: number;
@@ -203,14 +208,14 @@ export class SectionBatchRunner {
     try {
       db.exec("BEGIN");
       if (!this.batchTablesExist(db)) return [];
-      if (!staleBatchIds(db, this.activeIds()).length)
+      if (!staleBatchIds(db, this.activeIds(folder)).length)
         return this.summaries(db, projectId);
     } finally {
       db.close();
     }
     // Recheck under the write lock before marking a batch interrupted.
     return withProject(folder, (writer) => {
-      recoverBatches(writer, this.activeIds(), new Date().toISOString());
+      recoverBatches(writer, this.activeIds(folder), new Date().toISOString());
       return this.summaries(writer, projectId);
     });
   }
@@ -266,7 +271,8 @@ export class SectionBatchRunner {
         : ({ status: "invalid_request" } as const);
     });
     if (prepared.status !== "ready") return prepared;
-    this.active.set(request.batchId, {
+    this.active.set(activeKey(folder, request.batchId), {
+      batchId: request.batchId,
       folder,
       paused: false,
       cancelled: false,
@@ -325,10 +331,10 @@ export class SectionBatchRunner {
       return { status: "ok" as ActionStatus, runs };
     });
     if (outcome.status !== "ok") return { status: outcome.status };
-    const state = this.active.get(batchId);
+    const state = this.active.get(activeKey(folder, batchId));
     if (state) {
       state.cancelled = true;
-      if (state.inFlight === 0) this.active.delete(batchId);
+      if (state.inFlight === 0) this.active.delete(activeKey(folder, batchId));
     }
     for (const { chapterId, runId } of outcome.runs)
       this.models.cancel(folder, chapterId, runId);
@@ -394,18 +400,19 @@ export class SectionBatchRunner {
         : "not_found";
     });
     if (outcome !== "ok") return { status: outcome };
-    const state = this.active.get(batchId);
+    const state = this.active.get(activeKey(folder, batchId));
     if (state) state.paused = to === "paused";
     return { status: "ok" };
   }
 
   private wake(folder: string, batchId: string) {
-    const state = this.active.get(batchId);
+    const state = this.active.get(activeKey(folder, batchId));
     if (state) {
       state.paused = false;
       state.cancelled = false;
     } else
-      this.active.set(batchId, {
+      this.active.set(activeKey(folder, batchId), {
+        batchId,
         folder,
         paused: false,
         cancelled: false,
@@ -417,13 +424,17 @@ export class SectionBatchRunner {
   private ensureRecovered(folder: string) {
     if (this.recovered.has(folder)) return;
     withProject(folder, (db) =>
-      recoverBatches(db, this.activeIds(), new Date().toISOString()),
+      recoverBatches(db, this.activeIds(folder), new Date().toISOString()),
     );
     this.recovered.add(folder);
   }
 
-  private activeIds(): Set<string> {
-    return new Set(this.active.keys());
+  private activeIds(folder: string): Set<string> {
+    return new Set(
+      Array.from(this.active.values())
+        .filter((state) => state.folder === folder)
+        .map((state) => state.batchId),
+    );
   }
 
   private batchTablesExist(db: DatabaseSync): boolean {
@@ -449,7 +460,7 @@ export class SectionBatchRunner {
 
   private async pump(folder: string, batchId: string) {
     for (;;) {
-      const state = this.active.get(batchId);
+      const state = this.active.get(activeKey(folder, batchId));
       if (!state || state.paused || state.cancelled) return;
       const next = withProject(folder, (db) => {
         const header = readBatchHeader(db, batchId);
@@ -471,7 +482,7 @@ export class SectionBatchRunner {
       if (!next) break;
       state.inFlight++;
       void this.runItem(folder, batchId, next).finally(() =>
-        this.release(batchId),
+        this.release(folder, batchId),
       );
     }
     this.settle(folder, batchId);
@@ -505,19 +516,19 @@ export class SectionBatchRunner {
     );
   }
 
-  private release(batchId: string) {
-    const state = this.active.get(batchId);
+  private release(folder: string, batchId: string) {
+    const state = this.active.get(activeKey(folder, batchId));
     if (!state) return;
     state.inFlight = Math.max(0, state.inFlight - 1);
     if (state.cancelled && state.inFlight === 0) {
-      this.active.delete(batchId);
+      this.active.delete(activeKey(folder, batchId));
       return;
     }
-    void this.pump(state.folder, batchId);
+    void this.pump(folder, batchId);
   }
 
   private settle(folder: string, batchId: string) {
-    const state = this.active.get(batchId);
+    const state = this.active.get(activeKey(folder, batchId));
     if (!state || state.inFlight > 0 || state.paused || state.cancelled) return;
     const done = withProject(folder, (db) => {
       const header = readBatchHeader(db, batchId);
@@ -525,6 +536,6 @@ export class SectionBatchRunner {
       if (nextQueuedItem(db, batchId)) return false;
       return setBatchStatus(db, batchId, "completed", new Date().toISOString());
     });
-    if (done) this.active.delete(batchId);
+    if (done) this.active.delete(activeKey(folder, batchId));
   }
 }

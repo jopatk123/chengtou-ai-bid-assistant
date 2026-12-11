@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test, vi } from "vitest";
 import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
+import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { SectionBatchRunner } from "../../apps/desktop/src/main/modules/writing/section-batch-runner";
 import { SectionModelRunner } from "../../apps/desktop/src/main/modules/writing/section-model-runner";
 import {
@@ -499,6 +500,62 @@ test("重启后未完成的批量标记为中断，可继续排队的小节", as
     expect(after.read(project.folder, batchId)?.items[0].status).toBe(
       "interrupted",
     );
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("副本恢复同编号批次时独立排队，原项目仍能继续", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const first = deferred();
+    const send = vi
+      .fn<typeof completeText>()
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValue(reply("后续正文"));
+    const batch = new SectionBatchRunner(
+      new SectionModelRunner(project.config, send),
+      project.config,
+    );
+    const batchId = randomUUID();
+    const items = batch
+      .preview(project.folder)
+      .map(({ chapterId, reviewKey }) => ({
+        chapterId,
+        reviewKey: reviewKey!,
+      }));
+    expect(
+      batch.start(project.folder, {
+        batchId,
+        concurrency: 1,
+        settingsRevision: project.settingsRevision,
+        items,
+      }),
+    ).toEqual({ status: "started" });
+    expect(batch.pause(project.folder, batchId)).toEqual({ status: "ok" });
+    const store = new ProjectStore(project.root);
+    const copy = store.projectFolder(store.copy(project.id).id);
+    expect(batch.resume(copy, batchId)).toEqual({ status: "ok" });
+    first.resolve(reply("原项目正文"));
+    const copied = await until(
+      () => batch.read(copy, batchId),
+      (state) => state.status === "completed",
+    );
+    expect(copied.items.map((item) => item.status)).toEqual([
+      "interrupted",
+      "completed",
+    ]);
+    expect(batch.read(project.folder, batchId)?.status).toBe("paused");
+    expect(batch.resume(project.folder, batchId)).toEqual({ status: "ok" });
+    const original = await until(
+      () => batch.read(project.folder, batchId),
+      (state) => state.status === "completed",
+    );
+    expect(original.items.map((item) => item.status)).toEqual([
+      "completed",
+      "completed",
+    ]);
+    expect(send).toHaveBeenCalledTimes(3);
   } finally {
     project.cleanup();
   }

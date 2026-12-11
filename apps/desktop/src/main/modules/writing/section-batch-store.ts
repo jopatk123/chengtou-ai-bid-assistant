@@ -340,7 +340,9 @@ export function staleBatchIds(
   activeIds: ReadonlySet<string>,
 ): string[] {
   return db
-    .prepare("SELECT id FROM section_batch WHERE status='running'")
+    .prepare(
+      "SELECT id FROM section_batch WHERE status='running' OR id IN (SELECT batch_id FROM section_batch_item WHERE status='running')",
+    )
     .all()
     .map((row) => String(row.id))
     .filter((id) => !activeIds.has(id));
@@ -357,6 +359,9 @@ export function recoverBatches(
       `UPDATE section_batch_item SET status='interrupted',finished_at=?
        WHERE batch_id=? AND status='running'`,
     ).run(at, id);
-    setBatchStatus(db, id, "interrupted", at);
+    db.prepare(
+      `UPDATE section_batch SET status=CASE WHEN status='running' THEN 'interrupted' ELSE status END, updated_at=? WHERE id=?`,
+    ).run(at, id);
+    touch(db, at);
   }
 }
