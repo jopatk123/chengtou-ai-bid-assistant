@@ -1,5 +1,5 @@
 import type { ExportState } from "./export";
-import type { FactSheet } from "./facts";
+import type { DemoFactSheet } from "./facts";
 import type { Library } from "./library";
 import type { OutlineReview } from "./outline";
 import type { AppSettings } from "./settings";
@@ -13,7 +13,7 @@ export type UiDataSource = {
   listProjects(): Promise<ProjectSummary[]>;
   getWorkbench(projectId: string): Promise<WorkbenchSnapshot | null>;
   getOutlineReview(projectId: string): Promise<OutlineReview | null>;
-  getFacts(projectId: string): Promise<FactSheet | null>;
+  getFacts(projectId: string): Promise<DemoFactSheet | null>;
   getChapter(projectId: string, nodeId: string): Promise<Chapter | null>;
   getWritingOverview(projectId: string): Promise<WritingOverview | null>;
   getExportState(projectId: string): Promise<ExportState | null>;

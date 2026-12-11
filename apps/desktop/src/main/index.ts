@@ -16,9 +16,11 @@ import type {
   AdoptModelSectionRequest,
   AddendumDecisionKind,
   ConfirmSuboutlineRequest,
+  ConfirmFactSheetRequest,
   DismissFinishedTasksResult,
   ExportTaskLogsResult,
   GenerateSectionModelRequest,
+  SaveFactSheetRequest,
   SaveTextModelSettings,
   SourceRole,
   StartSectionBatchRequest,
@@ -29,6 +31,11 @@ import {
   readOutlineSelection,
 } from "./outline-confirmation";
 import { confirmServicePeriod, readServicePeriod } from "./project-facts";
+import {
+  confirmFactSheet,
+  readFactSheet,
+  saveFactSheet,
+} from "./modules/facts/fact-sheet";
 import {
   readSectionWritingPlan,
   saveSectionWritingPlan,
@@ -399,6 +406,17 @@ app.whenReady().then(async () => {
     (_, id: string, reviewKey: string) => {
       confirmServicePeriod(projects.projectFolder(id), reviewKey);
     },
+  );
+  ipcMain.handle("facts.get", (_, id: string) =>
+    readFactSheet(projects.projectFolder(id)),
+  );
+  ipcMain.handle("facts.save", (_, id: string, request: SaveFactSheetRequest) =>
+    saveFactSheet(projects.projectFolder(id), request),
+  );
+  ipcMain.handle(
+    "facts.confirm",
+    (_, id: string, request: ConfirmFactSheetRequest) =>
+      confirmFactSheet(projects.projectFolder(id), request),
   );
   ipcMain.handle("outline.readSuboutline", (_, id: string, rootId: string) =>
     readSuboutline(projects.projectFolder(id), rootId),

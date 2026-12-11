@@ -51,6 +51,13 @@ import type {
 } from "./section-draft";
 import type { ServicePeriodState } from "./project-facts";
 import type {
+  ConfirmFactSheetRequest,
+  ConfirmFactSheetResult,
+  FactSheet,
+  SaveFactSheetRequest,
+  SaveFactSheetResult,
+} from "./facts";
+import type {
   OutlineDraft,
   SaveOutlineDraftResult,
   OutlineScoreMappings,
@@ -255,6 +262,15 @@ export interface ProjectBridge {
   ): Promise<void>;
   readServicePeriod(id: string): Promise<ServicePeriodState>;
   confirmServicePeriod(id: string, reviewKey: string): Promise<void>;
+  readFactSheet(id: string): Promise<FactSheet>;
+  saveFactSheet(
+    id: string,
+    request: SaveFactSheetRequest,
+  ): Promise<SaveFactSheetResult>;
+  confirmFactSheet(
+    id: string,
+    request: ConfirmFactSheetRequest,
+  ): Promise<ConfirmFactSheetResult>;
   readSuboutline(id: string, rootId: string): Promise<SuboutlineState>;
   confirmSuboutline(
     id: string,

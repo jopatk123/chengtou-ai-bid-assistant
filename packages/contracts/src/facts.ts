@@ -1,0 +1,94 @@
+/** 事实来源（FR-FCT-02）；`ai` 为 AI 补全值，须经人工核实。 */
+export type FactSourceKind =
+  "credential" | "tender" | "knowledge" | "user" | "ai";
+
+/** 项目默认缺值方式（FR-FCT-04）。 */
+export type FactMissingStrategy = "fabricate" | "omit" | "placeholder";
+
+/** 单条缺值方式；`inherit` 表示沿用项目默认（FR-FCT-05）。 */
+export type FactValueStrategy = "inherit" | FactMissingStrategy;
+
+export type FactItemStatus = "draft" | "confirmed" | "stale";
+
+/** 招标原文定位，字段与解析结果的出处一致。 */
+export interface FactSourceBlock {
+  fileId: string;
+  generation: number;
+  ordinal: number;
+  row?: number;
+  label: string;
+}
+
+/** 事实来源说明或原文定位，两者至少给出一项。 */
+export interface FactSourceRef {
+  note?: string;
+  block?: FactSourceBlock;
+}
+
+export interface FactGroup {
+  id: string;
+  title: string;
+  sortOrder: number;
+  version: number;
+  updatedAt: string;
+}
+
+export interface FactItem {
+  id: string;
+  groupId: string;
+  label: string;
+  /** `null` 表示缺值，按缺值方式处理。 */
+  value: string | null;
+  valueStrategy: FactValueStrategy;
+  sourceKind: FactSourceKind;
+  sourceRef: FactSourceRef;
+  status: FactItemStatus;
+  sortOrder: number;
+  version: number;
+  updatedAt: string;
+}
+
+export interface FactSheet {
+  /** 表版本，从 0 起；每次内容变化递增。 */
+  version: number;
+  defaultStrategy: FactMissingStrategy;
+  /** 按展示顺序返回。 */
+  groups: FactGroup[];
+  /** 按展示顺序返回。 */
+  items: FactItem[];
+  /** 最近一次确认所对应的表版本；从未确认为 `null`。 */
+  confirmedVersion: number | null;
+  confirmedAt: string | null;
+  /** 确认过之后表又变了，需要重新确认。 */
+  needsReview: boolean;
+}
+
+export interface SaveFactSheetRequest {
+  expectedVersion: number;
+  /** 省略时沿用当前项目默认缺值方式。 */
+  defaultStrategy?: FactMissingStrategy;
+  /** 按展示顺序给出，数组位置即 `sortOrder`。 */
+  groups: { id: string; title: string }[];
+  /** 按展示顺序给出，数组位置即 `sortOrder`。 */
+  items: {
+    id: string;
+    groupId: string;
+    label: string;
+    value: string | null;
+    valueStrategy: FactValueStrategy;
+    sourceKind: FactSourceKind;
+    sourceRef: FactSourceRef;
+  }[];
+}
+
+export interface ConfirmFactSheetRequest {
+  expectedVersion: number;
+}
+
+export type SaveFactSheetResult =
+  | { status: "saved"; sheet: FactSheet }
+  | { status: "conflict"; sheet: FactSheet };
+
+export type ConfirmFactSheetResult =
+  | { status: "confirmed"; sheet: FactSheet }
+  | { status: "conflict"; sheet: FactSheet };

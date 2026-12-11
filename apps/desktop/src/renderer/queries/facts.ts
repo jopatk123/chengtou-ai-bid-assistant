@@ -1,19 +1,21 @@
+import type { FactMissingStrategy, FactSourceKind } from "@chengtou/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { dataSource } from "./dataSource";
 import type { Provenance, SourceTarget } from "./viewModels";
 
-export type FactGroup =
-  "company" | "people" | "schedule" | "equipment" | "technology" | "commitment";
-
 /** 每条事实标明来源（FR-FCT-02）；`ai` 为 AI 补全值，须醒目标记并经核实。 */
-export type FactSource = "library" | "tender" | "knowledge" | "user" | "ai";
+export type FactSource = FactSourceKind;
 
 /** 缺值方式（FR-FCT-04）：合理补全、笼统承诺、留占位。 */
-export type MissingStrategy = "fabricate" | "omit" | "placeholder";
+export type MissingStrategy = FactMissingStrategy;
 
-export type FactItem = {
+/** 演示数据的分组键；真实事实表的分组由 `fact_group` 保存，页面在 M1-04-05 改用契约模型。 */
+export type DemoFactGroup =
+  "company" | "people" | "schedule" | "equipment" | "technology" | "commitment";
+
+export type DemoFactItem = {
   id: string;
-  group: FactGroup;
+  group: DemoFactGroup;
   name: string;
   /** `null` 表示缺值且按「留占位」处理，展示为【待填写】。 */
   value: string | null;
@@ -28,9 +30,9 @@ export type FactItem = {
   changedAt?: string;
 };
 
-export type FactSheet = {
+export type DemoFactSheet = {
   defaultStrategy: MissingStrategy;
-  items: FactItem[];
+  items: DemoFactItem[];
   provenance?: Provenance;
   confirmedAt?: string;
 };

@@ -3,7 +3,7 @@ import { headingCandidates, recordScopeCandidates } from "./bid-scopes";
 import { hasColumn } from "./infra/db/table-columns";
 import type { DatabaseSync } from "node:sqlite";
 
-export const PROJECT_SCHEMA_VERSION = 30;
+export const PROJECT_SCHEMA_VERSION = 31;
 
 /** 批量写作表从该版本起存在，旧项目库没有这两张表。 */
 export const SECTION_BATCH_SCHEMA_VERSION = 26;
@@ -19,6 +19,9 @@ export const ADDENDUM_DECISION_SCHEMA_VERSION = 29;
 
 /** 目录审核意见处理记录从该版本起存在，旧项目库没有这张表。 */
 export const OUTLINE_REVIEW_SCHEMA_VERSION = 30;
+
+/** 事实表从该版本起存在，旧项目库没有这三张表。 */
+export const FACT_SHEET_SCHEMA_VERSION = 31;
 
 export function migrateProject(db: DatabaseSync) {
   db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
@@ -420,6 +423,42 @@ export function migrateProject(db: DatabaseSync) {
         handled_at TEXT NOT NULL
       );
       PRAGMA user_version=${OUTLINE_REVIEW_SCHEMA_VERSION};`);
+    }
+    if (
+      typeof version === "number" &&
+      version >= 1 &&
+      version < FACT_SHEET_SCHEMA_VERSION
+    ) {
+      db.exec(`CREATE TABLE IF NOT EXISTS fact_sheet (
+        id INTEGER PRIMARY KEY CHECK (id=1),
+        default_strategy TEXT NOT NULL CHECK (default_strategy IN ('fabricate','omit','placeholder')),
+        version INTEGER NOT NULL CHECK (version > 0),
+        confirmed_version INTEGER,
+        confirmed_at TEXT,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS fact_group (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        sort_order INTEGER NOT NULL,
+        version INTEGER NOT NULL CHECK (version > 0),
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS fact_item (
+        id TEXT PRIMARY KEY,
+        group_id TEXT NOT NULL REFERENCES fact_group(id),
+        label TEXT NOT NULL,
+        value_text TEXT,
+        value_strategy TEXT NOT NULL CHECK (value_strategy IN ('inherit','fabricate','omit','placeholder')),
+        source_kind TEXT NOT NULL CHECK (source_kind IN ('credential','tender','knowledge','user','ai')),
+        source_ref_json TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('draft','confirmed','stale')),
+        sort_order INTEGER NOT NULL,
+        version INTEGER NOT NULL CHECK (version > 0),
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS fact_item_group ON fact_item (group_id, sort_order);
+      PRAGMA user_version=${FACT_SHEET_SCHEMA_VERSION};`);
     }
     if (
       db.prepare("PRAGMA user_version").get()?.user_version !==

@@ -1,12 +1,12 @@
 import { cn } from "../../lib/cn";
-import { PLACEHOLDER, type FactItem } from "../../queries/facts";
+import { PLACEHOLDER, type DemoFactItem } from "../../queries/facts";
 
 /** 事实值的统一展示：占位醒目，未核实的 AI 补全值加虚线底色（FR-FCT-04、功能需求 §5.6 规则 2）。 */
 export function FactValue({
   fact,
   className,
 }: {
-  fact: FactItem;
+  fact: DemoFactItem;
   className?: string;
 }) {
   if (fact.value === null) {

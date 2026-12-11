@@ -5,8 +5,8 @@ import { Button } from "../../../../components/Button";
 import { cn } from "../../../../lib/cn";
 import { formatDateTime } from "../../../../lib/format";
 import type {
-  FactGroup,
-  FactItem,
+  DemoFactGroup,
+  DemoFactItem,
   MissingStrategy,
 } from "../../../../queries/facts";
 import { useWorkbenchUi } from "../../../../stores/workbench";
@@ -19,10 +19,10 @@ import {
 import { FactValue } from "../../FactValue";
 import { SourceRef } from "../../SourceRef";
 
-const GROUPS = Object.keys(FACT_GROUP_LABEL) as FactGroup[];
+const GROUPS = Object.keys(FACT_GROUP_LABEL) as DemoFactGroup[];
 
 type FactTableProps = {
-  items: FactItem[];
+  items: DemoFactItem[];
   defaultStrategy: MissingStrategy;
   titles: Map<string, string>;
   selectedId?: string;
@@ -78,7 +78,7 @@ export function FactTable({
 }
 
 type FactRowProps = {
-  fact: FactItem;
+  fact: DemoFactItem;
   defaultStrategy: MissingStrategy;
   titles: Map<string, string>;
   selected: boolean;

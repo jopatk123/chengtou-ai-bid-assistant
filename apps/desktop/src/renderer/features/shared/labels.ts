@@ -14,7 +14,7 @@ import {
 import type { Tone } from "../../components/Badge";
 import type { FigureGeneration, FigureSize } from "../../queries/writing";
 import type {
-  FactGroup,
+  DemoFactGroup,
   FactSource,
   MissingStrategy,
 } from "../../queries/facts";
@@ -145,7 +145,7 @@ export const TODO_KIND_META: Record<TodoKind, { label: string; tone: Tone }> = {
   failed: { label: "失败任务", tone: "failed" },
 };
 
-export const FACT_GROUP_LABEL: Record<FactGroup, string> = {
+export const FACT_GROUP_LABEL: Record<DemoFactGroup, string> = {
   company: "公司信息",
   people: "人员配置",
   schedule: "工期与时限",
@@ -158,7 +158,7 @@ export const FACT_SOURCE_META: Record<
   FactSource,
   { label: string; tone: Tone }
 > = {
-  library: { label: "资信库", tone: "done" },
+  credential: { label: "资信库", tone: "done" },
   tender: { label: "招标文件", tone: "running" },
   knowledge: { label: "知识库", tone: "pending" },
   user: { label: "用户填写", tone: "neutral" },

@@ -1,7 +1,7 @@
-import type { FactSheet } from "../queries/facts";
+import type { DemoFactSheet } from "../queries/facts";
 import { ADDENDUM, ref, TENDER } from "./sources";
 
-export const facts: FactSheet = {
+export const facts: DemoFactSheet = {
   defaultStrategy: "placeholder",
   confirmedAt: "2026-12-07T16:40:00+08:00",
   provenance: {
@@ -22,7 +22,7 @@ export const facts: FactSheet = {
       group: "company",
       name: "投标人名称",
       value: "福建省二建建设集团有限公司",
-      source: "library",
+      source: "credential",
       sourceNote: "资信库 · 企业基本信息",
       referencedBy: ["n-1-1", "n-2-1", "n-6-1"],
     },
@@ -39,7 +39,7 @@ export const facts: FactSheet = {
       group: "people",
       name: "项目负责人",
       value: "张伟，电气工程高级工程师，一级建造师（机电工程）",
-      source: "library",
+      source: "credential",
       sourceNote: "资信库 · 员工 · 按「电气相关专业高级职称」匹配",
       referencedBy: ["n-6-1", "n-2-1"],
     },
@@ -48,7 +48,7 @@ export const facts: FactSheet = {
       group: "people",
       name: "技术负责人",
       value: "林晓峰，电气自动化工程师，持高压电工证",
-      source: "library",
+      source: "credential",
       sourceNote: "资信库 · 员工",
       referencedBy: ["n-6-1", "n-4-1"],
     },
@@ -57,7 +57,7 @@ export const facts: FactSheet = {
       group: "people",
       name: "持高压电工证人员",
       value: "12 人",
-      source: "library",
+      source: "credential",
       sourceNote: "资信库 · 员工 · 证书筛选",
       referencedBy: ["n-6-1"],
     },
