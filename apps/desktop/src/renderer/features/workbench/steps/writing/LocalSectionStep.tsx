@@ -17,6 +17,7 @@ import { StepFrame } from "../StepFrame";
 import { OfflineRehearsalPanel } from "./OfflineRehearsalPanel";
 import { SectionBodyEditor } from "./SectionBodyEditor";
 import { SectionEvidence } from "./SectionEvidence";
+import { SectionModelMaterialPanel } from "./SectionModelMaterialPanel";
 import { SectionPlanPanel } from "./SectionPlanPanel";
 
 function DraftText({
@@ -115,6 +116,13 @@ export function LocalSectionStep({
             />
             <SectionPlanPanel
               key={"plan:" + id}
+              projectId={projectId}
+              chapterId={id}
+              outlineConfirmationId={outline.data?.confirmation?.id}
+              refreshingOutline={outline.isFetching}
+            />
+            <SectionModelMaterialPanel
+              key={"material:" + id}
               projectId={projectId}
               chapterId={id}
               outlineConfirmationId={outline.data?.confirmation?.id}

@@ -12,6 +12,7 @@ import { Dialog } from "../../../../components/Dialog";
 import { Section } from "../../../../components/Panel";
 import { formatDateTime } from "../../../../lib/format";
 import { offlineRehearsalKey } from "../../../../queries/offlineRehearsal";
+import { sectionModelMaterialKey } from "../../../../queries/sectionModelMaterial";
 
 type Ready = Extract<SectionWritingPlanState["review"], { status: "ready" }>;
 type Session = {
@@ -172,6 +173,9 @@ export function SectionPlanPanel({
               client.invalidateQueries({ queryKey }),
               client.invalidateQueries({
                 queryKey: offlineRehearsalKey(projectId, chapterId),
+              }),
+              client.invalidateQueries({
+                queryKey: sectionModelMaterialKey(projectId, chapterId),
               }),
             ])
           }

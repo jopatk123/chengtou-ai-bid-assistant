@@ -586,6 +586,17 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       page.locator('[data-ordinal="6"] tr[aria-current="true"]'),
     ).toContainText("自开工通知之日起十二个月");
     await expect(rehearsal).toContainText("先保存本章写作计划");
+    const materialPanel = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "拟发送材料", exact: true }),
+    });
+    const materialToggle = materialPanel.getByRole("button", {
+      name: "查看材料",
+    });
+    await expect(materialToggle).toHaveAttribute("aria-expanded", "false");
+    await materialToggle.press("Enter");
+    await expect(materialPanel).toContainText(
+      "先保存本章写作计划，再查看拟发送材料。",
+    );
     const readProposedMaterial = () =>
       page.evaluate(async () => {
         const [project] = await window.projects.list();
@@ -627,6 +638,25 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(planEditor).toHaveCount(0);
     await expect(plan).toContainText("写作计划已保存");
     await expect(plan).toContainText("880 字");
+    await expect(materialPanel).toContainText("本机预览 · 未发送");
+    await expect(materialPanel).toContainText("按应急响应级别安排联络和复盘。");
+    const previewExcerpts = materialPanel.getByRole("list", {
+      name: "拟发送原文摘录",
+    });
+    await expect(previewExcerpts.getByRole("listitem")).toHaveCount(2);
+    await expect(previewExcerpts).toContainText(
+      "覆盖巡检和应急修复得 12.5 分。",
+    );
+    await expect(
+      materialPanel.getByRole("list", { name: "已确认技术评分" }),
+    ).toContainText("巡检和应急修复均达标得 13.25 分。");
+    await expect(materialPanel).not.toContainText("由评委分别打分。");
+    await previewExcerpts.getByRole("button", { name: /块 5 · 行 2/ }).click();
+    await expect(
+      page.locator('[data-ordinal="5"] tr[aria-current="true"]'),
+    ).toContainText("覆盖巡检和应急修复得 12.5 分。");
+    await materialPanel.getByRole("button", { name: "收起材料" }).click();
+    await expect(previewExcerpts).toHaveCount(0);
     const proposed = await readProposedMaterial();
     expect(Object.keys(proposed).sort()).toEqual([
       "data",
@@ -955,6 +985,15 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     });
     await expect(reopenedPlan).toContainText("按应急响应级别安排联络和复盘。");
     await expect(reopenedPlan).toContainText("880 字");
+    const reopenedMaterials = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "拟发送材料", exact: true }),
+    });
+    const showMaterials = () =>
+      reopenedMaterials.getByRole("button", { name: "查看材料" }).click();
+    await showMaterials();
+    await expect(reopenedMaterials).toContainText(
+      "按应急响应级别安排联络和复盘。",
+    );
     const reopenedRehearsal = page.locator("section").filter({
       has: page.getByRole("heading", { name: "单节离线演练", exact: true }),
     });
@@ -1004,6 +1043,13 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await writing.click();
     await expect(page.getByText("已采用正文待复核")).toBeVisible();
     await expect(reopenedPlan).toContainText("旧计划待复核");
+    await showMaterials();
+    await expect(reopenedMaterials).toContainText(
+      "目录或评分映射已变化，旧材料已隐藏。",
+    );
+    await expect(
+      reopenedMaterials.getByRole("list", { name: "拟发送原文摘录" }),
+    ).toHaveCount(0);
     await expect(reopenedRehearsal).toContainText("旧演练待复核");
     await expect(
       reopenedRehearsal.getByRole("button", { name: "重新演练" }),
@@ -1072,6 +1118,10 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     );
     await expect(reviewEvidence).not.toContainText("本次范围不含该项服务。");
     await page.getByLabel("写作章节").selectOption({ label: "应急修复方案" });
+    await showMaterials();
+    await expect(reopenedMaterials).toContainText(
+      "先按新依据复核并保存写作计划。",
+    );
     await reopenedPlan
       .getByRole("button", { name: "按新依据复核计划" })
       .click();
@@ -1086,6 +1136,15 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       .getByRole("button", { name: "保存写作计划" })
       .click();
     await expect(reopenedPlan).toContainText("写作计划已保存");
+    await expect(reopenedMaterials).toContainText("本章没有适用的技术评分项。");
+    await expect(
+      reopenedMaterials
+        .getByRole("list", { name: "拟发送原文摘录" })
+        .getByRole("listitem"),
+    ).toHaveCount(1);
+    await expect(reopenedMaterials).not.toContainText(
+      "覆盖巡检和应急修复得 12.5 分。",
+    );
     await expect(
       reopenedRehearsal.getByRole("button", { name: "重新演练" }),
     ).toBeEnabled();
