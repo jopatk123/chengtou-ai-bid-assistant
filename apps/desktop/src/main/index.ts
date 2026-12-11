@@ -1,6 +1,7 @@
 import { SectionModelRunner } from "./modules/writing/section-model-runner";
 import { TextModelSettingsStore } from "./infra/config/text-model-settings";
 import type {
+  AdoptModelSectionRequest,
   GenerateSectionModelRequest,
   SaveTextModelSettings,
 } from "@chengtou/contracts";
@@ -20,6 +21,7 @@ import {
 import { readSectionModelMaterialReview } from "./modules/writing/section-model-material";
 import { readSectionWritingContext } from "./modules/writing/section-context";
 import {
+  adoptModelSectionCandidate,
   adoptSectionCandidate,
   generateSectionCandidate,
   readSectionDraft,
@@ -186,6 +188,15 @@ app.whenReady().then(async () => {
     "writing.generateSectionModel",
     (_, id: string, chapterId: string, request: GenerateSectionModelRequest) =>
       modelRunner.generate(projects.projectFolder(id), chapterId, request),
+  );
+  ipcMain.handle(
+    "writing.adoptSectionModel",
+    (_, id: string, chapterId: string, request: AdoptModelSectionRequest) =>
+      adoptModelSectionCandidate(
+        projects.projectFolder(id),
+        chapterId,
+        request,
+      ),
   );
   ipcMain.handle(
     "writing.cancelSectionModel",

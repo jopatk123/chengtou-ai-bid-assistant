@@ -2,7 +2,7 @@ import type { SourceBlock } from "@chengtou/contracts";
 import { headingCandidates, recordScopeCandidates } from "./bid-scopes";
 import type { DatabaseSync } from "node:sqlite";
 
-export const PROJECT_SCHEMA_VERSION = 22;
+export const PROJECT_SCHEMA_VERSION = 23;
 
 export function migrateProject(db: DatabaseSync) {
   db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
@@ -275,6 +275,31 @@ export function migrateProject(db: DatabaseSync) {
       );
       CREATE INDEX section_model_run_latest ON section_model_run(chapter_id,sequence DESC);
       CREATE UNIQUE INDEX section_model_run_active ON section_model_run(chapter_id) WHERE status='running';
+      PRAGMA user_version=22;`);
+    }
+    if (typeof version === "number" && version >= 1 && version <= 22) {
+      db.exec(`CREATE TABLE section_adoption_next (
+        sequence INTEGER PRIMARY KEY,
+        id TEXT NOT NULL UNIQUE,
+        candidate_id TEXT NOT NULL REFERENCES section_candidate(id),
+        adopted_at TEXT NOT NULL
+      );
+      INSERT INTO section_adoption_next SELECT * FROM section_adoption;
+      CREATE TABLE section_body_edit_next (
+        sequence INTEGER PRIMARY KEY,
+        id TEXT NOT NULL UNIQUE,
+        adoption_id TEXT NOT NULL REFERENCES section_adoption_next(id),
+        parent_body_id TEXT NOT NULL,
+        paragraphs_json TEXT NOT NULL,
+        saved_at TEXT NOT NULL
+      );
+      INSERT INTO section_body_edit_next SELECT * FROM section_body_edit;
+      DROP TABLE section_body_edit;
+      DROP TABLE section_adoption;
+      ALTER TABLE section_adoption_next RENAME TO section_adoption;
+      ALTER TABLE section_body_edit_next RENAME TO section_body_edit;
+      CREATE INDEX section_adoption_candidate ON section_adoption(candidate_id,sequence DESC);
+      CREATE INDEX section_body_edit_latest ON section_body_edit(adoption_id,sequence DESC);
       PRAGMA user_version=${PROJECT_SCHEMA_VERSION};`);
     } else if (version !== PROJECT_SCHEMA_VERSION) {
       throw new Error("项目数据库版本不受支持");

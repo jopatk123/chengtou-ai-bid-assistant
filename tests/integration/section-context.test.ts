@@ -1,3 +1,9 @@
+import { extractBlocks } from "../../apps/desktop/src/main/docx-blocks";
+import {
+  freezeDraftExport,
+  previewDraftExport,
+  renderFrozenDraftExport,
+} from "../../apps/desktop/src/main/draft-export";
 import { randomUUID } from "node:crypto";
 import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
 import { TextModelSettingsStore } from "../../apps/desktop/src/main/infra/config/text-model-settings";
@@ -65,6 +71,7 @@ import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { runPurchaser } from "../../apps/desktop/src/main/purchaser";
 import { runResponseRequirements } from "../../apps/desktop/src/main/response-requirements";
 import {
+  adoptModelSectionCandidate,
   adoptSectionCandidate,
   generateSectionCandidate,
   readSectionDraft,
@@ -688,7 +695,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     const newPlan = savePlan({
       basisKey: revisedA.basisKey,
       expectedPlanId: savedSecond.id,
-      plan: reviewedPlan.review.suggestion,
+      plan: { ...reviewedPlan.review.suggestion, wantsTable: true },
     });
     expect(readPlan()).toMatchObject({ saved: newPlan, needsReview: false });
     const reviewedInput = readInput();
@@ -708,7 +715,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     });
     try {
       expect(history.prepare("PRAGMA user_version").get()).toMatchObject({
-        user_version: 22,
+        user_version: 23,
       });
       const versions = history
         .prepare(
@@ -823,7 +830,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       ok: true,
       content: JSON.stringify({
         format: "markdown",
-        body: "按已确认服务期限建立履约记录。",
+        body: "按已确认服务期限建立履约记录。\n\n表：履约记录\n| 环节 | 内容 |\n| --- | --- |\n| 复核 | 核对期限 |",
         citationIds: ["source-1"],
       }),
       elapsedMs: 105,
@@ -870,6 +877,84 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
         needsReview: false,
       },
     });
+    const currentDraft = readSectionDraft(folder, a.id);
+    if (currentDraft.review.status !== "ready")
+      throw new Error("本地草稿不可用");
+    const reviewableLocal = generateSectionCandidate(
+      folder,
+      a.id,
+      currentDraft.review.basisKey,
+    );
+    const previousBody = adoptSectionCandidate(
+      folder,
+      a.id,
+      reviewableLocal.id,
+    );
+    const adoptionRequest = {
+      candidateId: requestModel.runId,
+      expectedBodyId: previousBody.body.id,
+    };
+    expect(() =>
+      adoptModelSectionCandidate(folder, a.id, {
+        ...adoptionRequest,
+        expectedBodyId: null,
+      }),
+    ).toThrow("当前正文已变化");
+    const adoptedModel = adoptModelSectionCandidate(
+      folder,
+      a.id,
+      adoptionRequest,
+    );
+    expect(adoptedModel).toMatchObject({
+      candidate: {
+        origin: "text_model",
+        modelRunId: requestModel.runId,
+        citations: currentMaterial.sources,
+      },
+      body: {
+        blocks: expect.arrayContaining([
+          {
+            kind: "table",
+            caption: "履约记录",
+            headings: ["环节", "内容"],
+            rows: [["复核", "核对期限"]],
+          },
+        ]),
+      },
+    });
+    expect(adoptModelSectionCandidate(folder, a.id, adoptionRequest)).toEqual(
+      adoptedModel,
+    );
+    expect(readSectionDraft(folder, a.id)).toMatchObject({
+      adopted: adoptedModel,
+      adoptedNeedsReview: false,
+    });
+    const reviewed = previewDraftExport(folder);
+    if (reviewed.status !== "ready") throw new Error("采用后应可导出");
+    const frozen = freezeDraftExport(folder, reviewed.reviewKey);
+    const buffer = await renderFrozenDraftExport(folder, frozen.id);
+    const blocks = await extractBlocks(buffer);
+    expect(blocks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "table",
+          rows: [
+            ["环节", "内容"],
+            ["复核", "核对期限"],
+          ],
+        }),
+      ]),
+    );
+    // Retake an earlier local candidate, then the model candidate without overwriting history.
+    const restored = adoptSectionCandidate(folder, a.id, reviewableLocal.id);
+    expect(restored.id).not.toBe(previousBody.id);
+    const retaken = adoptModelSectionCandidate(folder, a.id, {
+      ...adoptionRequest,
+      expectedBodyId: restored.body.id,
+    });
+    expect(retaken.id).not.toBe(adoptedModel.id);
+    expect(await renderFrozenDraftExport(folder, frozen.id)).toEqual(buffer);
+
     send.mockImplementationOnce(
       (_model, _messages, _tokens, signal) =>
         new Promise((resolve) =>
@@ -910,6 +995,13 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     }));
     expect(read(b.id)).toEqual({ status: "outline_stale" });
     expect(runner.read(folder, a.id).candidate?.needsReview).toBe(true);
+    expect(readSectionDraft(folder, a.id).adoptedNeedsReview).toBe(true);
+    expect(() =>
+      adoptModelSectionCandidate(folder, a.id, {
+        ...adoptionRequest,
+        expectedBodyId: retaken.body.id,
+      }),
+    ).toThrow("写作依据已变化");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -1,6 +1,6 @@
-import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
+import type { DefaultTreeAdapterTypes } from "parse5";
 import { wordParagraph, wordRun } from "../../draft-word-ml";
-import { validateSectionHtml } from "./section-html";
+import { childElements, parseSectionBlocks } from "./section-html-blocks";
 
 type Node = DefaultTreeAdapterTypes.ChildNode;
 type Element = DefaultTreeAdapterTypes.Element;
@@ -29,10 +29,6 @@ function runProperties(style: TextStyle): string {
   ].join("");
 }
 
-function elements(node: Element): Element[] {
-  return node.childNodes.filter((child) => "tagName" in child);
-}
-
 function runs(nodes: Node[], style: TextStyle = {}): string {
   return nodes
     .map((node) => {
@@ -45,11 +41,11 @@ function runs(nodes: Node[], style: TextStyle = {}): string {
 }
 
 function tableXml(table: Element, columns: number): string {
-  const [caption, header, body] = elements(table);
+  const [caption, header, body] = childElements(table);
   const width = Math.floor(9026 / columns);
   const grid = `<w:gridCol w:w="${width}"/>`.repeat(columns);
   function rowXml(row: Element, heading: boolean) {
-    const cells = elements(row)
+    const cells = childElements(row)
       .map((cell) => {
         const color = heading ? '<w:shd w:fill="EEF2F6"/>' : "";
         const text = runs(
@@ -64,8 +60,8 @@ function tableXml(table: Element, columns: number): string {
   }
 
   const rows =
-    rowXml(elements(header)[0], true) +
-    elements(body)
+    rowXml(childElements(header)[0], true) +
+    childElements(body)
       .map((row) => rowXml(row, false))
       .join("");
   const borders = ["top", "left", "bottom", "right", "insideH", "insideV"]
@@ -79,19 +75,12 @@ function tableXml(table: Element, columns: number): string {
 
 /** Turns the supported body format into editable Word paragraphs and tables. */
 export function sectionWordXml(html: string): string {
-  const checked = validateSectionHtml(html);
-  if (!checked.ok) throw new Error("正文格式无效，无法导出 Word。");
-
-  return checked.blocks
-    .map((block) => {
-      const [node] = parseFragment(
-        html.slice(block.start, block.end),
-      ).childNodes;
-      if (!node || !("tagName" in node)) throw new Error("正文区块无法读取。");
+  return parseSectionBlocks(html)
+    .map(({ block, node }) => {
       if (block.table) return tableXml(node, block.table.columns);
       if (block.kind === "p") return wordParagraph(runs(node.childNodes));
 
-      return elements(node)
+      return childElements(node)
         .map((item, index) => {
           const label =
             block.kind === "ol" ? `${(block.listStart ?? 1) + index}. ` : "• ";

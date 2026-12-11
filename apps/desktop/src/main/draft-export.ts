@@ -39,6 +39,14 @@ function preflight(db: DatabaseSync): DraftExportReview {
         ...(body.origin === "manual" ? { bodyVersionId: body.id } : {}),
         paragraphs: body.paragraphs,
         source: candidate.source,
+        ...(body.contentHtml !== undefined && {
+          contentHtml: body.contentHtml,
+        }),
+        ...(candidate.origin === "text_model" && {
+          sourceLabels: [
+            ...new Set(candidate.citations.map(({ source }) => source.label)),
+          ],
+        }),
       };
     },
   );

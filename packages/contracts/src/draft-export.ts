@@ -10,6 +10,7 @@ export type DraftExportChapter =
       paragraphs: string[];
       contentHtml?: string;
       source: SectionDraftCandidate["source"];
+      sourceLabels?: string[];
     }
   | { id: string; title: string; status: "missing" | "stale" };
 

@@ -17,6 +17,8 @@ import type { SectionModelMaterialReview } from "./section-model-material";
 import type { SectionWritingContext } from "./section-context";
 import type { DraftExportPageState } from "./draft-export";
 import type {
+  AdoptModelSectionRequest,
+  AdoptedSectionDraft,
   SectionBodyEditRequest,
   SectionDraftState,
 } from "./section-draft";
@@ -134,6 +136,11 @@ export interface ProjectBridge {
     chapterId: string,
     request: GenerateSectionModelRequest,
   ): Promise<GenerateSectionModelResult>;
+  adoptSectionModel(
+    id: string,
+    chapterId: string,
+    request: AdoptModelSectionRequest,
+  ): Promise<AdoptedSectionDraft>;
   cancelSectionModel(
     id: string,
     chapterId: string,

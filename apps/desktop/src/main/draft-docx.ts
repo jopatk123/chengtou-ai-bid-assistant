@@ -41,7 +41,8 @@ export function technicalDraftParagraphs(
         for (const text of chapter.paragraphs) blocks.push(paragraph(text));
       }
       const label = chapter.bodyVersionId ? "原草稿依据" : "依据";
-      blocks.push(paragraph(`${label}：${chapter.source.label}`, "DraftNote"));
+      const sources = chapter.sourceLabels?.join("、") || chapter.source.label;
+      blocks.push(paragraph(`${label}：${sources}`, "DraftNote"));
     } else {
       blocks.push(
         paragraph(

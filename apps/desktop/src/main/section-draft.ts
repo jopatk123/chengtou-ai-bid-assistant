@@ -3,11 +3,18 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type {
   AdoptedSectionDraft,
+  AdoptModelSectionRequest,
   SectionBodyEditRequest,
   SectionDraftCandidate,
   SectionDraftReview,
   SectionDraftState,
 } from "@chengtou/contracts";
+import {
+  sectionPreviewBlocks,
+  sectionPreviewParagraphs,
+} from "./infra/content/section-html-blocks";
+import { readSectionGenerationInputFromDatabase } from "./modules/writing/section-generation-input";
+import { latestModelCandidate } from "./modules/writing/section-model-runs";
 import { assertDocumentText } from "./document-text";
 import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
 import { readServicePeriodFromDatabase } from "./project-facts";
@@ -61,7 +68,9 @@ function latestCandidate(
         .get(chapterId, basisKey)
     : db
         .prepare(
-          "SELECT basis_key, content_json FROM section_candidate WHERE chapter_id=? ORDER BY sequence DESC LIMIT 1",
+          `SELECT basis_key, content_json FROM section_candidate
+           WHERE chapter_id=? AND json_extract(content_json,'$.origin')='local_service_period'
+           ORDER BY sequence DESC LIMIT 1`,
         )
         .get(chapterId);
   if (!row) return null;
@@ -85,6 +94,11 @@ function initialAdoption(
       origin: candidate.origin,
       paragraphs: candidate.paragraphs,
       savedAt: adoptedAt,
+      ...(candidate.origin === "text_model" && {
+        contentHtml: candidate.contentHtml,
+        markdown: candidate.markdown,
+        blocks: sectionPreviewBlocks(candidate.contentHtml),
+      }),
     },
   };
 }
@@ -125,6 +139,29 @@ function checkChapterId(chapterId: string) {
     throw new Error("章节编号无效。");
 }
 
+function adoptionIsCurrent(
+  db: DatabaseSync,
+  adoption: NonNullable<ReturnType<typeof latestAdoption>>,
+  localBasis?: string,
+): boolean {
+  const { candidate } = adoption.adopted;
+  if (candidate.origin !== "text_model")
+    return adoption.basisKey === localBasis;
+  if (!localBasis) return false;
+  const input = readSectionGenerationInputFromDatabase(db, candidate.chapterId);
+  return input.status === "ready" && input.inputKey === candidate.inputKey;
+}
+
+function writeAdoption(db: DatabaseSync, candidate: SectionDraftCandidate) {
+  const id = randomUUID();
+  const adoptedAt = new Date().toISOString();
+  db.prepare(
+    "INSERT INTO section_adoption (id,candidate_id,adopted_at) VALUES (?,?,?)",
+  ).run(id, candidate.id, adoptedAt);
+  db.prepare("UPDATE project SET updated_at=?").run(adoptedAt);
+  return initialAdoption(id, adoptedAt, candidate);
+}
+
 export function readSectionDraftFromDatabase(
   db: DatabaseSync,
   chapterId: string,
@@ -151,7 +188,8 @@ export function readSectionDraftFromDatabase(
     candidate: candidate?.candidate ?? null,
     adopted: adopted?.adopted ?? null,
     candidateNeedsReview: candidate !== null && candidate.basisKey !== key,
-    adoptedNeedsReview: adopted !== null && adopted.basisKey !== key,
+    adoptedNeedsReview:
+      adopted !== null && !adoptionIsCurrent(db, adopted, key),
   };
 }
 
@@ -244,14 +282,96 @@ export function adoptSectionCandidate(
       db.exec("COMMIT");
       return latest.adopted;
     }
-    const id = randomUUID();
-    const adoptedAt = new Date().toISOString();
-    db.prepare(
-      "INSERT INTO section_adoption (id,candidate_id,adopted_at) VALUES (?,?,?)",
-    ).run(id, candidateId, adoptedAt);
-    db.prepare("UPDATE project SET updated_at=?").run(adoptedAt);
+    const adopted = writeAdoption(db, usable.candidate);
     db.exec("COMMIT");
-    return initialAdoption(id, adoptedAt, usable.candidate);
+    return adopted;
+  } finally {
+    db.close();
+  }
+}
+
+export function adoptModelSectionCandidate(
+  folder: string,
+  chapterId: string,
+  request: AdoptModelSectionRequest,
+): AdoptedSectionDraft {
+  checkChapterId(chapterId);
+  if (
+    typeof request?.candidateId !== "string" ||
+    !/^[a-f0-9-]{36}$/.test(request.candidateId)
+  )
+    throw new Error("模型候选编号无效。");
+  const db = new DatabaseSync(join(folder, "project.db"));
+  try {
+    db.exec(
+      "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE",
+    );
+    const stored = latestModelCandidate(db, chapterId);
+    const input = readSectionGenerationInputFromDatabase(db, chapterId);
+    if (
+      !stored ||
+      stored.id !== request.candidateId ||
+      input.status !== "ready" ||
+      input.inputKey !== stored.inputKey
+    )
+      throw new Error("模型候选或写作依据已变化，请重新核对。");
+    const latest = latestAdoption(db, chapterId);
+    if (
+      latest?.adopted.candidate.origin === "text_model" &&
+      latest.adopted.candidate.modelRunId === stored.id
+    ) {
+      db.exec("COMMIT");
+      return latest.adopted;
+    }
+    if (request.expectedBodyId !== (latest?.adopted.body.id ?? null))
+      throw new Error("当前正文已变化，请重新核对后采用。");
+
+    const source = stored.body.citations[0]?.source;
+    if (!source) throw new Error("模型候选没有可用的出处。");
+    const { outlineConfirmation, servicePeriodConfirmation } =
+      input.evidence.versions;
+    const modelBasis = "text-model:" + stored.id;
+    const prior = latestCandidate(db, chapterId, modelBasis)?.candidate;
+    if (prior) {
+      const adopted = writeAdoption(db, prior);
+      db.exec("COMMIT");
+      return adopted;
+    }
+    const candidate: SectionDraftCandidate = {
+      id: randomUUID(),
+      chapterId,
+      chapterTitle: input.evidence.chapter.title,
+      origin: "text_model",
+      outlineConfirmationId: outlineConfirmation,
+      factConfirmationId: servicePeriodConfirmation,
+      inputKey: stored.inputKey,
+      modelRunId: stored.id,
+      model: stored.model,
+      paragraphs: sectionPreviewParagraphs(
+        sectionPreviewBlocks(stored.body.html),
+      ),
+      contentHtml: stored.body.html,
+      markdown: stored.body.markdown,
+      citations: stored.body.citations,
+      source,
+      createdAt: stored.savedAt,
+    };
+    db.prepare(
+      `INSERT INTO section_candidate
+       (id,chapter_id,outline_confirmation_id,fact_confirmation_id,basis_key,content_json,created_at)
+       VALUES (?,?,?,?,?,?,?)`,
+    ).run(
+      candidate.id,
+      chapterId,
+      outlineConfirmation,
+      servicePeriodConfirmation,
+      modelBasis,
+      JSON.stringify(candidate),
+      candidate.createdAt,
+    );
+    const adopted = writeAdoption(db, candidate);
+    db.exec("COMMIT");
+    return adopted;
   } finally {
     db.close();
   }
@@ -268,31 +388,23 @@ export function readWritingProgress(
   );
   const rows = db
     .prepare(
-      `SELECT c.chapter_id,
-      MAX(CASE WHEN c.outline_confirmation_id=? AND c.fact_confirmation_id=? THEN 1 ELSE 0 END) AS current_candidate,
-      MAX(CASE WHEN a.sequence IS NOT NULL THEN 1 ELSE 0 END) AS has_adopted,
-      MAX(CASE WHEN a.sequence IS NOT NULL AND c.outline_confirmation_id=? AND c.fact_confirmation_id=? THEN 1 ELSE 0 END) AS current_adopted
-     FROM section_candidate c LEFT JOIN section_adoption a ON a.candidate_id=c.id
-     WHERE c.chapter_id IN (SELECT value FROM json_each(?))
-     GROUP BY c.chapter_id`,
+      `SELECT chapter_id FROM section_candidate WHERE chapter_id IN (SELECT value FROM json_each(?))
+       UNION SELECT chapter_id FROM section_model_run WHERE status='completed' AND chapter_id IN (SELECT value FROM json_each(?))`,
     )
-    .all(
-      outline.confirmation.id,
-      period.confirmation?.id ?? null,
-      outline.confirmation.id,
-      period.confirmation?.id ?? null,
-      chapters,
-    );
-  if (rows.length === 0) return "not_started";
-  if (
-    outline.needsReview ||
-    period.needsReview ||
-    rows.some(
-      (row) =>
-        !row.current_candidate || (row.has_adopted && !row.current_adopted),
-    )
-  )
-    return "stale";
+    .all(chapters, chapters);
+  if (!rows.length) return "not_started";
+  if (outline.needsReview || period.needsReview) return "stale";
+  for (const row of rows) {
+    const chapterId = String(row.chapter_id);
+    const local = readSectionDraftFromDatabase(db, chapterId, outline, period);
+    if (local.adoptedNeedsReview) return "stale";
+    if (local.candidate && !local.candidateNeedsReview) continue;
+    const model = latestModelCandidate(db, chapterId);
+    if (!model) return "stale";
+    const input = readSectionGenerationInputFromDatabase(db, chapterId);
+    if (input.status !== "ready" || input.inputKey !== model.inputKey)
+      return "stale";
+  }
   return "in_progress";
 }
 
@@ -328,11 +440,13 @@ export function saveSectionBodyEdit(
     if (
       current.status !== "ready" ||
       !latest ||
-      latest.basisKey !== current.basisKey
+      !adoptionIsCurrent(db, latest, current.basisKey)
     )
       throw new Error("请先采用基于当前目录和项目事实的正文。");
     if (latest.adopted.body.id !== request.expectedBodyId)
       throw new Error("正文版本已变化，请重新核对后保存。");
+    if (latest.adopted.body.contentHtml !== undefined)
+      throw new Error("含格式的模型正文需在 Word 中编辑。");
     const serialized = JSON.stringify(paragraphs);
     if (JSON.stringify(latest.adopted.body.paragraphs) === serialized) {
       db.exec("COMMIT");
