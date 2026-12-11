@@ -34,10 +34,22 @@ export interface TechnicalDraftSnapshot {
   chapters: DraftExportChapter[];
 }
 
+export interface DraftExportWarning {
+  chapterId: string;
+  title: string;
+  /** 正文中的配图占位段落数；导出按占位保留，不阻止导出。 */
+  figurePlaceholders: number;
+}
+
 export type DraftExportReview =
   | { status: "outline_required" | "fact_required" }
   | { status: "no_current_body"; chapters: DraftExportChapter[] }
-  | { status: "ready"; reviewKey: string; snapshot: TechnicalDraftSnapshot };
+  | {
+      status: "ready";
+      reviewKey: string;
+      snapshot: TechnicalDraftSnapshot;
+      warnings: DraftExportWarning[];
+    };
 
 export interface FrozenDraftExport {
   id: string;

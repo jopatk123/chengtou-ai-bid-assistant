@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
 import { validateSectionHtml } from "../../apps/desktop/src/main/infra/content/section-html";
-import { convertSectionMarkdown } from "../../apps/desktop/src/main/infra/content/section-markdown";
+import {
+  convertSectionMarkdown,
+  figurePlaceholderText,
+  isFigurePlaceholder,
+} from "../../apps/desktop/src/main/infra/content/section-markdown";
 
 test("转换文本、硬换行、简单强调和扁平列表，结果通过独立校验", () => {
   const markdown = [
@@ -168,4 +172,14 @@ test.each([
     ok: false,
     issue: { code: "syntax", line },
   });
+});
+
+test("配图占位文本与识别规则共用同一写法", () => {
+  expect(figurePlaceholderText("巡检路线图")).toBe("【配图占位：巡检路线图】");
+  expect(figurePlaceholderText("")).toBe("【配图占位】");
+  expect(isFigurePlaceholder(" 【配图占位：巡检路线图】 ")).toBe(true);
+  expect(isFigurePlaceholder("【配图占位】")).toBe(true);
+  expect(isFigurePlaceholder("见【配图占位】后核对")).toBe(false);
+  expect(isFigurePlaceholder("【配图占位：巡检】路线图】")).toBe(false);
+  expect(isFigurePlaceholder("巡检路线图")).toBe(false);
 });

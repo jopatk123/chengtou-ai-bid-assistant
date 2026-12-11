@@ -28,6 +28,17 @@ const otherInlineSyntax =
 /** 独占一行的图片引用；正文子集没有配图区块，降级成占位段落。 */
 const imageReference = /^!\[([^\][]*)\]\(([^()\s<>"']+)\)$/;
 const unsupportedAlt = /[\x60[\]\\|*_~<>&]/;
+const figurePlaceholder = /^【配图占位(?:：[^【】]*)?】$/u;
+
+/** 配图占位段落文本；转换与导出警告共用同一写法。 */
+export function figurePlaceholderText(alt: string) {
+  return alt ? "【配图占位：" + alt + "】" : "【配图占位】";
+}
+
+/** 正文段落是否只是配图占位；正文子集尚无配图区块。 */
+export function isFigurePlaceholder(text: string) {
+  return figurePlaceholder.test(text.trim());
+}
 
 function escapeText(text: string): string {
   return text
@@ -127,7 +138,7 @@ export function convertSectionMarkdown(
         kind: "p",
         lines: [
           {
-            html: alt ? "【配图占位：" + alt + "】" : "【配图占位】",
+            html: figurePlaceholderText(alt),
             hardBreak: false,
           },
         ],

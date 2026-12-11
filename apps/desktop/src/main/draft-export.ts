@@ -9,6 +9,7 @@ import type {
 } from "@chengtou/contracts";
 import { readWritingOutlineFromDatabase } from "./modules/outline/writing-outline";
 import { assertUniqueBlockIds } from "./infra/content/section-html-assembly";
+import { isFigurePlaceholder } from "./infra/content/section-markdown";
 import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
 import { readServicePeriodFromDatabase } from "./project-facts";
 import { readSectionDraftFromDatabase } from "./section-draft";
@@ -89,10 +90,19 @@ function preflight(db: DatabaseSync): DraftExportReview {
     ),
   );
   technicalDraftParagraphs(snapshot);
+  const warnings = chapters.flatMap((chapter) => {
+    if (chapter.status !== "ready") return [];
+    const figurePlaceholders =
+      chapter.paragraphs.filter(isFigurePlaceholder).length;
+    return figurePlaceholders > 0
+      ? [{ chapterId: chapter.id, title: chapter.title, figurePlaceholders }]
+      : [];
+  });
   return {
     status: "ready",
     reviewKey: digest(JSON.stringify(snapshot)),
     snapshot,
+    warnings,
   };
 }
 

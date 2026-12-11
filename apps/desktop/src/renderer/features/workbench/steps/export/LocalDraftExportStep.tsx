@@ -116,6 +116,21 @@ export function LocalDraftExportStep({
                   </li>
                 ))}
               </ul>
+              {review.status === "ready" && review.warnings.length > 0 && (
+                <Notice
+                  tone="stale"
+                  icon={TriangleAlert}
+                  title="正文含配图占位，导出时按占位保留"
+                >
+                  <ul className="mt-1 space-y-0.5">
+                    {review.warnings.map((warning) => (
+                      <li key={warning.chapterId}>
+                        {warning.title}：{warning.figurePlaceholders} 处配图占位
+                      </li>
+                    ))}
+                  </ul>
+                </Notice>
+              )}
               {review.status === "ready" && (
                 <Button
                   variant="primary"
