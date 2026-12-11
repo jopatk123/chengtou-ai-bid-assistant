@@ -13,7 +13,12 @@ export type SectionModelRunFailure =
   | {
       phase: "output";
       reason:
-        "schema" | "size" | "citation" | "unexpected_table" | "credential_echo";
+        | "schema"
+        | "size"
+        | "citation"
+        | "missing_table"
+        | "unexpected_table"
+        | "credential_echo";
     }
   | { phase: "output"; reason: "markup"; line: number };
 

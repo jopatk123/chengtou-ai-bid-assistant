@@ -36,7 +36,8 @@ type Review =
   | { status: "input_changed" }
   | {
       status: "invalid_output";
-      reason: "schema" | "size" | "citation" | "unexpected_table";
+      reason:
+        "schema" | "size" | "citation" | "missing_table" | "unexpected_table";
     }
   | { status: "invalid_output"; reason: "markup"; line: number };
 
@@ -119,7 +120,10 @@ export function checkSectionModelReply(
       reason: "markup",
       line: converted.issue.line,
     };
-  if (!request.wantsTable && converted.html.includes("<table "))
+  const hasTable = converted.html.includes("<table ");
+  if (request.wantsTable && !hasTable)
+    return { status: "invalid_output", reason: "missing_table" };
+  if (!request.wantsTable && hasTable)
     return { status: "invalid_output", reason: "unexpected_table" };
   return {
     status: "ready",

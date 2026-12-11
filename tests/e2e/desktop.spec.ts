@@ -826,7 +826,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
               message: {
                 content: JSON.stringify({
                   format: "markdown",
-                  body: "模型候选：核对巡检记录，并将异常处置纳入复盘。",
+                  body: "模型候选：核对巡检记录，并将异常处置纳入复盘。\n\n表：巡检记录\n| 环节 | 记录 |\n| --- | --- |\n| 巡检 | 核对现场记录 |",
                   citationIds: ["source-2"],
                 }),
               },

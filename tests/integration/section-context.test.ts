@@ -440,6 +440,12 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       status: "input_changed",
     });
     expect(reviewMock(rawMock)).toEqual({
+      status: "invalid_output",
+      reason: "missing_table",
+    });
+    expect(
+      checkSectionModelReply(a.id, { ...preview, wantsTable: false }, rawMock),
+    ).toEqual({
       status: "ready",
       requestKey: preview.requestKey,
       html: expect.stringContaining("<li>核对实施记录</li>"),

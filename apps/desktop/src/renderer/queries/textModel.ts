@@ -43,6 +43,8 @@ export function sectionModelRunMessage(run: SectionModelRunSummary): string {
         return `候选第 ${failure.line} 行格式无效。可重新生成。`;
       if (failure?.reason === "citation")
         return "候选引用了无效出处。可重新生成。";
+      if (failure?.reason === "missing_table")
+        return "候选缺少本章计划要求的表格。可重新生成。";
       if (failure?.reason === "unexpected_table")
         return "候选表格与本章计划不一致。可重新生成。";
       if (failure?.reason === "credential_echo")
