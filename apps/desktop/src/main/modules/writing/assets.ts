@@ -236,6 +236,10 @@ export function storeAssetBytes(
   return mustRead(db, current.id);
 }
 
+/** 清掉内容记录时的列：状态与内容必须同一条语句改，表约束要求「有文件」与「已就绪」同时成立。 */
+const CLEARED =
+  "file_path=NULL, format=NULL, width=NULL, height=NULL, size_bytes=0, sha256=NULL";
+
 /** 记下生成失败的原因；失败的资源不带文件，正文按缺图处理。调用方负责提交事务。 */
 export function failAsset(
   db: DatabaseSync,
@@ -245,9 +249,26 @@ export function failAsset(
 ): ProjectAsset {
   const current = mustRead(db, assetId);
   db.prepare(
-    `UPDATE asset SET status='failed', file_path=NULL, format=NULL, width=NULL,
-     height=NULL, size_bytes=0, sha256=NULL, failure=?, updated_at=? WHERE id=?`,
+    `UPDATE asset SET status='failed', ${CLEARED}, failure=?, updated_at=? WHERE id=?`,
   ).run(reason, new Date().toISOString(), current.id);
+  if (current.filePath) releaseAssetFile(db, folder, current.filePath);
+  return mustRead(db, current.id);
+}
+
+/**
+ * 配图提示词变了：资源记下新提示词并回到待生成，旧图片不再对应当前图意。
+ * 资源编号不变，正文不必改写。调用方负责提交事务。
+ */
+export function restateAssetPrompt(
+  db: DatabaseSync,
+  folder: string,
+  assetId: string,
+  prompt: string,
+): ProjectAsset {
+  const current = mustRead(db, assetId);
+  db.prepare(
+    `UPDATE asset SET status='pending', ${CLEARED}, prompt=?, failure=NULL, updated_at=? WHERE id=?`,
+  ).run(prompt, new Date().toISOString(), current.id);
   if (current.filePath) releaseAssetFile(db, folder, current.filePath);
   return mustRead(db, current.id);
 }

@@ -9,7 +9,11 @@ import {
   readMarkdownFigureBlocks,
   writeMarkdownFigureAssets,
 } from "../../infra/content/section-markdown-figure";
-import { createPendingAsset, readProjectAssetFromDatabase } from "./assets";
+import {
+  createPendingAsset,
+  readProjectAssetFromDatabase,
+  restateAssetPrompt,
+} from "./assets";
 
 type FigureBody = { html: string; markdown: string };
 
@@ -23,11 +27,13 @@ export type BoundFigureBody = {
 
 /**
  * 持久化正文前绑定配图资源（功能需求 §5.7.1）：尚未绑定的配图登记为待生成资源，
- * 编号同时写回 HTML 和 Markdown；已绑定的配图核对资源仍在且类型与生成方式一致。
+ * 编号同时写回 HTML 和 Markdown；已绑定的配图核对资源仍在且类型与生成方式一致，
+ * 提示词变了则资源记下新提示词并回到待生成。
  * 调用方负责提交事务：资源记录与正文同生共死。
  */
 export function bindSectionFigures(
   db: DatabaseSync,
+  folder: string,
   nodeId: string,
   body: FigureBody,
 ): BoundFigureBody {
@@ -47,7 +53,12 @@ export function bindSectionFigures(
       const asset = readProjectAssetFromDatabase(db, figure.assetRef);
       if (!asset) throw new Error(`第 ${line} 行：配图引用的资源不存在。`);
       if (asset.kind !== figure.generation)
-        throw new Error(`第 ${line} 行：配图引用的资源类型与生成方式不一致。`);
+        throw new Error(
+          `第 ${line} 行：配图引用的资源类型与生成方式不一致；改生成方式时先删掉该配图的「资源：」行。`,
+        );
+      // 提示词变了，图片就不再对应当前图意：等用户重新生成后再用。
+      if (asset.prompt !== figure.prompt)
+        restateAssetPrompt(db, folder, asset.id, figure.prompt);
       continue;
     }
     const asset = createPendingAsset(db, {

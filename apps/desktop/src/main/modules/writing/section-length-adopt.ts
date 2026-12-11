@@ -46,6 +46,7 @@ export function adoptSectionLength(
       throw new Error("事实已变化，请重新调整并核对。");
     const adopted = adoptStoredModelBody(
       db,
+      folder,
       chapterId,
       stored,
       input,

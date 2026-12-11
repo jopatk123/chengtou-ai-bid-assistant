@@ -384,6 +384,7 @@ export function adoptModelSectionCandidate(
       throw new Error("事实已变化，请重新生成并核对。");
     const adopted = adoptStoredModelBody(
       db,
+      folder,
       chapterId,
       stored,
       input,
@@ -411,6 +412,7 @@ export type StoredModelBody = {
  */
 export function adoptStoredModelBody(
   db: DatabaseSync,
+  folder: string,
   chapterId: string,
   stored: StoredModelBody,
   input: Extract<SectionGenerationInput, { status: "ready" }>,
@@ -432,7 +434,7 @@ export function adoptStoredModelBody(
   const modelBasis = "text-model:" + stored.id;
   const prior = latestCandidate(db, chapterId, modelBasis)?.candidate;
   if (prior) return writeModelAdoption(db, prior, stored.body.facts);
-  const bound = bindSectionFigures(db, chapterId, {
+  const bound = bindSectionFigures(db, folder, chapterId, {
     html: stored.body.html,
     markdown: stored.body.markdown,
   });
@@ -603,7 +605,7 @@ export function saveSectionBodyEdit(
     // 绑定配图资源后正文才落库：资源记录与这一版正文在同一个事务里。
     const body: BodyContent =
       edited.kind === "markdown"
-        ? bindSectionFigures(db, chapterId, edited)
+        ? bindSectionFigures(db, folder, chapterId, edited)
         : { paragraphs: edited.paragraphs };
     const id = randomUUID();
     const savedAt = new Date().toISOString();

@@ -1,7 +1,12 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { expect, test } from "vitest";
 import {
   deleteProjectAsset,
   listProjectAssets,
+  projectAssetPath,
+  storeAssetBytes,
 } from "../../apps/desktop/src/main/modules/writing/assets";
 import {
   readSectionDraft,
@@ -35,6 +40,16 @@ function referencedFigure(assetId: string) {
   return [...figureLines.slice(0, 4), `资源：${assetId}`, figureLines[4]].join(
     "\n",
   );
+}
+
+/** 合成 PNG：只含识别所需的签名和 IHDR。 */
+function png(width: number, height: number) {
+  const bytes = Buffer.alloc(24);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bytes);
+  bytes.write("IHDR", 12, "ascii");
+  bytes.writeUInt32BE(width, 16);
+  bytes.writeUInt32BE(height, 20);
+  return bytes;
 }
 
 test("采用模型候选时为未绑定的配图登记待生成资源，编号写回正文和 Markdown", async () => {
@@ -188,12 +203,71 @@ test("配图引用不存在的资源或资源类型不符时拒绝保存，不�
         bound.body.id,
         bound.body.markdown!.replace("生成：mermaid", "生成：ai_image"),
       ),
-    ).toThrow("第 3 行：配图引用的资源类型与生成方式不一致。");
+    ).toThrow("第 3 行：配图引用的资源类型与生成方式不一致；");
 
     expect(listProjectAssets(project.folder)).toEqual([asset]);
     expect(readSectionDraft(project.folder, chapterId).adopted?.body.id).toBe(
       bound.body.id,
     );
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("编辑改写配图提示词时资源记下新提示词并回到待生成，旧图片随之移除", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const [chapterId] = project.chapters;
+    const { adopt } = await runModelBody(project, chapterId, "见下图。");
+    const adopted = adopt();
+    const bound = saveSectionBodyEdit(project.folder, chapterId, {
+      expectedBodyId: adopted.body.id,
+      markdown: ["见下图。", "", ...figureLines].join("\n"),
+    });
+    const [asset] = listProjectAssets(project.folder);
+    // 先让资源有一张图片，相当于已经生成过。
+    const db = new DatabaseSync(join(project.folder, "project.db"));
+    try {
+      db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
+      storeAssetBytes(db, project.folder, asset.id, png(100, 100));
+      db.exec("COMMIT");
+    } finally {
+      db.close();
+    }
+    const path = projectAssetPath(project.folder, asset.id);
+
+    // 提示词没变：原样保存不产生新版本，图片保留。
+    const same = saveSectionBodyEdit(project.folder, chapterId, {
+      expectedBodyId: bound.body.id,
+      markdown: bound.body.markdown!,
+    });
+    expect(same.body.id).toBe(bound.body.id);
+    expect(listProjectAssets(project.folder)[0]).toMatchObject({
+      status: "ready",
+      prompt: "graph TD; A[巡检]-->B[复核];",
+    });
+    expect(existsSync(path as string)).toBe(true);
+
+    // 改提示词后保存：资源编号不变，记下新提示词并回到待生成，旧图片不再对应当前图意。
+    const changed = saveSectionBodyEdit(project.folder, chapterId, {
+      expectedBodyId: bound.body.id,
+      markdown: bound.body.markdown!.replace("B[复核]", "B[整改]"),
+    });
+    expect(changed.body.id).not.toBe(bound.body.id);
+    expect(changed.body.markdown).toContain(`资源：${asset.id}`);
+    expect(listProjectAssets(project.folder)).toEqual([
+      expect.objectContaining({
+        id: asset.id,
+        status: "pending",
+        prompt: "graph TD; A[巡检]-->B[整改];",
+        filePath: null,
+        format: null,
+        sha256: null,
+        sizeBytes: 0,
+        failure: null,
+      }),
+    ]);
+    expect(existsSync(path as string)).toBe(false);
   } finally {
     project.cleanup();
   }
