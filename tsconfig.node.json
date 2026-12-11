@@ -8,6 +8,7 @@
     "apps/desktop/src/preload",
     "apps/desktop/*.config.ts",
     "packages/contracts/src",
+    "packages/prompts/src",
     "scripts",
     "tests",
     "*.config.ts"
