@@ -85,3 +85,52 @@ test("章节前缀必须可用于稳定、安全的块 ID", () => {
   }
   expect(convertSectionMarkdown("正文", "a".repeat(48)).ok).toBe(true);
 });
+
+const tableLines = [
+  "表：巡检 & 复核记录",
+  "| **环节** | 记录 |",
+  "| --- | --- |",
+  "| 巡检 | 结果 < 3 |",
+  "| 复核 | |",
+];
+
+test("将带表题的管道表格转换为经过校验的技术标区块", () => {
+  const input = ["如下安排。", "", ...tableLines, "", "- 归档"].join("\r\n");
+  const result = convertSectionMarkdown(input, "model-section");
+  expect(result).toMatchObject({
+    ok: true,
+    html: expect.stringContaining(
+      '<table id="model-section-b2" data-yb-preset="headerRow">' +
+        "<caption>巡检 &amp; 复核记录</caption>" +
+        '<thead><tr><th scope="col"><strong>环节</strong></th><th scope="col">记录</th></tr></thead>' +
+        "<tbody><tr><td>巡检</td><td>结果 &lt; 3</td></tr>" +
+        "<tr><td>复核</td><td></td></tr></tbody></table>",
+    ),
+  });
+  if (!result.ok) return;
+  expect(validateSectionHtml(result.html)).toMatchObject({
+    ok: true,
+    blocks: [
+      { kind: "p" },
+      { kind: "table", table: { columns: 2, rows: 2 } },
+      { kind: "ul" },
+    ],
+  });
+});
+
+test.each([
+  [2, ["前文没有空行", ...tableLines]],
+  [1, ["表：", ...tableLines.slice(1)]],
+  [2, ["表：测试表", "| | 记录 |", ...tableLines.slice(2)]],
+  [3, ["表：测试表", tableLines[1], "| :--- | ---: |", tableLines[3]]],
+  [4, ["表：测试表", ...tableLines.slice(1, 3), "| 一列 |"]],
+  [4, ["表：测试表", ...tableLines.slice(1, 3), "| \\| 无法转换 | 文本 |"]],
+  [4, ["表：测试表", ...tableLines.slice(1, 3), "| 文本 | \u0000 |"]],
+  [3, tableLines.slice(0, 3)],
+  [6, [...tableLines, "后文没有空行"]],
+])("拒绝表格第 %i 行的问题并保留具体位置", (line, lines) => {
+  expect(convertSectionMarkdown(lines.join("\n"), "table-test")).toMatchObject({
+    ok: false,
+    issue: { code: "syntax", line },
+  });
+});

@@ -1,5 +1,6 @@
 import { isDocumentCharacter } from "../../document-text";
 import { validateSectionHtml } from "./section-html";
+import { readMarkdownTable } from "./section-markdown-table";
 
 type IssueCode =
   "empty" | "limit" | "scope" | "syntax" | "numbering" | "invalid_html";
@@ -11,6 +12,7 @@ type Conversion =
 type TextPart = { html: string; hardBreak: boolean };
 type Block =
   | { kind: "p"; lines: TextPart[] }
+  | { kind: "table"; html: string }
   | { kind: "ul"; bullet: string; items: string[] }
   | { kind: "ol"; start: number; items: string[] };
 
@@ -32,6 +34,9 @@ function escapeText(text: string): string {
 }
 
 function inlineHtml(text: string): string | null {
+  for (const char of text) {
+    if (!isDocumentCharacter(char.codePointAt(0)!)) return null;
+  }
   const parts: string[] = [];
   let cursor = 0;
   for (const token of text.matchAll(/\*\*([^*]+)\*\*|\*([^*]+)\*/g)) {
@@ -79,10 +84,11 @@ export function convertSectionMarkdown(
     return fail("limit", 1, "Markdown 正文超过 100,000 个字符。");
 
   const blocks: Block[] = [];
-  let current: Block | undefined;
+  let current: Exclude<Block, { kind: "table" }> | undefined;
   const lines = input.split(/\r\n?|\n/);
-  for (const [index, raw] of lines.entries()) {
+  for (let index = 0; index < lines.length; index++) {
     const line = index + 1;
+    const raw = lines[index];
     let end = raw.length;
     while (end > 0 && (raw[end - 1] === " " || raw[end - 1] === "\t")) end--;
     const text = raw.slice(0, end);
@@ -90,10 +96,20 @@ export function convertSectionMarkdown(
       current = undefined;
       continue;
     }
-    if ([...text].some((char) => !isDocumentCharacter(char.codePointAt(0)!)))
-      return fail("syntax", line, "正文包含无法写入文档的字符。");
+    if (text.startsWith("表：") && lines[index + 1]?.startsWith("|")) {
+      if (current) return fail("syntax", line, "表格前须留空行。");
+      const table = readMarkdownTable(lines, index, inlineHtml);
+      if (!table.ok) return fail("syntax", table.line, table.message);
+      blocks.push({ kind: "table", html: table.html });
+      index = table.next - 1;
+      continue;
+    }
     if (/^[ \t]/.test(text) || blockSyntax.test(text))
-      return fail("syntax", line, "仅支持无缩进的段落与单层列表。");
+      return fail(
+        "syntax",
+        line,
+        "请使用无缩进的段落、单层列表或受支持的表格。",
+      );
 
     const order = ordered.exec(text);
     const bullet = unordered.exec(text);
@@ -170,6 +186,9 @@ export function convertSectionMarkdown(
                   : " "),
           )
           .join("");
+      } else if (block.kind === "table") {
+        body = block.html;
+        extra = ' data-yb-preset="headerRow"';
       } else {
         body = block.items.map((item) => "<li>" + item + "</li>").join("");
         if (block.kind === "ol" && block.start !== 1)

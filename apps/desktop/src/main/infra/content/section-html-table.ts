@@ -5,8 +5,8 @@ type TableResult =
   | { ok: true; end: number; columns: number; rows: number }
   | { ok: false; offset: number; reason: "structure" | "inline" };
 
-const maxColumns = 12;
-const maxRows = 200;
+export const maxTableColumns = 12;
+export const maxTableRows = 200;
 const space = /[ \t\r\n]*/y;
 const columnHeader = /<th[ \t]+scope[ \t]*=[ \t]*(["'])col\1[ \t]*>/y;
 
@@ -48,7 +48,7 @@ export function readSectionTable(
   while (!at("</tr>")) {
     columnHeader.lastIndex = offset;
     const header = columnHeader.exec(input);
-    if (!header || columns === maxColumns) return structure();
+    if (!header || columns === maxTableColumns) return structure();
     offset += header[0].length;
     const cell = readText("th");
     if (!cell.ok) return cell;
@@ -60,7 +60,7 @@ export function readSectionTable(
   whitespace();
   let rows = 0;
   while (!at("</tbody>")) {
-    if (rows === maxRows || !take("<tr>")) return structure();
+    if (rows === maxTableRows || !take("<tr>")) return structure();
     for (let column = 0; column < columns; column++) {
       if (!take("<td>")) return structure();
       const cell = readText("td");
