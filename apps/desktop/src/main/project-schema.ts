@@ -1,14 +1,18 @@
 import type { SourceBlock } from "@chengtou/contracts";
 import { headingCandidates, recordScopeCandidates } from "./bid-scopes";
+import { hasColumn } from "./infra/db/table-columns";
 import type { DatabaseSync } from "node:sqlite";
 
-export const PROJECT_SCHEMA_VERSION = 27;
+export const PROJECT_SCHEMA_VERSION = 28;
 
 /** 批量写作表从该版本起存在，旧项目库没有这两张表。 */
 export const SECTION_BATCH_SCHEMA_VERSION = 26;
 
 /** 任务列表清理标记从该版本起存在，旧项目库没有这一列。 */
 export const TASK_DISMISS_SCHEMA_VERSION = 27;
+
+/** 源文件角色从该版本起存在，旧项目库没有这一列。 */
+export const SOURCE_ROLE_SCHEMA_VERSION = 28;
 
 export function migrateProject(db: DatabaseSync) {
   db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
@@ -372,8 +376,24 @@ export function migrateProject(db: DatabaseSync) {
     ) {
       db.exec(`ALTER TABLE section_model_run ADD COLUMN dismissed_at TEXT;
       ALTER TABLE section_batch ADD COLUMN dismissed_at TEXT;
-      PRAGMA user_version=${PROJECT_SCHEMA_VERSION};`);
-    } else if (version !== PROJECT_SCHEMA_VERSION) {
+      PRAGMA user_version=${TASK_DISMISS_SCHEMA_VERSION};`);
+    }
+    if (
+      typeof version === "number" &&
+      version >= 1 &&
+      version < SOURCE_ROLE_SCHEMA_VERSION
+    ) {
+      // 模拟旧库的测试会保留已加过角色列的源文件表，列已在时只推进版本。
+      if (!hasColumn(db, "source_file", "role")) {
+        db.exec(`ALTER TABLE source_file ADD COLUMN role TEXT NOT NULL DEFAULT 'tender'
+        CHECK (role IN ('tender','addendum','clarification'));`);
+      }
+      db.exec(`PRAGMA user_version=${SOURCE_ROLE_SCHEMA_VERSION};`);
+    }
+    if (
+      db.prepare("PRAGMA user_version").get()?.user_version !==
+      PROJECT_SCHEMA_VERSION
+    ) {
       throw new Error("项目数据库版本不受支持");
     }
     db.exec("COMMIT");

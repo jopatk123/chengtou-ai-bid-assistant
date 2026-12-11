@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { expect, test, vi } from "vitest";
 import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
 import { dismissFinishedTasks } from "../../apps/desktop/src/main/modules/writing/dismiss-finished-tasks";
+import { PROJECT_SCHEMA_VERSION } from "../../apps/desktop/src/main/project-schema";
 import { SectionBatchRunner } from "../../apps/desktop/src/main/modules/writing/section-batch-runner";
 import { SectionModelRunner } from "../../apps/desktop/src/main/modules/writing/section-model-runner";
 import { prepareWritingProject, reply, until } from "./support/writing-project";
@@ -151,7 +152,7 @@ test("没有清理标记列的旧项目库照常列出任务，清理时随写�
     const upgraded = new DatabaseSync(file, { readOnly: true });
     try {
       expect(upgraded.prepare("PRAGMA user_version").get()?.user_version).toBe(
-        27,
+        PROJECT_SCHEMA_VERSION,
       );
     } finally {
       upgraded.close();

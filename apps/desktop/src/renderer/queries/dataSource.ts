@@ -78,7 +78,6 @@ const localSource: UiDataSource = {
       sources: (await window.projects.sources(id)).map((file) => ({
         ...file,
         kind: "docx",
-        role: "tender",
         blockCount: file.blocks.length,
       })),
       scopeOptions: await window.projects.scopes(id),

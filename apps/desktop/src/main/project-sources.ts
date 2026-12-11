@@ -10,7 +10,12 @@ import {
 } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { ImportedDocx, SourceBlock } from "@chengtou/contracts";
+import {
+  SOURCE_ROLES,
+  type ImportedDocx,
+  type SourceBlock,
+  type SourceRole,
+} from "@chengtou/contracts";
 
 const originals = "sources/originals";
 const stagingName = ".importing-docx";
@@ -22,7 +27,7 @@ export function listSources(db: DatabaseSync): ImportedDocx[] {
   );
   return db
     .prepare(
-      "SELECT id, original_name, size_bytes, imported_at, generation, conversion_error FROM source_file ORDER BY imported_at,id",
+      "SELECT id, original_name, size_bytes, imported_at, generation, conversion_error, role FROM source_file ORDER BY imported_at,id",
     )
     .all()
     .map((row) => ({
@@ -38,9 +43,41 @@ export function listSources(db: DatabaseSync): ImportedDocx[] {
         .map((block) => JSON.parse(String(block.content_json)) as SourceBlock),
       id: String(row.id),
       name: String(row.original_name),
+      role: String(row.role) as SourceRole,
       sizeBytes: Number(row.size_bytes),
       importedAt: String(row.imported_at),
     }));
+}
+
+/** 源文件角色决定补遗对照读哪一份；角色变化后已锁定的工作范围须重新确认。 */
+export function setSourceRole(
+  folder: string,
+  sourceId: string,
+  role: SourceRole,
+): void {
+  if (!SOURCE_ROLES.includes(role)) throw new Error("源文件角色无效");
+  const db = new DatabaseSync(join(folder, "project.db"));
+  try {
+    db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
+    if (!db.prepare("SELECT 1 FROM source_file WHERE id=?").get(sourceId))
+      throw new Error("源文件不存在");
+    const changed = db
+      .prepare("UPDATE source_file SET role=? WHERE id=? AND role<>?")
+      .run(role, sourceId, role);
+    if (Number(changed.changes)) {
+      const now = new Date().toISOString();
+      db.exec(
+        "UPDATE step_state SET status=CASE WHEN status IN ('completed','stale') THEN 'stale' ELSE 'in_progress' END WHERE step_key='import'",
+      );
+      db.prepare("UPDATE project SET updated_at=?").run(now);
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  } finally {
+    db.close();
+  }
 }
 
 // 恢复和发布持同一项目写锁，避免把另一次导入正在发布的文件作为遗留文件删除。

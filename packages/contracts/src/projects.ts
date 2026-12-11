@@ -22,6 +22,7 @@ import type {
   DismissFinishedTasksResult,
   ExportTaskLogsResult,
 } from "./task-records";
+import type { SourceRole } from "./source-role";
 import type {
   SaveSectionPlanRequest,
   SavedSectionPlan,
@@ -93,6 +94,7 @@ export interface ImportedDocx {
   blocks: SourceBlock[];
   id: string;
   name: string;
+  role: SourceRole;
   sizeBytes: number;
   importedAt: string;
 }
@@ -299,6 +301,7 @@ export interface ProjectBridge {
   scopes(id: string): Promise<ScopeOptions>;
   confirmScope(id: string, revision: string, scopeId: string): Promise<void>;
   sources(id: string): Promise<ImportedDocx[]>;
+  setSourceRole(id: string, sourceId: string, role: SourceRole): Promise<void>;
   convertDocx(id: string, sourceId: string): Promise<void>;
   importDocx(id: string): Promise<ImportResult>;
   list(): Promise<ProjectSummary[]>;

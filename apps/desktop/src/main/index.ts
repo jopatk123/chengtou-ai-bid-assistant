@@ -15,6 +15,7 @@ import type {
   ExportTaskLogsResult,
   GenerateSectionModelRequest,
   SaveTextModelSettings,
+  SourceRole,
   StartSectionBatchRequest,
 } from "@chengtou/contracts";
 import {
@@ -85,6 +86,7 @@ import type {
   SaveOutlineScoreMappingRequest,
 } from "@chengtou/contracts";
 import { ProjectStore } from "./projects";
+import { setSourceRole } from "./project-sources";
 import {
   app,
   BrowserWindow,
@@ -521,6 +523,11 @@ app.whenReady().then(async () => {
       confirmScope(projects.projectFolder(id), revision, scopeId),
   );
   ipcMain.handle("source.list", (_, id: string) => projects.sources(id));
+  ipcMain.handle(
+    "source.setRole",
+    (_, id: string, sourceId: string, role: SourceRole) =>
+      setSourceRole(projects.projectFolder(id), sourceId, role),
+  );
   ipcMain.handle("source.convertDocx", (_, id: string, sourceId: string) =>
     runSourceWorker({
       action: "convert",

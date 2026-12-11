@@ -125,6 +125,8 @@ const projects: ProjectBridge = {
   confirmScope: (id, revision, scopeId) =>
     ipcRenderer.invoke("scope.confirm", id, revision, scopeId),
   sources: (id) => ipcRenderer.invoke("source.list", id),
+  setSourceRole: (id, sourceId, role) =>
+    ipcRenderer.invoke("source.setRole", id, sourceId, role),
   convertDocx: (id, sourceId) =>
     ipcRenderer.invoke("source.convertDocx", id, sourceId),
   importDocx: (id) => ipcRenderer.invoke("source.importDocx", id),

@@ -3,7 +3,8 @@ import { ScopeSelection } from "./ScopeSelection";
 import { useState } from "react";
 import { isDemoMode } from "../../../../queries/dataSource";
 import { queryClient } from "../../../../queries/projects";
-import type { StepStatus } from "@chengtou/contracts";
+import type { SourceRole, StepStatus } from "@chengtou/contracts";
+import { SOURCE_ROLES } from "@chengtou/contracts";
 import {
   AlertCircle,
   FilePlus2,
@@ -83,6 +84,20 @@ export function ImportStep({
       setMessage(
         "文件处理未完成。请检查文件和项目目录；原件已登记时可点击「转换原文」重试。",
       );
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function changeRole(sourceId: string, role: SourceRole) {
+    setBusy(true);
+    setMessage("");
+    try {
+      await window.projects.setSourceRole(data.project.id, sourceId, role);
+      await refreshSources();
+      setMessage("文件角色已更新，已锁定的工作范围需重新确认。");
+    } catch {
+      await refreshSources();
+      setMessage("文件角色未更新，请刷新后重试。");
     } finally {
       setBusy(false);
     }
@@ -186,7 +201,28 @@ export function ImportStep({
                       )}
                     </td>
                     <td className="px-3">
-                      <Badge outline>{ROLE_LABEL[file.role]}</Badge>
+                      {isDemoMode ? (
+                        <Badge outline>{ROLE_LABEL[file.role]}</Badge>
+                      ) : (
+                        <select
+                          aria-label={`${file.name}的文件角色`}
+                          className="rounded-md border border-line-strong bg-surface px-2 py-1 text-fg"
+                          disabled={busy}
+                          value={file.role}
+                          onChange={(event) =>
+                            void changeRole(
+                              file.id,
+                              event.currentTarget.value as SourceRole,
+                            )
+                          }
+                        >
+                          {SOURCE_ROLES.map((role) => (
+                            <option key={role} value={role}>
+                              {ROLE_LABEL[role]}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </td>
                     <td className="px-3 text-right text-fg-muted tabular-nums">
                       {formatBytes(file.sizeBytes)}
