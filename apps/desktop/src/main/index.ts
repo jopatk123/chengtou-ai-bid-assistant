@@ -10,6 +10,14 @@ import {
 import { OutlineReviewAiRunner } from "./modules/outline/outline-review-ai-runner";
 import { FactDraftRunner } from "./modules/facts/fact-draft-runner";
 import { adoptFactDraft } from "./modules/facts/fact-draft-adopt";
+import {
+  clearPersonSelection,
+  deletePersonRequirement,
+  listPersonCandidates,
+  readPersonSelection,
+  savePersonRequirement,
+  selectPerson,
+} from "./modules/facts/person-selection";
 import { SectionBatchRunner } from "./modules/writing/section-batch-runner";
 import { dismissFinishedTasks } from "./modules/writing/dismiss-finished-tasks";
 import { taskLogFileName, writeTaskLogFile } from "./task-log-file";
@@ -47,6 +55,9 @@ import {
   saveLibraryPerformance,
 } from "./modules/library/performances";
 import type {
+  ClearPersonSelectionRequest,
+  DeletePersonRequirementRequest,
+  SelectPersonRequest,
   AdoptFactDraftRequest,
   AdoptModelSectionRequest,
   AddendumDecisionKind,
@@ -605,6 +616,38 @@ app.whenReady().then(async () => {
     "facts.verify",
     (_, id: string, request: VerifyFactItemsRequest) =>
       verifyFactItems(projects.projectFolder(id), request),
+  );
+  ipcMain.handle("facts.readPersonSelection", (_, id: string) =>
+    readPersonSelection(projects.projectFolder(id), libraryFile),
+  );
+  ipcMain.handle(
+    "facts.listPersonCandidates",
+    (_, id: string, requirementId: string) =>
+      listPersonCandidates(
+        projects.projectFolder(id),
+        libraryFile,
+        requirementId,
+      ),
+  );
+  ipcMain.handle(
+    "facts.savePersonRequirement",
+    (_, id: string, request: unknown) =>
+      savePersonRequirement(projects.projectFolder(id), libraryFile, request),
+  );
+  ipcMain.handle(
+    "facts.deletePersonRequirement",
+    (_, id: string, request: DeletePersonRequirementRequest) =>
+      deletePersonRequirement(projects.projectFolder(id), libraryFile, request),
+  );
+  ipcMain.handle(
+    "facts.selectPerson",
+    (_, id: string, request: SelectPersonRequest) =>
+      selectPerson(projects.projectFolder(id), libraryFile, request),
+  );
+  ipcMain.handle(
+    "facts.clearPersonSelection",
+    (_, id: string, request: ClearPersonSelectionRequest) =>
+      clearPersonSelection(projects.projectFolder(id), libraryFile, request),
   );
   const factDraftRunner = new FactDraftRunner(textModelSettings);
   ipcMain.handle("facts.readDraft", (_, id: string) =>

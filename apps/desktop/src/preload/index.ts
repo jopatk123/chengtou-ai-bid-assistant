@@ -119,6 +119,18 @@ const projects: ProjectBridge = {
     ipcRenderer.invoke("facts.confirm", id, request),
   verifyFactItems: (id, request) =>
     ipcRenderer.invoke("facts.verify", id, request),
+  readPersonSelection: (id) =>
+    ipcRenderer.invoke("facts.readPersonSelection", id),
+  listPersonCandidates: (id, requirementId) =>
+    ipcRenderer.invoke("facts.listPersonCandidates", id, requirementId),
+  savePersonRequirement: (id, request) =>
+    ipcRenderer.invoke("facts.savePersonRequirement", id, request),
+  deletePersonRequirement: (id, request) =>
+    ipcRenderer.invoke("facts.deletePersonRequirement", id, request),
+  selectPerson: (id, request) =>
+    ipcRenderer.invoke("facts.selectPerson", id, request),
+  clearPersonSelection: (id, request) =>
+    ipcRenderer.invoke("facts.clearPersonSelection", id, request),
   readFactDraft: (id) => ipcRenderer.invoke("facts.readDraft", id),
   runFactDraft: (id, request) =>
     ipcRenderer.invoke("facts.runDraft", id, request),

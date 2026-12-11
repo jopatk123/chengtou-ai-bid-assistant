@@ -82,6 +82,18 @@ import type {
   VerifyFactItemsResult,
 } from "./facts";
 import type {
+  ClearPersonSelectionRequest,
+  ClearPersonSelectionResult,
+  DeletePersonRequirementRequest,
+  DeletePersonRequirementResult,
+  PersonCandidate,
+  PersonSelectionState,
+  SavePersonRequirementRequest,
+  SavePersonRequirementResult,
+  SelectPersonRequest,
+  SelectPersonResult,
+} from "./person-selection";
+import type {
   AdoptFactDraftRequest,
   AdoptFactDraftResult,
   FactDraftState,
@@ -346,6 +358,27 @@ export interface ProjectBridge {
     id: string,
     request: VerifyFactItemsRequest,
   ): Promise<VerifyFactItemsResult>;
+  readPersonSelection(id: string): Promise<PersonSelectionState>;
+  listPersonCandidates(
+    id: string,
+    requirementId: string,
+  ): Promise<PersonCandidate[]>;
+  savePersonRequirement(
+    id: string,
+    request: SavePersonRequirementRequest,
+  ): Promise<SavePersonRequirementResult>;
+  deletePersonRequirement(
+    id: string,
+    request: DeletePersonRequirementRequest,
+  ): Promise<DeletePersonRequirementResult>;
+  selectPerson(
+    id: string,
+    request: SelectPersonRequest,
+  ): Promise<SelectPersonResult>;
+  clearPersonSelection(
+    id: string,
+    request: ClearPersonSelectionRequest,
+  ): Promise<ClearPersonSelectionResult>;
   readFactDraft(id: string): Promise<FactDraftState>;
   runFactDraft(
     id: string,

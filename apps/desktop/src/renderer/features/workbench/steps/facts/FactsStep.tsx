@@ -22,6 +22,7 @@ import { Metric, StepFrame } from "../StepFrame";
 import { FactTable } from "./FactTable";
 import { FactDraftPanel } from "./FactDraftPanel";
 import { FactSheetPanel } from "./FactSheetPanel";
+import { PersonSelectionSection } from "./PersonSelectionSection";
 import { ServicePeriodSection } from "./ServicePeriodSection";
 
 export function FactsStep({
@@ -54,6 +55,7 @@ function RealFactsStep({
       <div className="space-y-4 p-5">
         <ServicePeriodSection projectId={data.project.id} />
         <FactDraftPanel projectId={data.project.id} />
+        <PersonSelectionSection projectId={data.project.id} />
         <FactSheetPanel projectId={data.project.id} />
       </div>
     </StepFrame>

@@ -3,7 +3,7 @@ import { headingCandidates, recordScopeCandidates } from "./bid-scopes";
 import { hasColumn } from "./infra/db/table-columns";
 import type { DatabaseSync } from "node:sqlite";
 
-export const PROJECT_SCHEMA_VERSION = 38;
+export const PROJECT_SCHEMA_VERSION = 39;
 
 /** 批量写作表从该版本起存在，旧项目库没有这两张表。 */
 export const SECTION_BATCH_SCHEMA_VERSION = 26;
@@ -43,6 +43,9 @@ export const SECTION_LENGTH_SCHEMA_VERSION = 37;
 
 /** 补遗冲突模型识别的运行记录从该版本起存在，旧项目库没有这张表。 */
 export const SOURCE_CONFLICT_MODEL_SCHEMA_VERSION = 38;
+
+/** 人员要求与人员选择从该版本起存在，旧项目库没有这张表。 */
+export const PERSON_SELECTION_SCHEMA_VERSION = 39;
 
 export function migrateProject(db: DatabaseSync) {
   db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
@@ -680,6 +683,27 @@ export function migrateProject(db: DatabaseSync) {
       CREATE UNIQUE INDEX IF NOT EXISTS source_conflict_run_active
         ON source_conflict_run (status) WHERE status='running';
       PRAGMA user_version=${SOURCE_CONFLICT_MODEL_SCHEMA_VERSION};`);
+    }
+    if (
+      typeof version === "number" &&
+      version >= 1 &&
+      version < PERSON_SELECTION_SCHEMA_VERSION
+    ) {
+      db.exec(`CREATE TABLE IF NOT EXISTS person_requirement (
+        id TEXT PRIMARY KEY,
+        role TEXT NOT NULL,
+        certificates_json TEXT NOT NULL,
+        title_keyword TEXT,
+        min_years INTEGER,
+        note TEXT,
+        employee_id TEXT,
+        employee_name TEXT,
+        employee_updated_at TEXT,
+        fact_item_ids_json TEXT NOT NULL,
+        sort_order INTEGER NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      PRAGMA user_version=${PERSON_SELECTION_SCHEMA_VERSION};`);
     }
     if (
       db.prepare("PRAGMA user_version").get()?.user_version !==

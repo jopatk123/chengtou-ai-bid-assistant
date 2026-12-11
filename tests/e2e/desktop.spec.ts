@@ -15,6 +15,7 @@ import {
   test,
   _electron as electron,
   type ElectronApplication,
+  type Locator,
   type Page,
 } from "@playwright/test";
 import type {} from "../../apps/desktop/src/renderer/projects";
@@ -31,6 +32,15 @@ async function launch(): Promise<ElectronApplication> {
 }
 
 /** 重启后会回到上次位置，需要从列表进入时先回项目列表。 */
+/** 事实表里的输入框取值；多个同名输入框时按顺序读出。 */
+async function fieldValues(scope: Locator, label: string): Promise<string[]> {
+  return scope
+    .getByLabel(label)
+    .evaluateAll((elements) =>
+      elements.map((element) => (element as HTMLInputElement).value),
+    );
+}
+
 async function openProjectList(page: Page) {
   await page
     .getByRole("navigation", { name: "主导航" })
@@ -2922,6 +2932,147 @@ test("资料库员工可按角色筛选", async () => {
     await page.getByLabel("角色筛选").selectOption("");
     await expect(zhang).toHaveCount(1);
     await expect(li).toHaveCount(1);
+  } finally {
+    await app.close();
+  }
+});
+
+test("项目事实按资格要求从资信库选人，写入人员事实并在员工删除后进入待办", async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const nav = page.getByRole("navigation", { name: "主导航" });
+    await nav.getByRole("button", { name: "资料库" }).click();
+    await page.getByRole("tab", { name: /员工/ }).click();
+    for (const employee of [
+      {
+        name: "张伟",
+        role: "项目负责人",
+        title: "电气工程高级工程师",
+        years: "14",
+        certificates: "一级建造师（机电）",
+      },
+      {
+        name: "李娜",
+        role: "技术负责人",
+        title: "工程师",
+        years: "3",
+        certificates: "",
+      },
+    ]) {
+      await page.getByRole("button", { name: "新增员工" }).click();
+      const editor = page.getByRole("dialog", { name: "新增员工" });
+      await editor.getByRole("textbox", { name: "姓名" }).fill(employee.name);
+      await editor.getByRole("textbox", { name: "角色" }).fill(employee.role);
+      await editor.getByRole("textbox", { name: "职称" }).fill(employee.title);
+      await editor.getByLabel("工作年限").fill(employee.years);
+      await editor
+        .getByRole("textbox", { name: "证书" })
+        .fill(employee.certificates);
+      await editor.getByRole("button", { name: "保存" }).click();
+      await expect(editor).toHaveCount(0);
+    }
+
+    await nav.getByRole("button", { name: "投标项目" }).click();
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    const creating = page.getByRole("dialog");
+    await creating
+      .getByRole("textbox", { name: "项目名称" })
+      .fill("人员选择测试");
+    await creating.getByRole("button", { name: "创建项目" }).click();
+    await expect(
+      page.getByRole("heading", { name: "人员选择测试", exact: true }),
+    ).toBeVisible();
+
+    const flow = page.getByRole("navigation", { name: "主流程步骤" });
+    await flow.getByRole("button", { name: /项目事实/ }).click();
+    const people = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "人员选择", exact: true }),
+    });
+    const factSheet = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "事实表", exact: true }),
+    });
+    const todos = page.getByRole("tab", { name: /待办/ });
+    await expect(people.getByText("还没有人员要求")).toBeVisible();
+
+    await people.getByRole("button", { name: "新增要求" }).click();
+    const requirement = page.getByRole("dialog", { name: "新增人员要求" });
+    await requirement.getByRole("textbox", { name: "角色" }).fill("项目负责人");
+    await requirement
+      .getByRole("textbox", { name: /证书/ })
+      .fill("一级建造师（机电）");
+    await requirement
+      .getByRole("textbox", { name: /职称关键字/ })
+      .fill("高级工程师");
+    await requirement.getByLabel("最低工作年限").fill("5");
+    await requirement.getByRole("button", { name: "保存" }).click();
+    await expect(requirement).toHaveCount(0);
+
+    const row = people.getByRole("row").filter({ hasText: "项目负责人" });
+    await expect(row.getByText("未选定")).toBeVisible();
+    await expect(people.getByText("1 个角色尚未选定合格人员")).toBeVisible();
+    await todos.click();
+    await expect(page.getByText("项目负责人：尚未选定人员")).toBeVisible();
+
+    // 不符合资格要求的员工不能选用，符合的可以。
+    await row.getByRole("button", { name: "选择人员" }).click();
+    const choosing = page.getByRole("dialog", { name: /选择人员/ });
+    const unqualified = choosing
+      .getByRole("listitem")
+      .filter({ hasText: "李娜" });
+    await expect(unqualified.getByText("不符合要求")).toBeVisible();
+    await expect(
+      unqualified.getByText("缺少证书：一级建造师（机电）"),
+    ).toBeVisible();
+    await expect(
+      unqualified.getByRole("button", { name: "选用" }),
+    ).toBeDisabled();
+    const qualified = choosing
+      .getByRole("listitem")
+      .filter({ hasText: "张伟" });
+    await expect(qualified.getByText("符合要求")).toBeVisible();
+    await qualified.getByRole("button", { name: "选用" }).click();
+    await expect(choosing).toHaveCount(0);
+
+    await expect(row.getByText("张伟")).toBeVisible();
+    await expect(row.getByText("已选定")).toBeVisible();
+    expect(await fieldValues(factSheet, "事实名")).toContain("项目负责人姓名");
+    expect(await fieldValues(factSheet, "统一口径")).toContain("张伟");
+    expect(await fieldValues(factSheet, "统一口径")).toContain(
+      "一级建造师（机电）",
+    );
+    await expect(todos).toContainText("0");
+    await expect(page.getByText("没有待办事项")).toBeVisible();
+
+    // 员工从资信库删除后，角色不再有可用的真人，进入待办。
+    await nav.getByRole("button", { name: "资料库" }).click();
+    await page.getByRole("tab", { name: /员工/ }).click();
+    await page
+      .getByRole("row")
+      .filter({ hasText: "张伟" })
+      .getByRole("button", { name: "删除" })
+      .click();
+    const confirmEmployee = page.getByRole("dialog", { name: "删除员工" });
+    await confirmEmployee.getByRole("button", { name: "删除" }).click();
+    await expect(confirmEmployee).toHaveCount(0);
+
+    await nav.getByRole("button", { name: "投标项目" }).click();
+    await page.getByRole("row").filter({ hasText: "人员选择测试" }).click();
+    await flow.getByRole("button", { name: /项目事实/ }).click();
+    await expect(row.getByText("员工已删除")).toBeVisible();
+    await expect(people.getByText("选中的员工已不在资信库")).toBeVisible();
+    await todos.click();
+    await expect(
+      page.getByText("项目负责人：选中的员工已不在资信库"),
+    ).toBeVisible();
+
+    // 清除选择后人员事实一并移除，角色回到未选定。
+    await row.getByRole("button", { name: "清除" }).click();
+    await expect(row.getByText("未选定")).toBeVisible();
+    expect(await fieldValues(factSheet, "事实名")).not.toContain(
+      "项目负责人姓名",
+    );
+    await expect(page.getByText("项目负责人：尚未选定人员")).toBeVisible();
   } finally {
     await app.close();
   }

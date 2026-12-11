@@ -9,6 +9,7 @@ import { toDraftAiCall, toDraftTaskRecord } from "./factDraft";
 import { toLengthAiCall, toLengthTaskRecord } from "./lengthTasks";
 import { toAiCall, toTaskRecord } from "./modelTasks";
 import { toReviewAiCall, toReviewTaskRecord } from "./outlineReviewAi";
+import { toPersonTodos } from "./personSelection";
 import { toConflictAiCall, toConflictTaskRecord } from "./sourceConflictModel";
 import {
   toConsistencyAiCall,
@@ -60,6 +61,7 @@ const localSource: UiDataSource = {
       consistencyTasks,
       conflictTasks,
       addenda,
+      personSelection,
     ] = await Promise.all([
       window.projects.projectInfo(id),
       window.projects.technicalScores(id),
@@ -74,6 +76,7 @@ const localSource: UiDataSource = {
       window.projects.listConsistencyModelTasks(id),
       window.projects.listConflictTasks(id),
       window.projects.listAddenda(id),
+      window.projects.readPersonSelection(id),
     ]);
     const scores = technical.result;
     const items =
@@ -254,7 +257,7 @@ const localSource: UiDataSource = {
           .filter((task) => !task.dismissedAt)
           .map(toConflictTaskRecord),
       ],
-      todos: [],
+      todos: toPersonTodos(personSelection),
       // 调用追溯不随任务列表清理，章节仍能查到生成时的调用。
       aiCalls: [
         ...modelTasks.flatMap(toAiCall),
