@@ -34,6 +34,7 @@ import {
 } from "./modules/writing/section-offline-rehearsal";
 import { readSectionModelMaterialReview } from "./modules/writing/section-model-material";
 import { readSectionWritingContext } from "./modules/writing/section-context";
+import { readWritingWordCount } from "./modules/writing/section-word-count";
 import {
   adoptModelSectionCandidate,
   adoptSectionCandidate,
@@ -338,6 +339,9 @@ app.whenReady().then(async () => {
     "writing.readSectionPlan",
     (_, id: string, chapterId: string) =>
       readSectionWritingPlan(projects.projectFolder(id), chapterId),
+  );
+  ipcMain.handle("writing.readWordCount", (_, id: string) =>
+    readWritingWordCount(projects.projectFolder(id)),
   );
   ipcMain.handle(
     "writing.saveSectionPlan",

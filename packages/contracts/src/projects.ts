@@ -40,6 +40,7 @@ import type {
 } from "./section-offline-rehearsal";
 import type { SectionModelMaterialReview } from "./section-model-material";
 import type { SectionWritingContext } from "./section-context";
+import type { WritingWordCountState } from "./section-word-count";
 import type { DraftExportPageState } from "./draft-export";
 import type {
   AdoptModelSectionRequest,
@@ -223,6 +224,7 @@ export interface ProjectBridge {
     id: string,
     chapterId: string,
   ): Promise<SectionWritingPlanState>;
+  readWritingWordCount(id: string): Promise<WritingWordCountState>;
   saveSectionPlan(
     id: string,
     chapterId: string,

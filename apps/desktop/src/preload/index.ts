@@ -52,6 +52,7 @@ const projects: ProjectBridge = {
     ipcRenderer.invoke("writing.runOfflineRehearsal", id, chapterId, request),
   readSectionPlan: (id, chapterId) =>
     ipcRenderer.invoke("writing.readSectionPlan", id, chapterId),
+  readWritingWordCount: (id) => ipcRenderer.invoke("writing.readWordCount", id),
   saveSectionPlan: (id, chapterId, request) =>
     ipcRenderer.invoke("writing.saveSectionPlan", id, chapterId, request),
   readSectionDraft: (id, chapterId) =>
