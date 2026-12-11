@@ -51,6 +51,7 @@ function stateFromDatabase(db: DatabaseSync): ConsistencyModelState {
   const current =
     basis.status === "ready" && completed?.basisKey === basis.basisKey;
   return {
+    basis: basis.status,
     basisKey: basis.status === "ready" ? basis.basisKey : null,
     findings: !completed ? "none" : current ? "current" : "stale",
     latest: latestConsistencyRun(db),

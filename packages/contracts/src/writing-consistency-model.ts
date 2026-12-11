@@ -40,6 +40,8 @@ export interface ConsistencyModelRunSummary {
 }
 
 export interface ConsistencyModelState {
+  /** 依据是否就绪：未确认目录、没有可送检的正文，或已就绪。 */
+  basis: "outline_required" | "no_sections" | "ready";
   /** 当前依据的指纹；未确认目录或没有可核对的正文时为空。 */
   basisKey: string | null;
   /** 已保存的识别结果是否对应当前依据。 */

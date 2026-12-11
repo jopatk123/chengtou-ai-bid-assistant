@@ -37,7 +37,8 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
   const batch = task.batchTask;
   const review = task.reviewTask;
   const draft = task.draftTask;
-  const run = model ?? review ?? draft;
+  const consistency = task.consistencyTask;
+  const run = model ?? review ?? draft ?? consistency;
   const cancel = useMutation({
     mutationFn: async () =>
       model
@@ -50,7 +51,12 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
           ? window.projects.cancelOutlineReviewAi(task.projectId, review.id)
           : draft
             ? window.projects.cancelFactDraft(task.projectId, draft.id)
-            : false,
+            : consistency
+              ? window.projects.cancelConsistencyModel(
+                  task.projectId,
+                  consistency.id,
+                )
+              : false,
     onSettled: () => client.invalidateQueries({ queryKey: ["tasks"] }),
   });
   const act = useMutation({
@@ -83,7 +89,7 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
       name: "workbench",
       projectId: task.projectId,
       step:
-        model || batch
+        model || batch || consistency
           ? "writing"
           : review
             ? "outline"
@@ -219,7 +225,7 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
                   unavailable={run ? undefined : unavailable}
                   onClick={() => openProject(model?.chapterId)}
                 >
-                  {model
+                  {model || consistency
                     ? "返回写作台"
                     : review
                       ? "返回目录审核"

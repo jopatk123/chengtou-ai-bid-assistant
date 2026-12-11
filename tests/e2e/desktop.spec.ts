@@ -1109,6 +1109,106 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       consistency.getByRole("row").filter({ hasText: "服务期限" }),
     ).toContainText("自开工通知之日起十二个月");
+
+    // 模型补充识别：发送前明示确认，结果逐条按材料复核后才列出。
+    const consistencyModel = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "AI 补充识别", exact: true }),
+    });
+    await expect(consistencyModel).toContainText("尚未识别");
+    const consistencyReceived: string[] = [];
+    const consistencyProvider = createServer(async (request, response) => {
+      const parts: Buffer[] = [];
+      for await (const part of request) parts.push(Buffer.from(part));
+      const body = Buffer.concat(parts).toString("utf8");
+      consistencyReceived.push(body);
+      const material = JSON.parse(JSON.parse(body).messages[1].content) as {
+        sections: { id: string; paragraphs: string[] }[];
+      };
+      const section = material.sections[0];
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({
+          usage: { prompt_tokens: 11, completion_tokens: 13 },
+          choices: [
+            {
+              finish_reason: "stop",
+              message: {
+                content: JSON.stringify({
+                  issues: [
+                    {
+                      chapterId: section.id,
+                      subject: "服务期限",
+                      found: "十八个月",
+                      excerpt: section.paragraphs[0],
+                    },
+                    {
+                      chapterId: section.id,
+                      subject: "服务期限",
+                      found: "二十四个月",
+                      excerpt: "本项目服务周期为二十四个月。",
+                    },
+                  ],
+                }),
+              },
+            },
+          ],
+        }),
+      );
+    });
+    consistencyProvider.listen({ host: "127.0.0.1", port: 0 });
+    await once(consistencyProvider, "listening");
+    try {
+      const address = consistencyProvider.address();
+      if (!address || typeof address === "string")
+        throw new Error("模型测试服务未启动");
+      const baseUrl = `http://127.0.0.1:${address.port}/v1`;
+      const saved = await page.evaluate(async (baseUrl) => {
+        const config = await window.settings.readTextModel();
+        if (config.status !== "ready") throw new Error("模型配置应已保存");
+        return window.settings.saveTextModel({
+          expectedRevision: config.revision,
+          model: {
+            baseUrl,
+            model: "synthetic-consistency",
+            jsonMode: true,
+            timeoutMs: 5_000,
+          },
+          apiKey: "model-fixture-key",
+        });
+      }, baseUrl);
+      expect(saved.status).toBe("saved");
+      const recognize = consistencyModel.getByRole("button", {
+        name: "识别散文口径",
+      });
+      await recognize.click();
+      const consent = page.getByRole("dialog", {
+        name: "发送台账与正文并识别冲突",
+      });
+      expect(consistencyReceived).toHaveLength(0);
+      await consent.getByRole("button", { name: "返回核对" }).click();
+      expect(consistencyReceived).toHaveLength(0);
+      // 面板挂载时读过旧配置，旧修订会被拒绝；提示后按新修订重发。
+      await recognize.click();
+      await consent.getByRole("button", { name: "发送并识别" }).click();
+      await expect(consistencyModel).toContainText("模型配置已有变化");
+      expect(consistencyReceived).toHaveLength(0);
+      await recognize.click();
+      await expect(consent).toContainText(baseUrl);
+      await consent.getByRole("button", { name: "发送并识别" }).click();
+      await expect(consistencyModel).toContainText("1 处模型识别");
+      await expect(consistencyModel).toContainText("正文：十八个月");
+      // 摘录不在送检正文里的那条不列出。
+      await expect(consistencyModel).not.toContainText("二十四个月");
+      expect(consistencyReceived).toHaveLength(1);
+      expect(consistencyReceived[0]).not.toMatch(/model-fixture-key/);
+      await consistencyModel.getByRole("button", { name: /定位到/ }).click();
+      await expect(
+        page.getByLabel("写作章节").locator("option:checked"),
+      ).toHaveText("应急修复方案");
+    } finally {
+      consistencyProvider.closeAllConnections();
+      consistencyProvider.close();
+    }
     await wordCount.getByText(/按小节查看/).click();
     await expect(
       wordCount.getByRole("row").filter({ hasText: "应急修复方案" }),

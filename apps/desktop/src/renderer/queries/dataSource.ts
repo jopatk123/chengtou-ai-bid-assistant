@@ -8,6 +8,10 @@ import { toBatchTaskRecord } from "./batchTasks";
 import { toDraftAiCall, toDraftTaskRecord } from "./factDraft";
 import { toAiCall, toTaskRecord } from "./modelTasks";
 import { toReviewAiCall, toReviewTaskRecord } from "./outlineReviewAi";
+import {
+  toConsistencyAiCall,
+  toConsistencyTaskRecord,
+} from "./writingConsistencyModel";
 import type { ProjectSummary, WorkbenchSnapshot } from "./viewModels";
 import type { Chapter, WritingOverview } from "./writing";
 
@@ -50,6 +54,7 @@ const localSource: UiDataSource = {
       modelTasks,
       reviewTasks,
       draftTasks,
+      consistencyTasks,
       addenda,
     ] = await Promise.all([
       window.projects.projectInfo(id),
@@ -61,6 +66,7 @@ const localSource: UiDataSource = {
       window.projects.listModelTasks(id),
       window.projects.listOutlineReviewAiTasks(id),
       window.projects.listFactDraftTasks(id),
+      window.projects.listConsistencyModelTasks(id),
       window.projects.listAddenda(id),
     ]);
     const scores = technical.result;
@@ -232,6 +238,9 @@ const localSource: UiDataSource = {
         ...draftTasks
           .filter((task) => !task.dismissedAt)
           .map(toDraftTaskRecord),
+        ...consistencyTasks
+          .filter((task) => !task.dismissedAt)
+          .map(toConsistencyTaskRecord),
       ],
       todos: [],
       // 调用追溯不随任务列表清理，章节仍能查到生成时的调用。
@@ -239,6 +248,7 @@ const localSource: UiDataSource = {
         ...modelTasks.flatMap(toAiCall),
         ...reviewTasks.flatMap(toReviewAiCall),
         ...draftTasks.flatMap(toDraftAiCall),
+        ...consistencyTasks.flatMap(toConsistencyAiCall),
       ],
     };
   },
@@ -248,14 +258,14 @@ const localSource: UiDataSource = {
   getWritingOverview: async () => null,
   getExportState: async () => null,
   listTasks: async () => {
-    const [modelTasks, batchTasks, reviewTasks, draftTasks] = await Promise.all(
-      [
+    const [modelTasks, batchTasks, reviewTasks, draftTasks, consistencyTasks] =
+      await Promise.all([
         window.projects.listModelTasks(),
         window.projects.listBatchTasks(),
         window.projects.listOutlineReviewAiTasks(),
         window.projects.listFactDraftTasks(),
-      ],
-    );
+        window.projects.listConsistencyModelTasks(),
+      ]);
     return [
       ...modelTasks.filter((task) => !task.dismissedAt).map(toTaskRecord),
       ...batchTasks.filter((task) => !task.dismissedAt).map(toBatchTaskRecord),
@@ -263,6 +273,9 @@ const localSource: UiDataSource = {
         .filter((task) => !task.dismissedAt)
         .map(toReviewTaskRecord),
       ...draftTasks.filter((task) => !task.dismissedAt).map(toDraftTaskRecord),
+      ...consistencyTasks
+        .filter((task) => !task.dismissedAt)
+        .map(toConsistencyTaskRecord),
     ].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   },
   getLibrary: async () => null,

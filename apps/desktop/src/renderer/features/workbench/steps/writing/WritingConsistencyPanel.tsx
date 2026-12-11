@@ -1,18 +1,12 @@
-import type { ConsistencyOrigin } from "@chengtou/contracts";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, RefreshCw, TriangleAlert } from "lucide-react";
+import { RefreshCw, TriangleAlert } from "lucide-react";
 import { Badge } from "../../../../components/Badge";
 import { Button } from "../../../../components/Button";
 import { Notice } from "../../../../components/Notice";
 import { Section } from "../../../../components/Panel";
 import { writingConsistencyOptions } from "../../../../queries/writingConsistency";
 import { useNavigation } from "../../../../stores/navigation";
-
-const ORIGIN: Record<ConsistencyOrigin, string> = {
-  analysis: "已确认解析",
-  fact: "已确认事实",
-  section: "另一小节",
-};
+import { ConsistencyIssueList, ORIGIN } from "./ConsistencyIssueList";
 
 export function WritingConsistencyPanel({ projectId }: { projectId: string }) {
   const navigate = useNavigation((state) => state.navigate);
@@ -60,45 +54,17 @@ export function WritingConsistencyPanel({ projectId }: { projectId: string }) {
             {state.ledger.length} 项
           </p>
           {state.issues.length > 0 && (
-            <ul className="divide-y divide-line rounded-md border border-line">
-              {state.issues.map((issue) => (
-                <li key={issue.id} className="space-y-1 px-3 py-2.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold text-fg">
-                      {issue.subject}
-                    </span>
-                    <Badge tone="stale">口径不一致</Badge>
-                    <span className="text-xs text-fg-subtle">
-                      {ORIGIN[issue.expectedOrigin]}
-                    </span>
-                  </div>
-                  <p className="selectable text-sm text-fg-muted">
-                    台账：{issue.expected}
-                  </p>
-                  <p className="selectable text-sm text-fg-muted">
-                    正文：{issue.found}
-                  </p>
-                  <p className="selectable text-xs text-fg-subtle">
-                    原文：{issue.excerpt}
-                  </p>
-                  <Button
-                    size="sm"
-                    icon={ArrowRight}
-                    onClick={() =>
-                      navigate({
-                        name: "workbench",
-                        projectId,
-                        step: "writing",
-                        chapterId: issue.chapterId,
-                      })
-                    }
-                  >
-                    定位到 {issue.number ? `${issue.number} ` : ""}
-                    {issue.title}
-                  </Button>
-                </li>
-              ))}
-            </ul>
+            <ConsistencyIssueList
+              issues={state.issues}
+              onOpen={(issue) =>
+                navigate({
+                  name: "workbench",
+                  projectId,
+                  step: "writing",
+                  chapterId: issue.chapterId,
+                })
+              }
+            />
           )}
           <details>
             <summary className="cursor-pointer text-sm text-fg-muted">

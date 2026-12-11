@@ -97,6 +97,7 @@ test("模型识别的散文冲突逐条按材料复核后才采用", async () =>
     );
     const runner = new ConsistencyModelRunner(project.config, send);
     const before = runner.read(project.folder);
+    expect(before.basis).toBe("ready");
     expect(before.findings).toBe("none");
     expect(before.latest).toBeNull();
     expect(before.basisKey).toMatch(/^[a-f0-9]{64}$/);
@@ -296,6 +297,7 @@ test("目录未确认或没有可核对的正文时不发送", async () => {
     const folder = store.projectFolder(id);
 
     expect(runner.read(folder)).toMatchObject({
+      basis: "outline_required",
       basisKey: null,
       findings: "none",
       excludedSensitive: 0,
@@ -310,15 +312,14 @@ test("目录未确认或没有可核对的正文时不发送", async () => {
 
     const project = await prepareWritingProject();
     try {
+      const empty = new ConsistencyModelRunner(project.config, send);
+      expect(empty.read(project.folder).basis).toBe("no_sections");
       expect(
-        await new ConsistencyModelRunner(project.config, send).run(
-          project.folder,
-          {
-            runId: randomUUID(),
-            reviewKey: "0".repeat(64),
-            settingsRevision: project.settingsRevision,
-          },
-        ),
+        await empty.run(project.folder, {
+          runId: randomUUID(),
+          reviewKey: "0".repeat(64),
+          settingsRevision: project.settingsRevision,
+        }),
       ).toEqual({ status: "no_sections" });
     } finally {
       project.cleanup();

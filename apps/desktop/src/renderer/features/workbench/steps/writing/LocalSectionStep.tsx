@@ -24,6 +24,7 @@ import { SectionEvidence } from "./SectionEvidence";
 import { SectionModelMaterialPanel } from "./SectionModelMaterialPanel";
 import { SectionPlanPanel } from "./SectionPlanPanel";
 import { WritingConsistencyPanel } from "./WritingConsistencyPanel";
+import { WritingConsistencyModelPanel } from "./WritingConsistencyModelPanel";
 import { WritingWordCountPanel } from "./WritingWordCountPanel";
 
 import { SectionBodyPreview } from "./SectionBodyPreview";
@@ -143,6 +144,7 @@ export function LocalSectionStep({
             />
             <WritingWordCountPanel projectId={projectId} />
             <WritingConsistencyPanel projectId={projectId} />
+            <WritingConsistencyModelPanel projectId={projectId} />
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface p-3">
               <label className="flex flex-wrap items-center gap-2 text-sm">
                 写作章节
