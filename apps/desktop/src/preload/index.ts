@@ -1,5 +1,9 @@
 import { contextBridge, ipcRenderer } from "electron";
-import type { ProjectBridge, SettingsBridge } from "@chengtou/contracts";
+import type {
+  LibraryBridge,
+  ProjectBridge,
+  SettingsBridge,
+} from "@chengtou/contracts";
 
 const projects: ProjectBridge = {
   listModelTasks: (id) => ipcRenderer.invoke("writing.listModelTasks", id),
@@ -212,3 +216,9 @@ const settings: SettingsBridge = {
     ipcRenderer.invoke("settings.testTextModel", revision),
 };
 contextBridge.exposeInMainWorld("settings", settings);
+
+const library: LibraryBridge = {
+  getProfile: () => ipcRenderer.invoke("library.getProfile"),
+  saveProfile: (request) => ipcRenderer.invoke("library.saveProfile", request),
+};
+contextBridge.exposeInMainWorld("library", library);

@@ -1,19 +1,9 @@
+import type {
+  LibraryCompanyProfile,
+  LibrarySensitive,
+} from "@chengtou/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { dataSource } from "./dataSource";
-
-/** 敏感字段只用于商务回填，界面一律脱敏展示（FR-LIB-10）。 */
-export type SensitiveValue = { masked: string } | null;
-
-export type CompanyProfile = {
-  name: string;
-  creditCode: SensitiveValue;
-  legalRepresentative: string | null;
-  address: string | null;
-  phone: SensitiveValue;
-  bank: SensitiveValue;
-  bankAccount: SensitiveValue;
-  updatedAt: string;
-};
 
 export type Certificate = {
   id: string;
@@ -32,7 +22,7 @@ export type Employee = {
   education: string;
   major: string;
   certificates: string[];
-  phone: SensitiveValue;
+  phone: LibrarySensitive | null;
   hasPhoto: boolean;
 };
 
@@ -74,7 +64,7 @@ export type StyleTemplate = {
 };
 
 export type Library = {
-  company: CompanyProfile;
+  company: LibraryCompanyProfile;
   certificates: Certificate[];
   employees: Employee[];
   performances: Performance[];

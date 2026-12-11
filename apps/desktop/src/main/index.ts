@@ -21,6 +21,10 @@ import {
   readSectionLengthMaterialReview,
 } from "./modules/writing/section-length-material";
 import { TextModelSettingsStore } from "./infra/config/text-model-settings";
+import {
+  getLibraryProfile,
+  saveLibraryProfile,
+} from "./modules/library/company-profile";
 import type {
   AdoptFactDraftRequest,
   AdoptModelSectionRequest,
@@ -200,6 +204,11 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle("settings.testTextModel", (_, revision: string) =>
     textModelSettings.test(revision),
+  );
+  const libraryFile = join(userData, "library", "library.db");
+  ipcMain.handle("library.getProfile", () => getLibraryProfile(libraryFile));
+  ipcMain.handle("library.saveProfile", (_, request: unknown) =>
+    saveLibraryProfile(libraryFile, request),
   );
   ipcMain.handle("outline.readScoreMappings", (_, id: string) =>
     readOutlineScoreMappings(projects.projectFolder(id)),

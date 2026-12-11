@@ -2422,3 +2422,74 @@ test("补遗冲突由模型补充识别，逐条按材料复核后才并入对�
     provider.close();
   }
 });
+
+test("资料库企业信息保存后只回显脱敏值，重启后仍在并可清除", async () => {
+  const creditCode = "91350100MA2XXXXX0129";
+  const phone = "0591-87654321";
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page
+      .getByRole("navigation", { name: "主导航" })
+      .getByRole("button", { name: "资料库" })
+      .click();
+    await expect(page.getByText("资料库还是空的")).toBeVisible();
+
+    await page.getByRole("button", { name: "填写企业信息" }).click();
+    const dialog = page.getByRole("dialog", { name: "企业基本信息" });
+    const field = (name: string) =>
+      dialog.getByRole("textbox", { name, exact: true });
+    await expect(dialog).toBeVisible();
+    await field("企业名称").fill("福建省二建建设集团有限公司");
+    await field("法定代表人").fill("陈建国");
+    await field("注册地址").fill("福建省福州市鼓楼区五四路 158 号");
+    await field("联系人").fill("林晓峰");
+    await field("统一社会信用代码").fill(creditCode);
+    await field("联系电话").fill(phone);
+    await dialog.getByRole("button", { name: "保存" }).click();
+    await expect(dialog).toHaveCount(0);
+
+    await expect(page.getByText("9135************0129")).toBeVisible();
+    await expect(page.getByText("0591*****4321")).toBeVisible();
+    await expect(page.getByText("6/9")).toBeVisible();
+    // 原值只在主进程本机资料库里，界面拿不到。
+    expect(await page.content()).not.toContain(creditCode);
+    expect(await page.content()).not.toContain(phone);
+
+    await page.getByRole("button", { name: "编辑" }).click();
+    await expect(dialog).toBeVisible();
+    await expect(field("统一社会信用代码")).toHaveAttribute(
+      "placeholder",
+      "当前 9135************0129，留空不修改",
+    );
+    await field("电子邮箱").fill("tender@fj2j.cn");
+    await dialog
+      .getByRole("group", { name: "联系电话" })
+      .getByRole("button", { name: "清除" })
+      .click();
+    await dialog.getByRole("button", { name: "保存" }).click();
+    await expect(dialog).toHaveCount(0);
+
+    await expect(page.getByText("tend******j.cn")).toBeVisible();
+    await expect(page.getByText("0591*****4321")).toHaveCount(0);
+    // 留空的敏感字段保留原值。
+    await expect(page.getByText("9135************0129")).toBeVisible();
+  } finally {
+    await app.close();
+  }
+
+  const reopened = await launch();
+  try {
+    const page = await reopened.firstWindow();
+    await page
+      .getByRole("navigation", { name: "主导航" })
+      .getByRole("button", { name: "资料库" })
+      .click();
+    await expect(page.getByText("9135************0129")).toBeVisible();
+    await expect(page.getByText("tend******j.cn")).toBeVisible();
+    await expect(page.getByText("0591*****4321")).toHaveCount(0);
+    expect(await page.content()).not.toContain(creditCode);
+  } finally {
+    await reopened.close();
+  }
+});

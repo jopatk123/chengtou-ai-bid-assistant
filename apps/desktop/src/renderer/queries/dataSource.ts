@@ -307,7 +307,20 @@ const localSource: UiDataSource = {
         .map(toConflictTaskRecord),
     ].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   },
-  getLibrary: async () => null,
+  getLibrary: async () => {
+    const company = await window.library.getProfile();
+    if (!company) return null;
+    // 证书、员工、业绩、图片、知识库和样式模板待 M1-08-02 及之后接入。
+    return {
+      company,
+      certificates: [],
+      employees: [],
+      performances: [],
+      images: [],
+      knowledge: [],
+      styles: [],
+    };
+  },
   getSettings: async () => null,
 };
 

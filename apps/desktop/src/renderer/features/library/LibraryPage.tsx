@@ -1,11 +1,13 @@
 import { BookMarked, Info, Plus, Upload } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Button } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
 import { Tab, Tabs, TabsContent, TabsList } from "../../components/Tabs";
+import { isDemoMode } from "../../queries/dataSource";
 import { useLibrary } from "../../queries/library";
 import { notYet } from "../shared/labels";
 import { PageHeader } from "../shared/PageHeader";
+import { CompanyEditor } from "./CompanyEditor";
 import { CompanyPanel } from "./CompanyPanel";
 import {
   CertificateTable,
@@ -17,6 +19,7 @@ import { KnowledgeTable, StyleTemplateList } from "./ResourcePanels";
 
 export function LibraryPage() {
   const { data: library, isPending } = useLibrary();
+  const [editing, setEditing] = useState(false);
   return (
     <div className="flex h-full flex-col">
       <PageHeader
@@ -43,6 +46,13 @@ export function LibraryPage() {
             icon={BookMarked}
             title="资料库还是空的"
             description="录入企业信息、证书、员工和业绩，导入历史标书和样式模板后，所有项目都可引用。"
+            actions={
+              isDemoMode ? undefined : (
+                <Button variant="primary" onClick={() => setEditing(true)}>
+                  填写企业信息
+                </Button>
+              )
+            }
           />
         </div>
       ) : (
@@ -70,7 +80,10 @@ export function LibraryPage() {
             </Tab>
           </TabsList>
           <Panel value="company">
-            <CompanyPanel company={library.company} />
+            <CompanyPanel
+              company={library.company}
+              onEdit={() => setEditing(true)}
+            />
           </Panel>
           <Panel
             value="certificates"
@@ -106,6 +119,13 @@ export function LibraryPage() {
             <StyleTemplateList rows={library.styles} />
           </Panel>
         </Tabs>
+      )}
+      {!isDemoMode && (
+        <CompanyEditor
+          open={editing}
+          company={library?.company ?? null}
+          onOpenChange={setEditing}
+        />
       )}
     </div>
   );

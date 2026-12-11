@@ -31,5 +31,6 @@ export * from "./task-records";
 export * from "./source-role";
 export * from "./addendum";
 export * from "./source-conflict-model";
+export * from "./library";
 export * from "./section-body-blocks";
 export * from "./suboutline";

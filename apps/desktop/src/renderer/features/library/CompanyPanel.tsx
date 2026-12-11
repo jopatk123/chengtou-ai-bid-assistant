@@ -1,14 +1,20 @@
+import type { LibraryCompanyProfile } from "@chengtou/contracts";
 import { PencilLine } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "../../components/Button";
 import { Section } from "../../components/Panel";
 import { cn } from "../../lib/cn";
 import { formatDateTime } from "../../lib/format";
-import type { CompanyProfile } from "../../queries/library";
-import { notYet } from "../shared/labels";
+import { isDemoMode } from "../../queries/dataSource";
 import { Sensitive } from "./Sensitive";
 
-export function CompanyPanel({ company }: { company: CompanyProfile }) {
+export function CompanyPanel({
+  company,
+  onEdit,
+}: {
+  company: LibraryCompanyProfile;
+  onEdit: () => void;
+}) {
   const fields: [string, ReactNode, boolean][] = [
     ["企业名称", company.name, true],
     [
@@ -22,7 +28,9 @@ export function CompanyPanel({ company }: { company: CompanyProfile }) {
       Boolean(company.legalRepresentative),
     ],
     ["注册地址", company.address, Boolean(company.address)],
+    ["联系人", company.contactPerson, Boolean(company.contactPerson)],
     ["联系电话", <Sensitive value={company.phone} />, Boolean(company.phone)],
+    ["电子邮箱", <Sensitive value={company.email} />, Boolean(company.email)],
     ["开户银行", <Sensitive value={company.bank} />, Boolean(company.bank)],
     [
       "银行账号",
@@ -48,7 +56,12 @@ export function CompanyPanel({ company }: { company: CompanyProfile }) {
               {filled}/{fields.length}
             </span>
           </span>
-          <Button size="sm" icon={PencilLine} unavailable={notYet("M1-08-01")}>
+          <Button
+            size="sm"
+            icon={PencilLine}
+            unavailable={isDemoMode ? "演示模式仅供预览" : undefined}
+            onClick={onEdit}
+          >
             编辑
           </Button>
         </>
