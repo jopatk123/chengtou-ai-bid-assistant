@@ -29,6 +29,13 @@ import type {
   AddendumDecisionRecord,
 } from "./addendum";
 import type {
+  RunSourceConflictModelRequest,
+  RunSourceConflictModelResult,
+  SourceConflictModelMaterialReview,
+  SourceConflictModelState,
+  SourceConflictModelTask,
+} from "./source-conflict-model";
+import type {
   SaveSectionPlanRequest,
   SavedSectionPlan,
   SectionWritingPlanState,
@@ -435,6 +442,16 @@ export interface ProjectBridge {
     key: string,
     decision: AddendumDecisionKind,
   ): Promise<void>;
+  readConflictModel(id: string): Promise<SourceConflictModelState>;
+  readConflictModelMaterial(
+    id: string,
+  ): Promise<SourceConflictModelMaterialReview>;
+  detectConflicts(
+    id: string,
+    request: RunSourceConflictModelRequest,
+  ): Promise<RunSourceConflictModelResult>;
+  cancelConflictDetection(id: string, runId: string): Promise<boolean>;
+  listConflictTasks(projectId?: string): Promise<SourceConflictModelTask[]>;
   convertDocx(id: string, sourceId: string): Promise<void>;
   importDocx(id: string): Promise<ImportResult>;
   list(): Promise<ProjectSummary[]>;

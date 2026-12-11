@@ -39,7 +39,8 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
   const review = task.reviewTask;
   const draft = task.draftTask;
   const consistency = task.consistencyTask;
-  const run = model ?? length ?? review ?? draft ?? consistency;
+  const conflict = task.conflictTask;
+  const run = model ?? length ?? review ?? draft ?? consistency ?? conflict;
   const cancel = useMutation({
     mutationFn: async () =>
       model
@@ -63,7 +64,12 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
                     task.projectId,
                     consistency.id,
                   )
-                : false,
+                : conflict
+                  ? window.projects.cancelConflictDetection(
+                      task.projectId,
+                      conflict.id,
+                    )
+                  : false,
     onSettled: () => client.invalidateQueries({ queryKey: ["tasks"] }),
   });
   const act = useMutation({
@@ -102,7 +108,9 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
             ? "outline"
             : draft
               ? "facts"
-              : undefined,
+              : conflict
+                ? "import"
+                : undefined,
       chapterId,
     });
   const batchProblem =
@@ -240,7 +248,9 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
                       ? "返回目录审核"
                       : draft
                         ? "返回事实步骤"
-                        : "重试"}
+                        : conflict
+                          ? "返回导入步骤"
+                          : "重试"}
                 </Button>
               )}
               {(task.status === "running" ||

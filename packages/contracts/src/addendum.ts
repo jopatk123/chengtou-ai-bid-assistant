@@ -19,6 +19,8 @@ export interface AddendumConflict {
   /** 稳定编号「文件:代次:块号」；文件代次或角色变化后须重新确认。 */
   key: string;
   kind: AddendumChangeKind;
+  /** 识别来源：本地规则，或模型补充识别（识别或原文定位由模型补充）。 */
+  origin: "rule" | "model";
   /** 补遗条款引用的原文条款号；未定位到原文条款时为空。 */
   clause?: string;
   /** 补遗条款正文。 */

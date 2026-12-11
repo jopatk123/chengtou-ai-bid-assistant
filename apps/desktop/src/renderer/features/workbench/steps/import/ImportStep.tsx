@@ -1,4 +1,5 @@
 import { ConfirmRange } from "./ConfirmRange";
+import { ConflictModelPanel } from "./ConflictModelPanel";
 import { ScopeSelection } from "./ScopeSelection";
 import { useState } from "react";
 import { isDemoMode } from "../../../../queries/dataSource";
@@ -372,6 +373,9 @@ export function ImportStep({
                           <AlertCircle className="size-3.5 text-pending-fg" />
                         )}
                         <Badge outline>{ADDENDUM_KIND_LABEL[item.kind]}</Badge>
+                        {item.origin === "model" && (
+                          <Badge outline>AI 识别</Badge>
+                        )}
                         <span className="text-base font-medium text-fg">
                           {item.clause ? `条款 ${item.clause}` : "未引用条款号"}
                         </span>
@@ -416,6 +420,7 @@ export function ImportStep({
             )}
           </Section>
         </div>
+        {!isDemoMode && <ConflictModelPanel projectId={data.project.id} />}
       </div>
     </StepFrame>
   );

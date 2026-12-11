@@ -3,7 +3,7 @@ import { headingCandidates, recordScopeCandidates } from "./bid-scopes";
 import { hasColumn } from "./infra/db/table-columns";
 import type { DatabaseSync } from "node:sqlite";
 
-export const PROJECT_SCHEMA_VERSION = 37;
+export const PROJECT_SCHEMA_VERSION = 38;
 
 /** 批量写作表从该版本起存在，旧项目库没有这两张表。 */
 export const SECTION_BATCH_SCHEMA_VERSION = 26;
@@ -40,6 +40,9 @@ export const CONSISTENCY_MODEL_SCHEMA_VERSION = 36;
 
 /** 字数调整的运行记录从该版本起存在，旧项目库没有这张表。 */
 export const SECTION_LENGTH_SCHEMA_VERSION = 37;
+
+/** 补遗冲突模型识别的运行记录从该版本起存在，旧项目库没有这张表。 */
+export const SOURCE_CONFLICT_MODEL_SCHEMA_VERSION = 38;
 
 export function migrateProject(db: DatabaseSync) {
   db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
@@ -644,6 +647,39 @@ export function migrateProject(db: DatabaseSync) {
       CREATE UNIQUE INDEX IF NOT EXISTS section_length_run_active
         ON section_length_run (chapter_id) WHERE status='running';
       PRAGMA user_version=${SECTION_LENGTH_SCHEMA_VERSION};`);
+    }
+    if (
+      typeof version === "number" &&
+      version >= 1 &&
+      version < SOURCE_CONFLICT_MODEL_SCHEMA_VERSION
+    ) {
+      db.exec(`CREATE TABLE IF NOT EXISTS source_conflict_run (
+        sequence INTEGER PRIMARY KEY,
+        id TEXT NOT NULL UNIQUE,
+        basis_key TEXT NOT NULL,
+        worker_id TEXT NOT NULL,
+        worker_pid INTEGER NOT NULL CHECK (worker_pid > 0),
+        expires_at INTEGER NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('running','completed','failed','cancelled','interrupted','input_changed')),
+        model TEXT NOT NULL,
+        request_json TEXT NOT NULL,
+        started_at TEXT NOT NULL,
+        finished_at TEXT,
+        elapsed_ms INTEGER,
+        input_tokens INTEGER,
+        output_tokens INTEGER,
+        failure_json TEXT,
+        response_text TEXT,
+        findings_json TEXT,
+        dismissed_at TEXT,
+        CHECK ((status='completed') = (findings_json IS NOT NULL)),
+        CHECK ((status='running') = (finished_at IS NULL))
+      );
+      CREATE INDEX IF NOT EXISTS source_conflict_run_latest
+        ON source_conflict_run (sequence DESC);
+      CREATE UNIQUE INDEX IF NOT EXISTS source_conflict_run_active
+        ON source_conflict_run (status) WHERE status='running';
+      PRAGMA user_version=${SOURCE_CONFLICT_MODEL_SCHEMA_VERSION};`);
     }
     if (
       db.prepare("PRAGMA user_version").get()?.user_version !==

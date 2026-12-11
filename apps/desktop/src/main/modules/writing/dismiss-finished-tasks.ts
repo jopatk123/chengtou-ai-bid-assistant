@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { dismissFinishedReviewRuns } from "../outline/outline-review-ai-runs";
 import { dismissFinishedDraftRuns } from "../facts/fact-draft-runs";
+import { dismissFinishedConflictRuns } from "../ingest/conflict-model-runs";
 import { migrateProject } from "../../project-schema";
 import { dismissFinishedConsistencyRuns } from "./consistency-model-runs";
 import { dismissFinishedBatches } from "./section-batch-store";
@@ -29,7 +30,8 @@ export function dismissFinishedTasks(folder: string): number {
         dismissFinishedBatches(db, at) +
         dismissFinishedReviewRuns(db, at) +
         dismissFinishedDraftRuns(db, at) +
-        dismissFinishedConsistencyRuns(db, at);
+        dismissFinishedConsistencyRuns(db, at) +
+        dismissFinishedConflictRuns(db, at);
       db.exec("COMMIT");
       return dismissed;
     } catch (error) {

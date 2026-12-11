@@ -177,6 +177,14 @@ const projects: ProjectBridge = {
   listAddenda: (id) => ipcRenderer.invoke("source.listAddenda", id),
   decideAddendum: (id, key, decision) =>
     ipcRenderer.invoke("source.decideAddendum", id, key, decision),
+  readConflictModel: (id) => ipcRenderer.invoke("source.readConflictModel", id),
+  readConflictModelMaterial: (id) =>
+    ipcRenderer.invoke("source.readConflictModelMaterial", id),
+  detectConflicts: (id, request) =>
+    ipcRenderer.invoke("source.detectConflicts", id, request),
+  cancelConflictDetection: (id, runId) =>
+    ipcRenderer.invoke("source.cancelConflictDetection", id, runId),
+  listConflictTasks: (id) => ipcRenderer.invoke("source.listConflictTasks", id),
   convertDocx: (id, sourceId) =>
     ipcRenderer.invoke("source.convertDocx", id, sourceId),
   importDocx: (id) => ipcRenderer.invoke("source.importDocx", id),

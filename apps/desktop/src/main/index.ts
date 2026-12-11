@@ -33,6 +33,7 @@ import type {
   GenerateSectionModelRequest,
   RunFactDraftRequest,
   RunConsistencyModelRequest,
+  RunSourceConflictModelRequest,
   SaveFactSheetRequest,
   SaveTextModelSettings,
   SourceRole,
@@ -124,6 +125,7 @@ import {
   decideAddendumConflict,
   listAddendumConflicts,
 } from "./addendum-conflicts";
+import { ConflictModelRunner } from "./modules/ingest/conflict-model-runner";
 import {
   app,
   BrowserWindow,
@@ -782,6 +784,38 @@ app.whenReady().then(async () => {
     (_, id: string, key: string, decision: AddendumDecisionKind) =>
       decideAddendumConflict(projects.projectFolder(id), key, decision),
   );
+  const conflictModelRunner = new ConflictModelRunner(textModelSettings);
+  ipcMain.handle("source.readConflictModel", (_, id: string) =>
+    conflictModelRunner.read(projects.projectFolder(id)),
+  );
+  ipcMain.handle("source.readConflictModelMaterial", (_, id: string) =>
+    conflictModelRunner.material(projects.projectFolder(id)),
+  );
+  ipcMain.handle(
+    "source.detectConflicts",
+    (_, id: string, request: RunSourceConflictModelRequest) =>
+      conflictModelRunner.run(projects.projectFolder(id), request),
+  );
+  ipcMain.handle(
+    "source.cancelConflictDetection",
+    (_, id: string, runId: string) =>
+      conflictModelRunner.cancel(projects.projectFolder(id), runId),
+  );
+  ipcMain.handle("source.listConflictTasks", (_, id?: string) => {
+    if (id !== undefined)
+      return conflictModelRunner.list(projects.projectFolder(id), id);
+    return projects
+      .listProjectIds()
+      .flatMap((id) => {
+        try {
+          return conflictModelRunner.list(projects.projectFolder(id), id);
+        } catch {
+          console.warn("无法读取项目的补遗冲突识别任务", id);
+          return [];
+        }
+      })
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  });
   ipcMain.handle("source.convertDocx", (_, id: string, sourceId: string) =>
     runSourceWorker({
       action: "convert",

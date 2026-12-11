@@ -2277,3 +2277,148 @@ test("手工复制的文件夹编号重复时提示，并作为副本打开", as
     await reopened.close();
   }
 });
+
+test("补遗冲突由模型补充识别，逐条按材料复核后才并入对照清单", async () => {
+  const name = "补遗识别测试";
+  const received: { auth?: string; body: string }[] = [];
+  const provider = createServer(async (request, response) => {
+    const parts: Buffer[] = [];
+    for await (const part of request) parts.push(Buffer.from(part));
+    received.push({
+      auth: request.headers.authorization,
+      body: Buffer.concat(parts).toString("utf8"),
+    });
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(
+      JSON.stringify({
+        usage: { prompt_tokens: 17, completion_tokens: 11 },
+        choices: [
+          {
+            finish_reason: "stop",
+            message: {
+              content: JSON.stringify({
+                items: [
+                  {
+                    addendumId: "addendum-1",
+                    kind: "modify",
+                    originalId: "original-2",
+                  },
+                  {
+                    addendumId: "addendum-2",
+                    kind: "add",
+                    originalId: null,
+                  },
+                ],
+              }),
+            },
+          },
+        ],
+      }),
+    );
+  });
+  provider.listen({ host: "127.0.0.1", port: 0 });
+  await once(provider, "listening");
+
+  const app = await launch();
+  try {
+    const address = provider.address();
+    if (!address || typeof address === "string")
+      throw new Error("模型测试服务未启动");
+    const baseUrl = `http://127.0.0.1:${address.port}/v1`;
+    const page = await app.firstWindow();
+    // 先保存模型配置，识别面板挂载时读到的就是当前修订。
+    const saved = await page.evaluate(async (baseUrl) => {
+      const config = await window.settings.readTextModel();
+      if (config.status === "unreadable") throw new Error("模型配置应可读取");
+      return window.settings.saveTextModel({
+        expectedRevision: config.revision,
+        model: {
+          baseUrl,
+          model: "synthetic-conflict",
+          jsonMode: true,
+          timeoutMs: 5_000,
+        },
+        apiKey: "model-fixture-key",
+      });
+    }, baseUrl);
+    expect(saved.status).toBe("saved");
+
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    await page.getByRole("textbox", { name: "项目名称" }).fill(name);
+    await page.getByRole("button", { name: "创建项目" }).click();
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+
+    const add = page.getByRole("button", { name: "添加文件" });
+    for (const file of ["tender.docx", "lots.docx"]) {
+      await app.evaluate(
+        ({ dialog }, path) => {
+          dialog.showOpenDialog = async () => ({
+            canceled: false,
+            filePaths: [path],
+          });
+        },
+        resolve("resources/fixtures", file),
+      );
+      await add.click();
+      await expect(
+        page.getByRole("row").filter({ hasText: file }).getByText("已转换"),
+      ).toBeVisible();
+    }
+    await page.getByLabel("lots.docx的文件角色").selectOption("addendum");
+    await expect(
+      page.getByText("文件角色已更新，已锁定的工作范围需重新确认。"),
+    ).toBeVisible();
+
+    const panel = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "AI 补充识别", exact: true }),
+    });
+    const conflicts = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "补遗与澄清对照" }),
+    });
+    // 本地规则认不出这两条补遗块，对照清单此时为空。
+    await expect(conflicts).toContainText("当前没有需要确认的补遗或澄清条款。");
+    await expect(panel).toContainText("尚有 2 条补遗块待识别");
+
+    const recognize = panel.getByRole("button", { name: "识别补遗条款" });
+    await recognize.click();
+    const consent = page.getByRole("dialog", {
+      name: "发送补遗与原文并识别条款",
+    });
+    await expect(consent).toContainText(baseUrl);
+    await expect(consent).toContainText("待识别的补遗块");
+    await expect(consent).toContainText("2 条");
+    await expect(consent).toContainText("4 条");
+    expect(received).toHaveLength(0);
+    await consent.getByRole("button", { name: "返回核对" }).click();
+    expect(received).toHaveLength(0);
+
+    await recognize.click();
+    await consent.getByRole("button", { name: "发送并识别" }).click();
+    await expect(panel).toContainText("2 条模型识别");
+    await expect(panel).toContainText("synthetic-conflict");
+    await expect(conflicts.getByText("AI 识别")).toHaveCount(2);
+    await expect(conflicts).toContainText("每周巡检主机。");
+    await expect(conflicts).toContainText("每月检查管网。");
+    await expect(
+      conflicts.getByRole("button", { name: "tender.docx · 块 1" }),
+    ).toBeVisible();
+
+    expect(received).toHaveLength(1);
+    expect(received[0].auth).toBe("Bearer model-fixture-key");
+    const material = JSON.parse(
+      JSON.parse(received[0].body).messages[1].content,
+    );
+    expect(material.addenda.map((item: { id: string }) => item.id)).toEqual([
+      "addendum-1",
+      "addendum-2",
+    ]);
+    // 只发送别名和正文，不发送文件名、真实块号和密钥。
+    expect(received[0].body).not.toMatch(/docx|model-fixture-key/);
+  } finally {
+    await app.close();
+    provider.closeAllConnections();
+    provider.close();
+  }
+});

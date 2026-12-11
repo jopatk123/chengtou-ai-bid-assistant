@@ -5,6 +5,7 @@ import type {
   SectionBatchTask,
   SectionLengthTask,
   SectionModelTask,
+  SourceConflictModelTask,
 } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { dataSource } from "./dataSource";
@@ -30,6 +31,7 @@ export type TaskRecord = TaskItem & {
   reviewTask?: OutlineReviewAiTask;
   draftTask?: FactDraftTask;
   consistencyTask?: ConsistencyModelTask;
+  conflictTask?: SourceConflictModelTask;
 };
 
 export function useTaskCenter() {
@@ -47,6 +49,7 @@ export function useTaskCenter() {
           reviewTask,
           draftTask,
           consistencyTask,
+          conflictTask,
         }) =>
           modelTask?.status === "running" ||
           lengthTask?.status === "running" ||
@@ -54,7 +57,8 @@ export function useTaskCenter() {
           batchTask?.status === "paused" ||
           reviewTask?.status === "running" ||
           draftTask?.status === "running" ||
-          consistencyTask?.status === "running",
+          consistencyTask?.status === "running" ||
+          conflictTask?.status === "running",
       )
         ? 1000
         : false;
