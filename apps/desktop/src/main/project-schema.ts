@@ -4,6 +4,9 @@ import type { DatabaseSync } from "node:sqlite";
 
 export const PROJECT_SCHEMA_VERSION = 26;
 
+/** 批量写作表从该版本起存在，旧项目库没有这两张表。 */
+export const SECTION_BATCH_SCHEMA_VERSION = 26;
+
 export function migrateProject(db: DatabaseSync) {
   db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
   try {
@@ -321,7 +324,11 @@ export function migrateProject(db: DatabaseSync) {
       CREATE INDEX suboutline_confirmation_latest ON suboutline_confirmation(root_id,sequence DESC);
       PRAGMA user_version=25;`);
     }
-    if (typeof version === "number" && version >= 1 && version <= 25) {
+    if (
+      typeof version === "number" &&
+      version >= 1 &&
+      version < SECTION_BATCH_SCHEMA_VERSION
+    ) {
       db.exec(`CREATE TABLE section_batch (
         sequence INTEGER PRIMARY KEY,
         id TEXT NOT NULL UNIQUE,

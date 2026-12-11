@@ -1,6 +1,5 @@
 import type {
   SectionBatchCandidate,
-  SectionBatchItem,
   SectionBatchState,
   StartSectionBatchRequest,
 } from "@chengtou/contracts";
@@ -11,40 +10,19 @@ import { Badge } from "../../../../components/Badge";
 import { Button } from "../../../../components/Button";
 import { Dialog } from "../../../../components/Dialog";
 import { Section } from "../../../../components/Panel";
+import { BatchItemList } from "../../../shared/BatchItemList";
 import {
+  runSectionBatchAction,
   sectionBatchActionMessages,
-  sectionBatchItemMeta,
   sectionBatchKey,
   sectionBatchPreviewKey,
   sectionBatchStartMessages,
   sectionBatchStatusLabel,
+  type SectionBatchAction,
 } from "../../../../queries/sectionBatch";
-import {
-  modelFailureMessage,
-  textModelSettingsKey,
-} from "../../../../queries/textModel";
+import { sectionBlockerMessages } from "../../../../queries/sectionBlockers";
+import { textModelSettingsKey } from "../../../../queries/textModel";
 import { useNavigation } from "../../../../stores/navigation";
-import { sectionBlockerMessages } from "./blockers";
-
-type BatchAction =
-  | { kind: "pause" | "resume" | "cancel"; batchId: string }
-  | { kind: "retry"; batchId: string; chapterId: string };
-
-const retryable = new Set(["failed", "blocked", "cancelled", "interrupted"]);
-
-function runAction(projectId: string, action: BatchAction) {
-  if (action.kind === "retry")
-    return window.projects.retrySectionBatchItem(
-      projectId,
-      action.batchId,
-      action.chapterId,
-    );
-  return action.kind === "pause"
-    ? window.projects.pauseSectionBatch(projectId, action.batchId)
-    : action.kind === "resume"
-      ? window.projects.resumeSectionBatch(projectId, action.batchId)
-      : window.projects.cancelSectionBatch(projectId, action.batchId);
-}
 
 export function SectionBatchPanel({
   projectId,
@@ -98,7 +76,8 @@ export function SectionBatchPanel({
     onSettled: refresh,
   });
   const act = useMutation({
-    mutationFn: (action: BatchAction) => runAction(projectId, action),
+    mutationFn: (action: SectionBatchAction) =>
+      runSectionBatchAction(projectId, action),
     onSettled: refresh,
   });
 
@@ -315,7 +294,7 @@ function BatchProgress({
 }: {
   state: SectionBatchState;
   busy: boolean;
-  onAction: (action: BatchAction) => void;
+  onAction: (action: SectionBatchAction) => void;
   onOpen: (chapterId: string) => void;
 }) {
   const finished = state.items.filter(
@@ -368,74 +347,19 @@ function BatchProgress({
           上次批量未完成，已停止发送。确认后可继续排队的小节。
         </p>
       )}
-      <ul
-        aria-label="批量小节状态"
-        className="divide-y divide-line rounded-md border border-line bg-surface"
-      >
-        {state.items.map((item) => (
-          <BatchItemRow
-            key={item.chapterId}
-            item={item}
-            busy={busy}
-            onRetry={() =>
-              onAction({
-                kind: "retry",
-                batchId: state.id,
-                chapterId: item.chapterId,
-              })
-            }
-            onOpen={() => onOpen(item.chapterId)}
-          />
-        ))}
-      </ul>
+      <BatchItemList
+        items={state.items}
+        busy={busy}
+        onRetry={(item) =>
+          onAction({
+            kind: "retry",
+            batchId: state.id,
+            chapterId: item.chapterId,
+          })
+        }
+        onOpen={(item) => onOpen(item.chapterId)}
+      />
     </div>
-  );
-}
-
-function BatchItemRow({
-  item,
-  busy,
-  onRetry,
-  onOpen,
-}: {
-  item: SectionBatchItem;
-  busy: boolean;
-  onRetry: () => void;
-  onOpen: () => void;
-}) {
-  const meta = sectionBatchItemMeta[item.status];
-  return (
-    <li className="space-y-1 px-3 py-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="min-w-0 break-words text-sm text-fg">
-          {`${item.number} ${item.title}`.trim()}
-        </span>
-        <Badge tone={meta.tone}>{meta.label}</Badge>
-        {item.attempts > 1 && (
-          <span className="text-xs text-fg-muted">第 {item.attempts} 次</span>
-        )}
-        <div className="ml-auto flex shrink-0 gap-2">
-          {retryable.has(item.status) && (
-            <Button size="sm" disabled={busy} onClick={onRetry}>
-              重试
-            </Button>
-          )}
-          <Button size="sm" variant="ghost" onClick={onOpen}>
-            查看小节
-          </Button>
-        </div>
-      </div>
-      {item.reason && (
-        <p className="text-xs text-fg-muted">
-          {sectionBlockerMessages[item.reason]}
-        </p>
-      )}
-      {item.failure && (
-        <p className="text-xs text-failed-fg">
-          {modelFailureMessage(item.failure)}
-        </p>
-      )}
-    </li>
   );
 }
 

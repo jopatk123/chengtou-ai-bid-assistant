@@ -6,8 +6,8 @@ import { Badge } from "../../../../components/Badge";
 import { Button } from "../../../../components/Button";
 import { Section } from "../../../../components/Panel";
 import { sectionModelMaterialKey } from "../../../../queries/sectionModelMaterial";
+import { sectionBlockerMessages } from "../../../../queries/sectionBlockers";
 import { SourceRef } from "../../SourceRef";
-import { sectionBlockerMessages } from "./blockers";
 import { SectionModelRunPanel } from "./SectionModelRunPanel";
 
 type Ready = Extract<SectionModelMaterialReview, { status: "ready" }>;

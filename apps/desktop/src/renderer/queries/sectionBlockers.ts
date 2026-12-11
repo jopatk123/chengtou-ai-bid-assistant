@@ -1,6 +1,6 @@
 import type { SectionBatchBlocker } from "@chengtou/contracts";
 
-/** 同一句阻断说明在拟发送材料面板和批量面板共用。 */
+/** 同一句阻断说明在拟发送材料面板、批量面板和任务中心共用。 */
 export const sectionBlockerMessages: Record<SectionBatchBlocker, string> = {
   outline_required: "请先确认一级目录。",
   outline_stale: "目录或评分映射已变化，旧材料已隐藏。",

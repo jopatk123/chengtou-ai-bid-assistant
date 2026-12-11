@@ -7,17 +7,23 @@ import type {
   SectionBatchActionResult,
   SectionBatchCandidate,
   SectionBatchState,
+  SectionBatchTask,
   StartSectionBatchRequest,
   StartSectionBatchResult,
 } from "@chengtou/contracts";
 import type { TextModelSettingsStore } from "../../infra/config/text-model-settings";
 import { withProject } from "../../infra/db/project-transaction";
 import { readOutlineSelectionFromDatabase } from "../../outline-confirmation";
+import {
+  PROJECT_SCHEMA_VERSION,
+  SECTION_BATCH_SCHEMA_VERSION,
+} from "../../project-schema";
 import { readWritingOutlineFromDatabase } from "../outline/writing-outline";
 import {
   activeBatchId,
   finishBatchItem,
   insertBatch,
+  listBatchSummaries,
   nextQueuedItem,
   readBatch,
   readBatchHeader,
@@ -25,6 +31,7 @@ import {
   recoverBatches,
   requeueBatchItem,
   setBatchStatus,
+  staleBatchIds,
   startBatchItem,
   type BatchItemFinish,
   type BatchItemStart,
@@ -188,6 +195,24 @@ export class SectionBatchRunner {
     } finally {
       db.close();
     }
+  }
+
+  /** Batches for the task center; projects that never reached the batch tables list nothing. */
+  list(folder: string, projectId: string): SectionBatchTask[] {
+    const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
+    try {
+      db.exec("BEGIN");
+      if (!this.batchTablesExist(db)) return [];
+      if (!staleBatchIds(db, this.activeIds()).length)
+        return this.summaries(db, projectId);
+    } finally {
+      db.close();
+    }
+    // Recheck under the write lock before marking a batch interrupted.
+    return withProject(folder, (writer) => {
+      recoverBatches(writer, this.activeIds(), new Date().toISOString());
+      return this.summaries(writer, projectId);
+    });
   }
 
   start(
@@ -392,9 +417,34 @@ export class SectionBatchRunner {
   private ensureRecovered(folder: string) {
     if (this.recovered.has(folder)) return;
     withProject(folder, (db) =>
-      recoverBatches(db, new Set(this.active.keys()), new Date().toISOString()),
+      recoverBatches(db, this.activeIds(), new Date().toISOString()),
     );
     this.recovered.add(folder);
+  }
+
+  private activeIds(): Set<string> {
+    return new Set(this.active.keys());
+  }
+
+  private batchTablesExist(db: DatabaseSync): boolean {
+    const version = db.prepare("PRAGMA user_version").get()?.user_version;
+    return (
+      typeof version === "number" &&
+      version >= SECTION_BATCH_SCHEMA_VERSION &&
+      version <= PROJECT_SCHEMA_VERSION
+    );
+  }
+
+  private summaries(db: DatabaseSync, projectId: string): SectionBatchTask[] {
+    const name = db
+      .prepare("SELECT name FROM project WHERE id=?")
+      .get(projectId)?.name;
+    if (typeof name !== "string") return [];
+    return listBatchSummaries(db).map((summary) => ({
+      ...summary,
+      projectId,
+      projectName: name,
+    }));
   }
 
   private async pump(folder: string, batchId: string) {

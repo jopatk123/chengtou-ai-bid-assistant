@@ -4,11 +4,14 @@ import type {
   SectionBatchItemStatus,
   SectionBatchState,
   SectionBatchStatus,
+  SectionBatchTask,
   SectionModelRunFailure,
 } from "@chengtou/contracts";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 
 type Row = Record<string, SQLOutputValue>;
+
+export type BatchSummary = Omit<SectionBatchTask, "projectId" | "projectName">;
 
 export type BatchItemStart = {
   chapterId: string;
@@ -130,22 +133,10 @@ export function readBatchHeader(
     : null;
 }
 
-export function readBatch(
-  db: DatabaseSync,
-  id?: string,
-): SectionBatchState | null {
-  const row = id
-    ? db
-        .prepare(
-          "SELECT id,status,concurrency,settings_revision,model,created_at,updated_at FROM section_batch WHERE id=?",
-        )
-        .get(id)
-    : db
-        .prepare(
-          "SELECT id,status,concurrency,settings_revision,model,created_at,updated_at FROM section_batch ORDER BY sequence DESC LIMIT 1",
-        )
-        .get();
-  if (!row) return null;
+const batchColumns =
+  "id,status,concurrency,settings_revision,model,created_at,updated_at";
+
+function state(db: DatabaseSync, row: Row): SectionBatchState {
   const items = db
     .prepare(
       `SELECT ${itemColumns} FROM section_batch_item WHERE batch_id=? ORDER BY position`,
@@ -161,6 +152,50 @@ export function readBatch(
     updatedAt: String(row.updated_at),
     items: items.map(item),
   };
+}
+
+export function readBatch(
+  db: DatabaseSync,
+  id?: string,
+): SectionBatchState | null {
+  const row = id
+    ? db.prepare(`SELECT ${batchColumns} FROM section_batch WHERE id=?`).get(id)
+    : db
+        .prepare(
+          `SELECT ${batchColumns} FROM section_batch ORDER BY sequence DESC LIMIT 1`,
+        )
+        .get();
+  return row ? state(db, row) : null;
+}
+
+/** Active batches plus the most recent finished ones, without their items. */
+export function listBatchSummaries(db: DatabaseSync): BatchSummary[] {
+  return db
+    .prepare(
+      `WITH visible AS (
+       SELECT sequence FROM section_batch WHERE status IN ('running','paused')
+       UNION SELECT sequence FROM (SELECT sequence FROM section_batch WHERE status NOT IN ('running','paused') ORDER BY sequence DESC LIMIT 20)
+     )
+     SELECT b.id,b.status,b.concurrency,b.model,b.created_at,b.updated_at,
+            count(i.chapter_id) AS total,
+            coalesce(sum(i.status NOT IN ('queued','running')),0) AS finished,
+            coalesce(sum(i.attempts),0) AS attempts
+     FROM section_batch b JOIN section_batch_item i ON i.batch_id=b.id
+     WHERE b.sequence IN (SELECT sequence FROM visible)
+     GROUP BY b.sequence ORDER BY b.sequence DESC`,
+    )
+    .all()
+    .map((row) => ({
+      id: String(row.id),
+      status: row.status as SectionBatchStatus,
+      concurrency: Number(row.concurrency),
+      model: String(row.model),
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+      total: Number(row.total),
+      finished: Number(row.finished),
+      attempts: Number(row.attempts),
+    }));
 }
 
 export function readBatchItem(
@@ -280,18 +315,25 @@ export function setBatchStatus(
   return updated.changes === 1;
 }
 
+/** Batches still marked running that no live worker in this process owns. */
+export function staleBatchIds(
+  db: DatabaseSync,
+  activeIds: ReadonlySet<string>,
+): string[] {
+  return db
+    .prepare("SELECT id FROM section_batch WHERE status='running'")
+    .all()
+    .map((row) => String(row.id))
+    .filter((id) => !activeIds.has(id));
+}
+
 /** Close batches left running by an earlier process without resending anything. */
 export function recoverBatches(
   db: DatabaseSync,
   activeIds: ReadonlySet<string>,
   at: string,
 ): void {
-  const stale = db
-    .prepare("SELECT id FROM section_batch WHERE status='running'")
-    .all()
-    .map((row) => String(row.id))
-    .filter((id) => !activeIds.has(id));
-  for (const id of stale) {
+  for (const id of staleBatchIds(db, activeIds)) {
     db.prepare(
       `UPDATE section_batch_item SET status='interrupted',finished_at=?
        WHERE batch_id=? AND status='running'`,

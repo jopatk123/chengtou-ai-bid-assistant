@@ -35,6 +35,34 @@ export const sectionBatchItemMeta: Record<
   interrupted: { label: "已中断", tone: "stale" },
 };
 
+export const retryableBatchItemStatuses = new Set<SectionBatchItemStatus>([
+  "failed",
+  "blocked",
+  "cancelled",
+  "interrupted",
+]);
+
+export type SectionBatchAction =
+  | { kind: "pause" | "resume" | "cancel"; batchId: string }
+  | { kind: "retry"; batchId: string; chapterId: string };
+
+export function runSectionBatchAction(
+  projectId: string,
+  action: SectionBatchAction,
+): Promise<SectionBatchActionResult> {
+  if (action.kind === "retry")
+    return window.projects.retrySectionBatchItem(
+      projectId,
+      action.batchId,
+      action.chapterId,
+    );
+  return action.kind === "pause"
+    ? window.projects.pauseSectionBatch(projectId, action.batchId)
+    : action.kind === "resume"
+      ? window.projects.resumeSectionBatch(projectId, action.batchId)
+      : window.projects.cancelSectionBatch(projectId, action.batchId);
+}
+
 export const sectionBatchStartMessages: Record<
   Exclude<StartSectionBatchResult, { status: "started" }>["status"],
   string

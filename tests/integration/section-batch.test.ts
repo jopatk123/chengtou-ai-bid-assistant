@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { expect, test, vi } from "vitest";
 import type { SectionBatchState } from "@chengtou/contracts";
 import {
@@ -560,6 +561,95 @@ test("生成途中依据变化时，未开始的小节不再发送", async () =>
     expect(batch.retry(project.folder, batchId, b)).toEqual({
       status: "input_changed",
     });
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("任务中心列出批量摘要，上一进程遗留的运行中批量由列表标记为中断", async () => {
+  const project = await prepareProject();
+  try {
+    const pending = deferred();
+    const send = vi
+      .fn<typeof completeText>()
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValue(reply("列表正文"));
+    const models = new SectionModelRunner(project.config, send);
+    const before = new SectionBatchRunner(models, project.config);
+    expect(before.list(project.folder, project.id)).toEqual([]);
+
+    const items = before
+      .preview(project.folder)
+      .map(({ chapterId, reviewKey }) => ({
+        chapterId,
+        reviewKey: reviewKey!,
+      }));
+    const batchId = randomUUID();
+    expect(
+      before.start(project.folder, {
+        batchId,
+        settingsRevision: project.settingsRevision,
+        concurrency: 1,
+        items,
+      }),
+    ).toEqual({ status: "started" });
+
+    const listed = before.list(project.folder, project.id);
+    expect(listed).toEqual([
+      {
+        id: batchId,
+        projectId: project.id,
+        projectName: "批量写作测试",
+        status: "running",
+        concurrency: 1,
+        model: "test-model",
+        createdAt: expect.any(String),
+        updatedAt: expect.any(String),
+        total: 2,
+        finished: 0,
+        attempts: 1,
+      },
+    ]);
+    // 列表只带摘要，小节明细由任务详情按批量编号读取。
+    expect(listed[0]).not.toHaveProperty("items");
+
+    const after = new SectionBatchRunner(models, project.config);
+    expect(after.list(project.folder, project.id)[0]).toMatchObject({
+      id: batchId,
+      status: "interrupted",
+      total: 2,
+      finished: 1,
+      attempts: 1,
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+    pending.resolve(reply("旧进程正文"));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(after.list(project.folder, project.id)[0]).toMatchObject({
+      status: "interrupted",
+      finished: 1,
+    });
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("未迁移到批量表的项目不列出批量任务", async () => {
+  const project = await prepareProject();
+  try {
+    const db = new DatabaseSync(join(project.folder, "project.db"));
+    try {
+      db.exec(
+        "DROP TABLE section_batch_item; DROP TABLE section_batch; PRAGMA user_version=25;",
+      );
+    } finally {
+      db.close();
+    }
+    const models = new SectionModelRunner(
+      project.config,
+      vi.fn<typeof completeText>(),
+    );
+    const batch = new SectionBatchRunner(models, project.config);
+    expect(batch.list(project.folder, project.id)).toEqual([]);
   } finally {
     project.cleanup();
   }

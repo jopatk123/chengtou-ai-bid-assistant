@@ -87,6 +87,22 @@ export interface SectionBatchState {
   items: SectionBatchItem[];
 }
 
+/** A batch as the task center lists it; the items stay out of the list payload. */
+export interface SectionBatchTask {
+  id: string;
+  projectId: string;
+  projectName: string;
+  status: SectionBatchStatus;
+  concurrency: number;
+  model: string;
+  createdAt: string;
+  updatedAt: string;
+  total: number;
+  finished: number;
+  /** Model requests sent by this batch, counting retries. */
+  attempts: number;
+}
+
 export type SectionBatchActionResult =
   | { status: "ok" }
   | {

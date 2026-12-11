@@ -3,6 +3,7 @@ import type { ProjectBridge, SettingsBridge } from "@chengtou/contracts";
 
 const projects: ProjectBridge = {
   listModelTasks: (id) => ipcRenderer.invoke("writing.listModelTasks", id),
+  listBatchTasks: (id) => ipcRenderer.invoke("writing.listBatchTasks", id),
   previewRange: (id) => ipcRenderer.invoke("scope.previewRange", id),
   confirmRange: (id, token) =>
     ipcRenderer.invoke("project.confirmImport", id, token),

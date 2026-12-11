@@ -260,6 +260,21 @@ app.whenReady().then(async () => {
     (_, id: string, batchId: string, chapterId: string) =>
       batchRunner.retry(projects.projectFolder(id), batchId, chapterId),
   );
+  ipcMain.handle("writing.listBatchTasks", (_, id?: string) => {
+    if (id !== undefined)
+      return batchRunner.list(projects.projectFolder(id), id);
+    return projects
+      .listProjectIds()
+      .flatMap((id) => {
+        try {
+          return batchRunner.list(projects.projectFolder(id), id);
+        } catch {
+          console.warn("无法读取项目的批量任务", id);
+          return [];
+        }
+      })
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  });
   ipcMain.handle(
     "writing.readOfflineRehearsal",
     (_, id: string, chapterId: string) =>

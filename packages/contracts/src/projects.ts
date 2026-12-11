@@ -14,6 +14,7 @@ import type {
   SectionBatchActionResult,
   SectionBatchCandidate,
   SectionBatchState,
+  SectionBatchTask,
   StartSectionBatchRequest,
   StartSectionBatchResult,
 } from "./section-batch";
@@ -131,6 +132,7 @@ export interface RangePreview {
 
 export interface ProjectBridge {
   listModelTasks(projectId?: string): Promise<SectionModelTask[]>;
+  listBatchTasks(projectId?: string): Promise<SectionBatchTask[]>;
   readDraftExportPage(id: string): Promise<DraftExportPageState>;
   publishDraftExport(id: string, reviewKey: string): Promise<void>;
   revealDraftExport(id: string, snapshotId: string): Promise<void>;

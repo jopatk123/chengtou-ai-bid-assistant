@@ -4,6 +4,7 @@ import type { Library } from "./library";
 import type { OutlineReview } from "./outline";
 import type { AppSettings } from "./settings";
 import type { TaskRecord } from "./tasks";
+import { toBatchTaskRecord } from "./batchTasks";
 import { toAiCall, toTaskRecord } from "./modelTasks";
 import type { ProjectSummary, WorkbenchSnapshot } from "./viewModels";
 import type { Chapter, WritingOverview } from "./writing";
@@ -226,8 +227,16 @@ const localSource: UiDataSource = {
   getChapter: async () => null,
   getWritingOverview: async () => null,
   getExportState: async () => null,
-  listTasks: async () =>
-    (await window.projects.listModelTasks()).map(toTaskRecord),
+  listTasks: async () => {
+    const [modelTasks, batchTasks] = await Promise.all([
+      window.projects.listModelTasks(),
+      window.projects.listBatchTasks(),
+    ]);
+    return [
+      ...modelTasks.map(toTaskRecord),
+      ...batchTasks.map(toBatchTaskRecord),
+    ].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  },
   getLibrary: async () => null,
   getSettings: async () => null,
 };
