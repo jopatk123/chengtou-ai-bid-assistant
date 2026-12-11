@@ -1,0 +1,112 @@
+import { createHash } from "node:crypto";
+import {
+  buildMessages,
+  checkReply,
+  outputSchema,
+  promptId,
+} from "../../../../../../packages/prompts/src/writing.section/v1";
+import { convertSectionMarkdown } from "../../infra/content/section-markdown";
+import {
+  readSectionModelMaterial,
+  type SectionModelMaterial,
+} from "./section-model-material";
+
+type Material = Extract<SectionModelMaterial, { status: "ready" }>;
+type Blocked =
+  Exclude<SectionModelMaterial, Material>["status"] | "request_limit";
+type Request = {
+  /** Identification for local consistency checks only, not permission to send. */
+  requestKey: string;
+  /** Provider-independent preview bytes, not an HTTP request. */
+  requestJson: string;
+  sources: Material["sources"];
+};
+type Prepared =
+  { status: "blocked"; reason: Blocked } | ({ status: "ready" } & Request);
+type Review =
+  | {
+      status: "ready";
+      requestKey: string;
+      html: string;
+      citations: Material["sources"];
+    }
+  | { status: "input_changed" }
+  | { status: "invalid_output"; reason: "schema" | "size" | "citation" }
+  | { status: "invalid_output"; reason: "markup"; line: number };
+
+const maxRequestBytes = 128 * 1024;
+const maxResponseBytes = 256 * 1024;
+
+export function readSectionModelPreview(
+  folder: string,
+  chapterId: string,
+): Prepared {
+  const material = readSectionModelMaterial(folder, chapterId);
+  if (material.status !== "ready")
+    return { status: "blocked", reason: material.status };
+  const requestJson = JSON.stringify({
+    promptId,
+    messages: buildMessages(material),
+    outputSchema,
+  });
+  if (Buffer.byteLength(requestJson, "utf8") > maxRequestBytes)
+    return { status: "blocked", reason: "request_limit" };
+  const requestKey = createHash("sha256")
+    .update(
+      JSON.stringify([
+        "section-model-preview:v1",
+        material.reviewKey,
+        requestJson,
+      ]),
+    )
+    .digest("hex");
+  return {
+    status: "ready",
+    requestKey,
+    requestJson,
+    sources: material.sources,
+  };
+}
+
+/** Validate a synthetic response. This read-only preview must not save or adopt it. */
+export function reviewSectionModelPreview(
+  folder: string,
+  chapterId: string,
+  expectedRequestKey: string,
+  responseJson: string,
+): Review {
+  if (!/^[a-f0-9]{64}$/.test(expectedRequestKey))
+    return { status: "input_changed" };
+  const request = readSectionModelPreview(folder, chapterId);
+  if (request.status !== "ready" || request.requestKey !== expectedRequestKey)
+    return { status: "input_changed" };
+
+  if (Buffer.byteLength(responseJson, "utf8") > maxResponseBytes)
+    return { status: "invalid_output", reason: "size" };
+  let value: unknown;
+  try {
+    value = JSON.parse(responseJson);
+  } catch {
+    return { status: "invalid_output", reason: "schema" };
+  }
+  const sources = new Map(request.sources.map((entry) => [entry.id, entry]));
+  const checked = checkReply(value, [...sources.keys()]);
+  if (!checked.ok) return { status: "invalid_output", reason: checked.reason };
+
+  const prefix =
+    "model-" +
+    createHash("sha256").update(chapterId).digest("hex").slice(0, 24);
+  const converted = convertSectionMarkdown(checked.reply.body, prefix);
+  if (!converted.ok)
+    return {
+      status: "invalid_output",
+      reason: "markup",
+      line: converted.issue.line,
+    };
+  return {
+    status: "ready",
+    requestKey: request.requestKey,
+    html: converted.html,
+    citations: checked.reply.citationIds.map((id) => sources.get(id)!),
+  };
+}

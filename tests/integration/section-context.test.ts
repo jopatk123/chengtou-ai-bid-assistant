@@ -18,6 +18,10 @@ import {
 } from "../../apps/desktop/src/main/modules/writing/section-offline-candidate";
 import { previewOfflineSectionDraft } from "../../apps/desktop/src/main/modules/writing/section-offline-preview";
 import { readSectionGenerationInput } from "../../apps/desktop/src/main/modules/writing/section-generation-input";
+import {
+  readSectionModelPreview,
+  reviewSectionModelPreview,
+} from "../../apps/desktop/src/main/modules/writing/section-model-preview";
 import { readSectionModelMaterial } from "../../apps/desktop/src/main/modules/writing/section-model-material";
 import { readSectionWritingContext } from "../../apps/desktop/src/main/modules/writing/section-context";
 import {
@@ -270,6 +274,8 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     const savedInitial = savePlan(request);
     const inputInitial = readInput();
     const initialMaterial = readMaterial();
+    const readPreview = () => readSectionModelPreview(folder, a.id);
+    const initialPreview = readPreview();
     expect(inputInitial).toEqual({
       status: "ready",
       inputKey: expect.stringMatching(/^[a-f0-9]{64}$/),
@@ -379,6 +385,46 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       body: "**项目复核安排**\n\n- 核对实施记录",
       citationIds: ["source-2"],
     };
+    const preview = readPreview();
+    if (preview.status !== "ready" || initialPreview.status !== "ready")
+      throw new Error("已保存计划应可准备模拟请求");
+    expect(preview).toEqual(readPreview());
+    expect(preview.requestKey).not.toBe(initialPreview.requestKey);
+    const previewPayload = JSON.parse(preview.requestJson);
+    expect(previewPayload.promptId).toBe("writing.section:v1");
+    expect(previewPayload.messages[1]).toEqual({
+      role: "user",
+      content: material.materialJson,
+    });
+    expect(preview.requestJson).not.toContain(sourceId);
+    const reviewMock = (raw: string, key = preview.requestKey) =>
+      reviewSectionModelPreview(folder, a.id, key, raw);
+    const rawMock = JSON.stringify(markdown);
+    expect(reviewMock(rawMock, initialPreview.requestKey)).toEqual({
+      status: "input_changed",
+    });
+    expect(reviewMock(rawMock)).toEqual({
+      status: "ready",
+      requestKey: preview.requestKey,
+      html: expect.stringContaining("<li>核对实施记录</li>"),
+      citations: [{ id: "source-2", source: first.scores[0].source }],
+    });
+    for (const [raw, reason, line] of [
+      ["{", "schema", undefined],
+      ["中".repeat(90_000), "size", undefined],
+      [
+        JSON.stringify({ ...markdown, citationIds: ["source-3"] }),
+        "citation",
+        undefined,
+      ],
+      [JSON.stringify({ ...markdown, body: "# 输出标题" }), "markup", 1],
+    ] as const) {
+      expect(reviewMock(raw)).toEqual({
+        status: "invalid_output",
+        reason,
+        ...(line === undefined ? {} : { line }),
+      });
+    }
     const generated = await offline(async (input) => {
       expect(input.plan.targetWords).toBe(800);
       expect(input.mappedScores.map((item) => item.name)).toEqual(["巡检评分"]);
@@ -557,6 +603,11 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       needsReview: true,
     });
     expect(readInput()).toEqual({ status: "outline_stale" });
+    expect(readPreview()).toEqual({
+      status: "blocked",
+      reason: "outline_stale",
+    });
+    expect(reviewMock(rawMock)).toEqual({ status: "input_changed" });
     expect(readPlan()).toEqual({
       review: { status: "outline_stale" },
       saved: savedSecond,
