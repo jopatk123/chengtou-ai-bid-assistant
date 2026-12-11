@@ -1630,3 +1630,77 @@ test("自选保存位置新建项目，搬走后仍能从文件夹打开", async
     await app.close();
   }
 });
+
+test("重启后恢复步骤内容的滚动位置", async () => {
+  const name = "滚动恢复测试";
+  const content = (page: Page) =>
+    page.locator("div.bg-app > div.min-h-0.flex-1.overflow-auto");
+  const shrink = (app: ElectronApplication) =>
+    app.evaluate(({ BrowserWindow }) => {
+      const window = BrowserWindow.getAllWindows()[0];
+      window.setMinimumSize(600, 300);
+      window.setSize(900, 420);
+    });
+
+  const app = await launch();
+  let offset: number | undefined;
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    await page.getByRole("textbox", { name: "项目名称" }).fill(name);
+    await page.getByRole("button", { name: "创建项目" }).click();
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [file],
+      });
+    }, resolve("resources/fixtures/tender.docx"));
+    await page.getByRole("button", { name: "添加文件" }).click();
+    await expect(
+      page
+        .getByRole("row")
+        .filter({ hasText: "tender.docx" })
+        .getByText("已转换"),
+    ).toBeVisible();
+
+    await shrink(app);
+    await expect
+      .poll(() =>
+        content(page).evaluate((node) => node.scrollHeight - node.clientHeight),
+      )
+      .toBeGreaterThan(0);
+    offset = await content(page).evaluate((node) => {
+      const room = Math.floor(node.scrollHeight - node.clientHeight);
+      node.scrollTop = Math.max(1, Math.min(120, room));
+      return Math.round(node.scrollTop);
+    });
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          Object.keys(localStorage)
+            .filter((key) => key.startsWith("scroll:"))
+            .map((key) => Number(localStorage.getItem(key))),
+        ),
+      )
+      .toContain(offset);
+  } finally {
+    await app.close();
+  }
+
+  const reopened = await launch();
+  try {
+    const page = await reopened.firstWindow();
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+    await shrink(reopened);
+    await expect
+      .poll(() => content(page).evaluate((node) => Math.round(node.scrollTop)))
+      .toBe(offset);
+  } finally {
+    await reopened.close();
+  }
+});

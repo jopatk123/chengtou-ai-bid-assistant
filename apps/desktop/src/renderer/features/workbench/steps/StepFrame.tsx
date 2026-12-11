@@ -2,6 +2,8 @@ import type { StepKey, StepStatus } from "@chengtou/contracts";
 import type { ReactNode } from "react";
 import { Badge } from "../../../components/Badge";
 import { cn } from "../../../lib/cn";
+import { useScrollMemory } from "../../../lib/scroll-memory";
+import { useNavigation } from "../../../stores/navigation";
 import { STEP_META, STEP_STATUS_META } from "../../shared/labels";
 
 type StepFrameProps = {
@@ -23,6 +25,10 @@ export function StepFrame({
 }: StepFrameProps) {
   const meta = STEP_META[step];
   const statusMeta = STEP_STATUS_META[status];
+  const projectId = useNavigation((state) =>
+    state.route.name === "workbench" ? state.route.projectId : "",
+  );
+  const contentRef = useScrollMemory<HTMLDivElement>(`${projectId}:${step}`);
   return (
     <div className="flex h-full flex-col bg-app">
       <header className="flex shrink-0 items-start gap-3 border-b border-line bg-surface px-5 py-3">
@@ -49,7 +55,9 @@ export function StepFrame({
         </div>
         <div className="flex shrink-0 items-center gap-2">{actions}</div>
       </header>
-      <div className="min-h-0 flex-1 overflow-auto">{children}</div>
+      <div ref={contentRef} className="min-h-0 flex-1 overflow-auto">
+        {children}
+      </div>
     </div>
   );
 }
