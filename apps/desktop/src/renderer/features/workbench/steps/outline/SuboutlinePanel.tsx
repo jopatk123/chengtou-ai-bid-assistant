@@ -112,7 +112,12 @@ function SuboutlineForm({
   const [target, setTarget] = useState(3200);
   const [perLeaf, setPerLeaf] = useState(800);
   const client = useQueryClient();
-  const suggestion = suggestSuboutline(target, perLeaf, state.scoreTitles);
+  const suggestion = suggestSuboutline(
+    target,
+    perLeaf,
+    state.scoreTitles,
+    original,
+  );
   const changed = JSON.stringify(nodes) !== JSON.stringify(original);
   const editable =
     !stale && state.status === "ready" && !!state.outlineConfirmationId;

@@ -19,3 +19,27 @@ test("较长章节可由三级小节承载，并拒绝无法确认的规模", ()
   expect(suggestSuboutline(60_000, 1_000, [])).toBeNull();
   expect(suggestSuboutline(3_000, 0, [])).toBeNull();
 });
+
+test("重新生成建议时保留同一路径的节点及正文关联", () => {
+  const confirmed = [
+    {
+      id: "group",
+      title: "响应分组 1",
+      children: [{ id: "leaf", title: "复核" }],
+    },
+    {
+      id: "other",
+      title: "响应分组 2",
+      children: [{ id: "other-leaf", title: "巡检" }],
+    },
+  ];
+  const result = suggestSuboutline(700, 100, ["巡检", "复核"], confirmed);
+  expect(result?.nodes[0].id).toBe("group");
+  expect(result?.nodes[0].children.slice(0, 2)).toEqual([
+    { title: "巡检" },
+    { id: "leaf", title: "复核" },
+  ]);
+  expect(suggestSuboutline(100, 100, ["响应分组 2"], confirmed)?.nodes).toEqual(
+    [{ id: "other", title: "响应分组 2", children: [] }],
+  );
+});

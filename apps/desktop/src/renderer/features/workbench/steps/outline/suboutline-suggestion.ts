@@ -4,6 +4,7 @@ export function suggestSuboutline(
   targetWords: number,
   wordsPerLeaf: number,
   scoreTitles: string[],
+  confirmed: readonly SuboutlineEditNode[] = [],
 ): { nodes: SuboutlineEditNode[]; leaves: number } | null {
   if (
     !Number.isSafeInteger(targetWords) ||
@@ -30,15 +31,29 @@ export function suggestSuboutline(
     const title = "技术响应 " + suffix;
     if (!titles.has(title)) chosen.push(title);
   }
-  if (!groups)
-    return { nodes: chosen.map((title) => ({ title, children: [] })), leaves };
-  return {
-    nodes: Array.from({ length: groups }, (_, index) => ({
-      title: "响应分组 " + (index + 1),
-      children: chosen
-        .slice(index * groupSize, (index + 1) * groupSize)
-        .map((title) => ({ title })),
-    })),
-    leaves,
-  };
+  function section(
+    title: string,
+    childTitles: string[] = [],
+  ): SuboutlineEditNode {
+    const saved = confirmed.find((node) => node.title === title);
+    return {
+      ...(saved?.id && { id: saved.id }),
+      title,
+      children: childTitles.map(
+        (childTitle) =>
+          saved?.children.find((child) => child.title === childTitle) ?? {
+            title: childTitle,
+          },
+      ),
+    };
+  }
+  const nodes = groups
+    ? Array.from({ length: groups }, (_, index) =>
+        section(
+          "响应分组 " + (index + 1),
+          chosen.slice(index * groupSize, (index + 1) * groupSize),
+        ),
+      )
+    : chosen.map((title) => section(title));
+  return { nodes, leaves };
 }
