@@ -7,6 +7,10 @@ import {
   readSectionWritingPlan,
   saveSectionWritingPlan,
 } from "./modules/writing/section-plan";
+import {
+  readOfflineRehearsal,
+  runOfflineRehearsal,
+} from "./modules/writing/section-offline-rehearsal";
 import { readSectionWritingContext } from "./modules/writing/section-context";
 import {
   adoptSectionCandidate,
@@ -40,6 +44,7 @@ import type {
   ProjectInfoEdit,
   SectionBodyEditRequest,
   SaveSectionPlanRequest,
+  OfflineRehearsalRequest,
   EditableFieldKey,
   AnalysisFieldEdit,
   AnalysisConfirmation,
@@ -146,6 +151,16 @@ app.whenReady().then(async () => {
     "writing.readSectionContext",
     (_, id: string, chapterId: string) =>
       readSectionWritingContext(projects.projectFolder(id), chapterId),
+  );
+  ipcMain.handle(
+    "writing.readOfflineRehearsal",
+    (_, id: string, chapterId: string) =>
+      readOfflineRehearsal(projects.projectFolder(id), chapterId),
+  );
+  ipcMain.handle(
+    "writing.runOfflineRehearsal",
+    (_, id: string, chapterId: string, request: OfflineRehearsalRequest) =>
+      runOfflineRehearsal(projects.projectFolder(id), chapterId, request),
   );
   ipcMain.handle(
     "writing.readSectionPlan",

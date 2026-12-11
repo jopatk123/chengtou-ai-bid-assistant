@@ -3,6 +3,11 @@ import type {
   SavedSectionPlan,
   SectionWritingPlanState,
 } from "./section-plan";
+import type {
+  OfflineRehearsalRequest,
+  OfflineRehearsalResult,
+  OfflineRehearsalState,
+} from "./section-offline-rehearsal";
 import type { SectionWritingContext } from "./section-context";
 import type { DraftExportPageState } from "./draft-export";
 import type {
@@ -110,6 +115,15 @@ export interface ProjectBridge {
     id: string,
     chapterId: string,
   ): Promise<SectionWritingContext>;
+  readOfflineRehearsal(
+    id: string,
+    chapterId: string,
+  ): Promise<OfflineRehearsalState>;
+  runOfflineRehearsal(
+    id: string,
+    chapterId: string,
+    request: OfflineRehearsalRequest,
+  ): Promise<OfflineRehearsalResult>;
   readSectionPlan(
     id: string,
     chapterId: string,

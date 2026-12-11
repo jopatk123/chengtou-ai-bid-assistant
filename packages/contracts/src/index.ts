@@ -13,4 +13,5 @@ export * from "./project-facts";
 export * from "./section-draft";
 export * from "./section-context";
 export * from "./section-plan";
+export * from "./section-offline-rehearsal";
 export * from "./draft-export";
