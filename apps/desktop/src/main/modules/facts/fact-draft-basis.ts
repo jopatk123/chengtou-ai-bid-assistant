@@ -39,6 +39,8 @@ export type FactDraftBasis =
       materialJson: string;
       excludedSensitive: number;
       strategy: FactMissingStrategy;
+      /** 起草所依据的解析项及其版本；采用候选时记为事实项的上游。 */
+      analysis: { key: TechnicalAnalysisKey; version: number }[];
     };
 
 /**
@@ -89,7 +91,12 @@ function current<T>(
     state.lockedVersion !== scopeVersion
   )
     return undefined;
-  return { payload: result.payload ?? null, state };
+  return {
+    key,
+    version: result.version,
+    payload: result.payload ?? null,
+    analysisRevision: state.analysisRevision,
+  };
 }
 
 /** 事实起草依据：已确认目录、当前解析结果和项目缺值方式。 */
@@ -129,7 +136,7 @@ export function readFactDraftBasis(db: DatabaseSync): FactDraftBasis {
     !scores ||
     !response ||
     !overview ||
-    scores.state.analysisRevision !== snapshot.analysisRevision
+    scores.analysisRevision !== snapshot.analysisRevision
   )
     return { status: "stale" };
 
@@ -164,5 +171,8 @@ export function readFactDraftBasis(db: DatabaseSync): FactDraftBasis {
     materialJson,
     excludedSensitive,
     strategy,
+    analysis: [info, delivery, scores, response, overview].map(
+      ({ key, version }) => ({ key, version }),
+    ),
   };
 }

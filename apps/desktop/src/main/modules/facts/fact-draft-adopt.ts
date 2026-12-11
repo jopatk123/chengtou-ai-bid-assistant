@@ -10,6 +10,7 @@ import type {
   SaveFactSheetRequest,
 } from "@chengtou/contracts";
 import { withProject } from "../../infra/db/project-transaction";
+import { replaceDependencies } from "../dependencies/dependency";
 import { readFactDraftBasis } from "./fact-draft-basis";
 import { readCompletedDraftRun } from "./fact-draft-runs";
 import { applyFactSheetSave, readFactSheetFromDatabase } from "./fact-sheet";
@@ -197,9 +198,22 @@ export function adoptFactDraft(
     );
     if (result.status === "conflict")
       return { status: "conflict", sheet: result.sheet };
+    // 只有本次真正写入的条目才记为起草结果：它们的上游是起草时引用的解析项。
+    const before = new Map(
+      sheet.items.map((item) => [item.id, item.version] as const),
+    );
+    const deps = basis.analysis.map(({ key, version }) => ({
+      type: "analysis" as const,
+      id: key,
+      version,
+    }));
+    for (const item of result.sheet.items) {
+      if (before.get(item.id) === item.version) continue;
+      replaceDependencies(db, { type: "fact_item", id: item.id }, deps);
+    }
     return {
       status: "adopted",
-      sheet: result.sheet,
+      sheet: readFactSheetFromDatabase(db),
       added: merged.added,
       filled: merged.filled,
       skipped: merged.skipped,

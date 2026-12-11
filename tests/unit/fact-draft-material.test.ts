@@ -214,6 +214,7 @@ test("依据未就绪时不起草，材料过大时按请求上限拒绝", () =>
     materialJson: "{}",
     excludedSensitive: 0,
     strategy: "omit",
+    analysis: [{ key: "techRequirements", version: 1 }],
   };
   const prepared = prepareFactDraftRequest(basis);
   expect(prepared.status).toBe("ready");

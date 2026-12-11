@@ -15,6 +15,11 @@ import {
   normalizeFactSheetRequest,
   type NormalizedFactSheetRequest,
 } from "./fact-sheet-request";
+import {
+  dropDependencies,
+  rebaseDependencies,
+  staleOwners,
+} from "../dependencies/dependency";
 
 const DEFAULT_STRATEGY: FactMissingStrategy = "placeholder";
 
@@ -33,7 +38,7 @@ function readGroups(db: DatabaseSync): FactGroup[] {
     }));
 }
 
-function readItems(db: DatabaseSync): FactItem[] {
+function readItems(db: DatabaseSync, stale: Set<string>): FactItem[] {
   return db
     .prepare(
       `SELECT id,group_id,label,value_text,value_strategy,source_kind,source_ref_json,status,sort_order,version,updated_at
@@ -48,7 +53,9 @@ function readItems(db: DatabaseSync): FactItem[] {
       valueStrategy: String(row.value_strategy) as FactItem["valueStrategy"],
       sourceKind: String(row.source_kind) as FactItem["sourceKind"],
       sourceRef: JSON.parse(String(row.source_ref_json)) as FactSourceRef,
-      status: String(row.status) as FactItem["status"],
+      status: stale.has(String(row.id))
+        ? ("stale" as const)
+        : (String(row.status) as FactItem["status"]),
       sortOrder: Number(row.sort_order),
       version: Number(row.version),
       updatedAt: String(row.updated_at),
@@ -66,17 +73,21 @@ export function readFactSheetFromDatabase(db: DatabaseSync): FactSheet {
     row && row.confirmed_version !== null
       ? Number(row.confirmed_version)
       : null;
+  // 条目的 stale 不入库：起草时记下的上游版本变了才在读取时推导出来。
+  const items = readItems(db, new Set(staleOwners(db, "fact_item")));
   return {
     version,
     defaultStrategy: row
       ? (String(row.default_strategy) as FactMissingStrategy)
       : DEFAULT_STRATEGY,
     groups: readGroups(db),
-    items: readItems(db),
+    items,
     confirmedVersion,
     confirmedAt:
       row && row.confirmed_at !== null ? String(row.confirmed_at) : null,
-    needsReview: confirmedVersion !== null && confirmedVersion !== version,
+    needsReview:
+      (confirmedVersion !== null && confirmedVersion !== version) ||
+      items.some(({ status }) => status === "stale"),
   };
 }
 
@@ -173,6 +184,11 @@ export function applyFactSheetSave(
   const removeItem = db.prepare("DELETE FROM fact_item WHERE id=?");
   for (const { id } of removedItems) removeItem.run(id);
   for (const { id } of removedGroups) removeGroup.run(id);
+  dropDependencies(
+    db,
+    "fact_item",
+    removedItems.map(({ id }) => id),
+  );
 
   const writeGroup = db.prepare(
     `INSERT INTO fact_group (id,title,sort_order,version,updated_at) VALUES (?,?,?,?,?)
@@ -268,6 +284,8 @@ export function confirmFactSheet(
 
     const now = new Date().toISOString();
     db.prepare("UPDATE fact_item SET status='confirmed'").run();
+    // 人工确认即视为已按当前上游复核过，依赖随之对齐到当前版本。
+    rebaseDependencies(db, "fact_item");
     db.prepare(
       "UPDATE fact_sheet SET confirmed_version=version, confirmed_at=?, updated_at=? WHERE id=1",
     ).run(now, now);
