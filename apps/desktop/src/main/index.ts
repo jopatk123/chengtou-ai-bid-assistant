@@ -257,8 +257,19 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle(
     "writing.adoptSectionCandidate",
-    (_, id: string, chapterId: string, candidateId: string) => {
-      adoptSectionCandidate(projects.projectFolder(id), chapterId, candidateId);
+    (
+      _,
+      id: string,
+      chapterId: string,
+      candidateId: string,
+      expectedBodyId: string | null,
+    ) => {
+      adoptSectionCandidate(
+        projects.projectFolder(id),
+        chapterId,
+        candidateId,
+        expectedBodyId,
+      );
     },
   );
   ipcMain.handle(

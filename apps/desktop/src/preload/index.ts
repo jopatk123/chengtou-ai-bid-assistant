@@ -44,12 +44,13 @@ const projects: ProjectBridge = {
       chapterId,
       basisKey,
     ),
-  adoptSectionCandidate: (id, chapterId, candidateId) =>
+  adoptSectionCandidate: (id, chapterId, candidateId, expectedBodyId) =>
     ipcRenderer.invoke(
       "writing.adoptSectionCandidate",
       id,
       chapterId,
       candidateId,
+      expectedBodyId,
     ),
   saveSectionBodyEdit: (id, chapterId, request) =>
     ipcRenderer.invoke("writing.saveSectionBodyEdit", id, chapterId, request),

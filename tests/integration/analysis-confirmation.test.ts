@@ -637,6 +637,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
       folder,
       writingChapter.id,
       nextCandidate.id,
+      editedAdoption.body.id,
     );
     expect(nextAdoption.id).not.toBe(originalAdoption.id);
     expect(readSectionDraft(folder, writingChapter.id)).toMatchObject({

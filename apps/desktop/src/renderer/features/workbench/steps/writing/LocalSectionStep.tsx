@@ -220,7 +220,11 @@ function SectionDraftPanel({
       client.invalidateQueries({ queryKey: ["localDraftExport", projectId] }),
     ]);
   const mutation = useMutation({
-    mutationFn: (action: { kind: "generate" | "adopt"; token: string }) =>
+    mutationFn: (
+      action:
+        | { kind: "generate"; token: string }
+        | { kind: "adopt"; token: string; expectedBodyId: string | null },
+    ) =>
       action.kind === "generate"
         ? window.projects.generateSectionCandidate(
             projectId,
@@ -231,6 +235,7 @@ function SectionDraftPanel({
             projectId,
             chapterId,
             action.token,
+            action.expectedBodyId,
           ),
     onSuccess: refresh,
     onError: refresh,
@@ -292,7 +297,11 @@ function SectionDraftPanel({
               icon={Check}
               disabled={busy || review.status !== "ready"}
               onClick={() =>
-                mutation.mutate({ kind: "adopt", token: currentCandidate.id })
+                mutation.mutate({
+                  kind: "adopt",
+                  token: currentCandidate.id,
+                  expectedBodyId: adopted?.body.id ?? null,
+                })
               }
             >
               采用此候选

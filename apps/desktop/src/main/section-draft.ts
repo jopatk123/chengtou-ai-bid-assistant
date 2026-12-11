@@ -282,6 +282,7 @@ export function adoptSectionCandidate(
   folder: string,
   chapterId: string,
   candidateId: string,
+  expectedBodyId: string | null = null,
 ): AdoptedSectionDraft {
   checkChapterId(chapterId);
   if (typeof candidateId !== "string" || !/^[a-f0-9-]{36}$/.test(candidateId))
@@ -303,6 +304,8 @@ export function adoptSectionCandidate(
       db.exec("COMMIT");
       return latest.adopted;
     }
+    if (expectedBodyId !== (latest?.adopted.body.id ?? null))
+      throw new Error("当前正文已变化，请重新核对后采用。");
     const adopted = writeAdoption(db, usable.candidate);
     db.exec("COMMIT");
     return adopted;

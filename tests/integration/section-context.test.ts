@@ -897,6 +897,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       folder,
       a.id,
       reviewableLocal.id,
+      currentDraft.adopted?.body.id ?? null,
     );
     const adoptionRequest = {
       candidateId: requestModel.runId,
@@ -1002,7 +1003,23 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       ]),
     );
     // Retake an earlier local candidate, then the model candidate without overwriting history.
-    const restored = adoptSectionCandidate(folder, a.id, reviewableLocal.id);
+    expect(() =>
+      adoptSectionCandidate(
+        folder,
+        a.id,
+        reviewableLocal.id,
+        adoptedModel.body.id,
+      ),
+    ).toThrow("当前正文已变化");
+    expect(readSectionDraft(folder, a.id).adopted?.body.id).toBe(
+      edited.body.id,
+    );
+    const restored = adoptSectionCandidate(
+      folder,
+      a.id,
+      reviewableLocal.id,
+      edited.body.id,
+    );
     expect(restored.id).not.toBe(previousBody.id);
     const retaken = adoptModelSectionCandidate(folder, a.id, {
       ...adoptionRequest,

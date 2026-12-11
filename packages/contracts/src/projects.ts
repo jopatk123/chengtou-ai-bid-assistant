@@ -182,6 +182,7 @@ export interface ProjectBridge {
     id: string,
     chapterId: string,
     candidateId: string,
+    expectedBodyId: string | null,
   ): Promise<void>;
   saveSectionBodyEdit(
     id: string,
