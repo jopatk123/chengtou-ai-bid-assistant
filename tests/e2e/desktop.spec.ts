@@ -1,3 +1,5 @@
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { readFile, readdir } from "node:fs/promises";
 import mammoth from "mammoth";
 import {
@@ -64,7 +66,8 @@ test("正式构建的外壳：空项目列表、未开放入口明确不可用",
     await expect(page.getByText("还没有后台任务")).toBeVisible();
 
     await nav.getByRole("button", { name: "设置" }).click();
-    await expect(page.getByText("尚未读取本机配置")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "文本模型" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "测试连接" })).toBeDisabled();
     await page
       .getByRole("radiogroup", { name: "主题" })
       .getByRole("radio", { name: "深色" })
@@ -72,6 +75,77 @@ test("正式构建的外壳：空项目列表、未开放入口明确不可用",
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   } finally {
     await app.close();
+  }
+});
+
+test("保存文本模型并从正式桌面入口测试连接，重开后密钥仍隐藏", async () => {
+  const requests: { path?: string; auth?: string; body: string }[] = [];
+  const server = createServer(async (request, response) => {
+    const parts: Buffer[] = [];
+    for await (const part of request) parts.push(Buffer.from(part));
+    requests.push({
+      path: request.url,
+      auth: request.headers.authorization,
+      body: Buffer.concat(parts).toString("utf8"),
+    });
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(
+      JSON.stringify({
+        choices: [
+          { finish_reason: "stop", message: { content: '{"status":"ok"}' } },
+        ],
+      }),
+    );
+  });
+  server.listen({ host: "127.0.0.1", port: 0 });
+  await once(server, "listening");
+
+  let app: ElectronApplication | undefined;
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string")
+      throw new Error("模型测试服务未启动");
+    app = await launch();
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "设置" }).click();
+    const baseUrl = `http://127.0.0.1:${address.port}/v1`;
+    await page.getByLabel("Base URL").fill(baseUrl);
+    await page.getByLabel("模型名").fill("test-model");
+    await page.getByLabel("API Key").fill("e2e-key");
+    await page.getByRole("button", { name: "保存配置" }).click();
+    await expect(page.getByLabel("API Key")).toHaveValue("");
+    await page.getByRole("button", { name: "测试连接" }).click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "连接正常" }),
+    ).toBeVisible();
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      path: "/v1/chat/completions",
+      auth: "Bearer e2e-key",
+    });
+    expect(JSON.parse(requests[0].body)).toMatchObject({
+      model: "test-model",
+      messages: [{ role: "user", content: expect.stringContaining("JSON") }],
+    });
+
+    await app.close();
+    app = await launch();
+    const reopened = await app.firstWindow();
+    await reopened.getByRole("button", { name: "设置" }).click();
+    await expect(reopened.getByLabel("Base URL")).toHaveValue(baseUrl);
+    await expect(reopened.getByLabel("API Key")).toHaveValue("");
+    const settings = await reopened.evaluate(() =>
+      window.settings.readTextModel(),
+    );
+    expect(settings).toMatchObject({
+      status: "ready",
+      model: { model: "test-model" },
+    });
+    expect(JSON.stringify(settings)).not.toContain("e2e-key");
+  } finally {
+    await app?.close();
+    server.closeAllConnections();
+    server.close();
   }
 });
 

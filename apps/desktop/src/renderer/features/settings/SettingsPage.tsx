@@ -1,7 +1,6 @@
-import { Info, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { Button } from "../../components/Button";
-import { Notice } from "../../components/Notice";
 import { Section } from "../../components/Panel";
 import { Segmented } from "../../components/Tabs";
 import { cn } from "../../lib/cn";
@@ -16,6 +15,7 @@ import {
   LimitsRows,
   ParsingRows,
 } from "./GeneralSettings";
+import { LocalTextModelSettings } from "./LocalTextModelSettings";
 import { ImageModelList, TextModelList } from "./ModelProfiles";
 import { SettingRow } from "./SettingRow";
 
@@ -88,6 +88,13 @@ function configSections(settings: AppSettings): SettingsSection[] {
   ];
 }
 
+const LOCAL_TEXT_MODEL: SettingsSection = {
+  id: "text-model",
+  title: "文本模型",
+  description: "保存后可用固定短句测试连接。",
+  body: <LocalTextModelSettings />,
+};
+
 const APPEARANCE: SettingsSection = {
   id: "appearance",
   title: "外观",
@@ -110,7 +117,7 @@ export function SettingsPage() {
 function SettingsBody({ settings }: { settings: AppSettings | null }) {
   const sections = settings
     ? [...configSections(settings), APPEARANCE]
-    : [APPEARANCE];
+    : [LOCAL_TEXT_MODEL, APPEARANCE];
   const scroller = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(sections[0].id);
 
@@ -164,12 +171,6 @@ function SettingsBody({ settings }: { settings: AppSettings | null }) {
         className="relative min-w-0 flex-1 overflow-auto"
       >
         <div className="mx-auto max-w-4xl space-y-5 p-6">
-          {!settings && (
-            <Notice tone="neutral" icon={Info} title="尚未读取本机配置">
-              模型、并发、解析方式和生成默认值保存在本机配置文件中，配置模块（工作包
-              M1-00-05）接入后在此显示与编辑。
-            </Notice>
-          )}
           {sections.map((section) => (
             <div
               key={section.id}
