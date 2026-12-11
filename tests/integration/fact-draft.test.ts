@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { FACT_PLACEHOLDER } from "@chengtou/contracts";
 import { expect, test, vi } from "vitest";
 import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
 import { adoptFactDraft } from "../../apps/desktop/src/main/modules/facts/fact-draft-adopt";
@@ -14,8 +15,6 @@ import {
   prepareWritingProject,
   type Completion,
 } from "./support/writing-project";
-
-const PLACEHOLDER = "【待填写】";
 
 function candidate(overrides: Record<string, unknown> = {}) {
   return {
@@ -189,7 +188,7 @@ test("起草候选须人工采用：新增条目、补全缺值，已有取值�
       },
       {
         label: "项目经理",
-        value: PLACEHOLDER,
+        value: FACT_PLACEHOLDER,
         sourceKind: "ai",
         note: "评分标准要求提供姓名，材料未给出。",
       },

@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
-import type {
-  AdoptFactDraftRequest,
-  AdoptFactDraftResult,
-  FactDraftCandidate,
-  FactDraftCandidateGroup,
-  FactItem,
-  FactMissingStrategy,
-  FactSheet,
-  SaveFactSheetRequest,
+import {
+  FACT_PLACEHOLDER,
+  type AdoptFactDraftRequest,
+  type AdoptFactDraftResult,
+  type FactDraftCandidate,
+  type FactDraftCandidateGroup,
+  type FactItem,
+  type FactMissingStrategy,
+  type FactSheet,
+  type SaveFactSheetRequest,
 } from "@chengtou/contracts";
 import { withProject } from "../../infra/db/project-transaction";
 import { replaceDependencies } from "../dependencies/dependency";
@@ -21,9 +22,6 @@ import {
 
 const uuid =
   /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
-
-/** 留占位方式下缺值统一写【待填写】（FR-FCT-04）。 */
-const PLACEHOLDER = "【待填写】";
 
 function validSelection(
   value: unknown,
@@ -70,7 +68,7 @@ function valueFor(
   strategy: FactMissingStrategy,
 ): string | null {
   if (candidate.value !== null) return candidate.value;
-  return strategy === "placeholder" ? PLACEHOLDER : null;
+  return strategy === "placeholder" ? FACT_PLACEHOLDER : null;
 }
 
 type Merge = {

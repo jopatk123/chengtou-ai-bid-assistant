@@ -1,4 +1,4 @@
-import type { StepStatus } from "@chengtou/contracts";
+import { FACT_PLACEHOLDER, type StepStatus } from "@chengtou/contracts";
 import {
   BookOpenCheck,
   CheckCircle2,
@@ -13,7 +13,7 @@ import { EmptyState } from "../../../../components/EmptyState";
 import { Notice } from "../../../../components/Notice";
 import { Section } from "../../../../components/Panel";
 import { formatDateTime } from "../../../../lib/format";
-import { PLACEHOLDER, useFacts } from "../../../../queries/facts";
+import { useFacts } from "../../../../queries/facts";
 import type { WorkbenchSnapshot } from "../../../../queries/viewModels";
 import { MISSING_STRATEGY_META, notYet } from "../../../shared/labels";
 import { AiMark } from "../../AiMark";
@@ -147,7 +147,7 @@ function DemoFactsStep({
             <Notice
               tone="stale"
               icon={TriangleAlert}
-              title={`${placeholders} 条事实为${PLACEHOLDER}`}
+              title={`${placeholders} 条事实为${FACT_PLACEHOLDER}`}
             >
               留占位模式下，进入写作前须补齐，或确认「保留占位继续」。人员、资质、业绩和招标硬性要求对应的承诺不能由
               AI 补全。

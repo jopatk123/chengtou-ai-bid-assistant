@@ -1,5 +1,6 @@
+import { FACT_PLACEHOLDER } from "@chengtou/contracts";
 import { cn } from "../../lib/cn";
-import { PLACEHOLDER, type DemoFactItem } from "../../queries/facts";
+import type { DemoFactItem } from "../../queries/facts";
 
 /** 事实值的统一展示：占位醒目，未核实的 AI 补全值加虚线底色（FR-FCT-04、功能需求 §5.6 规则 2）。 */
 export function FactValue({
@@ -17,7 +18,7 @@ export function FactValue({
           className,
         )}
       >
-        {PLACEHOLDER}
+        {FACT_PLACEHOLDER}
       </span>
     );
   }

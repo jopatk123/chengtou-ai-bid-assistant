@@ -37,8 +37,6 @@ export type DemoFactSheet = {
   confirmedAt?: string;
 };
 
-export const PLACEHOLDER = "【待填写】";
-
 export function useFacts(projectId: string) {
   return useQuery({
     queryKey: ["facts", projectId],
