@@ -3,11 +3,13 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test, vi } from "vitest";
 import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
+import { readFactReferences } from "../../apps/desktop/src/main/modules/facts/fact-references";
 import {
   confirmFactSheet,
   readFactSheet,
   saveFactSheet,
 } from "../../apps/desktop/src/main/modules/facts/fact-sheet";
+import { readWritingOutline } from "../../apps/desktop/src/main/modules/outline/writing-outline";
 import { readSectionModelMaterial } from "../../apps/desktop/src/main/modules/writing/section-model-material";
 import { SectionModelRunner } from "../../apps/desktop/src/main/modules/writing/section-model-runner";
 import {
@@ -222,6 +224,68 @@ test("采用模型正文时记下它引用的事实，事实变化后该正文�
         depVersion: 2,
       },
     ]);
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("引用查看只列当前采用的正文，事实变化后标为待复核", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const [chapterId] = project.chapters;
+    seedSheet(project.folder);
+    expect(readFactReferences(project.folder)).toEqual({});
+
+    const send = vi
+      .fn<typeof completeText>()
+      .mockResolvedValue(reply("响应时间按已确认事实执行。", ["fact-1"]));
+    const runner = new SectionModelRunner(project.config, send);
+    const generateAndAdopt = async (expectedBodyId: string | null) => {
+      const material = readSectionModelMaterial(project.folder, chapterId);
+      if (material.status !== "ready") throw new Error("样本材料应可准备");
+      const runId = randomUUID();
+      await expect(
+        runner.generate(project.folder, chapterId, {
+          runId,
+          reviewKey: material.reviewKey,
+          settingsRevision: project.settingsRevision,
+        }),
+      ).resolves.toMatchObject({
+        status: "stored",
+        run: { status: "completed" },
+      });
+      return adoptModelSectionCandidate(project.folder, chapterId, {
+        candidateId: runId,
+        expectedBodyId,
+      });
+    };
+
+    const first = await generateAndAdopt(null);
+    const [node] = readWritingOutline(project.folder).filter(
+      ({ id }) => id === chapterId,
+    );
+    const reference = {
+      chapterId,
+      chapterLabel: `${node.number} ${node.title}`,
+      needsReview: false,
+    };
+    // 只有被正文引用的事实才有引用列表，未引用的事实不出现。
+    expect(readFactReferences(project.folder)).toEqual({
+      [QUOTED_ID]: [reference],
+    });
+
+    // 再次采用后只留当前这一版正文的引用，更早的采用已不在正文里。
+    await generateAndAdopt(first.body.id);
+    expect(readFactReferences(project.folder)).toEqual({
+      [QUOTED_ID]: [reference],
+    });
+
+    expect(
+      rewriteQuoted(project.folder, "接到通知后 4 小时内到场").status,
+    ).toBe("saved");
+    expect(readFactReferences(project.folder)).toEqual({
+      [QUOTED_ID]: [{ ...reference, needsReview: true }],
+    });
   } finally {
     project.cleanup();
   }

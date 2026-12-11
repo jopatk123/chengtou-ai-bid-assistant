@@ -15,7 +15,11 @@ import { Field, Input } from "../../../../components/Input";
 import { Notice } from "../../../../components/Notice";
 import { Section } from "../../../../components/Panel";
 import { formatDateTime } from "../../../../lib/format";
-import { factSheetOptions } from "../../../../queries/factSheet";
+import {
+  factReferencesOptions,
+  factSheetOptions,
+} from "../../../../queries/factSheet";
+import { useNavigation } from "../../../../stores/navigation";
 import {
   FACT_SOURCE_META,
   MISSING_STRATEGY_META,
@@ -108,6 +112,8 @@ export function FactSheetPanel({ projectId }: { projectId: string }) {
   const client = useQueryClient();
   const options = factSheetOptions(projectId);
   const query = useQuery(options);
+  const references = useQuery(factReferencesOptions(projectId));
+  const navigate = useNavigation((state) => state.navigate);
   const [draft, setDraft] = useState<Draft | null>(null);
   const sheet = query.data;
   const current = draft ?? (sheet ? toDraft(sheet) : null);
@@ -297,6 +303,7 @@ export function FactSheetPanel({ projectId }: { projectId: string }) {
                   .filter((item) => item.groupId === group.id)
                   .map((item) => {
                     const status = statuses.get(item.id);
+                    const itemReferences = references.data?.[item.id] ?? [];
                     return (
                       <li
                         key={item.id}
@@ -449,6 +456,33 @@ export function FactSheetPanel({ projectId }: { projectId: string }) {
                             删除条目
                           </Button>
                         </div>
+                        {!dirty && (
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-fg-subtle">
+                            <span>引用章节</span>
+                            {itemReferences.length === 0 ? (
+                              <span>暂无已采用正文引用</span>
+                            ) : (
+                              itemReferences.map((reference) => (
+                                <Button
+                                  key={reference.chapterId}
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() =>
+                                    navigate({
+                                      name: "workbench",
+                                      projectId,
+                                      step: "writing",
+                                      chapterId: reference.chapterId,
+                                    })
+                                  }
+                                >
+                                  {reference.chapterLabel ?? "已移出目录的小节"}
+                                  {reference.needsReview ? "（待复核）" : ""}
+                                </Button>
+                              ))
+                            )}
+                          </div>
+                        )}
                       </li>
                     );
                   })}

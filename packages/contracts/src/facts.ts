@@ -95,3 +95,15 @@ export type SaveFactSheetResult =
 export type ConfirmFactSheetResult =
   | { status: "confirmed"; sheet: FactSheet }
   | { status: "conflict"; sheet: FactSheet };
+
+/** 引用某条事实的已采用正文（FR-FCT-07）。 */
+export interface FactReference {
+  chapterId: string;
+  /** 当前写作目录中的编号与标题；该章节已不在目录里时为 `null`。 */
+  chapterLabel: string | null;
+  /** 采用时的事实版本已不是当前版本，该正文待复核。 */
+  needsReview: boolean;
+}
+
+/** 按事实条目编号给出引用它的章节；商务字段随 M2 模版落地后并入。 */
+export type FactReferences = Record<string, FactReference[]>;

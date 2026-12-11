@@ -42,6 +42,7 @@ import {
   readFactSheet,
   saveFactSheet,
 } from "./modules/facts/fact-sheet";
+import { readFactReferences } from "./modules/facts/fact-references";
 import {
   readSectionWritingPlan,
   saveSectionWritingPlan,
@@ -415,6 +416,9 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle("facts.get", (_, id: string) =>
     readFactSheet(projects.projectFolder(id)),
+  );
+  ipcMain.handle("facts.readReferences", (_, id: string) =>
+    readFactReferences(projects.projectFolder(id)),
   );
   ipcMain.handle("facts.save", (_, id: string, request: SaveFactSheetRequest) =>
     saveFactSheet(projects.projectFolder(id), request),

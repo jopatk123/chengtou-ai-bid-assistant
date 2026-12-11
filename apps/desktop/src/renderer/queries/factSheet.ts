@@ -8,3 +8,12 @@ export function factSheetOptions(projectId: string) {
     refetchOnMount: "always" as const,
   });
 }
+
+/** 引用查看（FR-FCT-07）：每条事实被哪些已采用正文引用。 */
+export function factReferencesOptions(projectId: string) {
+  return queryOptions({
+    queryKey: ["workbench", projectId, "factReferences"] as const,
+    queryFn: () => window.projects.readFactReferences(projectId),
+    refetchOnMount: "always" as const,
+  });
+}

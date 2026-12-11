@@ -763,6 +763,8 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(factSheet.getByText("事实表需重新确认")).toBeVisible();
     await factSheet.getByRole("button", { name: "确认事实" }).click();
     await expect(factSheet.getByText("V2 已确认")).toBeVisible();
+    // 引用查看：此时还没有采用过正文，这条事实没有被引用。
+    await expect(factSheet.getByText("暂无已采用正文引用")).toBeVisible();
 
     await expect(flow.getByRole("button", { name: /项目事实/ })).toContainText(
       "已完成",

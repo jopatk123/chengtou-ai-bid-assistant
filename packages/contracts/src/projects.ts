@@ -53,6 +53,7 @@ import type { ServicePeriodState } from "./project-facts";
 import type {
   ConfirmFactSheetRequest,
   ConfirmFactSheetResult,
+  FactReferences,
   FactSheet,
   SaveFactSheetRequest,
   SaveFactSheetResult,
@@ -275,6 +276,7 @@ export interface ProjectBridge {
   readServicePeriod(id: string): Promise<ServicePeriodState>;
   confirmServicePeriod(id: string, reviewKey: string): Promise<void>;
   readFactSheet(id: string): Promise<FactSheet>;
+  readFactReferences(id: string): Promise<FactReferences>;
   saveFactSheet(
     id: string,
     request: SaveFactSheetRequest,

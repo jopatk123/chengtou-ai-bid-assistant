@@ -90,6 +90,7 @@ const projects: ProjectBridge = {
   confirmServicePeriod: (id, reviewKey) =>
     ipcRenderer.invoke("facts.confirmServicePeriod", id, reviewKey),
   readFactSheet: (id) => ipcRenderer.invoke("facts.get", id),
+  readFactReferences: (id) => ipcRenderer.invoke("facts.readReferences", id),
   saveFactSheet: (id, request) => ipcRenderer.invoke("facts.save", id, request),
   confirmFactSheet: (id, request) =>
     ipcRenderer.invoke("facts.confirm", id, request),
