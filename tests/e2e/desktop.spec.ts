@@ -7,6 +7,7 @@ import {
   test,
   _electron as electron,
   type ElectronApplication,
+  type Page,
 } from "@playwright/test";
 import type {} from "../../apps/desktop/src/renderer/projects";
 import { resolve } from "node:path";
@@ -19,6 +20,14 @@ async function launch(): Promise<ElectronApplication> {
     ],
     env: { ...process.env, ELECTRON_RENDERER_URL: "" },
   });
+}
+
+/** 重启后会回到上次位置，需要从列表进入时先回项目列表。 */
+async function openProjectList(page: Page) {
+  await page
+    .getByRole("navigation", { name: "主导航" })
+    .getByRole("button", { name: "投标项目" })
+    .click();
 }
 
 test("桌面应用加载本地页面并正常退出", async () => {
@@ -161,6 +170,42 @@ test("损坏的项目链接重新加载后仍能进入项目列表", async () =>
   }
 });
 
+test("重启后回到上次的工作台位置", async () => {
+  const name = "位置恢复测试";
+  const app = await launch();
+  let position: string;
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("textbox", { name: "项目名称" }).fill(name);
+    await dialog.getByRole("button", { name: "创建项目" }).click();
+    await page
+      .getByRole("navigation", { name: "主流程步骤" })
+      .getByRole("button", { name: /目录/ })
+      .click();
+    position = page.url();
+    expect(position).toContain("/outline");
+  } finally {
+    await app.close();
+  }
+  const reopened = await launch();
+  try {
+    const page = await reopened.firstWindow();
+    await expect(page).toHaveURL(position);
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole("navigation", { name: "主流程步骤" })
+        .getByRole("button", { name: /目录/ }),
+    ).toHaveAttribute("aria-current", "step");
+  } finally {
+    await reopened.close();
+  }
+});
+
 test("创建技术标、导入 DOCX 并去重，重启后从同一工作台读取原件记录", async () => {
   const name = "市政照明测试项目";
   const app = await launch();
@@ -199,6 +244,7 @@ test("创建技术标、导入 DOCX 并去重，重启后从同一工作台读�
   const reopened = await launch();
   try {
     const page = await reopened.firstWindow();
+    await openProjectList(page);
     const row = page.getByRole("row").filter({ hasText: name });
     await expect(row).toHaveCount(1);
     await row.click();
@@ -274,6 +320,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
   const reopened = await launch();
   try {
     const page = await reopened.firstWindow();
+    await openProjectList(page);
     await page.getByRole("row").filter({ hasText: name }).click();
     await expect(
       page.getByRole("radio", { name: "第二标段：管网维护" }),
@@ -470,6 +517,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
   const finalApp = await launch();
   try {
     const page = await finalApp.firstWindow();
+    await openProjectList(page);
     await page.getByRole("row").filter({ hasText: name }).click();
     await page
       .getByRole("navigation", { name: "主流程步骤" })
@@ -1180,6 +1228,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
   const draftApp = await launch();
   try {
     const page = await draftApp.firstWindow();
+    await openProjectList(page);
     await page.getByRole("row").filter({ hasText: name }).click();
     await page
       .getByRole("navigation", { name: "主流程步骤" })
@@ -1198,6 +1247,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     const otherApp = await launch();
     try {
       const other = await otherApp.firstWindow();
+      await openProjectList(other);
       await other.getByRole("row").filter({ hasText: name }).click();
       await other
         .getByRole("navigation", { name: "主流程步骤" })
