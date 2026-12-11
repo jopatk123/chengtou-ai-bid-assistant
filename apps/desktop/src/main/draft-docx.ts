@@ -1,4 +1,7 @@
-import type { TechnicalDraftSnapshot } from "@chengtou/contracts";
+import {
+  draftChapterPending,
+  type TechnicalDraftSnapshot,
+} from "@chengtou/contracts";
 import JSZip from "jszip";
 import { draftParagraph as paragraph } from "./draft-word-ml";
 import { sectionWordXml } from "./infra/content/section-word-ml";
@@ -17,9 +20,7 @@ export function technicalDraftParagraphs(
 ): string {
   if (snapshot.format !== "technical-draft-v1")
     throw new Error("不支持的技术草稿快照格式。");
-  const missing = snapshot.chapters.filter(
-    ({ status }) => status !== "ready",
-  ).length;
+  const missing = snapshot.chapters.filter(draftChapterPending).length;
   const blocks = [
     paragraph("技术标草稿", "DraftTitle"),
     paragraph(snapshot.projectName),
@@ -33,7 +34,16 @@ export function technicalDraftParagraphs(
     ),
   ];
   snapshot.chapters.forEach((chapter, index) => {
-    blocks.push(paragraph(`${index + 1}. ${chapter.title}`, "Heading1"));
+    const style =
+      chapter.depth === 3
+        ? "Heading3"
+        : chapter.depth === 2
+          ? "Heading2"
+          : "Heading1";
+    blocks.push(
+      paragraph(`${chapter.number ?? index + 1}. ${chapter.title}`, style),
+    );
+    if (chapter.status === "container") return;
     if (chapter.status === "ready") {
       if (chapter.contentHtml !== undefined) {
         blocks.push(sectionWordXml(chapter.contentHtml));
@@ -77,9 +87,19 @@ export async function buildTechnicalDraftDocx(
     `${xml}<Relationships xmlns="${relationNs}"><Relationship Id="rId1" Type="${officeRelations}/styles" Target="styles.xml"/></Relationships>`,
     props,
   );
+  const subheadingStyles = snapshot.chapters.some(
+    ({ depth }) => (depth ?? 1) > 1,
+  )
+    ? [2, 3]
+        .map(
+          (depth) =>
+            `<w:style w:type="paragraph" w:styleId="Heading${depth}"><w:name w:val="heading ${depth}"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="140" w:after="80"/><w:outlineLvl w:val="${depth - 1}"/></w:pPr><w:rPr><w:b/><w:sz w:val="${depth === 2 ? 27 : 24}"/></w:rPr></w:style>`,
+        )
+        .join("")
+    : "";
   zip.file(
     "word/styles.xml",
-    `${xml}<w:styles xmlns:w="${wordNs}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:spacing w:after="120" w:line="264" w:lineRule="auto"/></w:pPr><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="宋体"/><w:sz w:val="24"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="DraftTitle"><w:name w:val="Draft Title"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/></w:pPr><w:rPr><w:b/><w:sz w:val="36"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="100"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="30"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="DraftNote"><w:name w:val="Draft Note"/><w:basedOn w:val="Normal"/><w:rPr><w:color w:val="555555"/><w:sz w:val="20"/></w:rPr></w:style></w:styles>`,
+    `${xml}<w:styles xmlns:w="${wordNs}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:spacing w:after="120" w:line="264" w:lineRule="auto"/></w:pPr><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="宋体"/><w:sz w:val="24"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="DraftTitle"><w:name w:val="Draft Title"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/></w:pPr><w:rPr><w:b/><w:sz w:val="36"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="100"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="30"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="DraftNote"><w:name w:val="Draft Note"/><w:basedOn w:val="Normal"/><w:rPr><w:color w:val="555555"/><w:sz w:val="20"/></w:rPr></w:style>${subheadingStyles}</w:styles>`,
     props,
   );
   zip.file(

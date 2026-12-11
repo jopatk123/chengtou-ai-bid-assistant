@@ -2,10 +2,12 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type {
+  OutlineSelectionState,
   SectionGenerationBlocker,
   SectionPlanInput,
   SectionWritingContext,
   WorkingCopy,
+  WritingOutlineNode,
 } from "@chengtou/contracts";
 import { readSectionWritingContextFromDatabase } from "./section-context";
 import { readLatestSectionPlanFromDatabase } from "./section-plan";
@@ -30,8 +32,15 @@ export type SectionGenerationInput =
 export function readSectionGenerationInputFromDatabase(
   db: DatabaseSync,
   chapterId: string,
+  outline?: OutlineSelectionState,
+  tree?: WritingOutlineNode[],
 ): SectionGenerationInput {
-  const evidence = readSectionWritingContextFromDatabase(db, chapterId);
+  const evidence = readSectionWritingContextFromDatabase(
+    db,
+    chapterId,
+    outline,
+    tree,
+  );
   if (evidence.status !== "ready") return evidence;
 
   const saved = readLatestSectionPlanFromDatabase(db, chapterId);

@@ -77,7 +77,13 @@ export function LocalSectionStep({
 }) {
   const outline = useOutlineSelection(projectId, true, analysisRevision);
   const [selectedId, setSelectedId] = useState("");
-  const chapters = outline.data?.confirmation?.snapshot.chapters ?? [];
+  const tree = useQuery({
+    queryKey: ["writing-outline", projectId, outline.data?.confirmation?.id],
+    queryFn: () => window.projects.readWritingOutline(projectId),
+    enabled: !!outline.data?.confirmation,
+    refetchOnMount: "always",
+  });
+  const chapters = tree.data?.filter(({ isLeaf }) => isLeaf) ?? [];
   const id =
     chapters.find((chapter) => chapter.id === selectedId)?.id ??
     chapters[0]?.id;
@@ -85,16 +91,22 @@ export function LocalSectionStep({
     <StepFrame
       step="writing"
       status={status}
-      description="为选定章节起草服务期限段落，核对原文后再采用。候选不会自动替换正文。"
+      description="按已确认目录选择写作小节，核对候选和出处后再采用。"
     >
       <div className="space-y-4 p-5">
-        {outline.isError ? (
+        {outline.isError || tree.isError ? (
           <Notice tone="failed" icon={TriangleAlert} title="无法读取确认目录">
-            <Button size="sm" onClick={() => void outline.refetch()}>
+            <Button
+              size="sm"
+              onClick={() =>
+                void Promise.all([outline.refetch(), tree.refetch()])
+              }
+            >
               重试读取
             </Button>
           </Notice>
-        ) : outline.isPending ? (
+        ) : outline.isPending ||
+          (outline.data?.confirmation && tree.isPending) ? (
           <p role="status">正在读取已确认的目录…</p>
         ) : !id ? (
           <Notice tone="info" icon={FileText} title="请先确认一级目录">
@@ -102,7 +114,8 @@ export function LocalSectionStep({
           </Notice>
         ) : (
           <>
-            {outline.data?.needsReview && (
+            {(outline.data?.needsReview ||
+              chapters.find((chapter) => chapter.id === id)?.needsReview) && (
               <Notice
                 tone="stale"
                 icon={TriangleAlert}
@@ -121,6 +134,7 @@ export function LocalSectionStep({
                 >
                   {chapters.map((chapter) => (
                     <option key={chapter.id} value={chapter.id}>
+                      {chapter.depth > 1 ? chapter.number + " " : ""}
                       {chapter.title}
                     </option>
                   ))}

@@ -1,6 +1,7 @@
 import { assertDocumentText } from "./document-text";
 
-type Style = "DraftTitle" | "Heading1" | "Normal" | "DraftNote";
+type Style =
+  "DraftTitle" | "Heading1" | "Heading2" | "Heading3" | "Normal" | "DraftNote";
 
 export function wordRun(value: string, properties = ""): string {
   assertDocumentText(value);

@@ -2,13 +2,16 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type {
+  OutlineSelectionState,
   SectionScoreEvidence,
   SectionWritingContext,
   ServicePeriodFact,
   TechnicalScores,
+  WritingOutlineNode,
 } from "@chengtou/contracts";
 import { readAnalysisFromDatabase } from "../../analysis-results";
 import { readOutlineSelectionFromDatabase } from "../../outline-confirmation";
+import { readWritingOutlineFromDatabase } from "../outline/writing-outline";
 import { readServicePeriodFromDatabase } from "../../project-facts";
 
 type Source = ServicePeriodFact["source"];
@@ -26,17 +29,19 @@ function citation({ fileId, generation, ordinal, row, label }: Source): Source {
 export function readSectionWritingContextFromDatabase(
   db: DatabaseSync,
   chapterId: string,
+  outline: OutlineSelectionState = readOutlineSelectionFromDatabase(db),
+  tree?: WritingOutlineNode[],
 ): SectionWritingContext {
   if (typeof chapterId !== "string" || !chapterId || chapterId.length > 512)
     throw new Error("章节编号无效。");
-  const outline = readOutlineSelectionFromDatabase(db);
   if (!outline.confirmation) return { status: "outline_required" };
   if (outline.needsReview) return { status: "outline_stale" };
   const { id, snapshot } = outline.confirmation;
-  const selected = snapshot.chapters.find(
-    (chapter) => chapter.id === chapterId,
+  const selected = (tree ?? readWritingOutlineFromDatabase(db, outline)).find(
+    (chapter) => chapter.id === chapterId && chapter.isLeaf,
   );
   if (!selected) return { status: "chapter_excluded" };
+  if (selected.needsReview) return { status: "outline_stale" };
   const chapter = { id: selected.id, title: selected.title };
 
   const period = readServicePeriodFromDatabase(db, outline);
@@ -63,7 +68,7 @@ export function readSectionWritingContextFromDatabase(
     if (
       status !== "mapped" ||
       decision?.kind !== "chapter" ||
-      decision.chapterId !== chapterId
+      decision.chapterId !== selected.rootId
     )
       continue;
     const score = byId.get(scoreId);
@@ -87,7 +92,14 @@ export function readSectionWritingContextFromDatabase(
     servicePeriodAnalysis: fact.analysisResultVersion,
   };
   const basisKey = createHash("sha256")
-    .update(JSON.stringify(["section-writing-context:v1", chapterId, versions]))
+    .update(
+      JSON.stringify([
+        "section-writing-context:v1",
+        chapterId,
+        versions,
+        ...(selected.nodeKey ? [selected.nodeKey] : []),
+      ]),
+    )
     .digest("hex");
   return {
     status: "ready",

@@ -1,3 +1,4 @@
+import { draftChapterPending } from "@chengtou/contracts";
 import { createHash } from "node:crypto";
 import {
   link,
@@ -131,13 +132,7 @@ export async function publishDraftExport(
       .prepare(
         "INSERT INTO draft_export_file (snapshot_id,sha256,published_at,pending_count) VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
       )
-      .run(
-        id,
-        sha,
-        now,
-        snapshot.chapters.filter((chapter) => chapter.status !== "ready")
-          .length,
-      );
+      .run(id, sha, now, snapshot.chapters.filter(draftChapterPending).length);
     if (inserted.changes)
       db.prepare("UPDATE project SET updated_at=?").run(now);
     db.exec("COMMIT");

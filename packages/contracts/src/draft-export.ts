@@ -1,18 +1,29 @@
 import type { SectionDraftCandidate } from "./section-draft";
 
-export type DraftExportChapter =
-  | {
-      id: string;
-      title: string;
-      status: "ready";
-      adoptedId: string;
-      bodyVersionId?: string;
-      paragraphs: string[];
-      contentHtml?: string;
-      source: SectionDraftCandidate["source"];
-      sourceLabels?: string[];
-    }
-  | { id: string; title: string; status: "missing" | "stale" };
+type DraftChapterHeading = {
+  id: string;
+  title: string;
+  number?: string;
+  depth?: 1 | 2 | 3;
+};
+
+export type DraftExportChapter = DraftChapterHeading &
+  (
+    | {
+        status: "ready";
+        adoptedId: string;
+        bodyVersionId?: string;
+        paragraphs: string[];
+        contentHtml?: string;
+        source: SectionDraftCandidate["source"];
+        sourceLabels?: string[];
+      }
+    | { status: "missing" | "stale" | "container" }
+  );
+
+export function draftChapterPending(chapter: DraftExportChapter) {
+  return chapter.status === "missing" || chapter.status === "stale";
+}
 
 export interface TechnicalDraftSnapshot {
   format: "technical-draft-v1";

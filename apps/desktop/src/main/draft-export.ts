@@ -7,6 +7,7 @@ import type {
   FrozenDraftExport,
   TechnicalDraftSnapshot,
 } from "@chengtou/contracts";
+import { readWritingOutlineFromDatabase } from "./modules/outline/writing-outline";
 import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
 import { readServicePeriodFromDatabase } from "./project-facts";
 import { readSectionDraftFromDatabase } from "./section-draft";
@@ -25,15 +26,25 @@ function preflight(db: DatabaseSync): DraftExportReview {
   const period = readServicePeriodFromDatabase(db, outline);
   if (!period.confirmation || period.needsReview)
     return { status: "fact_required" };
-  const chapters = outline.confirmation.snapshot.chapters.map(
-    ({ id, title }): DraftExportChapter => {
-      const section = readSectionDraftFromDatabase(db, id, outline, period);
-      if (!section.adopted) return { id, title, status: "missing" };
-      if (section.adoptedNeedsReview) return { id, title, status: "stale" };
+  const tree = readWritingOutlineFromDatabase(db, outline);
+  const hierarchical = tree.some(({ depth }) => depth > 1);
+  const chapters = tree.map(
+    ({ id, title, isLeaf, needsReview, depth, number }): DraftExportChapter => {
+      const heading = { id, title, ...(hierarchical && { depth, number }) };
+      if (!isLeaf) return { ...heading, status: "container" };
+      if (needsReview) return { ...heading, status: "stale" };
+      const section = readSectionDraftFromDatabase(
+        db,
+        id,
+        outline,
+        period,
+        tree,
+      );
+      if (!section.adopted) return { ...heading, status: "missing" };
+      if (section.adoptedNeedsReview) return { ...heading, status: "stale" };
       const { body, candidate } = section.adopted;
       return {
-        id,
-        title,
+        ...heading,
         status: "ready",
         adoptedId: section.adopted.id,
         ...(body.origin === "manual" ? { bodyVersionId: body.id } : {}),

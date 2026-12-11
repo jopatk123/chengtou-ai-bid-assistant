@@ -1,3 +1,4 @@
+import { draftChapterPending } from "@chengtou/contracts";
 import type { StepStatus } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileOutput, FolderOpen, TriangleAlert } from "lucide-react";
@@ -45,7 +46,7 @@ export function LocalDraftExportStep({
       : review?.status === "no_current_body"
         ? review.chapters
         : [];
-  const pending = chapters.filter(({ status }) => status !== "ready").length;
+  const pending = chapters.filter(draftChapterPending).length;
   const verifiedCurrent =
     !!latest?.isCurrent && latest.fileStatus === "verified";
 
@@ -91,13 +92,26 @@ export function LocalDraftExportStep({
                     key={chapter.id}
                     className="flex items-center justify-between gap-2 p-3"
                   >
-                    <span>{chapter.title}</span>
-                    <Badge tone={chapter.status === "ready" ? "done" : "stale"}>
+                    <span>
+                      {chapter.number ? chapter.number + " " : ""}
+                      {chapter.title}
+                    </span>
+                    <Badge
+                      tone={
+                        chapter.status === "ready"
+                          ? "done"
+                          : chapter.status === "container"
+                            ? "neutral"
+                            : "stale"
+                      }
+                    >
                       {chapter.status === "ready"
                         ? "正文已采用"
-                        : chapter.status === "stale"
-                          ? "待复核 · 保留占位"
-                          : "待填写 · 保留占位"}
+                        : chapter.status === "container"
+                          ? "包含子章节"
+                          : chapter.status === "stale"
+                            ? "待复核 · 保留占位"
+                            : "待填写 · 保留占位"}
                     </Badge>
                   </li>
                 ))}

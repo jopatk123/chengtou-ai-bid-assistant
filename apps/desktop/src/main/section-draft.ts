@@ -9,12 +9,14 @@ import type {
   SectionDraftCandidate,
   SectionDraftReview,
   SectionDraftState,
+  WritingOutlineNode,
 } from "@chengtou/contracts";
 import {
   sectionPreviewBlocks,
   sectionPreviewParagraphs,
 } from "./infra/content/section-html-blocks";
 import { readSectionGenerationInputFromDatabase } from "./modules/writing/section-generation-input";
+import { readWritingOutlineFromDatabase } from "./modules/outline/writing-outline";
 import { convertModelSectionMarkdown } from "./modules/writing/model-section-markdown";
 import { latestModelCandidate } from "./modules/writing/section-model-runs";
 import { assertDocumentText } from "./document-text";
@@ -28,13 +30,15 @@ function reviewSection(
   chapterId: string,
   outline = readOutlineSelectionFromDatabase(db),
   currentPeriod?: ReturnType<typeof readServicePeriodFromDatabase>,
+  tree?: WritingOutlineNode[],
 ) {
   if (!outline.confirmation || outline.needsReview)
     return { status: "outline_required" } as const;
-  const chapter = outline.confirmation.snapshot.chapters.find(
-    ({ id }) => id === chapterId,
+  const chapter = (tree ?? readWritingOutlineFromDatabase(db, outline)).find(
+    (entry) => entry.id === chapterId && entry.isLeaf,
   );
   if (!chapter) return { status: "chapter_excluded" } as const;
+  if (chapter.needsReview) return { status: "outline_required" } as const;
   const period = currentPeriod ?? readServicePeriodFromDatabase(db, outline);
   if (!period.confirmation || period.needsReview)
     return { status: "fact_required" } as const;
@@ -45,6 +49,7 @@ function reviewSection(
         outline.confirmation.id,
         period.confirmation.id,
         chapterId,
+        ...(chapter.nodeKey ? [chapter.nodeKey] : []),
       ]),
     )
     .digest("hex");
@@ -151,12 +156,19 @@ function adoptionIsCurrent(
   db: DatabaseSync,
   adoption: NonNullable<ReturnType<typeof latestAdoption>>,
   localBasis?: string,
+  outline?: ReturnType<typeof readOutlineSelectionFromDatabase>,
+  tree?: WritingOutlineNode[],
 ): boolean {
   const { candidate } = adoption.adopted;
   if (candidate.origin !== "text_model")
     return adoption.basisKey === localBasis;
   if (!localBasis) return false;
-  const input = readSectionGenerationInputFromDatabase(db, candidate.chapterId);
+  const input = readSectionGenerationInputFromDatabase(
+    db,
+    candidate.chapterId,
+    outline,
+    tree,
+  );
   return input.status === "ready" && input.inputKey === candidate.inputKey;
 }
 
@@ -175,9 +187,10 @@ export function readSectionDraftFromDatabase(
   chapterId: string,
   outline?: ReturnType<typeof readOutlineSelectionFromDatabase>,
   period?: ReturnType<typeof readServicePeriodFromDatabase>,
+  tree?: WritingOutlineNode[],
 ): SectionDraftState {
   checkChapterId(chapterId);
-  const current = reviewSection(db, chapterId, outline, period);
+  const current = reviewSection(db, chapterId, outline, period, tree);
   const review: SectionDraftReview =
     current.status === "ready"
       ? {
@@ -197,7 +210,7 @@ export function readSectionDraftFromDatabase(
     adopted: adopted?.adopted ?? null,
     candidateNeedsReview: candidate !== null && candidate.basisKey !== key,
     adoptedNeedsReview:
-      adopted !== null && !adoptionIsCurrent(db, adopted, key),
+      adopted !== null && !adoptionIsCurrent(db, adopted, key, outline, tree),
   };
 }
 
@@ -391,8 +404,9 @@ export function readWritingProgress(
   period: ReturnType<typeof readServicePeriodFromDatabase>,
 ): "not_started" | "in_progress" | "stale" {
   if (!outline.confirmation) return "not_started";
+  const tree = readWritingOutlineFromDatabase(db, outline);
   const chapters = JSON.stringify(
-    outline.confirmation.snapshot.chapters.map(({ id }) => id),
+    tree.filter(({ isLeaf }) => isLeaf).map(({ id }) => id),
   );
   const rows = db
     .prepare(
@@ -404,12 +418,23 @@ export function readWritingProgress(
   if (outline.needsReview || period.needsReview) return "stale";
   for (const row of rows) {
     const chapterId = String(row.chapter_id);
-    const local = readSectionDraftFromDatabase(db, chapterId, outline, period);
+    const local = readSectionDraftFromDatabase(
+      db,
+      chapterId,
+      outline,
+      period,
+      tree,
+    );
     if (local.adoptedNeedsReview) return "stale";
     if (local.candidate && !local.candidateNeedsReview) continue;
     const model = latestModelCandidate(db, chapterId);
     if (!model) return "stale";
-    const input = readSectionGenerationInputFromDatabase(db, chapterId);
+    const input = readSectionGenerationInputFromDatabase(
+      db,
+      chapterId,
+      outline,
+      tree,
+    );
     if (input.status !== "ready" || input.inputKey !== model.inputKey)
       return "stale";
   }

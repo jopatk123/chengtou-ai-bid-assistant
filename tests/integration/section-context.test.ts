@@ -1097,6 +1097,66 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     expect(movedLeaf?.nodeKey).toBe(firstLeaf?.nodeKey);
     expect(movedLeaf?.number).not.toBe(firstLeaf?.number);
 
+    const childContext = read(leafId);
+    expect(childContext).toMatchObject({
+      status: "ready",
+      scores: revisedA.scores,
+    });
+    expect(read(a.id)).toMatchObject({ status: "chapter_excluded" });
+    const childDraft = readSectionDraft(folder, leafId);
+    if (childDraft.review.status !== "ready")
+      throw new Error("三级写作小节应可起草");
+    const childCandidate = generateSectionCandidate(
+      folder,
+      leafId,
+      childDraft.review.basisKey,
+    );
+    adoptSectionCandidate(folder, leafId, childCandidate.id);
+    const treeReview = previewDraftExport(folder);
+    if (treeReview.status !== "ready") throw new Error("三级正文应可导出");
+    expect(treeReview.snapshot.chapters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: a.id, status: "container", depth: 1 }),
+        expect.objectContaining({
+          id: leafId,
+          status: "ready",
+          depth: 3,
+          number: movedLeaf?.number,
+        }),
+      ]),
+    );
+    const treeSnapshot = freezeDraftExport(folder, treeReview.reviewKey);
+    expect(
+      await extractBlocks(
+        await renderFrozenDraftExport(folder, treeSnapshot.id),
+      ),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "heading",
+          level: 3,
+          text: expect.stringContaining("现场巡检"),
+        }),
+      ]),
+    );
+    const siblingId = firstSub.nodes[0].id;
+    const sibling = read(siblingId);
+    const latestSub = readSuboutline(folder, a.id).saved;
+    if (!latestSub) throw new Error("目录历史不可用");
+    const renamed = confirmSuboutline(folder, a.id, {
+      ...subRequest,
+      expectedSnapshotId: latestSub.id,
+      nodes: latestSub.nodes.map((node) => ({
+        ...node,
+        children: node.children.map((child) =>
+          child.id === leafId ? { ...child, title: "现场巡检与复核" } : child,
+        ),
+      })),
+    });
+    expect(renamed.status).toBe("saved");
+    expect(read(siblingId)).toEqual(sibling);
+    expect(readSectionDraft(folder, leafId).adoptedNeedsReview).toBe(true);
+
     runAnalysis(folder, "techRequirements", scopeVersion, () => ({
       ...scoreResult,
       items: scoreResult.items.slice(0, 1),
