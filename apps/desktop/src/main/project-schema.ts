@@ -2,10 +2,13 @@ import type { SourceBlock } from "@chengtou/contracts";
 import { headingCandidates, recordScopeCandidates } from "./bid-scopes";
 import type { DatabaseSync } from "node:sqlite";
 
-export const PROJECT_SCHEMA_VERSION = 26;
+export const PROJECT_SCHEMA_VERSION = 27;
 
 /** 批量写作表从该版本起存在，旧项目库没有这两张表。 */
 export const SECTION_BATCH_SCHEMA_VERSION = 26;
+
+/** 任务列表清理标记从该版本起存在，旧项目库没有这一列。 */
+export const TASK_DISMISS_SCHEMA_VERSION = 27;
 
 export function migrateProject(db: DatabaseSync) {
   db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
@@ -360,6 +363,15 @@ export function migrateProject(db: DatabaseSync) {
         PRIMARY KEY (batch_id, position),
         UNIQUE (batch_id, chapter_id)
       );
+      PRAGMA user_version=${SECTION_BATCH_SCHEMA_VERSION};`);
+    }
+    if (
+      typeof version === "number" &&
+      version >= 1 &&
+      version < TASK_DISMISS_SCHEMA_VERSION
+    ) {
+      db.exec(`ALTER TABLE section_model_run ADD COLUMN dismissed_at TEXT;
+      ALTER TABLE section_batch ADD COLUMN dismissed_at TEXT;
       PRAGMA user_version=${PROJECT_SCHEMA_VERSION};`);
     } else if (version !== PROJECT_SCHEMA_VERSION) {
       throw new Error("项目数据库版本不受支持");

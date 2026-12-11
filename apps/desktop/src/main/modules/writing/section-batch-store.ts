@@ -8,6 +8,7 @@ import type {
   SectionModelRunFailure,
 } from "@chengtou/contracts";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
+import { hasColumn } from "../../infra/db/table-columns";
 
 type Row = Record<string, SQLOutputValue>;
 
@@ -170,6 +171,7 @@ export function readBatch(
 
 /** Active batches plus the most recent finished ones, without their items. */
 export function listBatchSummaries(db: DatabaseSync): BatchSummary[] {
+  const dismissed = hasColumn(db, "section_batch", "dismissed_at");
   return db
     .prepare(
       `WITH visible AS (
@@ -177,6 +179,7 @@ export function listBatchSummaries(db: DatabaseSync): BatchSummary[] {
        UNION SELECT sequence FROM (SELECT sequence FROM section_batch WHERE status NOT IN ('running','paused') ORDER BY sequence DESC LIMIT 20)
      )
      SELECT b.id,b.status,b.concurrency,b.model,b.created_at,b.updated_at,
+            ${dismissed ? "b.dismissed_at," : ""}
             count(i.chapter_id) AS total,
             coalesce(sum(i.status NOT IN ('queued','running')),0) AS finished,
             coalesce(sum(i.attempts),0) AS attempts
@@ -195,7 +198,23 @@ export function listBatchSummaries(db: DatabaseSync): BatchSummary[] {
       total: Number(row.total),
       finished: Number(row.finished),
       attempts: Number(row.attempts),
+      ...(typeof row.dismissed_at === "string" && {
+        dismissedAt: row.dismissed_at,
+      }),
     }));
+}
+
+/** 把全部小节都已成功的批次从任务列表清理掉；记录本身保留。 */
+export function dismissFinishedBatches(db: DatabaseSync, at: string): number {
+  return Number(
+    db
+      .prepare(
+        `UPDATE section_batch SET dismissed_at=?
+         WHERE status='completed' AND dismissed_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM section_batch_item i WHERE i.batch_id=section_batch.id AND i.status<>'completed')`,
+      )
+      .run(at).changes,
+  );
 }
 
 export function readBatchItem(

@@ -1,229 +1,25 @@
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test, vi } from "vitest";
-import type { SectionBatchState } from "@chengtou/contracts";
-import {
-  confirmAnalysis,
-  runAnalysis,
-} from "../../apps/desktop/src/main/analysis-results";
-import {
-  confirmScope,
-  projectScopes,
-} from "../../apps/desktop/src/main/bid-scopes";
-import { runDelivery } from "../../apps/desktop/src/main/delivery";
 import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
-import { TextModelSettingsStore } from "../../apps/desktop/src/main/infra/config/text-model-settings";
 import { SectionBatchRunner } from "../../apps/desktop/src/main/modules/writing/section-batch-runner";
 import { SectionModelRunner } from "../../apps/desktop/src/main/modules/writing/section-model-runner";
 import {
   readSectionWritingPlan,
   saveSectionWritingPlan,
 } from "../../apps/desktop/src/main/modules/writing/section-plan";
-import { outlineCandidates } from "../../apps/desktop/src/main/outline-candidates";
-import {
-  confirmOutlineSelection,
-  readOutlineSelection,
-} from "../../apps/desktop/src/main/outline-confirmation";
-import { saveOutlineDraft } from "../../apps/desktop/src/main/outline-draft";
-import {
-  readOutlineScoreMappings,
-  saveOutlineScoreMapping,
-} from "../../apps/desktop/src/main/outline-score-mapping";
-import {
-  confirmServicePeriod,
-  readServicePeriod,
-} from "../../apps/desktop/src/main/project-facts";
-import { runProjectInfo } from "../../apps/desktop/src/main/project-info";
-import { runProjectOverview } from "../../apps/desktop/src/main/project-overview";
-import { importDocx } from "../../apps/desktop/src/main/project-sources";
-import { ProjectStore } from "../../apps/desktop/src/main/projects";
-import { runPurchaser } from "../../apps/desktop/src/main/purchaser";
-import { runResponseRequirements } from "../../apps/desktop/src/main/response-requirements";
 import { readSectionDraft } from "../../apps/desktop/src/main/section-draft";
-import { convertDocx } from "../../apps/desktop/src/main/source-conversion";
 import {
-  extractTechnicalScores,
-  technicalScores,
-} from "../../apps/desktop/src/main/technical-scores";
-import {
-  confirmRange,
-  previewRange,
-} from "../../apps/desktop/src/main/working-range";
-
-type Completion = Awaited<ReturnType<typeof completeText>>;
-
-function reply(body: string): Completion {
-  return {
-    ok: true,
-    content: JSON.stringify({
-      format: "markdown",
-      body,
-      citationIds: ["source-1"],
-    }),
-    elapsedMs: 12,
-    usage: { inputTokens: 20, outputTokens: 30 },
-  };
-}
-
-function deferred() {
-  let resolve!: (value: Completion) => void;
-  const promise = new Promise<Completion>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
-
-async function prepareProject() {
-  const root = mkdtempSync(join(tmpdir(), "section-batch-"));
-  const store = new ProjectStore(root);
-  const { id } = store.create("批量写作测试");
-  const folder = store.projectFolder(id);
-  const { sourceId } = await importDocx(
-    folder,
-    resolve("resources/fixtures/lot-scores.docx"),
-  );
-  await convertDocx(folder, sourceId);
-  const scope = projectScopes(folder);
-  confirmScope(folder, scope.revision, scope.candidates[1].id);
-  const scopeVersion = confirmRange(folder, previewRange(folder).token);
-  for (const run of [
-    runProjectInfo,
-    runProjectOverview,
-    runPurchaser,
-    runDelivery,
-    runResponseRequirements,
-  ])
-    run(folder, scopeVersion);
-
-  runAnalysis(folder, "techRequirements", scopeVersion, (copy) => {
-    const scores = extractTechnicalScores(copy);
-    const base = scores.items[0];
-    return {
-      ...scores,
-      items: [
-        {
-          ...base,
-          id: "inspection",
-          name: "巡检评分",
-          points: 11,
-          criterion: "按巡检记录核对",
-        },
-        {
-          ...base,
-          id: "repair",
-          name: "修复评分",
-          points: 13,
-          criterion: "按修复工序验收",
-        },
-        {
-          ...base,
-          id: "not-applicable",
-          name: "测试排除标记",
-          criterion: "此项不应用于正文",
-        },
-      ],
-    };
-  });
-  confirmAnalysis(folder, {
-    scopeVersion,
-    versions: {
-      projectInfo: 1,
-      projectOverview: 1,
-      partAInfo: 1,
-      techRequirements: 1,
-      deliveryAndServiceRequirements: 1,
-      responseFileRequirements: 1,
-    },
-  });
-  const { confirmedAt, analysisRevision } = technicalScores(folder);
-  const [a, b] = outlineCandidates(folder, scopeVersion, confirmedAt!);
-  saveOutlineDraft(folder, {
-    scopeVersion,
-    analysisConfirmedAt: confirmedAt!,
-    analysisRevision: analysisRevision!,
-    expectedVersion: 0,
-    candidateIds: [a.id, b.id],
-  });
-  const { basisKey } = readOutlineScoreMappings(folder)!;
-  for (const [scoreId, chapterId] of [
-    ["inspection", a.id],
-    ["repair", b.id],
-  ]) {
-    saveOutlineScoreMapping(folder, {
-      basisKey,
-      scoreId,
-      decision: { kind: "chapter", chapterId },
-    });
-  }
-  saveOutlineScoreMapping(folder, {
-    basisKey,
-    scoreId: "not-applicable",
-    decision: { kind: "not_applicable", reason: "样本仅验证适用项" },
-  });
-  confirmOutlineSelection(
-    folder,
-    readOutlineSelection(folder).review!.reviewKey,
-  );
-  const period = readServicePeriod(folder).review;
-  if (period.status !== "ready") throw new Error("样本服务期限应可确认");
-  confirmServicePeriod(folder, period.reviewKey);
-
-  const plans = new Map<string, { id: string; basisKey: string }>();
-  for (const chapterId of [a.id, b.id]) {
-    const state = readSectionWritingPlan(folder, chapterId);
-    if (state.review.status !== "ready") throw new Error("样本计划应可起草");
-    const saved = saveSectionWritingPlan(folder, chapterId, {
-      basisKey: state.review.basisKey,
-      expectedPlanId: null,
-      plan: state.review.suggestion,
-    });
-    plans.set(chapterId, { id: saved.id, basisKey: state.review.basisKey });
-  }
-
-  const config = new TextModelSettingsStore(join(root, "test-config"));
-  const empty = config.read();
-  if (empty.status !== "empty") throw new Error("配置应从空值开始");
-  const savedConfig = config.save({
-    expectedRevision: empty.revision,
-    model: {
-      baseUrl: "https://model.invalid/v1",
-      model: "test-model",
-      jsonMode: true,
-      timeoutMs: 1000,
-    },
-    apiKey: "development-key",
-  });
-  if (savedConfig.status !== "saved") throw new Error("测试配置保存失败");
-
-  return {
-    root,
-    folder,
-    id,
-    chapters: [a.id, b.id],
-    plans,
-    config,
-    settingsRevision: savedConfig.settings.revision,
-    cleanup: () => rmSync(root, { recursive: true, force: true }),
-  };
-}
-
-async function until(
-  read: () => SectionBatchState | null,
-  done: (state: SectionBatchState) => boolean,
-) {
-  for (let attempt = 0; attempt < 200; attempt++) {
-    const state = read();
-    if (state && done(state)) return state;
-    await new Promise((done) => setTimeout(done, 5));
-  }
-  throw new Error("批量未在预期时间内结束");
-}
+  deferred,
+  prepareWritingProject,
+  reply,
+  until,
+  type Completion,
+} from "./support/writing-project";
 
 test("预览列出可发送小节，核对版本后按顺序生成且不自动采用", async () => {
-  const project = await prepareProject();
+  const project = await prepareWritingProject();
   try {
     const send = vi
       .fn<typeof completeText>()
@@ -328,7 +124,7 @@ test("预览列出可发送小节，核对版本后按顺序生成且不自动�
 });
 
 test("并发上限、暂停、继续和取消只影响未完成的小节", async () => {
-  const project = await prepareProject();
+  const project = await prepareWritingProject();
   try {
     const first = deferred();
     const send = vi
@@ -436,7 +232,7 @@ test("并发上限、暂停、继续和取消只影响未完成的小节", async
 });
 
 test("失败小节可单独重试，材料或模型配置变化时拒绝重发", async () => {
-  const project = await prepareProject();
+  const project = await prepareWritingProject();
   try {
     const send = vi
       .fn<typeof completeText>()
@@ -511,7 +307,7 @@ test("失败小节可单独重试，材料或模型配置变化时拒绝重发",
 });
 
 test("生成途中依据变化时，未开始的小节不再发送", async () => {
-  const project = await prepareProject();
+  const project = await prepareWritingProject();
   try {
     const first = deferred();
     const send = vi
@@ -567,7 +363,7 @@ test("生成途中依据变化时，未开始的小节不再发送", async () =>
 });
 
 test("任务中心列出批量摘要，上一进程遗留的运行中批量由列表标记为中断", async () => {
-  const project = await prepareProject();
+  const project = await prepareWritingProject();
   try {
     const pending = deferred();
     const send = vi
@@ -634,7 +430,7 @@ test("任务中心列出批量摘要，上一进程遗留的运行中批量由�
 });
 
 test("未迁移到批量表的项目不列出批量任务", async () => {
-  const project = await prepareProject();
+  const project = await prepareWritingProject();
   try {
     const db = new DatabaseSync(join(project.folder, "project.db"));
     try {
@@ -656,7 +452,7 @@ test("未迁移到批量表的项目不列出批量任务", async () => {
 });
 
 test("重启后未完成的批量标记为中断，可继续排队的小节", async () => {
-  const project = await prepareProject();
+  const project = await prepareWritingProject();
   try {
     const pending = deferred();
     const send = vi

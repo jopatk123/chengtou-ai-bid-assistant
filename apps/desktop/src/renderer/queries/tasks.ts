@@ -1,5 +1,5 @@
 import type { SectionBatchTask, SectionModelTask } from "@chengtou/contracts";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { dataSource } from "./dataSource";
 import type { TaskItem } from "./viewModels";
 
@@ -37,5 +37,18 @@ export function useTaskCenter() {
         ? 1000
         : false;
     },
+  });
+}
+
+/** 清理任务列表里已成功的记录；记录本身保留，章节和导出件仍可追溯。 */
+export function useDismissFinishedTasks() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => window.projects.dismissFinishedTasks(),
+    onSettled: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: ["tasks"] }),
+        client.invalidateQueries({ queryKey: ["workbench"] }),
+      ]),
   });
 }

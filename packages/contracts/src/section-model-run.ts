@@ -75,4 +75,6 @@ export interface SectionModelTask extends SectionModelRunSummary {
   chapterTitle: string;
   projectId: string;
   projectName: string;
+  /** 记录已从任务列表清理；原记录保留，供章节追溯。 */
+  dismissedAt?: string;
 }

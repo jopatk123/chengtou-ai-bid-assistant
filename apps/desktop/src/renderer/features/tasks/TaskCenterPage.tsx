@@ -1,10 +1,11 @@
 import { Eraser, FileDown, ListChecks } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "../../components/Button";
+import { Dialog } from "../../components/Dialog";
 import { EmptyState } from "../../components/EmptyState";
 import { SearchInput } from "../../components/Input";
 import { Segmented } from "../../components/Tabs";
-import { useTaskCenter } from "../../queries/tasks";
+import { useDismissFinishedTasks, useTaskCenter } from "../../queries/tasks";
 import type { TaskStatus } from "../../queries/viewModels";
 import { notYet, TASK_STATUS_META } from "../shared/labels";
 import { PageHeader } from "../shared/PageHeader";
@@ -25,9 +26,11 @@ const FILTERS: Filter[] = [
 
 export function TaskCenterPage() {
   const { data: tasks = [], isPending, isError, refetch } = useTaskCenter();
+  const dismiss = useDismissFinishedTasks();
   const [filter, setFilter] = useState<Filter>("all");
   const [keyword, setKeyword] = useState("");
   const [selectedId, setSelectedId] = useState<string>();
+  const [confirming, setConfirming] = useState(false);
 
   const visible = useMemo(() => {
     const text = keyword.trim();
@@ -53,12 +56,28 @@ export function TaskCenterPage() {
             <Button icon={FileDown} unavailable={notYet("M1-09-05")}>
               导出日志
             </Button>
-            <Button icon={Eraser} unavailable={notYet("M1-09-05")}>
+            <Button
+              icon={Eraser}
+              disabled={dismiss.isPending}
+              onClick={() => setConfirming(true)}
+            >
               清理已完成记录
             </Button>
           </>
         }
       />
+      {dismiss.data && (
+        <p role="status" className="px-5 text-sm text-fg-muted">
+          {`已清理 ${dismiss.data.dismissed} 条成功记录。`}
+          {dismiss.data.skipped > 0 &&
+            `另有 ${dismiss.data.skipped} 个项目未能清理。`}
+        </p>
+      )}
+      {dismiss.isError && (
+        <p role="alert" className="px-5 text-sm text-failed-fg">
+          清理未完成，请重试。
+        </p>
+      )}
       {isError ? (
         <div className="flex flex-1 items-center justify-center">
           <EmptyState
@@ -104,6 +123,32 @@ export function TaskCenterPage() {
           {selected && <TaskDetail task={selected} />}
         </div>
       )}
+      <Dialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="清理已完成的记录"
+        description="只清理全部成功的单节请求和批量记录，失败、中断和进行中的记录保留。"
+        footer={
+          <>
+            <Button onClick={() => setConfirming(false)}>返回</Button>
+            <Button
+              variant="primary"
+              disabled={dismiss.isPending}
+              onClick={() => {
+                setConfirming(false);
+                dismiss.mutate();
+              }}
+            >
+              清理
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-fg-muted">
+          清理后这些记录不再出现在任务列表。记录本身不删除，章节和导出件仍可追溯，AI
+          调用记录照常保留。
+        </p>
+      </Dialog>
     </div>
   );
 }

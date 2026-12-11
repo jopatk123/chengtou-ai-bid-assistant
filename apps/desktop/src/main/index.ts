@@ -4,11 +4,13 @@ import {
 } from "./modules/outline/suboutline";
 import { readWritingOutline } from "./modules/outline/writing-outline";
 import { SectionBatchRunner } from "./modules/writing/section-batch-runner";
+import { dismissFinishedTasks } from "./modules/writing/dismiss-finished-tasks";
 import { SectionModelRunner } from "./modules/writing/section-model-runner";
 import { TextModelSettingsStore } from "./infra/config/text-model-settings";
 import type {
   AdoptModelSectionRequest,
   ConfirmSuboutlineRequest,
+  DismissFinishedTasksResult,
   GenerateSectionModelRequest,
   SaveTextModelSettings,
   StartSectionBatchRequest,
@@ -275,6 +277,22 @@ app.whenReady().then(async () => {
       })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   });
+  ipcMain.handle(
+    "writing.dismissFinishedTasks",
+    (): DismissFinishedTasksResult => {
+      let dismissed = 0;
+      let skipped = 0;
+      for (const id of projects.listProjectIds()) {
+        try {
+          dismissed += dismissFinishedTasks(projects.projectFolder(id));
+        } catch (error) {
+          skipped += 1;
+          console.warn("无法清理项目的任务记录", id, error);
+        }
+      }
+      return { dismissed, skipped };
+    },
+  );
   ipcMain.handle(
     "writing.readOfflineRehearsal",
     (_, id: string, chapterId: string) =>

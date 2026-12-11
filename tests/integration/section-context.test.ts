@@ -13,6 +13,7 @@ import { randomUUID } from "node:crypto";
 import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
 import { TextModelSettingsStore } from "../../apps/desktop/src/main/infra/config/text-model-settings";
 import { SectionModelRunner } from "../../apps/desktop/src/main/modules/writing/section-model-runner";
+import { PROJECT_SCHEMA_VERSION } from "../../apps/desktop/src/main/project-schema";
 import {
   finishModelRun,
   type ModelRunFinish,
@@ -727,7 +728,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     });
     try {
       expect(history.prepare("PRAGMA user_version").get()).toMatchObject({
-        user_version: 26,
+        user_version: PROJECT_SCHEMA_VERSION,
       });
       const versions = history
         .prepare(

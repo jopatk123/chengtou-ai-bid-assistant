@@ -6,6 +6,7 @@ import type {
   SectionModelTask,
 } from "@chengtou/contracts";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
+import { hasColumn } from "../../infra/db/table-columns";
 
 type Row = Record<string, SQLOutputValue>;
 export type ModelCandidateBody = Pick<
@@ -82,13 +83,14 @@ export function listModelRuns(
   db: DatabaseSync,
   project: { id: string; name: string },
 ): SectionModelTask[] {
+  const dismissed = hasColumn(db, "section_model_run", "dismissed_at");
   const rows = db
     .prepare(
       `WITH visible AS (
        SELECT sequence FROM section_model_run WHERE status='running'
        UNION SELECT sequence FROM (SELECT sequence FROM section_model_run WHERE status<>'running' ORDER BY sequence DESC LIMIT 100)
      ), recent AS (
-       SELECT ${summaryColumns},chapter_id,sequence,
+       SELECT ${summaryColumns}${dismissed ? ",dismissed_at" : ""},chapter_id,sequence,
               CASE WHEN json_valid(request_json) THEN json_extract(request_json,'$.messages[1].content') END AS material
        FROM section_model_run WHERE sequence IN (SELECT sequence FROM visible)
      )
@@ -105,7 +107,21 @@ export function listModelRuns(
       typeof row.chapter_title === "string"
         ? row.chapter_title
         : "技术写作小节",
+    ...(typeof row.dismissed_at === "string" && {
+      dismissedAt: row.dismissed_at,
+    }),
   }));
+}
+
+/** 把已成功的请求从任务列表清理掉；记录本身保留，章节仍可追溯。 */
+export function dismissFinishedModelRuns(db: DatabaseSync, at: string): number {
+  return Number(
+    db
+      .prepare(
+        "UPDATE section_model_run SET dismissed_at=? WHERE status='completed' AND dismissed_at IS NULL",
+      )
+      .run(at).changes,
+  );
 }
 
 export function latestModelCandidate(db: DatabaseSync, chapterId: string) {

@@ -1,0 +1,220 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import type { SectionBatchState } from "@chengtou/contracts";
+import {
+  confirmAnalysis,
+  runAnalysis,
+} from "../../../apps/desktop/src/main/analysis-results";
+import {
+  confirmScope,
+  projectScopes,
+} from "../../../apps/desktop/src/main/bid-scopes";
+import { runDelivery } from "../../../apps/desktop/src/main/delivery";
+import type { completeText } from "../../../apps/desktop/src/main/infra/ai/chat-completions";
+import { TextModelSettingsStore } from "../../../apps/desktop/src/main/infra/config/text-model-settings";
+import {
+  readSectionWritingPlan,
+  saveSectionWritingPlan,
+} from "../../../apps/desktop/src/main/modules/writing/section-plan";
+import { outlineCandidates } from "../../../apps/desktop/src/main/outline-candidates";
+import {
+  confirmOutlineSelection,
+  readOutlineSelection,
+} from "../../../apps/desktop/src/main/outline-confirmation";
+import { saveOutlineDraft } from "../../../apps/desktop/src/main/outline-draft";
+import {
+  readOutlineScoreMappings,
+  saveOutlineScoreMapping,
+} from "../../../apps/desktop/src/main/outline-score-mapping";
+import {
+  confirmServicePeriod,
+  readServicePeriod,
+} from "../../../apps/desktop/src/main/project-facts";
+import { runProjectInfo } from "../../../apps/desktop/src/main/project-info";
+import { runProjectOverview } from "../../../apps/desktop/src/main/project-overview";
+import { importDocx } from "../../../apps/desktop/src/main/project-sources";
+import { ProjectStore } from "../../../apps/desktop/src/main/projects";
+import { runPurchaser } from "../../../apps/desktop/src/main/purchaser";
+import { runResponseRequirements } from "../../../apps/desktop/src/main/response-requirements";
+import { convertDocx } from "../../../apps/desktop/src/main/source-conversion";
+import {
+  extractTechnicalScores,
+  technicalScores,
+} from "../../../apps/desktop/src/main/technical-scores";
+import {
+  confirmRange,
+  previewRange,
+} from "../../../apps/desktop/src/main/working-range";
+
+export type Completion = Awaited<ReturnType<typeof completeText>>;
+
+/** 一次成功的模型回复，正文内容由调用方给出。 */
+export function reply(body: string): Completion {
+  return {
+    ok: true,
+    content: JSON.stringify({
+      format: "markdown",
+      body,
+      citationIds: ["source-1"],
+    }),
+    elapsedMs: 12,
+    usage: { inputTokens: 20, outputTokens: 30 },
+  };
+}
+
+/** 手动决定一次模型回复何时返回，用于控制批量节奏。 */
+export function deferred() {
+  let resolve!: (value: Completion) => void;
+  const promise = new Promise<Completion>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+export async function until(
+  read: () => SectionBatchState | null,
+  done: (state: SectionBatchState) => boolean,
+) {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const state = read();
+    if (state && done(state)) return state;
+    await new Promise((done) => setTimeout(done, 5));
+  }
+  throw new Error("批量未在预期时间内结束");
+}
+
+/** 建一个已确认范围、解析、目录、事实和两节写作计划的样本项目。 */
+export async function prepareWritingProject() {
+  const root = mkdtempSync(join(tmpdir(), "writing-project-"));
+  const store = new ProjectStore(root);
+  const { id } = store.create("批量写作测试");
+  const folder = store.projectFolder(id);
+  const { sourceId } = await importDocx(
+    folder,
+    resolve("resources/fixtures/lot-scores.docx"),
+  );
+  await convertDocx(folder, sourceId);
+  const scope = projectScopes(folder);
+  confirmScope(folder, scope.revision, scope.candidates[1].id);
+  const scopeVersion = confirmRange(folder, previewRange(folder).token);
+  for (const run of [
+    runProjectInfo,
+    runProjectOverview,
+    runPurchaser,
+    runDelivery,
+    runResponseRequirements,
+  ])
+    run(folder, scopeVersion);
+
+  runAnalysis(folder, "techRequirements", scopeVersion, (copy) => {
+    const scores = extractTechnicalScores(copy);
+    const base = scores.items[0];
+    return {
+      ...scores,
+      items: [
+        {
+          ...base,
+          id: "inspection",
+          name: "巡检评分",
+          points: 11,
+          criterion: "按巡检记录核对",
+        },
+        {
+          ...base,
+          id: "repair",
+          name: "修复评分",
+          points: 13,
+          criterion: "按修复工序验收",
+        },
+        {
+          ...base,
+          id: "not-applicable",
+          name: "测试排除标记",
+          criterion: "此项不应用于正文",
+        },
+      ],
+    };
+  });
+  confirmAnalysis(folder, {
+    scopeVersion,
+    versions: {
+      projectInfo: 1,
+      projectOverview: 1,
+      partAInfo: 1,
+      techRequirements: 1,
+      deliveryAndServiceRequirements: 1,
+      responseFileRequirements: 1,
+    },
+  });
+  const { confirmedAt, analysisRevision } = technicalScores(folder);
+  const [a, b] = outlineCandidates(folder, scopeVersion, confirmedAt!);
+  saveOutlineDraft(folder, {
+    scopeVersion,
+    analysisConfirmedAt: confirmedAt!,
+    analysisRevision: analysisRevision!,
+    expectedVersion: 0,
+    candidateIds: [a.id, b.id],
+  });
+  const { basisKey } = readOutlineScoreMappings(folder)!;
+  for (const [scoreId, chapterId] of [
+    ["inspection", a.id],
+    ["repair", b.id],
+  ]) {
+    saveOutlineScoreMapping(folder, {
+      basisKey,
+      scoreId,
+      decision: { kind: "chapter", chapterId },
+    });
+  }
+  saveOutlineScoreMapping(folder, {
+    basisKey,
+    scoreId: "not-applicable",
+    decision: { kind: "not_applicable", reason: "样本仅验证适用项" },
+  });
+  confirmOutlineSelection(
+    folder,
+    readOutlineSelection(folder).review!.reviewKey,
+  );
+  const period = readServicePeriod(folder).review;
+  if (period.status !== "ready") throw new Error("样本服务期限应可确认");
+  confirmServicePeriod(folder, period.reviewKey);
+
+  const plans = new Map<string, { id: string; basisKey: string }>();
+  for (const chapterId of [a.id, b.id]) {
+    const state = readSectionWritingPlan(folder, chapterId);
+    if (state.review.status !== "ready") throw new Error("样本计划应可起草");
+    const saved = saveSectionWritingPlan(folder, chapterId, {
+      basisKey: state.review.basisKey,
+      expectedPlanId: null,
+      plan: state.review.suggestion,
+    });
+    plans.set(chapterId, { id: saved.id, basisKey: state.review.basisKey });
+  }
+
+  const config = new TextModelSettingsStore(join(root, "test-config"));
+  const empty = config.read();
+  if (empty.status !== "empty") throw new Error("配置应从空值开始");
+  const savedConfig = config.save({
+    expectedRevision: empty.revision,
+    model: {
+      baseUrl: "https://model.invalid/v1",
+      model: "test-model",
+      jsonMode: true,
+      timeoutMs: 1000,
+    },
+    apiKey: "development-key",
+  });
+  if (savedConfig.status !== "saved") throw new Error("测试配置保存失败");
+
+  return {
+    root,
+    folder,
+    id,
+    chapters: [a.id, b.id],
+    plans,
+    config,
+    settingsRevision: savedConfig.settings.revision,
+    cleanup: () => rmSync(root, { recursive: true, force: true }),
+  };
+}

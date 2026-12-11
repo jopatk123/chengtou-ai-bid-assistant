@@ -217,8 +217,9 @@ const localSource: UiDataSource = {
       ],
       scoreItems:
         scores && technical.lockedVersion === scores.scopeVersion ? items : [],
-      tasks: modelTasks.map(toTaskRecord),
+      tasks: modelTasks.filter((task) => !task.dismissedAt).map(toTaskRecord),
       todos: [],
+      // 调用追溯不随任务列表清理，章节仍能查到生成时的调用。
       aiCalls: modelTasks.flatMap(toAiCall),
     };
   },
@@ -233,8 +234,8 @@ const localSource: UiDataSource = {
       window.projects.listBatchTasks(),
     ]);
     return [
-      ...modelTasks.map(toTaskRecord),
-      ...batchTasks.map(toBatchTaskRecord),
+      ...modelTasks.filter((task) => !task.dismissedAt).map(toTaskRecord),
+      ...batchTasks.filter((task) => !task.dismissedAt).map(toBatchTaskRecord),
     ].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   },
   getLibrary: async () => null,

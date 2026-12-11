@@ -18,6 +18,7 @@ import type {
   StartSectionBatchRequest,
   StartSectionBatchResult,
 } from "./section-batch";
+import type { DismissFinishedTasksResult } from "./task-records";
 import type {
   SaveSectionPlanRequest,
   SavedSectionPlan,
@@ -133,6 +134,7 @@ export interface RangePreview {
 export interface ProjectBridge {
   listModelTasks(projectId?: string): Promise<SectionModelTask[]>;
   listBatchTasks(projectId?: string): Promise<SectionBatchTask[]>;
+  dismissFinishedTasks(): Promise<DismissFinishedTasksResult>;
   readDraftExportPage(id: string): Promise<DraftExportPageState>;
   publishDraftExport(id: string, reviewKey: string): Promise<void>;
   revealDraftExport(id: string, snapshotId: string): Promise<void>;

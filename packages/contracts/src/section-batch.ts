@@ -101,6 +101,8 @@ export interface SectionBatchTask {
   finished: number;
   /** Model requests sent by this batch, counting retries. */
   attempts: number;
+  /** 记录已从任务列表清理；原记录保留，供章节追溯。 */
+  dismissedAt?: string;
 }
 
 export type SectionBatchActionResult =
