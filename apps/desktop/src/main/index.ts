@@ -1,7 +1,13 @@
+import {
+  confirmSuboutline,
+  readSuboutline,
+} from "./modules/outline/suboutline";
+import { readWritingOutline } from "./modules/outline/writing-outline";
 import { SectionModelRunner } from "./modules/writing/section-model-runner";
 import { TextModelSettingsStore } from "./infra/config/text-model-settings";
 import type {
   AdoptModelSectionRequest,
+  ConfirmSuboutlineRequest,
   GenerateSectionModelRequest,
   SaveTextModelSettings,
 } from "@chengtou/contracts";
@@ -254,6 +260,17 @@ app.whenReady().then(async () => {
     (_, id: string, reviewKey: string) => {
       confirmServicePeriod(projects.projectFolder(id), reviewKey);
     },
+  );
+  ipcMain.handle("outline.readSuboutline", (_, id: string, rootId: string) =>
+    readSuboutline(projects.projectFolder(id), rootId),
+  );
+  ipcMain.handle(
+    "outline.confirmSuboutline",
+    (_, id: string, rootId: string, request: ConfirmSuboutlineRequest) =>
+      confirmSuboutline(projects.projectFolder(id), rootId, request),
+  );
+  ipcMain.handle("outline.readWritingOutline", (_, id: string) =>
+    readWritingOutline(projects.projectFolder(id)),
   );
   ipcMain.handle("outline.readSelection", (_, id: string) =>
     readOutlineSelection(projects.projectFolder(id)),

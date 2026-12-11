@@ -55,6 +55,12 @@ const projects: ProjectBridge = {
   readServicePeriod: (id) => ipcRenderer.invoke("facts.readServicePeriod", id),
   confirmServicePeriod: (id, reviewKey) =>
     ipcRenderer.invoke("facts.confirmServicePeriod", id, reviewKey),
+  readSuboutline: (id, rootId) =>
+    ipcRenderer.invoke("outline.readSuboutline", id, rootId),
+  confirmSuboutline: (id, rootId, request) =>
+    ipcRenderer.invoke("outline.confirmSuboutline", id, rootId, request),
+  readWritingOutline: (id) =>
+    ipcRenderer.invoke("outline.readWritingOutline", id),
   readOutlineSelection: (id) => ipcRenderer.invoke("outline.readSelection", id),
   confirmOutlineSelection: (id, reviewKey) =>
     ipcRenderer.invoke("outline.confirmSelection", id, reviewKey),

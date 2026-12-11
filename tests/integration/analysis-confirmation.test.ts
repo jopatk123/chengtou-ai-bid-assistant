@@ -171,7 +171,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const mainV12 = new DatabaseSync(join(folder, "project.db"));
     try {
       mainV12.exec(
-        "DROP TABLE section_model_run; DROP TABLE section_offline_candidate; DROP TABLE section_writing_plan; DROP TABLE section_body_edit; DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; DROP TABLE project_fact_confirmation; DROP TABLE outline_confirmation; DROP TABLE outline_score_mapping; PRAGMA user_version=12",
+        "DROP TABLE suboutline_confirmation; DROP TABLE section_model_run; DROP TABLE section_offline_candidate; DROP TABLE section_writing_plan; DROP TABLE section_body_edit; DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; DROP TABLE project_fact_confirmation; DROP TABLE outline_confirmation; DROP TABLE outline_score_mapping; PRAGMA user_version=12",
       );
     } finally {
       mainV12.close();
@@ -183,7 +183,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const legacy = new DatabaseSync(join(folder, "project.db"));
     try {
       legacy.exec(
-        "DROP TABLE section_model_run; DROP TABLE section_offline_candidate; DROP TABLE section_writing_plan; DROP TABLE section_body_edit; DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; DROP TABLE project_fact_confirmation; DROP TABLE outline_confirmation; DROP TABLE outline_score_mapping; ALTER TABLE outline_draft DROP COLUMN version; ALTER TABLE outline_draft DROP COLUMN analysis_revision; PRAGMA user_version=10",
+        "DROP TABLE suboutline_confirmation; DROP TABLE section_model_run; DROP TABLE section_offline_candidate; DROP TABLE section_writing_plan; DROP TABLE section_body_edit; DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; DROP TABLE project_fact_confirmation; DROP TABLE outline_confirmation; DROP TABLE outline_score_mapping; ALTER TABLE outline_draft DROP COLUMN version; ALTER TABLE outline_draft DROP COLUMN analysis_revision; PRAGMA user_version=10",
       );
     } finally {
       legacy.close();
@@ -227,7 +227,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const previousSchema = new DatabaseSync(join(folder, "project.db"));
     try {
       previousSchema.exec(
-        "DROP TABLE section_model_run; DROP TABLE section_offline_candidate; DROP TABLE section_writing_plan; DROP TABLE section_body_edit; DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; DROP TABLE project_fact_confirmation; DROP TABLE outline_confirmation; ALTER TABLE outline_draft DROP COLUMN version; PRAGMA user_version=12",
+        "DROP TABLE suboutline_confirmation; DROP TABLE section_model_run; DROP TABLE section_offline_candidate; DROP TABLE section_writing_plan; DROP TABLE section_body_edit; DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; DROP TABLE project_fact_confirmation; DROP TABLE outline_confirmation; ALTER TABLE outline_draft DROP COLUMN version; PRAGMA user_version=12",
       );
     } finally {
       previousSchema.close();
@@ -240,7 +240,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const v13 = new DatabaseSync(join(folder, "project.db"));
     try {
       v13.exec(
-        "DROP TABLE section_model_run; DROP TABLE section_offline_candidate; DROP TABLE section_writing_plan; DROP TABLE section_body_edit; DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; DROP TABLE project_fact_confirmation; PRAGMA user_version=13",
+        "DROP TABLE suboutline_confirmation; DROP TABLE section_model_run; DROP TABLE section_offline_candidate; DROP TABLE section_writing_plan; DROP TABLE section_body_edit; DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; DROP TABLE project_fact_confirmation; PRAGMA user_version=13",
       );
     } finally {
       v13.close();
@@ -280,7 +280,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const v14 = new DatabaseSync(join(folder, "project.db"));
     try {
       v14.exec(
-        "DROP TABLE section_model_run; DROP TABLE section_offline_candidate; DROP TABLE section_writing_plan; DROP TABLE section_body_edit; DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; PRAGMA user_version=14",
+        "DROP TABLE suboutline_confirmation; DROP TABLE section_model_run; DROP TABLE section_offline_candidate; DROP TABLE section_writing_plan; DROP TABLE section_body_edit; DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; DROP TABLE section_adoption; DROP TABLE section_candidate; PRAGMA user_version=14",
       );
     } finally {
       v14.close();
@@ -335,7 +335,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const v15 = new DatabaseSync(join(folder, "project.db"));
     try {
       v15.exec(
-        "DROP TABLE section_model_run; DROP TABLE section_offline_candidate; DROP TABLE section_writing_plan; DROP TABLE section_body_edit; DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; PRAGMA user_version=15",
+        "DROP TABLE suboutline_confirmation; DROP TABLE section_model_run; DROP TABLE section_offline_candidate; DROP TABLE section_writing_plan; DROP TABLE section_body_edit; DROP TABLE draft_export_file; DROP TABLE draft_export_snapshot; PRAGMA user_version=15",
       );
       v15.prepare("UPDATE project SET name=?").run("草稿核对 <A&B>");
     } finally {
@@ -397,7 +397,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const v17 = new DatabaseSync(join(folder, "project.db"));
     try {
       v17.exec(
-        "DROP TABLE section_model_run; DROP TABLE section_offline_candidate; DROP TABLE section_writing_plan; DROP TABLE section_body_edit; PRAGMA user_version=17",
+        "DROP TABLE suboutline_confirmation; DROP TABLE section_model_run; DROP TABLE section_offline_candidate; DROP TABLE section_writing_plan; DROP TABLE section_body_edit; PRAGMA user_version=17",
       );
     } finally {
       v17.close();
@@ -409,7 +409,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const dotV18 = new DatabaseSync(join(folder, "project.db"));
     try {
       dotV18.exec(
-        "DROP TABLE section_model_run; DROP TABLE section_offline_candidate; DROP TABLE section_writing_plan; ALTER TABLE outline_draft DROP COLUMN version; PRAGMA user_version=18",
+        "DROP TABLE suboutline_confirmation; DROP TABLE section_model_run; DROP TABLE section_offline_candidate; DROP TABLE section_writing_plan; ALTER TABLE outline_draft DROP COLUMN version; PRAGMA user_version=18",
       );
     } finally {
       dotV18.close();

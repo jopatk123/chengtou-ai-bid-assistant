@@ -20,3 +20,4 @@ export * from "./draft-export";
 export * from "./text-model-settings";
 export * from "./section-model-run";
 export * from "./section-body-blocks";
+export * from "./suboutline";

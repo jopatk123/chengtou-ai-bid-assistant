@@ -1,3 +1,8 @@
+import {
+  confirmSuboutline,
+  readSuboutline,
+} from "../../apps/desktop/src/main/modules/outline/suboutline";
+import { readWritingOutline } from "../../apps/desktop/src/main/modules/outline/writing-outline";
 import { extractBlocks } from "../../apps/desktop/src/main/docx-blocks";
 import {
   freezeDraftExport,
@@ -251,7 +256,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     const old = new DatabaseSync(join(folder, "project.db"));
     try {
       old.exec(
-        "DROP TABLE section_model_run; DROP TABLE section_offline_candidate; DROP TABLE section_writing_plan; PRAGMA user_version=19",
+        "DROP TABLE suboutline_confirmation; DROP TABLE section_model_run; DROP TABLE section_offline_candidate; DROP TABLE section_writing_plan; PRAGMA user_version=19",
       );
     } finally {
       old.close();
@@ -538,7 +543,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     const v20 = new DatabaseSync(join(folder, "project.db"));
     try {
       v20.exec(
-        "DROP TABLE section_model_run; DROP TABLE section_offline_candidate; PRAGMA user_version=20",
+        "DROP TABLE suboutline_confirmation; DROP TABLE section_model_run; DROP TABLE section_offline_candidate; PRAGMA user_version=20",
       );
     } finally {
       v20.close();
@@ -716,7 +721,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     });
     try {
       expect(history.prepare("PRAGMA user_version").get()).toMatchObject({
-        user_version: 24,
+        user_version: 25,
       });
       const versions = history
         .prepare(
@@ -739,7 +744,9 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
 
     const journal = new DatabaseSync(join(folder, "project.db"));
     try {
-      journal.exec("DROP TABLE section_model_run; PRAGMA user_version=21");
+      journal.exec(
+        "DROP TABLE suboutline_confirmation; DROP TABLE section_model_run; PRAGMA user_version=21",
+      );
       store.open(id);
       journal.exec("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
       const now = Date.now();
@@ -1038,11 +1045,64 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       candidate: { id: requestModel.runId },
     });
 
+    const suboutline = readSuboutline(folder, a.id);
+    if (suboutline.status !== "ready" || !suboutline.outlineConfirmationId)
+      throw new Error("当前一级目录应可细化");
+    const subRequest = {
+      outlineConfirmationId: suboutline.outlineConfirmationId,
+      expectedSnapshotId: null,
+    };
+    expect(
+      confirmSuboutline(folder, a.id, {
+        ...subRequest,
+        nodes: [
+          { title: "重复", children: [] },
+          { title: "重复", children: [] },
+        ],
+      }).status,
+    ).toBe("invalid");
+    const partitioned = confirmSuboutline(folder, a.id, {
+      ...subRequest,
+      nodes: [
+        { title: "服务准备", children: [] },
+        { title: "服务实施", children: [{ title: "现场巡检" }] },
+      ],
+    });
+    if (partitioned.status !== "saved" || !partitioned.state.saved)
+      throw new Error("应允许确认二三级目录");
+    const firstSub = partitioned.state.saved;
+    const leafId = firstSub.nodes[1].children[0].id;
+    const initialTree = readWritingOutline(folder);
+    const firstLeaf = initialTree.find(({ id }) => id === leafId);
+    expect(firstLeaf).toMatchObject({ depth: 3, rootId: a.id, isLeaf: true });
+    expect(initialTree.find(({ id }) => id === a.id)).toMatchObject({
+      isLeaf: false,
+    });
+    expect(
+      confirmSuboutline(folder, a.id, {
+        ...subRequest,
+        nodes: firstSub.nodes,
+      }).status,
+    ).toBe("changed");
+    const reordered = confirmSuboutline(folder, a.id, {
+      ...subRequest,
+      expectedSnapshotId: firstSub.id,
+      nodes: [...firstSub.nodes].reverse(),
+    });
+    expect(reordered.status).toBe("saved");
+    store.open(id);
+    const movedLeaf = readWritingOutline(folder).find(
+      ({ id }) => id === leafId,
+    );
+    expect(movedLeaf?.nodeKey).toBe(firstLeaf?.nodeKey);
+    expect(movedLeaf?.number).not.toBe(firstLeaf?.number);
+
     runAnalysis(folder, "techRequirements", scopeVersion, () => ({
       ...scoreResult,
       items: scoreResult.items.slice(0, 1),
     }));
     expect(read(b.id)).toEqual({ status: "outline_stale" });
+    expect(readSuboutline(folder, a.id).needsReview).toBe(true);
     expect(runner.read(folder, a.id).candidate?.needsReview).toBe(true);
     expect(readSectionDraft(folder, a.id).adoptedNeedsReview).toBe(true);
     expect(() =>

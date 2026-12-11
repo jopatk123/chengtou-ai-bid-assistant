@@ -1,4 +1,10 @@
 import type {
+  ConfirmSuboutlineRequest,
+  ConfirmSuboutlineResult,
+  SuboutlineState,
+  WritingOutlineNode,
+} from "./suboutline";
+import type {
   GenerateSectionModelRequest,
   GenerateSectionModelResult,
   SectionModelRunState,
@@ -182,6 +188,13 @@ export interface ProjectBridge {
   ): Promise<void>;
   readServicePeriod(id: string): Promise<ServicePeriodState>;
   confirmServicePeriod(id: string, reviewKey: string): Promise<void>;
+  readSuboutline(id: string, rootId: string): Promise<SuboutlineState>;
+  confirmSuboutline(
+    id: string,
+    rootId: string,
+    request: ConfirmSuboutlineRequest,
+  ): Promise<ConfirmSuboutlineResult>;
+  readWritingOutline(id: string): Promise<WritingOutlineNode[]>;
   readOutlineSelection(id: string): Promise<OutlineSelectionState>;
   confirmOutlineSelection(id: string, reviewKey: string): Promise<void>;
   readOutlineDraft(id: string): Promise<OutlineDraft | null>;
