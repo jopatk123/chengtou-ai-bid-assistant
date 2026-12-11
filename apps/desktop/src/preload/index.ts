@@ -27,6 +27,25 @@ const projects: ProjectBridge = {
     ipcRenderer.invoke("writing.adoptSectionModel", id, chapterId, request),
   cancelSectionModel: (id, chapterId, runId) =>
     ipcRenderer.invoke("writing.cancelSectionModel", id, chapterId, runId),
+  readSectionBatchPreview: (id) =>
+    ipcRenderer.invoke("writing.readSectionBatchPreview", id),
+  readSectionBatch: (id, batchId) =>
+    ipcRenderer.invoke("writing.readSectionBatch", id, batchId),
+  startSectionBatch: (id, request) =>
+    ipcRenderer.invoke("writing.startSectionBatch", id, request),
+  pauseSectionBatch: (id, batchId) =>
+    ipcRenderer.invoke("writing.pauseSectionBatch", id, batchId),
+  resumeSectionBatch: (id, batchId) =>
+    ipcRenderer.invoke("writing.resumeSectionBatch", id, batchId),
+  cancelSectionBatch: (id, batchId) =>
+    ipcRenderer.invoke("writing.cancelSectionBatch", id, batchId),
+  retrySectionBatchItem: (id, batchId, chapterId) =>
+    ipcRenderer.invoke(
+      "writing.retrySectionBatchItem",
+      id,
+      batchId,
+      chapterId,
+    ),
   readOfflineRehearsal: (id, chapterId) =>
     ipcRenderer.invoke("writing.readOfflineRehearsal", id, chapterId),
   runOfflineRehearsal: (id, chapterId, request) =>

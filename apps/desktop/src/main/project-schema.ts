@@ -2,7 +2,7 @@ import type { SourceBlock } from "@chengtou/contracts";
 import { headingCandidates, recordScopeCandidates } from "./bid-scopes";
 import type { DatabaseSync } from "node:sqlite";
 
-export const PROJECT_SCHEMA_VERSION = 25;
+export const PROJECT_SCHEMA_VERSION = 26;
 
 export function migrateProject(db: DatabaseSync) {
   db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
@@ -319,6 +319,40 @@ export function migrateProject(db: DatabaseSync) {
         saved_at TEXT NOT NULL
       );
       CREATE INDEX suboutline_confirmation_latest ON suboutline_confirmation(root_id,sequence DESC);
+      PRAGMA user_version=25;`);
+    }
+    if (typeof version === "number" && version >= 1 && version <= 25) {
+      db.exec(`CREATE TABLE section_batch (
+        sequence INTEGER PRIMARY KEY,
+        id TEXT NOT NULL UNIQUE,
+        settings_revision TEXT NOT NULL,
+        concurrency INTEGER NOT NULL CHECK (concurrency BETWEEN 1 AND 4),
+        status TEXT NOT NULL CHECK (status IN ('running','paused','completed','cancelled','interrupted')),
+        model TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE section_batch_item (
+        batch_id TEXT NOT NULL REFERENCES section_batch(id),
+        position INTEGER NOT NULL,
+        chapter_id TEXT NOT NULL,
+        chapter_number TEXT NOT NULL,
+        chapter_title TEXT NOT NULL,
+        review_key TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('queued','running','completed','failed','cancelled','blocked','interrupted')),
+        run_id TEXT,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        reason TEXT,
+        failure_json TEXT,
+        started_at TEXT,
+        finished_at TEXT,
+        elapsed_ms INTEGER,
+        input_tokens INTEGER,
+        output_tokens INTEGER,
+        model TEXT,
+        PRIMARY KEY (batch_id, position),
+        UNIQUE (batch_id, chapter_id)
+      );
       PRAGMA user_version=${PROJECT_SCHEMA_VERSION};`);
     } else if (version !== PROJECT_SCHEMA_VERSION) {
       throw new Error("项目数据库版本不受支持");

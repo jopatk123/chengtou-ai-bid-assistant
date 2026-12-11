@@ -9,6 +9,7 @@ import type {
 } from "@chengtou/contracts";
 import { sectionPreviewBlocks } from "../../infra/content/section-html-blocks";
 import { completeText } from "../../infra/ai/chat-completions";
+import { withProject } from "../../infra/db/project-transaction";
 import type { TextModelSettingsStore } from "../../infra/config/text-model-settings";
 import { PROJECT_SCHEMA_VERSION } from "../../project-schema";
 import { readSectionGenerationInputFromDatabase } from "./section-generation-input";
@@ -32,20 +33,6 @@ import {
 const uuid =
   /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const revision = /^[a-f0-9]{64}$/;
-
-function withProject<T>(folder: string, use: (db: DatabaseSync) => T): T {
-  const db = new DatabaseSync(join(folder, "project.db"));
-  try {
-    db.exec(
-      "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE",
-    );
-    const result = use(db);
-    db.exec("COMMIT");
-    return result;
-  } finally {
-    db.close();
-  }
-}
 
 function validChapter(chapterId: unknown): chapterId is string {
   return (

@@ -125,6 +125,32 @@ export function latestModelCandidate(db: DatabaseSync, chapterId: string) {
   };
 }
 
+/** Input the latest completed candidate was written for, without loading its body. */
+export function latestCompletedInputKey(
+  db: DatabaseSync,
+  chapterId: string,
+): string | null {
+  const row = db
+    .prepare(
+      "SELECT input_key FROM section_model_run WHERE chapter_id=? AND status='completed' ORDER BY sequence DESC LIMIT 1",
+    )
+    .get(chapterId);
+  return row ? String(row.input_key) : null;
+}
+
+export function hasRunningModelRun(
+  db: DatabaseSync,
+  chapterId: string,
+): boolean {
+  return Boolean(
+    db
+      .prepare(
+        "SELECT 1 FROM section_model_run WHERE chapter_id=? AND status='running'",
+      )
+      .get(chapterId),
+  );
+}
+
 /** The caller uses an immediate transaction so the reviewed input and run agree. */
 export function insertModelRun(db: DatabaseSync, run: ModelRunStart): boolean {
   return (

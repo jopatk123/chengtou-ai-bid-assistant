@@ -11,6 +11,13 @@ import type {
   SectionModelTask,
 } from "./section-model-run";
 import type {
+  SectionBatchActionResult,
+  SectionBatchCandidate,
+  SectionBatchState,
+  StartSectionBatchRequest,
+  StartSectionBatchResult,
+} from "./section-batch";
+import type {
   SaveSectionPlanRequest,
   SavedSectionPlan,
   SectionWritingPlanState,
@@ -154,6 +161,32 @@ export interface ProjectBridge {
     chapterId: string,
     runId: string,
   ): Promise<boolean>;
+  readSectionBatchPreview(id: string): Promise<SectionBatchCandidate[]>;
+  readSectionBatch(
+    id: string,
+    batchId?: string,
+  ): Promise<SectionBatchState | null>;
+  startSectionBatch(
+    id: string,
+    request: StartSectionBatchRequest,
+  ): Promise<StartSectionBatchResult>;
+  pauseSectionBatch(
+    id: string,
+    batchId: string,
+  ): Promise<SectionBatchActionResult>;
+  resumeSectionBatch(
+    id: string,
+    batchId: string,
+  ): Promise<SectionBatchActionResult>;
+  cancelSectionBatch(
+    id: string,
+    batchId: string,
+  ): Promise<SectionBatchActionResult>;
+  retrySectionBatchItem(
+    id: string,
+    batchId: string,
+    chapterId: string,
+  ): Promise<SectionBatchActionResult>;
   readOfflineRehearsal(
     id: string,
     chapterId: string,

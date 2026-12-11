@@ -3,6 +3,7 @@ import {
   readSuboutline,
 } from "./modules/outline/suboutline";
 import { readWritingOutline } from "./modules/outline/writing-outline";
+import { SectionBatchRunner } from "./modules/writing/section-batch-runner";
 import { SectionModelRunner } from "./modules/writing/section-model-runner";
 import { TextModelSettingsStore } from "./infra/config/text-model-settings";
 import type {
@@ -10,6 +11,7 @@ import type {
   ConfirmSuboutlineRequest,
   GenerateSectionModelRequest,
   SaveTextModelSettings,
+  StartSectionBatchRequest,
 } from "@chengtou/contracts";
 import {
   confirmOutlineSelection,
@@ -223,6 +225,40 @@ app.whenReady().then(async () => {
     "writing.cancelSectionModel",
     (_, id: string, chapterId: string, runId: string) =>
       modelRunner.cancel(projects.projectFolder(id), chapterId, runId),
+  );
+  const batchRunner = new SectionBatchRunner(modelRunner, textModelSettings);
+  ipcMain.handle("writing.readSectionBatchPreview", (_, id: string) =>
+    batchRunner.preview(projects.projectFolder(id)),
+  );
+  ipcMain.handle(
+    "writing.readSectionBatch",
+    (_, id: string, batchId?: string) =>
+      batchRunner.read(projects.projectFolder(id), batchId),
+  );
+  ipcMain.handle(
+    "writing.startSectionBatch",
+    (_, id: string, request: StartSectionBatchRequest) =>
+      batchRunner.start(projects.projectFolder(id), request),
+  );
+  ipcMain.handle(
+    "writing.pauseSectionBatch",
+    (_, id: string, batchId: string) =>
+      batchRunner.pause(projects.projectFolder(id), batchId),
+  );
+  ipcMain.handle(
+    "writing.resumeSectionBatch",
+    (_, id: string, batchId: string) =>
+      batchRunner.resume(projects.projectFolder(id), batchId),
+  );
+  ipcMain.handle(
+    "writing.cancelSectionBatch",
+    (_, id: string, batchId: string) =>
+      batchRunner.cancel(projects.projectFolder(id), batchId),
+  );
+  ipcMain.handle(
+    "writing.retrySectionBatchItem",
+    (_, id: string, batchId: string, chapterId: string) =>
+      batchRunner.retry(projects.projectFolder(id), batchId, chapterId),
   );
   ipcMain.handle(
     "writing.readOfflineRehearsal",

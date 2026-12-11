@@ -256,7 +256,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     const old = new DatabaseSync(join(folder, "project.db"));
     try {
       old.exec(
-        "DROP TABLE suboutline_confirmation; DROP TABLE section_model_run; DROP TABLE section_offline_candidate; DROP TABLE section_writing_plan; PRAGMA user_version=19",
+        "DROP TABLE section_batch_item; DROP TABLE section_batch; DROP TABLE suboutline_confirmation; DROP TABLE section_model_run; DROP TABLE section_offline_candidate; DROP TABLE section_writing_plan; PRAGMA user_version=19",
       );
     } finally {
       old.close();
@@ -549,7 +549,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     const v20 = new DatabaseSync(join(folder, "project.db"));
     try {
       v20.exec(
-        "DROP TABLE suboutline_confirmation; DROP TABLE section_model_run; DROP TABLE section_offline_candidate; PRAGMA user_version=20",
+        "DROP TABLE section_batch_item; DROP TABLE section_batch; DROP TABLE suboutline_confirmation; DROP TABLE section_model_run; DROP TABLE section_offline_candidate; PRAGMA user_version=20",
       );
     } finally {
       v20.close();
@@ -727,7 +727,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     });
     try {
       expect(history.prepare("PRAGMA user_version").get()).toMatchObject({
-        user_version: 25,
+        user_version: 26,
       });
       const versions = history
         .prepare(
@@ -751,7 +751,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     const journal = new DatabaseSync(join(folder, "project.db"));
     try {
       journal.exec(
-        "DROP TABLE suboutline_confirmation; DROP TABLE section_model_run; PRAGMA user_version=21",
+        "DROP TABLE section_batch_item; DROP TABLE section_batch; DROP TABLE suboutline_confirmation; DROP TABLE section_model_run; PRAGMA user_version=21",
       );
       store.open(id);
       journal.exec("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
