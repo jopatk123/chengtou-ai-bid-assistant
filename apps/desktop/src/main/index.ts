@@ -60,6 +60,11 @@ import {
   projectAssetPath,
   replaceProjectAsset,
 } from "./modules/writing/assets";
+import { AssetGenerationRunner } from "./modules/writing/asset-generation";
+import {
+  closeMermaidRenderer,
+  renderMermaid,
+} from "./infra/render/mermaid-render";
 import type {
   ClearPersonSelectionRequest,
   DeletePersonRequirementRequest,
@@ -217,6 +222,11 @@ async function openWindow() {
     },
   });
   window.once("ready-to-show", () => window.show());
+  // 隐藏的配图渲染窗口不算可见窗口：主窗口关闭后一并关掉，Windows 和 Linux 上应用才能退出。
+  window.once("closed", () => {
+    if (!BrowserWindow.getAllWindows().some((entry) => entry.isVisible()))
+      closeMermaidRenderer();
+  });
   const devUrl = process.env.ELECTRON_RENDERER_URL;
   if (!app.isPackaged && devUrl) {
     await window.loadURL(devUrl);
@@ -303,6 +313,10 @@ app.whenReady().then(async () => {
   });
   ipcMain.handle("asset.list", (_, id: string, filter: unknown) =>
     listProjectAssets(projects.projectFolder(id), filter),
+  );
+  const assetGeneration = new AssetGenerationRunner(renderMermaid);
+  ipcMain.handle("asset.generate", (_, id: string, assetId: unknown) =>
+    assetGeneration.generate(projects.projectFolder(id), assetId),
   );
   ipcMain.handle(
     "asset.replace",

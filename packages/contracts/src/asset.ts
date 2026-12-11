@@ -74,3 +74,16 @@ export type DeleteAssetResult =
   /** 仍被当前正文引用；`references` 是引用它的配图数。 */
   | { status: "referenced"; references: number }
   | { status: "not_found" };
+
+/**
+ * 按资源记录的提示词生成图片内容。失败不破坏已有内容：
+ * 待生成或已失败的资源记下原因，已有图片的资源保留原来的图片。
+ */
+export type GenerateAssetResult =
+  | { status: "generated"; asset: ProjectAsset }
+  | { status: "failed"; asset: ProjectAsset; reason: string }
+  /** 这种资源类型没有可用的生成方式。 */
+  | { status: "unsupported"; kind: AssetKind }
+  /** 同一资源正在生成中。 */
+  | { status: "busy" }
+  | { status: "not_found" };

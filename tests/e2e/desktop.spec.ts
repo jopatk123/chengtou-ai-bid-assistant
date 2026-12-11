@@ -1,4 +1,5 @@
 import { once } from "node:events";
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import {
   cpSync,
@@ -3085,5 +3086,253 @@ test("项目事实按资格要求从资信库选人，写入人员事实并在�
     await expect(page.getByText("项目负责人：尚未选定人员")).toBeVisible();
   } finally {
     await app.close();
+  }
+});
+
+test("Mermaid 配图在本地渲染成 PNG，源码有误时记下原因并保留源码", async () => {
+  test.setTimeout(120_000);
+  // 模型回复里带两块配图：一块源码正确，一块源码有误。
+  const figureBody = [
+    "服务期限为十二个月。",
+    "",
+    "图：巡检路线示意",
+    "生成：mermaid",
+    "尺寸：wide",
+    "适应：contain",
+    "提示：graph TD; A[巡检]-->B[复核];",
+    "",
+    "图：未写完的流程",
+    "生成：mermaid",
+    "尺寸：square",
+    "适应：contain",
+    "提示：graph TD; A-->",
+  ].join("\n");
+  const provider = createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(
+      JSON.stringify({
+        usage: { prompt_tokens: 17, completion_tokens: 11 },
+        choices: [
+          {
+            finish_reason: "stop",
+            message: {
+              content: JSON.stringify({
+                format: "markdown",
+                body: figureBody,
+                citationIds: ["source-1"],
+                factIds: [],
+              }),
+            },
+          },
+        ],
+      }),
+    );
+  });
+  provider.listen({ host: "127.0.0.1", port: 0 });
+  await once(provider, "listening");
+  const address = provider.address();
+  if (!address || typeof address === "string")
+    throw new Error("模型测试服务未启动");
+  const baseUrl = `http://127.0.0.1:${address.port}/v1`;
+
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [file],
+      });
+    }, resolve("resources/fixtures/lot-scores.docx"));
+
+    // 准备一个已确认目录和服务期限、已采用带配图正文的项目。
+    const { projectId, chapterId } = await page.evaluate(
+      async ({ baseUrl, runId }) => {
+        const config = await window.settings.readTextModel();
+        if (config.status === "unreadable") throw new Error("模型配置应可读取");
+        const saved = await window.settings.saveTextModel({
+          expectedRevision: config.revision,
+          model: {
+            baseUrl,
+            model: "synthetic-figure",
+            jsonMode: true,
+            timeoutMs: 10_000,
+          },
+          apiKey: "model-fixture-key",
+        });
+        if (saved.status !== "saved") throw new Error("模型配置保存失败");
+        const project = await window.projects.create("配图渲染测试");
+        const id = project.id;
+        if ((await window.projects.importDocx(id)) !== "imported")
+          throw new Error("样本应导入成功");
+        const [source] = await window.projects.sources(id);
+        await window.projects.convertDocx(id, source.id);
+        const scope = await window.projects.scopes(id);
+        await window.projects.confirmScope(
+          id,
+          scope.revision,
+          scope.candidates[1].id,
+        );
+        const scopeVersion = await window.projects.confirmRange(
+          id,
+          (await window.projects.previewRange(id)).token,
+        );
+        await window.projects.runProjectInfo(id, scopeVersion);
+        await window.projects.runProjectOverview(id, scopeVersion);
+        await window.projects.runPurchaser(id, scopeVersion);
+        await window.projects.runDelivery(id, scopeVersion);
+        await window.projects.runResponseRequirements(id, scopeVersion);
+        await window.projects.runTechnicalScores(id, scopeVersion);
+        await window.projects.confirmAnalysis(id, {
+          scopeVersion,
+          versions: {
+            projectInfo: 1,
+            projectOverview: 1,
+            partAInfo: 1,
+            techRequirements: 1,
+            deliveryAndServiceRequirements: 1,
+            responseFileRequirements: 1,
+          },
+        });
+        const scores = await window.projects.technicalScores(id);
+        const [first, second] = await window.projects.outlineCandidates(
+          id,
+          scopeVersion,
+          scores.confirmedAt!,
+        );
+        await window.projects.saveOutlineDraft(id, {
+          scopeVersion,
+          analysisConfirmedAt: scores.confirmedAt!,
+          analysisRevision: scores.analysisRevision!,
+          expectedVersion: 0,
+          candidateIds: [first.id, second.id],
+        });
+        const mappings = (await window.projects.readOutlineScoreMappings(id))!;
+        for (const item of mappings.items)
+          await window.projects.saveOutlineScoreMapping(id, {
+            basisKey: mappings.basisKey,
+            scoreId: item.scoreId,
+            decision: { kind: "chapter", chapterId: first.id },
+          });
+        await window.projects.confirmOutlineSelection(
+          id,
+          (await window.projects.readOutlineSelection(id)).review!.reviewKey,
+        );
+        const period = (await window.projects.readServicePeriod(id)).review;
+        if (period.status !== "ready") throw new Error("样本服务期限应可确认");
+        await window.projects.confirmServicePeriod(id, period.reviewKey);
+
+        // 计划启用 Mermaid 配图；采用模型正文后，两块配图登记为待生成资源。
+        const plan = await window.projects.readSectionPlan(id, first.id);
+        if (plan.review.status !== "ready") throw new Error("样本计划应可起草");
+        await window.projects.saveSectionPlan(id, first.id, {
+          basisKey: plan.review.basisKey,
+          expectedPlanId: null,
+          plan: {
+            ...plan.review.suggestion,
+            wantsImage: true,
+            figureMethods: ["mermaid"],
+            figureQuota: 2,
+          },
+        });
+        const material = await window.projects.readSectionModelMaterial(
+          id,
+          first.id,
+        );
+        if (material.status !== "ready") throw new Error("样本材料应可准备");
+        const generated = await window.projects.generateSectionModel(
+          id,
+          first.id,
+          {
+            runId,
+            reviewKey: material.reviewKey,
+            settingsRevision: saved.settings.revision,
+          },
+        );
+        if (
+          generated.status !== "stored" ||
+          generated.run.status !== "completed"
+        )
+          throw new Error("模型候选应已落库");
+        await window.projects.adoptSectionModel(id, first.id, {
+          candidateId: runId,
+          expectedBodyId: null,
+        });
+        return { projectId: id, chapterId: first.id };
+      },
+      { baseUrl, runId: randomUUID() },
+    );
+
+    const assets = await page.evaluate(
+      ([id, nodeId]) => window.projects.listAssets(id, { nodeId }),
+      [projectId, chapterId],
+    );
+    expect(assets).toHaveLength(2);
+    const [good, broken] = assets;
+    expect(assets.map(({ status }) => status)).toEqual(["pending", "pending"]);
+
+    const generated = await page.evaluate(
+      ([id, assetId]) => window.projects.generateAsset(id, assetId),
+      [projectId, good.id],
+    );
+    expect(generated).toMatchObject({
+      status: "generated",
+      asset: {
+        id: good.id,
+        status: "ready",
+        format: "png",
+        generationMode: "mermaid-local",
+        failure: null,
+      },
+    });
+    if (generated.status !== "generated") throw new Error("配图应渲染成功");
+    // 按 3 倍像素落盘：按设计尺寸截取只会得到三分之一宽的图片。
+    expect(generated.asset.width).toBeGreaterThan(400);
+    expect(generated.asset.height).toBeGreaterThan(150);
+    expect(generated.asset.sizeBytes).toBeGreaterThan(1_000);
+    const file = readFileSync(
+      join(
+        test.info().outputPath("profile"),
+        "projects",
+        projectId,
+        generated.asset.filePath!,
+      ),
+    );
+    expect(file.subarray(0, 8)).toEqual(
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    );
+    expect(file.readUInt32BE(16)).toBe(generated.asset.width);
+    expect(file.readUInt32BE(20)).toBe(generated.asset.height);
+
+    const failed = await page.evaluate(
+      ([id, assetId]) => window.projects.generateAsset(id, assetId),
+      [projectId, broken.id],
+    );
+    expect(failed).toMatchObject({
+      status: "failed",
+      asset: {
+        id: broken.id,
+        status: "failed",
+        filePath: null,
+        prompt: "graph TD; A-->",
+      },
+    });
+    if (failed.status !== "failed") throw new Error("有误的源码应渲染失败");
+    // 失败原因是源码本身的错误，不是渲染页出了问题。
+    expect(failed.reason).not.toContain("渲染页");
+    expect(failed.reason.length).toBeGreaterThan(0);
+    expect(failed.asset.failure).toBe(failed.reason);
+
+    // 源码有误不影响渲染窗口：已渲染的配图仍可重新生成。
+    expect(
+      await page.evaluate(
+        ([id, assetId]) => window.projects.generateAsset(id, assetId),
+        [projectId, good.id],
+      ),
+    ).toMatchObject({ status: "generated", asset: { id: good.id } });
+  } finally {
+    await app.close();
+    provider.closeAllConnections();
+    provider.close();
   }
 });

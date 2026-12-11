@@ -30,6 +30,8 @@ const projects: ProjectBridge = {
   saveOutlineScoreMapping: (id, request) =>
     ipcRenderer.invoke("outline.saveScoreMapping", id, request),
   listAssets: (id, filter) => ipcRenderer.invoke("asset.list", id, filter),
+  generateAsset: (id, assetId) =>
+    ipcRenderer.invoke("asset.generate", id, assetId),
   replaceAsset: (id, assetId) =>
     ipcRenderer.invoke("asset.replace", id, assetId),
   deleteAsset: (id, assetId) => ipcRenderer.invoke("asset.delete", id, assetId),

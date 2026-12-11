@@ -193,6 +193,7 @@ export function createPendingAsset(
 
 /**
  * 落盘资源内容并记下格式、尺寸和内容指纹；格式按文件头识别，识别不出时保留原字节。
+ * `generationMode` 记下这版内容的来源（本地渲染、图像模型），省略时沿用原值。
  * 调用方负责提交事务：事务回滚只会留下未被引用的文件，不会留下指向空文件的记录。
  */
 export function storeAssetBytes(
@@ -200,6 +201,7 @@ export function storeAssetBytes(
   folder: string,
   assetId: string,
   bytes: Uint8Array,
+  generationMode?: string,
 ): ProjectAsset {
   const current = mustRead(db, assetId);
   if (bytes.length > MAX_ASSET_BYTES)
@@ -216,7 +218,8 @@ export function storeAssetBytes(
   );
   db.prepare(
     `UPDATE asset SET status='ready', file_path=?, format=?, width=?, height=?,
-     size_bytes=?, sha256=?, failure=NULL, updated_at=? WHERE id=?`,
+     size_bytes=?, sha256=?, generation_mode=COALESCE(?, generation_mode),
+     failure=NULL, updated_at=? WHERE id=?`,
   ).run(
     relative,
     info?.format ?? null,
@@ -224,6 +227,7 @@ export function storeAssetBytes(
     info?.height ?? null,
     bytes.length,
     sha256,
+    generationMode ?? null,
     new Date().toISOString(),
     current.id,
   );

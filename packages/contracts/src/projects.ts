@@ -67,6 +67,7 @@ import type { DraftExportPageState } from "./draft-export";
 import type {
   AssetListFilter,
   DeleteAssetResult,
+  GenerateAssetResult,
   ProjectAsset,
   ReplaceAssetResult,
 } from "./asset";
@@ -222,6 +223,8 @@ export interface ProjectBridge {
   /** 日志内容由渲染层按任务记录拼装；保存位置由主进程询问用户。 */
   exportTaskLogs(contents: string): Promise<ExportTaskLogsResult>;
   listAssets(id: string, filter?: AssetListFilter): Promise<ProjectAsset[]>;
+  /** 按提示词生成图片内容；已有图片的资源在失败时保留原图。 */
+  generateAsset(id: string, assetId: string): Promise<GenerateAssetResult>;
   /** 文件由主进程弹出选择框给出；取消选择时返回 `cancelled`。 */
   replaceAsset(id: string, assetId: string): Promise<ReplaceAssetResult>;
   deleteAsset(id: string, assetId: string): Promise<DeleteAssetResult>;
