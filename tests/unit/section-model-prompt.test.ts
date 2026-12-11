@@ -66,3 +66,20 @@ test("拒绝越界格式、超长正文与未绑定或重复出处", () => {
     });
   }
 });
+
+test("v2 固定样例可生成带表题的技术正文区块", async () => {
+  const v2 = await import("../../packages/prompts/src/writing.section/v2");
+  const result = v2.checkReply(v2.examples[0], ["source-1", "source-2"]);
+  if (!result.ok) throw new Error(result.reason);
+  expect(v2.promptId).toBe("writing.section:v2");
+  expect(v2.buildMessages({ materialJson: "{}" })).toEqual([
+    { role: "system", content: v2.system },
+    { role: "user", content: "{}" },
+  ]);
+  expect(
+    convertSectionMarkdown(result.reply.body, "section-test"),
+  ).toMatchObject({
+    ok: true,
+    html: expect.stringContaining("<caption>巡检与复核记录</caption>"),
+  });
+});
