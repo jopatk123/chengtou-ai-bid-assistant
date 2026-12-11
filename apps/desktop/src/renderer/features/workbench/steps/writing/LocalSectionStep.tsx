@@ -328,11 +328,6 @@ function SectionDraftPanel({
             <Button
               icon={Pencil}
               disabled={busy}
-              unavailable={
-                adopted.body.markdown !== undefined
-                  ? "模型正文可从 Word 草稿继续编辑。"
-                  : undefined
-              }
               onClick={() => setEditing(adopted.body)}
             >
               编辑正文

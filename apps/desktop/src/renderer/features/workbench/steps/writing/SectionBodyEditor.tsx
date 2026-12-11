@@ -20,7 +20,8 @@ export function SectionBodyEditor({
   refresh: () => Promise<unknown>;
   close: () => void;
 }) {
-  const original = initial.paragraphs.join("\n\n");
+  const rich = initial.markdown !== undefined;
+  const original = initial.markdown ?? initial.paragraphs.join("\n\n");
   const [text, setText] = useState(original);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const mutation = useMutation({
@@ -37,12 +38,20 @@ export function SectionBodyEditor({
     .split(/\n[^\S\n]*\n(?:[^\S\n]*\n)*/)
     .map((part) => part.trim())
     .filter(Boolean);
-  const length = paragraphs.reduce((sum, part) => sum + part.length, 0);
-  const valid =
-    paragraphs.length > 0 && paragraphs.length <= 100 && length <= 50000;
+  const length = rich
+    ? text.length
+    : paragraphs.reduce((sum, part) => sum + part.length, 0);
+  const valid = rich
+    ? !!text.trim() && length <= 100000
+    : paragraphs.length > 0 && paragraphs.length <= 100 && length <= 50000;
   const dirty = text !== original;
   const changed =
-    dirty && JSON.stringify(paragraphs) !== JSON.stringify(initial.paragraphs);
+    dirty &&
+    (rich || JSON.stringify(paragraphs) !== JSON.stringify(initial.paragraphs));
+  const formatIssue =
+    mutation.error instanceof Error
+      ? mutation.error.message.match(/第 [0-9]+ 行：[^\r\n]+/u)?.[0]
+      : undefined;
   function requestClose() {
     if (mutation.isPending) return;
     if (dirty) setConfirmDiscard(true);
@@ -56,7 +65,11 @@ export function SectionBodyEditor({
         if (!open) requestClose();
       }}
       title="编辑已采用正文"
-      description="空行分段，段内换行会保留。保存后保留原草稿和之前的导出文件。"
+      description={
+        rich
+          ? "使用 Markdown 编辑段落、列表和表格。表格前单独写「表：题名」。"
+          : "空行分段，段内换行会保留。保存后保留原草稿和之前的导出文件。"
+      }
       footer={
         confirmDiscard ? (
           <>
@@ -72,7 +85,11 @@ export function SectionBodyEditor({
               variant="primary"
               disabled={!changed || !valid || outdated || mutation.isPending}
               onClick={() =>
-                mutation.mutate({ expectedBodyId: initial.id, paragraphs })
+                mutation.mutate(
+                  rich
+                    ? { expectedBodyId: initial.id, markdown: text }
+                    : { expectedBodyId: initial.id, paragraphs },
+                )
               }
             >
               {mutation.isPending ? "正在保存…" : "保存正文"}
@@ -82,7 +99,7 @@ export function SectionBodyEditor({
       }
     >
       <label className="block space-y-2 text-sm">
-        <span>章节正文</span>
+        <span>{rich ? "章节正文（Markdown）" : "章节正文"}</span>
         <textarea
           rows={9}
           className="w-full resize-y rounded-md border border-line-strong bg-surface p-3 leading-relaxed text-fg"
@@ -98,11 +115,15 @@ export function SectionBodyEditor({
         />
       </label>
       <p id="section-body-editor-count" className="mt-1 text-xs text-fg-muted">
-        {paragraphs.length} / 100 段 · {length.toLocaleString()} / 50,000 字符
+        {rich
+          ? `${length.toLocaleString()} / 100,000 字符`
+          : `${paragraphs.length} / 100 段 · ${length.toLocaleString()} / 50,000 字符`}
       </p>
       {dirty && !valid && (
         <p role="alert" className="mt-2 text-stale-fg">
-          请输入 1 至 100 段正文，总计不超过 50,000 个字符。
+          {rich
+            ? "请输入正文，总计不超过 100,000 个字符。"
+            : "请输入 1 至 100 段正文，总计不超过 50,000 个字符。"}
         </p>
       )}
       {outdated ? (
@@ -111,7 +132,7 @@ export function SectionBodyEditor({
         </p>
       ) : mutation.isError ? (
         <p role="alert" className="mt-2 text-stale-fg">
-          未能保存，输入内容仍在。请核对正文并重试。
+          {formatIssue ?? "未能保存，输入内容仍在。请核对正文并重试。"}
         </p>
       ) : null}
       {confirmDiscard && (

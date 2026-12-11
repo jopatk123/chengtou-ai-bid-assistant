@@ -952,6 +952,23 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       materialPanel.getByRole("button", { name: "此模型候选已采用" }),
     ).toBeDisabled();
+    await adopted.getByRole("button", { name: "编辑正文" }).click();
+    const modelEditor = page.getByRole("dialog", { name: "编辑已采用正文" });
+    const modelMarkdown = modelEditor.getByRole("textbox", {
+      name: "章节正文（Markdown）",
+    });
+    await modelMarkdown.fill("# 不受支持的标题");
+    await modelEditor.getByRole("button", { name: "保存正文" }).click();
+    await expect(modelEditor).toContainText("第 1 行");
+    await modelMarkdown.fill(
+      "人工核对模型草稿。\n\n表：复盘记录\n| 环节 | 记录 |\n| --- | --- |\n| 复盘 | 核对现场记录 |",
+    );
+    await modelEditor.getByRole("button", { name: "保存正文" }).click();
+    await expect(modelEditor).toHaveCount(0);
+    await expect(
+      adopted.getByRole("table", { name: "复盘记录" }),
+    ).toContainText("核对现场记录");
+    await expect(materialPanel).toContainText("模型候选：核对巡检记录");
     await candidate.getByRole("button", { name: "采用此候选" }).click();
     await expect(adopted).toContainText(
       "本项目服务期限：自开工通知之日起十二个月",

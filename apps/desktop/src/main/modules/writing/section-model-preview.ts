@@ -5,7 +5,7 @@ import {
   outputSchema,
   promptId,
 } from "../../../../../../packages/prompts/src/writing.section/v2";
-import { convertSectionMarkdown } from "../../infra/content/section-markdown";
+import { convertModelSectionMarkdown } from "./model-section-markdown";
 import {
   readSectionModelMaterial,
   type SectionModelMaterial,
@@ -112,10 +112,7 @@ export function checkSectionModelReply(
   const checked = checkReply(value, [...sources.keys()]);
   if (!checked.ok) return { status: "invalid_output", reason: checked.reason };
 
-  const prefix =
-    "model-" +
-    createHash("sha256").update(chapterId).digest("hex").slice(0, 24);
-  const converted = convertSectionMarkdown(checked.reply.body, prefix);
+  const converted = convertModelSectionMarkdown(chapterId, checked.reply.body);
   if (!converted.ok)
     return {
       status: "invalid_output",

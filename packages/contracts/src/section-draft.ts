@@ -46,10 +46,10 @@ export interface SectionBodyVersion {
   blocks?: SectionBodyBlock[];
 }
 
-export interface SectionBodyEditRequest {
-  expectedBodyId: string;
-  paragraphs: string[];
-}
+export type SectionBodyEditRequest = { expectedBodyId: string } & (
+  | { paragraphs: string[]; markdown?: never }
+  | { markdown: string; paragraphs?: never }
+);
 
 export interface AdoptedSectionDraft {
   id: string;

@@ -5,6 +5,7 @@ import type {
   AdoptedSectionDraft,
   AdoptModelSectionRequest,
   SectionBodyEditRequest,
+  SectionBodyVersion,
   SectionDraftCandidate,
   SectionDraftReview,
   SectionDraftState,
@@ -14,6 +15,7 @@ import {
   sectionPreviewParagraphs,
 } from "./infra/content/section-html-blocks";
 import { readSectionGenerationInputFromDatabase } from "./modules/writing/section-generation-input";
+import { convertModelSectionMarkdown } from "./modules/writing/model-section-markdown";
 import { latestModelCandidate } from "./modules/writing/section-model-runs";
 import { assertDocumentText } from "./document-text";
 import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
@@ -117,7 +119,7 @@ function latestAdoption(db: DatabaseSync, chapterId: string) {
   );
   const edit = db
     .prepare(
-      "SELECT id, paragraphs_json, saved_at FROM section_body_edit WHERE adoption_id=? ORDER BY sequence DESC LIMIT 1",
+      "SELECT id, paragraphs_json, saved_at, markdown, content_html FROM section_body_edit WHERE adoption_id=? ORDER BY sequence DESC LIMIT 1",
     )
     .get(adopted.id);
   if (edit)
@@ -126,6 +128,12 @@ function latestAdoption(db: DatabaseSync, chapterId: string) {
       origin: "manual",
       paragraphs: JSON.parse(String(edit.paragraphs_json)) as string[],
       savedAt: String(edit.saved_at),
+      ...(typeof edit.markdown === "string" &&
+        typeof edit.content_html === "string" && {
+          markdown: edit.markdown,
+          contentHtml: edit.content_html,
+          blocks: sectionPreviewBlocks(edit.content_html),
+        }),
     };
   return { basisKey: String(row.basis_key), adopted };
 }
@@ -408,20 +416,38 @@ export function readWritingProgress(
   return "in_progress";
 }
 
-export function saveSectionBodyEdit(
-  folder: string,
+type BodyContent = Pick<
+  SectionBodyVersion,
+  "paragraphs" | "markdown" | "contentHtml" | "blocks"
+>;
+
+function editedBody(
   chapterId: string,
   request: SectionBodyEditRequest,
-): AdoptedSectionDraft {
-  checkChapterId(chapterId);
-  const paragraphs = request?.paragraphs;
+): BodyContent {
   if (
-    typeof request?.expectedBodyId !== "string" ||
+    typeof request.markdown === "string" &&
+    request.paragraphs === undefined
+  ) {
+    const result = convertModelSectionMarkdown(chapterId, request.markdown);
+    if (!result.ok)
+      throw new Error(`第 ${result.issue.line} 行：${result.issue.message}`);
+    const blocks = sectionPreviewBlocks(result.html);
+    return {
+      markdown: request.markdown,
+      contentHtml: result.html,
+      paragraphs: sectionPreviewParagraphs(blocks),
+      blocks,
+    };
+  }
+  const paragraphs = request.paragraphs;
+  if (
+    request.markdown !== undefined ||
     !Array.isArray(paragraphs) ||
     paragraphs.length === 0 ||
     paragraphs.length > 100
   )
-    throw new Error("保存正文需要当前版本及 1 至 100 个非空段落。");
+    throw new Error("保存正文需要 1 至 100 个非空段落。");
   let length = 0;
   for (const text of paragraphs) {
     if (typeof text !== "string" || !text.trim())
@@ -430,6 +456,18 @@ export function saveSectionBodyEdit(
     if (length > 50000) throw new Error("本节正文不能超过 50,000 个字符。");
     assertDocumentText(text);
   }
+  return { paragraphs: [...paragraphs] };
+}
+
+export function saveSectionBodyEdit(
+  folder: string,
+  chapterId: string,
+  request: SectionBodyEditRequest,
+): AdoptedSectionDraft {
+  checkChapterId(chapterId);
+  if (typeof request?.expectedBodyId !== "string")
+    throw new Error("保存正文需要当前版本。");
+  const body = editedBody(chapterId, request);
   const db = new DatabaseSync(join(folder, "project.db"));
   try {
     db.exec(
@@ -445,23 +483,35 @@ export function saveSectionBodyEdit(
       throw new Error("请先采用基于当前目录和项目事实的正文。");
     if (latest.adopted.body.id !== request.expectedBodyId)
       throw new Error("正文版本已变化，请重新核对后保存。");
-    if (latest.adopted.body.contentHtml !== undefined)
-      throw new Error("含格式的模型正文需在 Word 中编辑。");
-    const serialized = JSON.stringify(paragraphs);
-    if (JSON.stringify(latest.adopted.body.paragraphs) === serialized) {
+    const modelBody = latest.adopted.body.markdown !== undefined;
+    if (modelBody !== (body.markdown !== undefined))
+      throw new Error("请沿用当前正文的编辑格式。");
+    const serialized = JSON.stringify(body.paragraphs);
+    const unchanged = modelBody
+      ? latest.adopted.body.markdown === body.markdown
+      : JSON.stringify(latest.adopted.body.paragraphs) === serialized;
+    if (unchanged) {
       db.exec("COMMIT");
       return latest.adopted;
     }
     const id = randomUUID();
     const savedAt = new Date().toISOString();
     db.prepare(
-      "INSERT INTO section_body_edit (id, adoption_id, parent_body_id, paragraphs_json, saved_at) VALUES (?,?,?,?,?)",
-    ).run(id, latest.adopted.id, request.expectedBodyId, serialized, savedAt);
+      "INSERT INTO section_body_edit (id, adoption_id, parent_body_id, paragraphs_json, saved_at, markdown, content_html) VALUES (?,?,?,?,?,?,?)",
+    ).run(
+      id,
+      latest.adopted.id,
+      request.expectedBodyId,
+      serialized,
+      savedAt,
+      body.markdown ?? null,
+      body.contentHtml ?? null,
+    );
     db.prepare("UPDATE project SET updated_at=?").run(savedAt);
     db.exec("COMMIT");
     return {
       ...latest.adopted,
-      body: { id, origin: "manual", paragraphs: [...paragraphs], savedAt },
+      body: { id, origin: "manual", ...body, savedAt },
     };
   } finally {
     db.close();

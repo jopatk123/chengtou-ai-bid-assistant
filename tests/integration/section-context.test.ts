@@ -75,6 +75,7 @@ import {
   adoptSectionCandidate,
   generateSectionCandidate,
   readSectionDraft,
+  saveSectionBodyEdit,
 } from "../../apps/desktop/src/main/section-draft";
 import { convertDocx } from "../../apps/desktop/src/main/source-conversion";
 import {
@@ -715,7 +716,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     });
     try {
       expect(history.prepare("PRAGMA user_version").get()).toMatchObject({
-        user_version: 23,
+        user_version: 24,
       });
       const versions = history
         .prepare(
@@ -941,6 +942,54 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
           rows: [
             ["环节", "内容"],
             ["复核", "核对期限"],
+          ],
+        }),
+      ]),
+    );
+    const candidateMarkdown =
+      adoptedModel.candidate.origin === "text_model"
+        ? adoptedModel.candidate.markdown
+        : "";
+    const editedMarkdown = candidateMarkdown.replace(
+      "核对期限",
+      "人工核对期限",
+    );
+    const edited = saveSectionBodyEdit(folder, a.id, {
+      expectedBodyId: adoptedModel.body.id,
+      markdown: editedMarkdown,
+    });
+    expect(edited.body).toMatchObject({
+      origin: "manual",
+      markdown: editedMarkdown,
+      blocks: expect.arrayContaining([
+        expect.objectContaining({
+          kind: "table",
+          rows: [["复核", "人工核对期限"]],
+        }),
+      ]),
+    });
+    expect(store.open(id)?.id).toBe(id);
+    expect(readSectionDraft(folder, a.id).adopted).toEqual(edited);
+    expect(edited.candidate).toEqual(adoptedModel.candidate);
+    expect(() =>
+      saveSectionBodyEdit(folder, a.id, {
+        expectedBodyId: adoptedModel.body.id,
+        markdown: candidateMarkdown,
+      }),
+    ).toThrow("正文版本已变化");
+    const editedReview = previewDraftExport(folder);
+    if (editedReview.status !== "ready") throw new Error("修订后应可导出");
+    const revisedWord = await renderFrozenDraftExport(
+      folder,
+      freezeDraftExport(folder, editedReview.reviewKey).id,
+    );
+    expect(await extractBlocks(revisedWord)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "table",
+          rows: [
+            ["环节", "内容"],
+            ["复核", "人工核对期限"],
           ],
         }),
       ]),
