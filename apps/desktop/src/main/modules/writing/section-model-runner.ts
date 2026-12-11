@@ -10,6 +10,7 @@ import type {
 import { sectionPreviewBlocks } from "../../infra/content/section-html-blocks";
 import { completeText } from "../../infra/ai/chat-completions";
 import type { TextModelSettingsStore } from "../../infra/config/text-model-settings";
+import { PROJECT_SCHEMA_VERSION } from "../../project-schema";
 import { readSectionGenerationInputFromDatabase } from "./section-generation-input";
 import { prepareSectionModelMaterial } from "./section-model-material";
 import {
@@ -17,6 +18,7 @@ import {
   prepareSectionModelPreview,
 } from "./section-model-preview";
 import {
+  abandonedModelRuns,
   finishModelRun,
   insertModelRun,
   interruptAbandonedModelRuns,
@@ -160,26 +162,32 @@ export class SectionModelRunner {
     });
   }
 
-  list(
-    folder: string,
-    project: { id: string; name?: string },
-  ): SectionModelTask[] {
-    return withProject(folder, (db) => {
+  list(folder: string, projectId: string): SectionModelTask[] {
+    const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
+    let project: { id: string; name: string };
+    try {
+      db.exec("BEGIN");
+      const version = db.prepare("PRAGMA user_version").get()?.user_version;
       if (
-        !db
-          .prepare(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='section_model_run'",
-          )
-          .get()
+        typeof version !== "number" ||
+        version < 22 ||
+        version > PROJECT_SCHEMA_VERSION
       )
         return [];
-      interruptAbandonedModelRuns(db, null, this.workerId, Date.now());
-      const name =
-        project.name ??
-        db.prepare("SELECT name FROM project WHERE id=?").get(project.id)?.name;
-      return typeof name === "string"
-        ? listModelRuns(db, { id: project.id, name })
-        : [];
+      const name = db
+        .prepare("SELECT name FROM project WHERE id=?")
+        .get(projectId)?.name;
+      if (typeof name !== "string") return [];
+      project = { id: projectId, name };
+      if (!abandonedModelRuns(db, null, this.workerId, Date.now()).length)
+        return listModelRuns(db, project);
+    } finally {
+      db.close();
+    }
+    // Recheck under the write lock before marking a run interrupted.
+    return withProject(folder, (writer) => {
+      interruptAbandonedModelRuns(writer, null, this.workerId, Date.now());
+      return listModelRuns(writer, project);
     });
   }
 

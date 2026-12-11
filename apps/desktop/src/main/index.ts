@@ -187,14 +187,14 @@ app.whenReady().then(async () => {
   const modelRunner = new SectionModelRunner(textModelSettings);
   ipcMain.handle("writing.listModelTasks", (_, id?: string) => {
     if (id !== undefined)
-      return modelRunner.list(projects.projectFolder(id), { id });
+      return modelRunner.list(projects.projectFolder(id), id);
     return projects
-      .list()
-      .flatMap((project) => {
+      .listProjectIds()
+      .flatMap((id) => {
         try {
-          return modelRunner.list(projects.projectFolder(project.id), project);
+          return modelRunner.list(projects.projectFolder(id), id);
         } catch {
-          console.warn("无法读取项目的模型任务", project.id);
+          console.warn("无法读取项目的模型任务", id);
           return [];
         }
       })

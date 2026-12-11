@@ -174,15 +174,20 @@ export class ProjectStore {
     }
   }
 
-  list(): ProjectSummary[] {
+  listProjectIds(): string[] {
     mkdirSync(this.root, { recursive: true });
+    return readdirSync(this.root, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && projectId.test(entry.name))
+      .map((entry) => entry.name);
+  }
+
+  list(): ProjectSummary[] {
     const projects: ProjectSummary[] = [];
-    for (const entry of readdirSync(this.root, { withFileTypes: true })) {
-      if (!entry.isDirectory() || !projectId.test(entry.name)) continue;
+    for (const id of this.listProjectIds()) {
       try {
-        projects.push(this.read(join(this.root, entry.name), entry.name));
+        projects.push(this.read(join(this.root, id), id));
       } catch (error) {
-        console.warn("无法读取项目", entry.name, error);
+        console.warn("无法读取项目", id, error);
       }
     }
     return projects.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));

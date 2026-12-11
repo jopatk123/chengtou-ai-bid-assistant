@@ -84,13 +84,16 @@ export function listModelRuns(
 ): SectionModelTask[] {
   const rows = db
     .prepare(
-      `WITH recent AS (
-       SELECT ${summaryColumns},chapter_id,
+      `WITH visible AS (
+       SELECT sequence FROM section_model_run WHERE status='running'
+       UNION SELECT sequence FROM (SELECT sequence FROM section_model_run WHERE status<>'running' ORDER BY sequence DESC LIMIT 100)
+     ), recent AS (
+       SELECT ${summaryColumns},chapter_id,sequence,
               CASE WHEN json_valid(request_json) THEN json_extract(request_json,'$.messages[1].content') END AS material
-       FROM section_model_run ORDER BY sequence DESC LIMIT 100
+       FROM section_model_run WHERE sequence IN (SELECT sequence FROM visible)
      )
      SELECT *, CASE WHEN json_valid(material) THEN json_extract(material,'$.chapterTitle') END AS chapter_title
-     FROM recent`,
+     FROM recent ORDER BY sequence DESC`,
     )
     .all();
   return rows.map((row) => ({
@@ -189,6 +192,24 @@ function alive(pid: number): boolean {
   }
 }
 
+export function abandonedModelRuns(
+  db: DatabaseSync,
+  chapterId: string | null,
+  workerId: string,
+  now: number,
+) {
+  const rows = db
+    .prepare(
+      "SELECT id,worker_id,worker_pid,expires_at FROM section_model_run WHERE status='running' AND (? IS NULL OR chapter_id=?)",
+    )
+    .all(chapterId, chapterId);
+  return rows.filter(
+    (row) =>
+      Number(row.expires_at) <= now ||
+      (row.worker_id !== workerId && !alive(Number(row.worker_pid))),
+  );
+}
+
 /** Recover orphaned calls without resending billed requests. */
 export function interruptAbandonedModelRuns(
   db: DatabaseSync,
@@ -196,19 +217,10 @@ export function interruptAbandonedModelRuns(
   workerId: string,
   now: number,
 ): void {
-  const rows = db
-    .prepare(
-      "SELECT id,worker_id,worker_pid,expires_at FROM section_model_run WHERE status='running' AND (? IS NULL OR chapter_id=?)",
-    )
-    .all(chapterId, chapterId);
-  for (const row of rows) {
-    if (
-      Number(row.expires_at) <= now ||
-      (row.worker_id !== workerId && !alive(Number(row.worker_pid)))
-    )
-      finishModelRun(db, String(row.id), String(row.worker_id), {
-        finishedAt: new Date(now).toISOString(),
-        status: "interrupted",
-      });
+  for (const row of abandonedModelRuns(db, chapterId, workerId, now)) {
+    finishModelRun(db, String(row.id), String(row.worker_id), {
+      finishedAt: new Date(now).toISOString(),
+      status: "interrupted",
+    });
   }
 }

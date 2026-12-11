@@ -1063,7 +1063,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       status: "stored",
       run: { status: "cancelled" },
     });
-    const taskSummaries = runner.list(folder, { id, name: "章节上下文测试" });
+    const taskSummaries = runner.list(folder, id);
     expect(taskSummaries.slice(0, 2).map(({ status }) => status)).toEqual([
       "cancelled",
       "completed",
@@ -1208,6 +1208,56 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
         expectedBodyId: retaken.body.id,
       }),
     ).toThrow("写作依据已变化");
+
+    // A long-running section stays visible as other sections finish.
+    const taskHistory = new DatabaseSync(join(folder, "project.db"));
+    try {
+      taskHistory.exec("BEGIN IMMEDIATE");
+      const now = Date.now();
+      const active = {
+        id: randomUUID(),
+        chapterId: a.id,
+        planId: reviewedInput.plan.id,
+        inputKey: reviewedInput.inputKey,
+        requestKey: "taskHistory-test",
+        workerId: "taskHistory-worker",
+        workerPid: process.pid,
+        expiresAt: now + 60_000,
+        startedAt: new Date(now).toISOString(),
+        model: "taskHistory-model",
+        requestJson: "{}",
+      };
+      expect(insertModelRun(taskHistory, active)).toBe(true);
+      for (let i = 0; i < 101; i++) {
+        const finishedId = randomUUID();
+        insertModelRun(taskHistory, {
+          ...active,
+          id: finishedId,
+          chapterId: b.id,
+        });
+        finishModelRun(taskHistory, finishedId, active.workerId, {
+          status: "cancelled",
+          finishedAt: active.startedAt,
+        });
+      }
+      taskHistory.exec("COMMIT; BEGIN IMMEDIATE");
+      const visible = runner.list(folder, id);
+      expect(visible).toHaveLength(101);
+      expect(visible.at(-1)).toMatchObject({
+        id: active.id,
+        status: "running",
+      });
+      taskHistory
+        .prepare("UPDATE section_model_run SET expires_at=0 WHERE id=?")
+        .run(active.id);
+      taskHistory.exec("COMMIT");
+      runner.list(folder, id);
+      expect(readModelRun(taskHistory, a.id, active.id)?.status).toBe(
+        "interrupted",
+      );
+    } finally {
+      taskHistory.close();
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
