@@ -139,6 +139,7 @@ const projects: ProjectBridge = {
     ipcRenderer.invoke("project.create", name, location),
   chooseProjectLocation: () => ipcRenderer.invoke("project.chooseLocation"),
   openProjectFolder: () => ipcRenderer.invoke("project.openFolder"),
+  rename: (id, name) => ipcRenderer.invoke("project.rename", id, name),
   archive: (id, archived) =>
     ipcRenderer.invoke("project.archive", id, archived),
   remove: (id, confirm) => ipcRenderer.invoke("project.delete", id, confirm),

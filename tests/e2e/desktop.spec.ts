@@ -1806,3 +1806,55 @@ test("移入回收站需二次确认，移回项目目录后可以重新打开",
     await reopened.close();
   }
 });
+
+test("项目可重命名，名称在重开后保持", async () => {
+  const name = "重命名前";
+  const renamed = "重命名后";
+  const profile = test.info().outputPath("profile");
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    await page.getByRole("textbox", { name: "项目名称" }).fill(name);
+    await page.getByRole("button", { name: "创建项目" }).click();
+    await openProjectList(page);
+
+    await page
+      .getByRole("row")
+      .filter({ hasText: name })
+      .getByRole("button", { name: "更多操作" })
+      .click();
+    await page.getByRole("menuitem", { name: "重命名" }).click();
+    const dialog = page.getByRole("dialog", { name: "重命名项目" });
+    await expect(dialog.getByRole("button", { name: "保存" })).toBeDisabled();
+    await dialog.getByRole("textbox", { name: "项目名称" }).fill(renamed);
+    await dialog.getByRole("button", { name: "保存" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      page.getByRole("row").filter({ hasText: renamed }),
+    ).toHaveCount(1);
+    await expect(page.getByRole("row").filter({ hasText: name })).toHaveCount(
+      0,
+    );
+  } finally {
+    await app.close();
+  }
+
+  const [id] = readdirSync(join(profile, "projects"));
+  expect(
+    JSON.parse(
+      readFileSync(join(profile, "projects", id, "manifest.json"), "utf8"),
+    ) as { id: string; name: string },
+  ).toEqual({ id, name: renamed, mode: "technical" });
+
+  const reopened = await launch();
+  try {
+    const page = await reopened.firstWindow();
+    await openProjectList(page);
+    await expect(
+      page.getByRole("row").filter({ hasText: renamed }),
+    ).toHaveCount(1);
+  } finally {
+    await reopened.close();
+  }
+});

@@ -13,6 +13,7 @@ import { NOT_AVAILABLE } from "../shared/labels";
 import { PageHeader } from "../shared/PageHeader";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { RemoveProjectDialog } from "./RemoveProjectDialog";
+import { RenameProjectDialog } from "./RenameProjectDialog";
 import { ProjectStats } from "./ProjectStats";
 import { ProjectTable } from "./ProjectTable";
 
@@ -39,6 +40,7 @@ export function ProjectListPage() {
   const [keyword, setKeyword] = useState("");
   const [creating, setCreating] = useState(false);
   const [opening, setOpening] = useState(false);
+  const [renaming, setRenaming] = useState<ProjectSummary | null>(null);
   const [removing, setRemoving] = useState<ProjectSummary | null>(null);
   const [message, setMessage] = useState("");
   const navigate = useNavigation((state) => state.navigate);
@@ -158,6 +160,7 @@ export function ProjectListPage() {
           </div>
           <ProjectTable
             projects={visible}
+            onRename={setRenaming}
             onArchive={archive}
             onRemove={setRemoving}
           />
@@ -165,6 +168,18 @@ export function ProjectListPage() {
       )}
 
       {creating && <NewProjectDialog open onOpenChange={setCreating} />}
+      {renaming && (
+        <RenameProjectDialog
+          project={renaming}
+          onOpenChange={(open) => {
+            if (!open) setRenaming(null);
+          }}
+          onRenamed={async () => {
+            await queryClient.invalidateQueries({ queryKey: ["projects"] });
+            setRenaming(null);
+          }}
+        />
+      )}
       {removing && (
         <RemoveProjectDialog
           project={removing}

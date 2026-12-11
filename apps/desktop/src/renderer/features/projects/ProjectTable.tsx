@@ -29,10 +29,12 @@ function Deadline({ iso }: { iso?: string }) {
 
 export function ProjectTable({
   projects,
+  onRename,
   onArchive,
   onRemove,
 }: {
   projects: ProjectSummary[];
+  onRename: (project: ProjectSummary) => void;
   onArchive: (project: ProjectSummary) => void;
   onRemove: (project: ProjectSummary) => void;
 }) {
@@ -117,7 +119,11 @@ export function ProjectTable({
                   <MenuItem icon={FolderOpen} onSelect={() => open(project)}>
                     打开工作台
                   </MenuItem>
-                  <MenuItem icon={PencilLine} unavailable="未开放">
+                  <MenuItem
+                    icon={PencilLine}
+                    unavailable={isDemoMode ? NOT_AVAILABLE : undefined}
+                    onSelect={() => onRename(project)}
+                  >
                     重命名
                   </MenuItem>
                   <MenuItem icon={Copy} unavailable="未开放">

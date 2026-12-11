@@ -325,6 +325,8 @@ export interface ProjectBridge {
   chooseProjectLocation(): Promise<string | null>;
   /** 由主进程弹出文件夹选择框并打开其中的项目；取消时为空。 */
   openProjectFolder(): Promise<ProjectSummary | null>;
+  /** 重命名只改项目名称和最后修改时间，文件夹与编号不变。 */
+  rename(id: string, name: string): Promise<void>;
   /** 归档只改状态，文件夹不动；传入 false 时取消归档。 */
   archive(id: string, archived: boolean): Promise<void>;
   /** 二次确认后把项目文件夹移入回收站目录，不永久删除。 */

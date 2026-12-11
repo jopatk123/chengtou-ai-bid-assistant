@@ -65,6 +65,14 @@ function writeRegistry(file: string, projects: RegisteredProject[]) {
   renameSync(file + ".tmp", file);
 }
 
+/** 清单只记编号、名称和模式；创建、重命名和复制都要让它与数据库一致。 */
+function writeManifest(folder: string, id: string, name: string, mode: string) {
+  writeFileSync(
+    join(folder, "manifest.json"),
+    JSON.stringify({ id, name, mode }, null, 2),
+  );
+}
+
 const NOT_PROJECT_FOLDER = "所选文件夹不是项目目录";
 
 /** 读出文件夹里项目的编号；不是本程序的项目目录时统一报错。 */
@@ -179,10 +187,7 @@ export class ProjectStore {
       } finally {
         db.close();
       }
-      writeFileSync(
-        join(staging, "manifest.json"),
-        JSON.stringify({ id, name, mode: "technical" }, null, 2),
-      );
+      writeManifest(staging, id, name, "technical");
       const summary = this.read(staging, id);
       const folder = join(parent, id);
       renameSync(staging, folder);
@@ -279,6 +284,27 @@ export class ProjectStore {
       : undefined;
     if (!registered) throw new Error("项目目录不存在");
     return registered.folder;
+  }
+
+  /** 重命名只改名称和最后修改时间，文件夹与编号不变（FR-PRJ-03）。 */
+  rename(id: string, name: string): void {
+    if (typeof name !== "string" || !name.trim())
+      throw new Error("请填写项目名称");
+    const folder = this.projectFolder(id);
+    const trimmed = name.trim();
+    const db = new DatabaseSync(join(folder, "project.db"));
+    try {
+      db.exec("BEGIN IMMEDIATE");
+      const result = db
+        .prepare("UPDATE project SET name=?,updated_at=? WHERE id=?")
+        .run(trimmed, new Date().toISOString(), id);
+      const row = db.prepare("SELECT mode FROM project WHERE id=?").get(id);
+      if (!result.changes || !row) throw new Error("项目记录无效");
+      db.exec("COMMIT");
+      writeManifest(folder, id, trimmed, String(row.mode));
+    } finally {
+      db.close();
+    }
   }
 
   /** 归档只改状态，文件夹不动，仍可打开（FR-PRJ-10）。 */

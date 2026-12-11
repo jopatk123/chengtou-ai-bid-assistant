@@ -2,6 +2,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   readdirSync,
   renameSync,
   writeFileSync,
@@ -156,4 +157,28 @@ test("没有回收站目录时拒绝移入回收站", () => {
   const project = store.create("无回收站项目");
   expect(() => store.remove(project.id, true)).toThrow("当前不支持回收站");
   expect(store.list()).toHaveLength(1);
+});
+
+test("重命名只改名称和最后修改时间，清单与数据库保持一致", () => {
+  const store = new ProjectStore(root);
+  const project = store.create("旧名称");
+  store.rename(project.id, "  新名称  ");
+  const [renamed] = store.list();
+  expect(renamed.name).toBe("新名称");
+  expect(renamed.id).toBe(project.id);
+  expect(renamed.updatedAt >= project.updatedAt).toBe(true);
+  expect(renamed.steps).toEqual(project.steps);
+  expect(
+    JSON.parse(
+      readFileSync(join(root, project.id, "manifest.json"), "utf8"),
+    ) as unknown,
+  ).toEqual({ id: project.id, name: "新名称", mode: "technical" });
+  expect(store.open(project.id)?.name).toBe("新名称");
+});
+test("空白名称不重命名，未知项目拒绝", () => {
+  const store = new ProjectStore(root);
+  const project = store.create("保持原名");
+  expect(() => store.rename(project.id, "   ")).toThrow("项目名称");
+  expect(() => store.rename(randomUUID(), "新名称")).toThrow("项目目录不存在");
+  expect(store.list()[0].name).toBe("保持原名");
 });
