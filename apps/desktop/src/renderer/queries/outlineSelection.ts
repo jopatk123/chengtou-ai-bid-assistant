@@ -19,6 +19,8 @@ export function refreshOutlineSelection(
 ) {
   return Promise.all([
     client.invalidateQueries({ queryKey: ["outlineSelection", projectId] }),
+    client.invalidateQueries({ queryKey: ["writing-outline", projectId] }),
+    client.invalidateQueries({ queryKey: ["suboutline", projectId] }),
     client.invalidateQueries({ queryKey: ["servicePeriod", projectId] }),
     client.invalidateQueries({ queryKey: ["sectionDraft", projectId] }),
     client.invalidateQueries({ queryKey: ["localDraftExport", projectId] }),

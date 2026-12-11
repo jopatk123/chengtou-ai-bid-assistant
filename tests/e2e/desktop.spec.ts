@@ -590,6 +590,33 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
         .getByRole("button", { name: /目录/ }),
     ).toContainText("已完成");
 
+    const suboutline = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "二三级目录", exact: true }),
+    });
+    await suboutline.getByLabel("本章目标字数").fill("800");
+    await expect(suboutline).toContainText("建议 1 节");
+    await suboutline.getByRole("button", { name: "生成字数建议" }).click();
+    await suboutline
+      .getByLabel("二级标题 1", { exact: true })
+      .fill("应急响应流程");
+    await suboutline.getByRole("button", { name: "添加三级节" }).click();
+    await suboutline
+      .getByLabel("三级标题 1.1", { exact: true })
+      .fill("接报与复核");
+    await suboutline.getByRole("button", { name: "确认子目录" }).click();
+    await expect(suboutline).toContainText("子目录已确认");
+    await flow.getByRole("button", { name: /写作与回填/ }).click();
+    await expect(
+      page.getByRole("combobox", { name: "写作章节" }),
+    ).toContainText("1.1.1 接报与复核");
+    await flow.getByRole("button", { name: /目录/ }).click();
+    await expect(
+      suboutline.getByLabel("三级标题 1.1", { exact: true }),
+    ).toHaveValue("接报与复核");
+    await suboutline.getByRole("button", { name: "移除二级节" }).click();
+    await suboutline.getByRole("button", { name: "确认子目录" }).click();
+    await expect(suboutline).toContainText("使用一级章写作 · 子目录已确认");
+
     await basis.getByRole("button", { name: /块 5 · 行 2/ }).click();
     await expect(
       page.locator('[data-ordinal="5"] tr[aria-current="true"]'),

@@ -21,6 +21,7 @@ import { Metric, StepFrame } from "../StepFrame";
 import { outlineDraftKey, useOutlineDraftEdit } from "./outline-draft-editor";
 import { OutlineCandidates } from "./OutlineCandidates";
 import { OutlineEditor } from "./OutlineEditor";
+import { SuboutlinePanel } from "./SuboutlinePanel";
 import { ScoreCoverage } from "./ScoreCoverage";
 import { OutlineReviewList } from "./OutlineReviewList";
 
@@ -89,9 +90,11 @@ export function OutlineStep({
       }
       actions={
         <>
-          <Button icon={Sparkles} unavailable={notYet("M1-03-04")}>
-            生成子目录
-          </Button>
+          {outline.length > 0 && (
+            <Button icon={Sparkles} unavailable={notYet("M1-03-04")}>
+              生成子目录
+            </Button>
+          )}
           <Button icon={SearchCheck} unavailable={notYet("M1-03-05")}>
             目录审核
           </Button>
@@ -176,6 +179,19 @@ export function OutlineStep({
               }
               className={scores ? undefined : "h-full"}
             />
+          )}
+          {selection.data?.confirmation && (
+            <div className="px-5 pb-5">
+              <SuboutlinePanel
+                projectId={data.project.id}
+                confirmation={selection.data.confirmation}
+                stale={
+                  selection.isFetching ||
+                  selection.data.needsReview ||
+                  !!pendingEdit
+                }
+              />
+            </div>
           )}
         </>
       ) : (
