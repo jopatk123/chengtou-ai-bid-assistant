@@ -65,6 +65,14 @@ const projects: ProjectBridge = {
   readWritingWordCount: (id) => ipcRenderer.invoke("writing.readWordCount", id),
   readWritingConsistency: (id) =>
     ipcRenderer.invoke("writing.readConsistency", id),
+  readConsistencyModel: (id) =>
+    ipcRenderer.invoke("writing.readConsistencyModel", id),
+  runConsistencyModel: (id, request) =>
+    ipcRenderer.invoke("writing.runConsistencyModel", id, request),
+  cancelConsistencyModel: (id, runId) =>
+    ipcRenderer.invoke("writing.cancelConsistencyModel", id, runId),
+  listConsistencyModelTasks: (id) =>
+    ipcRenderer.invoke("writing.listConsistencyModelTasks", id),
   saveSectionPlan: (id, chapterId, request) =>
     ipcRenderer.invoke("writing.saveSectionPlan", id, chapterId, request),
   readSectionDraft: (id, chapterId) =>

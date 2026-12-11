@@ -17,6 +17,7 @@ export * from "./section-draft";
 export * from "./section-text-length";
 export * from "./section-word-count";
 export * from "./writing-consistency";
+export * from "./writing-consistency-model";
 export * from "./section-context";
 export * from "./section-plan";
 export * from "./section-model-material";

@@ -3,6 +3,7 @@ import { join, relative, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { interruptRunningReviewRuns } from "./modules/outline/outline-review-ai-runs";
 import { interruptRunningDraftRuns } from "./modules/facts/fact-draft-runs";
+import { interruptRunningConsistencyRuns } from "./modules/writing/consistency-model-runs";
 import { recoverBatches } from "./modules/writing/section-batch-store";
 import { interruptRunningModelRuns } from "./modules/writing/section-model-runs";
 import { writeManifest } from "./project-manifest";
@@ -78,6 +79,7 @@ export function reassignProjectIdentity(
       interruptRunningModelRuns(db, at);
       interruptRunningReviewRuns(db, at);
       interruptRunningDraftRuns(db, at);
+      interruptRunningConsistencyRuns(db, at);
       recoverBatches(db, new Set(), at);
       db.exec("COMMIT");
       writeManifest(folder, id, name, String(row.mode));

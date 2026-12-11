@@ -25,6 +25,7 @@ import type {
   ExportTaskLogsResult,
   GenerateSectionModelRequest,
   RunFactDraftRequest,
+  RunConsistencyModelRequest,
   SaveFactSheetRequest,
   SaveTextModelSettings,
   SourceRole,
@@ -57,6 +58,7 @@ import { readSectionModelMaterialReview } from "./modules/writing/section-model-
 import { readSectionWritingContext } from "./modules/writing/section-context";
 import { readWritingWordCount } from "./modules/writing/section-word-count";
 import { readWritingConsistency } from "./modules/writing/consistency-ledger";
+import { ConsistencyModelRunner } from "./modules/writing/consistency-model-runner";
 import {
   adoptModelSectionCandidate,
   adoptSectionCandidate,
@@ -368,6 +370,35 @@ app.whenReady().then(async () => {
   ipcMain.handle("writing.readConsistency", (_, id: string) =>
     readWritingConsistency(projects.projectFolder(id)),
   );
+  const consistencyModelRunner = new ConsistencyModelRunner(textModelSettings);
+  ipcMain.handle("writing.readConsistencyModel", (_, id: string) =>
+    consistencyModelRunner.read(projects.projectFolder(id)),
+  );
+  ipcMain.handle(
+    "writing.runConsistencyModel",
+    (_, id: string, request: RunConsistencyModelRequest) =>
+      consistencyModelRunner.run(projects.projectFolder(id), request),
+  );
+  ipcMain.handle(
+    "writing.cancelConsistencyModel",
+    (_, id: string, runId: string) =>
+      consistencyModelRunner.cancel(projects.projectFolder(id), runId),
+  );
+  ipcMain.handle("writing.listConsistencyModelTasks", (_, id?: string) => {
+    if (id !== undefined)
+      return consistencyModelRunner.list(projects.projectFolder(id), id);
+    return projects
+      .listProjectIds()
+      .flatMap((id) => {
+        try {
+          return consistencyModelRunner.list(projects.projectFolder(id), id);
+        } catch {
+          console.warn("无法读取项目的一致性核对任务", id);
+          return [];
+        }
+      })
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  });
   ipcMain.handle(
     "writing.saveSectionPlan",
     (_, id: string, chapterId: string, request: SaveSectionPlanRequest) =>

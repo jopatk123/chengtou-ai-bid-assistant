@@ -42,6 +42,12 @@ import type { SectionModelMaterialReview } from "./section-model-material";
 import type { SectionWritingContext } from "./section-context";
 import type { WritingWordCountState } from "./section-word-count";
 import type { WritingConsistencyState } from "./writing-consistency";
+import type {
+  ConsistencyModelState,
+  ConsistencyModelTask,
+  RunConsistencyModelRequest,
+  RunConsistencyModelResult,
+} from "./writing-consistency-model";
 import type { DraftExportPageState } from "./draft-export";
 import type {
   AdoptModelSectionRequest,
@@ -253,6 +259,15 @@ export interface ProjectBridge {
   ): Promise<SectionWritingPlanState>;
   readWritingWordCount(id: string): Promise<WritingWordCountState>;
   readWritingConsistency(id: string): Promise<WritingConsistencyState>;
+  readConsistencyModel(id: string): Promise<ConsistencyModelState>;
+  runConsistencyModel(
+    id: string,
+    request: RunConsistencyModelRequest,
+  ): Promise<RunConsistencyModelResult>;
+  cancelConsistencyModel(id: string, runId: string): Promise<boolean>;
+  listConsistencyModelTasks(
+    projectId?: string,
+  ): Promise<ConsistencyModelTask[]>;
   saveSectionPlan(
     id: string,
     chapterId: string,

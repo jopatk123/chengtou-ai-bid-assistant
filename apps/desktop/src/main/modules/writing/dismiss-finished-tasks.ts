@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { dismissFinishedReviewRuns } from "../outline/outline-review-ai-runs";
 import { dismissFinishedDraftRuns } from "../facts/fact-draft-runs";
 import { migrateProject } from "../../project-schema";
+import { dismissFinishedConsistencyRuns } from "./consistency-model-runs";
 import { dismissFinishedBatches } from "./section-batch-store";
 import { dismissFinishedModelRuns } from "./section-model-runs";
 
@@ -25,7 +26,8 @@ export function dismissFinishedTasks(folder: string): number {
         dismissFinishedModelRuns(db, at) +
         dismissFinishedBatches(db, at) +
         dismissFinishedReviewRuns(db, at) +
-        dismissFinishedDraftRuns(db, at);
+        dismissFinishedDraftRuns(db, at) +
+        dismissFinishedConsistencyRuns(db, at);
       db.exec("COMMIT");
       return dismissed;
     } catch (error) {

@@ -47,22 +47,24 @@ function analysisLedger(db: DatabaseSync): ConsistencyLedgerEntry[] {
   return [...entries.values()];
 }
 
+/** 台账与参与核对的正文；目录未确认时为空。 */
+export interface ConsistencyScope {
+  ledger: ConsistencyLedgerEntry[];
+  sections: CheckedSection[];
+  /** 写作树中的叶子小节数。 */
+  totalSections: number;
+}
+
 /**
- * 一致性台账与跨节核对（FR-WRT-08）。台账只取已确认解析和已确认服务期限；
- * 只核对已采用且未待复核的正文。判定口径见 `consistency-statements.ts`。
+ * 一致性台账与参与核对的正文（FR-WRT-08）。台账只取已确认解析和已确认服务期限；
+ * 只取已采用且未待复核的正文。判定口径见 `consistency-statements.ts`。
  * Requires the caller's transaction.
  */
-export function readWritingConsistencyFromDatabase(
+export function readConsistencyScopeFromDatabase(
   db: DatabaseSync,
-): WritingConsistencyState {
+): ConsistencyScope | null {
   const outline = readOutlineSelectionFromDatabase(db);
-  if (!outline.confirmation)
-    return {
-      ledger: [],
-      issues: [],
-      checkedSections: 0,
-      totalSections: 0,
-    };
+  if (!outline.confirmation) return null;
   const period = readServicePeriodFromDatabase(db, outline);
   const tree = readWritingOutlineFromDatabase(db, outline);
   const leaves = tree.filter(({ isLeaf }) => isLeaf);
@@ -94,11 +96,26 @@ export function readWritingConsistencyFromDatabase(
       paragraphs: draft.adopted.body.paragraphs,
     });
   }
+  return { ledger, sections, totalSections: leaves.length };
+}
+
+/** 一致性台账与跨节核对结果；判定口径见 `consistency-statements.ts`。 */
+export function readWritingConsistencyFromDatabase(
+  db: DatabaseSync,
+): WritingConsistencyState {
+  const scope = readConsistencyScopeFromDatabase(db);
+  if (!scope)
+    return {
+      ledger: [],
+      issues: [],
+      checkedSections: 0,
+      totalSections: 0,
+    };
   return {
-    ledger,
-    issues: collectConsistencyIssues(sections, ledger),
-    checkedSections: sections.length,
-    totalSections: leaves.length,
+    ledger: scope.ledger,
+    issues: collectConsistencyIssues(scope.sections, scope.ledger),
+    checkedSections: scope.sections.length,
+    totalSections: scope.totalSections,
   };
 }
 
