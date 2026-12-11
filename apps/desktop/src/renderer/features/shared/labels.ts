@@ -127,6 +127,7 @@ export const TASK_STATUS_META: Record<
   paused: { label: "已暂停", tone: "stale" },
   failed: { label: "失败", tone: "failed" },
   succeeded: { label: "已完成", tone: "done" },
+  cancelled: { label: "已取消", tone: "neutral" },
 };
 
 export const TODO_KIND_META: Record<TodoKind, { label: string; tone: Tone }> = {

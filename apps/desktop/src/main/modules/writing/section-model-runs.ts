@@ -3,6 +3,7 @@ import type {
   SectionModelRunFailure,
   SectionModelRunStatus,
   SectionModelRunSummary,
+  SectionModelTask,
 } from "@chengtou/contracts";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 
@@ -42,6 +43,7 @@ function summary(row: Row): SectionModelRunSummary {
     status: row.status as SectionModelRunStatus,
     startedAt: String(row.started_at),
     model: String(row.model),
+    ...(typeof row.finished_at === "string" && { finishedAt: row.finished_at }),
     ...(typeof row.elapsed_ms === "number" && { elapsedMs: row.elapsed_ms }),
     ...(typeof row.input_tokens === "number" && {
       inputTokens: row.input_tokens,
@@ -56,7 +58,7 @@ function summary(row: Row): SectionModelRunSummary {
 }
 
 const summaryColumns =
-  "id,status,started_at,model,elapsed_ms,input_tokens,output_tokens,failure_json";
+  "id,status,started_at,finished_at,model,elapsed_ms,input_tokens,output_tokens,failure_json";
 
 export function readModelRun(db: DatabaseSync, chapterId: string, id: string) {
   const row = db
@@ -74,6 +76,33 @@ export function latestModelRun(db: DatabaseSync, chapterId: string) {
     )
     .get(chapterId);
   return row ? summary(row) : null;
+}
+
+export function listModelRuns(
+  db: DatabaseSync,
+  project: { id: string; name: string },
+): SectionModelTask[] {
+  const rows = db
+    .prepare(
+      `WITH recent AS (
+       SELECT ${summaryColumns},chapter_id,
+              CASE WHEN json_valid(request_json) THEN json_extract(request_json,'$.messages[1].content') END AS material
+       FROM section_model_run ORDER BY sequence DESC LIMIT 100
+     )
+     SELECT *, CASE WHEN json_valid(material) THEN json_extract(material,'$.chapterTitle') END AS chapter_title
+     FROM recent`,
+    )
+    .all();
+  return rows.map((row) => ({
+    ...summary(row),
+    projectId: project.id,
+    projectName: project.name,
+    chapterId: String(row.chapter_id),
+    chapterTitle:
+      typeof row.chapter_title === "string"
+        ? row.chapter_title
+        : "技术写作小节",
+  }));
 }
 
 export function latestModelCandidate(db: DatabaseSync, chapterId: string) {
@@ -163,15 +192,15 @@ function alive(pid: number): boolean {
 /** Recover orphaned calls without resending billed requests. */
 export function interruptAbandonedModelRuns(
   db: DatabaseSync,
-  chapterId: string,
+  chapterId: string | null,
   workerId: string,
   now: number,
 ): void {
   const rows = db
     .prepare(
-      "SELECT id,worker_id,worker_pid,expires_at FROM section_model_run WHERE chapter_id=? AND status='running'",
+      "SELECT id,worker_id,worker_pid,expires_at FROM section_model_run WHERE status='running' AND (? IS NULL OR chapter_id=?)",
     )
-    .all(chapterId);
+    .all(chapterId, chapterId);
   for (const row of rows) {
     if (
       Number(row.expires_at) <= now ||

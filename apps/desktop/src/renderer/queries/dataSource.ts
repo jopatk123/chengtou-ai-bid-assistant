@@ -4,6 +4,7 @@ import type { Library } from "./library";
 import type { OutlineReview } from "./outline";
 import type { AppSettings } from "./settings";
 import type { TaskRecord } from "./tasks";
+import { toTaskRecord } from "./modelTasks";
 import type { ProjectSummary, WorkbenchSnapshot } from "./viewModels";
 import type { Chapter, WritingOverview } from "./writing";
 
@@ -223,7 +224,8 @@ const localSource: UiDataSource = {
   getChapter: async () => null,
   getWritingOverview: async () => null,
   getExportState: async () => null,
-  listTasks: async () => [],
+  listTasks: async () =>
+    (await window.projects.listModelTasks()).map(toTaskRecord),
   getLibrary: async () => null,
   getSettings: async () => null,
 };

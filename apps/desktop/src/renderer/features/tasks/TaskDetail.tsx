@@ -1,3 +1,4 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Ban,
   Pause,
@@ -26,6 +27,25 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
   const navigate = useNavigation((state) => state.navigate);
   const status = TASK_STATUS_META[task.status];
   const unavailable = notYet("M1-09-05");
+  const client = useQueryClient();
+  const model = task.modelTask;
+  const cancel = useMutation({
+    mutationFn: async () =>
+      model
+        ? window.projects.cancelSectionModel(
+            task.projectId,
+            model.chapterId,
+            model.id,
+          )
+        : false,
+    onSettled: () => client.invalidateQueries({ queryKey: ["tasks"] }),
+  });
+  const openProject = () =>
+    navigate({
+      name: "workbench",
+      projectId: task.projectId,
+      step: model ? "writing" : undefined,
+    });
   return (
     <aside className="flex w-96 shrink-0 flex-col overflow-hidden rounded-lg border border-line bg-surface">
       <PanelHeader title="任务详情" />
@@ -43,9 +63,7 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
           <dd className="min-w-0">
             <button
               type="button"
-              onClick={() =>
-                navigate({ name: "workbench", projectId: task.projectId })
-              }
+              onClick={openProject}
               className="flex max-w-full items-center gap-1 text-left text-fg hover:text-accent-text"
             >
               <span className="truncate">{task.projectName}</span>
@@ -58,9 +76,27 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
           <dd className="text-fg-muted">{task.detail}</dd>
           <dt className="text-fg-subtle">AI 调用</dt>
           <dd className="text-fg tabular-nums">{task.aiCalls} 次</dd>
+          {model?.elapsedMs !== undefined && (
+            <>
+              <dt className="text-fg-subtle">耗时</dt>
+              <dd className="text-fg tabular-nums">
+                {model.elapsedMs.toLocaleString()} 毫秒
+              </dd>
+            </>
+          )}
+          {model?.inputTokens !== undefined &&
+            model.outputTokens !== undefined && (
+              <>
+                <dt className="text-fg-subtle">模型用量</dt>
+                <dd className="text-fg tabular-nums">
+                  输入 {model.inputTokens.toLocaleString()}，输出{" "}
+                  {model.outputTokens.toLocaleString()} tokens
+                </dd>
+              </>
+            )}
         </dl>
         <div className="flex flex-wrap gap-1.5">
-          {task.status === "running" && (
+          {task.status === "running" && !model && (
             <Button size="sm" icon={Pause} unavailable={unavailable}>
               暂停
             </Button>
@@ -71,8 +107,13 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
             </Button>
           )}
           {task.status === "failed" && (
-            <Button size="sm" icon={RotateCcw} unavailable={unavailable}>
-              重试
+            <Button
+              size="sm"
+              icon={RotateCcw}
+              unavailable={model ? undefined : unavailable}
+              onClick={openProject}
+            >
+              {model ? "返回写作台" : "重试"}
             </Button>
           )}
           {(task.status === "running" ||
@@ -82,12 +123,19 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
               size="sm"
               variant="ghost"
               icon={Ban}
-              unavailable={unavailable}
+              disabled={cancel.isPending}
+              unavailable={model ? undefined : unavailable}
+              onClick={() => cancel.mutate()}
             >
               取消
             </Button>
           )}
         </div>
+        {cancel.isError && (
+          <p role="alert" className="text-sm text-failed-fg">
+            取消失败。请刷新任务状态后重试。
+          </p>
+        )}
       </div>
       <div className="flex min-h-0 flex-1 flex-col">
         <h4 className="px-4 pt-3 pb-1.5 text-xs font-semibold text-fg-muted">

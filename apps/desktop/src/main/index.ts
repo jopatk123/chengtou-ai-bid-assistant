@@ -185,6 +185,14 @@ app.whenReady().then(async () => {
       readSectionModelMaterialReview(projects.projectFolder(id), chapterId),
   );
   const modelRunner = new SectionModelRunner(textModelSettings);
+  ipcMain.handle("writing.listModelTasks", () =>
+    projects
+      .list()
+      .flatMap((project) =>
+        modelRunner.list(projects.projectFolder(project.id), project),
+      )
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt)),
+  );
   ipcMain.handle(
     "writing.readSectionModelRun",
     (_, id: string, chapterId: string) =>

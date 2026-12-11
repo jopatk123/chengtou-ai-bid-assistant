@@ -20,10 +20,11 @@ const FILTERS: Filter[] = [
   "paused",
   "failed",
   "succeeded",
+  "cancelled",
 ];
 
 export function TaskCenterPage() {
-  const { data: tasks = [], isPending } = useTaskCenter();
+  const { data: tasks = [], isPending, isError, refetch } = useTaskCenter();
   const [filter, setFilter] = useState<Filter>("all");
   const [keyword, setKeyword] = useState("");
   const [selectedId, setSelectedId] = useState<string>();
@@ -46,7 +47,7 @@ export function TaskCenterPage() {
     <div className="flex h-full flex-col">
       <PageHeader
         title="任务中心"
-        description="全部项目的后台任务。应用重启后，未完成的任务从最近检查点继续。"
+        description="查看项目任务的进展和历史。中断的模型请求可回到工作台重新核对后发起。"
         actions={
           <>
             <Button icon={FileDown} unavailable={notYet("M1-09-05")}>
@@ -58,12 +59,20 @@ export function TaskCenterPage() {
           </>
         }
       />
-      {!isPending && tasks.length === 0 ? (
+      {isError ? (
+        <div className="flex flex-1 items-center justify-center">
+          <EmptyState
+            icon={ListChecks}
+            title="无法读取任务记录"
+            actions={<Button onClick={() => void refetch()}>重试读取</Button>}
+          />
+        </div>
+      ) : !isPending && tasks.length === 0 ? (
         <div className="flex flex-1 items-center justify-center">
           <EmptyState
             icon={ListChecks}
             title="还没有后台任务"
-            description="导入、解析、写作、配图和导出都会作为后台任务在这里列出。"
+            description="从写作台启动模型任务后可在这里查看。"
           />
         </div>
       ) : (

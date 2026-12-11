@@ -5,6 +5,7 @@ import type {
   GenerateSectionModelRequest,
   GenerateSectionModelResult,
   SectionModelRunState,
+  SectionModelTask,
 } from "@chengtou/contracts";
 import { sectionPreviewBlocks } from "../../infra/content/section-html-blocks";
 import { completeText } from "../../infra/ai/chat-completions";
@@ -21,6 +22,7 @@ import {
   interruptAbandonedModelRuns,
   latestModelCandidate,
   latestModelRun,
+  listModelRuns,
   readModelRun,
   type ModelRunFinish,
 } from "./section-model-runs";
@@ -155,6 +157,24 @@ export class SectionModelRunner {
             input.status !== "ready" || input.inputKey !== stored.inputKey,
         },
       };
+    });
+  }
+
+  list(
+    folder: string,
+    project: { id: string; name: string },
+  ): SectionModelTask[] {
+    return withProject(folder, (db) => {
+      if (
+        !db
+          .prepare(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='section_model_run'",
+          )
+          .get()
+      )
+        return [];
+      interruptAbandonedModelRuns(db, null, this.workerId, Date.now());
+      return listModelRuns(db, project);
     });
   }
 

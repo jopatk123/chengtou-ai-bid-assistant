@@ -8,6 +8,7 @@ import type {
   GenerateSectionModelRequest,
   GenerateSectionModelResult,
   SectionModelRunState,
+  SectionModelTask,
 } from "./section-model-run";
 import type {
   SaveSectionPlanRequest,
@@ -122,6 +123,7 @@ export interface RangePreview {
 }
 
 export interface ProjectBridge {
+  listModelTasks(): Promise<SectionModelTask[]>;
   readDraftExportPage(id: string): Promise<DraftExportPageState>;
   publishDraftExport(id: string, reviewKey: string): Promise<void>;
   revealDraftExport(id: string, snapshotId: string): Promise<void>;

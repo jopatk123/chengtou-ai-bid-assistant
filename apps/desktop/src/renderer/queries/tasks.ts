@@ -1,3 +1,4 @@
+import type { SectionModelTask } from "@chengtou/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { dataSource } from "./dataSource";
 import type { TaskItem } from "./viewModels";
@@ -16,11 +17,20 @@ export type TaskRecord = TaskItem & {
   finishedAt?: string;
   aiCalls: number;
   logs: TaskLogEntry[];
+  modelTask?: SectionModelTask;
 };
 
 export function useTaskCenter() {
   return useQuery({
     queryKey: ["tasks"],
     queryFn: async () => (await dataSource()).listTasks(),
+    refetchOnMount: "always",
+    refetchInterval(query) {
+      return query.state.data?.some(
+        ({ modelTask }) => modelTask?.status === "running",
+      )
+        ? 1000
+        : false;
+    },
   });
 }

@@ -231,7 +231,6 @@ test("创建技术标、导入 DOCX 并去重，重启后从同一工作台读�
 
 test("多标段解析和选章可追溯，旧草稿不会套到新解析或新标段", async () => {
   test.setTimeout(60_000);
-  test.setTimeout(60000);
   const name = "标段选择测试";
   const app = await launch();
   try {
@@ -820,6 +819,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       response.writeHead(200, { "content-type": "application/json" });
       response.end(
         JSON.stringify({
+          usage: { prompt_tokens: 17, completion_tokens: 29 },
           choices: [
             {
               finish_reason: "stop",
@@ -890,6 +890,20 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       provider.closeAllConnections();
       provider.close();
     }
+    await page
+      .getByRole("navigation", { name: "主导航" })
+      .getByRole("button", { name: "任务中心" })
+      .click();
+    await expect(
+      page.getByRole("row").filter({ hasText: "单节模型写作" }),
+    ).toContainText("已完成");
+    const taskDetail = page.getByRole("complementary").filter({
+      has: page.getByText("任务详情", { exact: true }),
+    });
+    await expect(taskDetail).toContainText("应急修复方案");
+    await expect(taskDetail).toContainText("输入 17，输出 29 tokens");
+    await expect(taskDetail).not.toContainText("model-fixture-key");
+    await taskDetail.getByRole("button", { name }).click();
     await rehearsal.getByRole("button", { name: "运行离线演练" }).click();
     await expect(rehearsal).toContainText("离线候选已保存");
     await expect(rehearsal.getByLabel("离线候选预览")).toContainText(

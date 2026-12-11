@@ -29,6 +29,7 @@ export interface SectionModelRunSummary {
   id: string;
   status: SectionModelRunStatus;
   startedAt: string;
+  finishedAt?: string;
   model: string;
   elapsedMs?: number;
   inputTokens?: number;
@@ -63,3 +64,10 @@ export type GenerateSectionModelResult =
         | "request_limit"
         | "sensitive_material";
     };
+
+export interface SectionModelTask extends SectionModelRunSummary {
+  chapterId: string;
+  chapterTitle: string;
+  projectId: string;
+  projectName: string;
+}

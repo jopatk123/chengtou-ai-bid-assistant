@@ -1040,6 +1040,20 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       status: "stored",
       run: { status: "cancelled" },
     });
+    const taskSummaries = runner.list(folder, { id, name: "章节上下文测试" });
+    expect(taskSummaries.slice(0, 2).map(({ status }) => status)).toEqual([
+      "cancelled",
+      "completed",
+    ]);
+    expect(taskSummaries[1]).toMatchObject({
+      chapterId: a.id,
+      chapterTitle: a.title,
+      inputTokens: 30,
+      outputTokens: 44,
+    });
+    expect(JSON.stringify(taskSummaries)).not.toMatch(
+      /development-key|request_json|按已确认服务期限建立履约记录/,
+    );
     expect(runner.read(folder, a.id)).toMatchObject({
       latest: { status: "cancelled" },
       candidate: { id: requestModel.runId },

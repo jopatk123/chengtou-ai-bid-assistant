@@ -2,14 +2,13 @@ import type {
   AdoptModelSectionRequest,
   GenerateSectionModelRequest,
   GenerateSectionModelResult,
-  SectionModelRunSummary,
 } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "../../../../components/Button";
 import { Dialog } from "../../../../components/Dialog";
 import {
-  modelTransportMessages,
+  sectionModelRunMessage,
   sectionModelRunKey,
   textModelSettingsKey,
 } from "../../../../queries/textModel";
@@ -28,38 +27,6 @@ const problems: Record<
   request_limit: "本章请求超出文本模型调用上限。",
   sensitive_material: "本章材料包含与当前凭据匹配的内容，请核对后重新生成。",
 };
-
-function runMessage(run: SectionModelRunSummary): string {
-  switch (run.status) {
-    case "running":
-      return "正在生成候选正文…";
-    case "completed":
-      return "候选已保存。";
-    case "cancelled":
-      return "本次生成已取消。";
-    case "interrupted":
-      return "上一次生成已中断。可再次核对材料后重试。";
-    case "input_changed":
-      return "生成过程中依据有变化。请重新核对材料。";
-    case "failed": {
-      const failure = run.failure;
-      if (failure?.phase === "transport")
-        return (
-          modelTransportMessages[failure.reason] +
-          (failure.httpStatus ? ` HTTP ${failure.httpStatus}。` : "")
-        );
-      if (failure?.reason === "markup")
-        return `候选第 ${failure.line} 行格式无效。可重新生成。`;
-      if (failure?.reason === "citation")
-        return "候选引用了无效出处。可重新生成。";
-      if (failure?.reason === "unexpected_table")
-        return "候选表格与本章计划不一致。可重新生成。";
-      if (failure?.reason === "credential_echo")
-        return "模型返回了凭据内容，本次候选已丢弃。";
-      return "候选未通过格式校验。可重新生成。";
-    }
-  }
-}
 
 export function SectionModelRunPanel({
   projectId,
@@ -208,7 +175,9 @@ export function SectionModelRunPanel({
       )}
       {(runningId || latest) && (
         <p role="status" className="text-sm text-fg-muted">
-          {runningId ? "正在生成候选正文…" : latest && runMessage(latest)}
+          {runningId
+            ? "正在生成候选正文…"
+            : latest && sectionModelRunMessage(latest)}
         </p>
       )}
       {candidate && (

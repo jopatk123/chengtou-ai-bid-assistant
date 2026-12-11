@@ -139,7 +139,7 @@ export type ScoreItem = {
 };
 
 export type TaskStatus =
-  "running" | "queued" | "paused" | "failed" | "succeeded";
+  "running" | "queued" | "paused" | "failed" | "succeeded" | "cancelled";
 
 export type TaskItem = {
   id: string;
