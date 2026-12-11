@@ -14,6 +14,7 @@ import { formatDateTime } from "../../../../lib/format";
 import { useOutlineSelection } from "../../../../queries/outlineSelection";
 import { SourceRef } from "../../SourceRef";
 import { StepFrame } from "../StepFrame";
+import { OfflineRehearsalPanel } from "./OfflineRehearsalPanel";
 import { SectionBodyEditor } from "./SectionBodyEditor";
 import { SectionEvidence } from "./SectionEvidence";
 import { SectionPlanPanel } from "./SectionPlanPanel";
@@ -114,6 +115,13 @@ export function LocalSectionStep({
             />
             <SectionPlanPanel
               key={"plan:" + id}
+              projectId={projectId}
+              chapterId={id}
+              outlineConfirmationId={outline.data?.confirmation?.id}
+              refreshingOutline={outline.isFetching}
+            />
+            <OfflineRehearsalPanel
+              key={"rehearsal:" + id}
               projectId={projectId}
               chapterId={id}
               outlineConfirmationId={outline.data?.confirmation?.id}

@@ -158,8 +158,6 @@ test("创建技术标、导入 DOCX 并去重，重启后从同一工作台读�
 test("多标段解析和选章可追溯，旧草稿不会套到新解析或新标段", async () => {
   test.setTimeout(60000);
   const name = "标段选择测试";
-  let rehearsalIds:
-    { projectId: string; chapterId: string; candidateId: string } | undefined;
   const app = await launch();
   try {
     const page = await app.firstWindow();
@@ -541,6 +539,12 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     const plan = page.locator("section").filter({
       has: page.getByRole("heading", { name: "本章写作计划", exact: true }),
     });
+    const rehearsal = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "单节离线演练", exact: true }),
+    });
+    await expect(
+      rehearsal.getByRole("button", { name: "运行离线演练" }),
+    ).toBeDisabled();
     await expect(plan).toContainText("请先确认服务期限");
     await expect(
       plan.getByRole("button", { name: "拟定写作计划" }),
@@ -581,6 +585,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       page.locator('[data-ordinal="6"] tr[aria-current="true"]'),
     ).toContainText("自开工通知之日起十二个月");
+    await expect(rehearsal).toContainText("先保存本章写作计划");
     await expect(plan).toContainText("本地建议 · 未保存");
     await plan.getByRole("button", { name: "拟定写作计划" }).click();
     const planEditor = page.getByRole("dialog", { name: "编辑本章写作计划" });
@@ -608,74 +613,19 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(planEditor).toHaveCount(0);
     await expect(plan).toContainText("写作计划已保存");
     await expect(plan).toContainText("880 字");
-    const selectedChapterId = await page.getByLabel("写作章节").inputValue();
-    const rehearsal = await page.evaluate(
-      async ({ name, chapterId }) => {
-        const project = (await window.projects.list()).find(
-          (record) => record.name === name,
-        );
-        if (!project) throw new Error("Synthetic project missing");
-        const initial = await window.projects.readOfflineRehearsal(
-          project.id,
-          chapterId,
-        );
-        if (initial.input.status !== "ready")
-          throw new Error("Synthetic rehearsal not ready");
-        const rejected = await window.projects.runOfflineRehearsal(
-          project.id,
-          chapterId,
-          {
-            inputKey: "1".repeat(64),
-            expectedCandidateId: null,
-          },
-        );
-        const result = await window.projects.runOfflineRehearsal(
-          project.id,
-          chapterId,
-          {
-            inputKey: initial.input.inputKey,
-            expectedCandidateId: null,
-          },
-        );
-        if (result.status !== "saved")
-          throw new Error("Synthetic rehearsal failed: " + result.status);
-        const read = await window.projects.readOfflineRehearsal(
-          project.id,
-          chapterId,
-        );
-        return {
-          ids: {
-            projectId: project.id,
-            chapterId,
-            candidateId: result.candidateId,
-          },
-          rejected,
-          read,
-        };
-      },
-      { name, chapterId: selectedChapterId },
+    await rehearsal.getByRole("button", { name: "运行离线演练" }).click();
+    await expect(rehearsal).toContainText("离线候选已保存");
+    await expect(rehearsal.getByLabel("离线候选预览")).toContainText(
+      "计划篇幅：880 字。",
     );
-    expect(rehearsal.rejected).toEqual({ status: "input_changed" });
-    rehearsalIds = rehearsal.ids;
-    expect(rehearsal.read).toMatchObject({
-      needsReview: false,
-      candidate: {
-        id: rehearsal.ids.candidateId,
-        origin: "offline_simulation",
-        paragraphs: expect.arrayContaining([
-          "写作重点：按应急响应级别安排联络和复盘。",
-          "计划篇幅：880 字。",
-        ]),
-        sources: expect.arrayContaining([
-          {
-            id: "source-1",
-            kind: "service_period",
-            source: expect.objectContaining({ ordinal: 6 }),
-          },
-        ]),
-      },
-    });
-    expect(rehearsal.read.candidate).not.toHaveProperty("html");
+    await expect(rehearsal).toContainText("不是投标正文");
+    await rehearsal.getByRole("button", { name: /块 6 · 行 2/ }).click();
+    await expect(
+      page.locator('[data-ordinal="6"] tr[aria-current="true"]'),
+    ).toContainText("自开工通知之日起十二个月");
+    await expect(
+      rehearsal.getByRole("button", { name: /采用|导出/ }),
+    ).toHaveCount(0);
     await page.getByRole("button", { name: "生成本地草稿" }).click();
     const candidate = page.locator("section").filter({
       has: page.getByRole("heading", { name: "正文候选", exact: true }),
@@ -956,17 +906,11 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     });
     await expect(reopenedPlan).toContainText("按应急响应级别安排联络和复盘。");
     await expect(reopenedPlan).toContainText("880 字");
-    if (!rehearsalIds) throw new Error("Synthetic rehearsal did not run");
-    const readRehearsal = () =>
-      page.evaluate(
-        ({ projectId, chapterId }) =>
-          window.projects.readOfflineRehearsal(projectId, chapterId),
-        rehearsalIds!,
-      );
-    expect(await readRehearsal()).toMatchObject({
-      candidate: { id: rehearsalIds.candidateId },
-      needsReview: false,
+    const reopenedRehearsal = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "单节离线演练", exact: true }),
     });
+    await expect(reopenedRehearsal).toContainText("离线候选已保存");
+    await expect(reopenedRehearsal).toContainText("计划篇幅：880 字。");
     await reopenedPlan
       .getByRole("button", { name: "编辑写作计划", exact: true })
       .click();
@@ -1011,11 +955,13 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await writing.click();
     await expect(page.getByText("已采用正文待复核")).toBeVisible();
     await expect(reopenedPlan).toContainText("旧计划待复核");
-    expect(await readRehearsal()).toMatchObject({
-      input: { status: "outline_stale" },
-      candidate: { id: rehearsalIds.candidateId },
-      needsReview: true,
-    });
+    await expect(reopenedRehearsal).toContainText("旧演练待复核");
+    await expect(
+      reopenedRehearsal.getByRole("button", { name: "重新演练" }),
+    ).toBeDisabled();
+    await expect(
+      reopenedRehearsal.getByRole("list", { name: "离线演练引用出处" }),
+    ).toHaveCount(0);
     await expect(reopenedPlan).toContainText("按应急响应级别安排联络和复盘。");
     await expect(
       reopenedPlan.getByRole("button", { name: "按新依据复核计划" }),
@@ -1091,6 +1037,15 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       .getByRole("button", { name: "保存写作计划" })
       .click();
     await expect(reopenedPlan).toContainText("写作计划已保存");
+    await expect(
+      reopenedRehearsal.getByRole("button", { name: "重新演练" }),
+    ).toBeEnabled();
+    await expect(reopenedRehearsal).toContainText("旧演练待复核");
+    await reopenedRehearsal.getByRole("button", { name: "重新演练" }).click();
+    await expect(reopenedRehearsal).toContainText("离线候选已保存");
+    await expect(reopenedRehearsal).toContainText(
+      "本章当前没有适用的技术评分映射。",
+    );
     await expect(reopenedPlan).toContainText("按应急响应级别安排联络和复盘。");
     await factFlow.getByRole("button", { name: /目录/ }).click();
     await page.reload();

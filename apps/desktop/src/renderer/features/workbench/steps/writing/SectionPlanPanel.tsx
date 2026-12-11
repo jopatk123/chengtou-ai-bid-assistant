@@ -11,6 +11,7 @@ import { Button } from "../../../../components/Button";
 import { Dialog } from "../../../../components/Dialog";
 import { Section } from "../../../../components/Panel";
 import { formatDateTime } from "../../../../lib/format";
+import { offlineRehearsalKey } from "../../../../queries/offlineRehearsal";
 
 type Ready = Extract<SectionWritingPlanState["review"], { status: "ready" }>;
 type Session = {
@@ -166,7 +167,14 @@ export function SectionPlanPanel({
           save={(request) =>
             window.projects.saveSectionPlan(projectId, chapterId, request)
           }
-          refresh={() => client.invalidateQueries({ queryKey })}
+          refresh={() =>
+            Promise.all([
+              client.invalidateQueries({ queryKey }),
+              client.invalidateQueries({
+                queryKey: offlineRehearsalKey(projectId, chapterId),
+              }),
+            ])
+          }
           refreshProjects={() =>
             client.invalidateQueries({ queryKey: ["projects"] })
           }
