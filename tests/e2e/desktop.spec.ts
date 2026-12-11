@@ -2882,3 +2882,47 @@ test("资料库业绩可按时间和金额筛选，证明图片被引用时不�
     await app.close();
   }
 });
+
+test("资料库员工可按角色筛选", async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page
+      .getByRole("navigation", { name: "主导航" })
+      .getByRole("button", { name: "资料库" })
+      .click();
+    await page.getByRole("tab", { name: /员工/ }).click();
+    await expect(page.getByText("还没有员工")).toBeVisible();
+
+    for (const [name, role] of [
+      ["张伟", "项目负责人"],
+      ["李娜", "技术负责人"],
+    ] as const) {
+      await page.getByRole("button", { name: "新增员工" }).click();
+      const editor = page.getByRole("dialog", { name: "新增员工" });
+      await editor.getByRole("textbox", { name: "姓名" }).fill(name);
+      await editor.getByRole("textbox", { name: "角色" }).fill(role);
+      await editor.getByRole("button", { name: "保存" }).click();
+      await expect(editor).toHaveCount(0);
+    }
+
+    const zhang = page.getByRole("row").filter({ hasText: "张伟" });
+    const li = page.getByRole("row").filter({ hasText: "李娜" });
+    await expect(zhang).toHaveCount(1);
+    await expect(li).toHaveCount(1);
+
+    await page.getByLabel("角色筛选").selectOption("项目负责人");
+    await expect(zhang).toHaveCount(1);
+    await expect(li).toHaveCount(0);
+
+    await page.getByLabel("角色筛选").selectOption("技术负责人");
+    await expect(zhang).toHaveCount(0);
+    await expect(li).toHaveCount(1);
+
+    await page.getByLabel("角色筛选").selectOption("");
+    await expect(zhang).toHaveCount(1);
+    await expect(li).toHaveCount(1);
+  } finally {
+    await app.close();
+  }
+});

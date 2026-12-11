@@ -289,7 +289,7 @@ function EmployeeEditor({
   );
 }
 
-/** 员工（FR-LIB-03）：维护条目、证书与照片，敏感字段只回显脱敏值。 */
+/** 员工（FR-LIB-03）：维护条目、证书与照片，按角色筛选，敏感字段只回显脱敏值。 */
 export function EmployeePanel({
   rows,
   assets,
@@ -304,6 +304,7 @@ export function EmployeePanel({
     null,
   );
   const [message, setMessage] = useState<Message | null>(null);
+  const [roleFilter, setRoleFilter] = useState("");
   const remove = useMutation({
     mutationFn: (employeeId: string) =>
       window.library.deleteEmployee(employeeId),
@@ -318,24 +319,60 @@ export function EmployeePanel({
     },
   });
 
+  const roles = [
+    ...new Set(
+      rows
+        .map((row) => row.role)
+        .filter((role): role is string => Boolean(role)),
+    ),
+  ].sort();
+  const visible = roleFilter
+    ? rows.filter((row) => row.role === roleFilter)
+    : rows;
+
   return (
     <div className="space-y-3">
-      {!isDemoMode && (
-        <div className="flex justify-end">
+      <div className="flex items-end justify-between gap-3">
+        {roles.length > 0 ? (
+          <div className="space-y-1.5">
+            <label
+              htmlFor="employee-role-filter"
+              className="block text-sm font-medium text-fg"
+            >
+              角色筛选
+            </label>
+            <select
+              id="employee-role-filter"
+              className="h-8 w-48 rounded-md border border-line-strong bg-surface px-2.5 text-base text-fg"
+              value={roleFilter}
+              onChange={(event) => setRoleFilter(event.currentTarget.value)}
+            >
+              <option value="">全部角色</option>
+              {roles.map((role) => (
+                <option key={role} value={role}>
+                  {role}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <span />
+        )}
+        {!isDemoMode && (
           <Button icon={Plus} onClick={() => setCreating(true)}>
             新增员工
           </Button>
-        </div>
-      )}
+        )}
+      </div>
       {message && (
         <Notice tone={message.tone} icon={CircleAlert}>
           {message.text}
         </Notice>
       )}
       <DataTable
-        rows={rows}
+        rows={visible}
         rowKey={(row) => row.id}
-        empty="还没有员工"
+        empty={rows.length === 0 ? "还没有员工" : "没有该角色的员工"}
         columns={[
           {
             key: "name",
