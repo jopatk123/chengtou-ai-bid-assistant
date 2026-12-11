@@ -28,6 +28,7 @@ import type {
   SaveFactSheetRequest,
   SaveTextModelSettings,
   SourceRole,
+  VerifyFactItemsRequest,
   StartSectionBatchRequest,
   SaveOutlineReviewDispositionRequest,
   RunOutlineReviewAiRequest,
@@ -41,6 +42,7 @@ import {
   confirmFactSheet,
   readFactSheet,
   saveFactSheet,
+  verifyFactItems,
 } from "./modules/facts/fact-sheet";
 import { readFactReferences } from "./modules/facts/fact-references";
 import {
@@ -427,6 +429,11 @@ app.whenReady().then(async () => {
     "facts.confirm",
     (_, id: string, request: ConfirmFactSheetRequest) =>
       confirmFactSheet(projects.projectFolder(id), request),
+  );
+  ipcMain.handle(
+    "facts.verify",
+    (_, id: string, request: VerifyFactItemsRequest) =>
+      verifyFactItems(projects.projectFolder(id), request),
   );
   const factDraftRunner = new FactDraftRunner(textModelSettings);
   ipcMain.handle("facts.readDraft", (_, id: string) =>

@@ -8,6 +8,7 @@ import {
   confirmFactSheet,
   readFactSheet,
   saveFactSheet,
+  verifyFactItems,
 } from "../../apps/desktop/src/main/modules/facts/fact-sheet";
 import { readWritingOutline } from "../../apps/desktop/src/main/modules/outline/writing-outline";
 import { readSectionModelMaterial } from "../../apps/desktop/src/main/modules/writing/section-model-material";
@@ -286,6 +287,84 @@ test("引用查看只列当前采用的正文，事实变化后标为待复核",
     expect(readFactReferences(project.folder)).toEqual({
       [QUOTED_ID]: [{ ...reference, needsReview: true }],
     });
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("核实 AI 补全值后，引用它的已采用正文待复核", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const [chapterId] = project.chapters;
+    const saved = saveFactSheet(project.folder, {
+      expectedVersion: 0,
+      defaultStrategy: "placeholder",
+      groups: [{ id: GROUP_ID, title: "服务承诺" }],
+      items: [
+        {
+          id: QUOTED_ID,
+          groupId: GROUP_ID,
+          label: "响应时间",
+          value: "接到通知后 2 小时内到场",
+          valueStrategy: "inherit",
+          sourceKind: "ai",
+          sourceRef: { note: "AI 补全，待人工核对" },
+        },
+      ],
+    });
+    if (saved.status !== "saved") throw new Error("事实表应可保存");
+    expect(
+      confirmFactSheet(project.folder, {
+        expectedVersion: saved.sheet.version,
+      }).status,
+    ).toBe("confirmed");
+
+    const material = readSectionModelMaterial(project.folder, chapterId);
+    if (material.status !== "ready") throw new Error("样本材料应可准备");
+    const send = vi
+      .fn<typeof completeText>()
+      .mockResolvedValue(reply("响应时间按已确认事实执行。", ["fact-1"]));
+    const runner = new SectionModelRunner(project.config, send);
+    const runId = randomUUID();
+    await expect(
+      runner.generate(project.folder, chapterId, {
+        runId,
+        reviewKey: material.reviewKey,
+        settingsRevision: project.settingsRevision,
+      }),
+    ).resolves.toMatchObject({
+      status: "stored",
+      run: { status: "completed" },
+    });
+    const adopted = adoptModelSectionCandidate(project.folder, chapterId, {
+      candidateId: runId,
+      expectedBodyId: null,
+    });
+    expect(readSectionDraft(project.folder, chapterId).adoptedNeedsReview).toBe(
+      false,
+    );
+
+    expect(
+      verifyFactItems(project.folder, {
+        expectedVersion: readFactSheet(project.folder).version,
+        itemIds: [QUOTED_ID],
+      }).status,
+    ).toBe("verified");
+    expect(readSectionDraft(project.folder, chapterId).adoptedNeedsReview).toBe(
+      true,
+    );
+    expect(runner.read(project.folder, chapterId).candidate?.needsReview).toBe(
+      true,
+    );
+    expect(readFactReferences(project.folder)[QUOTED_ID][0].needsReview).toBe(
+      true,
+    );
+    expect(() =>
+      adoptModelSectionCandidate(project.folder, chapterId, {
+        candidateId: runId,
+        expectedBodyId: adopted.body.id,
+      }),
+    ).toThrow("事实已变化");
   } finally {
     project.cleanup();
   }

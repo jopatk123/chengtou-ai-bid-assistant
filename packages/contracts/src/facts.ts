@@ -48,7 +48,20 @@ export interface FactItem {
   status: FactItemStatus;
   sortOrder: number;
   version: number;
+  /** 人工核实 AI 补全值时对应的条目版本；未核实为 `null`。 */
+  verifiedVersion: number | null;
+  verifiedAt: string | null;
   updatedAt: string;
+}
+
+/**
+ * AI 补全值是否还未经人工核实：只有 `ai` 来源需要核实，
+ * 核实之后内容再变（版本递增）即重新待核实。
+ */
+export function factNeedsVerification(
+  item: Pick<FactItem, "sourceKind" | "version" | "verifiedVersion">,
+): boolean {
+  return item.sourceKind === "ai" && item.verifiedVersion !== item.version;
 }
 
 export interface FactSheet {
@@ -94,6 +107,16 @@ export type SaveFactSheetResult =
 
 export type ConfirmFactSheetResult =
   | { status: "confirmed"; sheet: FactSheet }
+  | { status: "conflict"; sheet: FactSheet };
+
+export interface VerifyFactItemsRequest {
+  expectedVersion: number;
+  /** 本次核实的 AI 补全条目编号。 */
+  itemIds: string[];
+}
+
+export type VerifyFactItemsResult =
+  | { status: "verified"; sheet: FactSheet }
   | { status: "conflict"; sheet: FactSheet };
 
 /** 引用某条事实的已采用正文（FR-FCT-07）。 */

@@ -10,6 +10,8 @@ import type {
   FactSourceRef,
   SaveFactSheetRequest,
   SaveFactSheetResult,
+  VerifyFactItemsRequest,
+  VerifyFactItemsResult,
 } from "@chengtou/contracts";
 import {
   normalizeFactSheetRequest,
@@ -41,7 +43,7 @@ function readGroups(db: DatabaseSync): FactGroup[] {
 function readItems(db: DatabaseSync, stale: Set<string>): FactItem[] {
   return db
     .prepare(
-      `SELECT id,group_id,label,value_text,value_strategy,source_kind,source_ref_json,status,sort_order,version,updated_at
+      `SELECT id,group_id,label,value_text,value_strategy,source_kind,source_ref_json,status,sort_order,version,verified_version,verified_at,updated_at
         FROM fact_item ORDER BY sort_order,id`,
     )
     .all()
@@ -58,6 +60,9 @@ function readItems(db: DatabaseSync, stale: Set<string>): FactItem[] {
         : (String(row.status) as FactItem["status"]),
       sortOrder: Number(row.sort_order),
       version: Number(row.version),
+      verifiedVersion:
+        row.verified_version === null ? null : Number(row.verified_version),
+      verifiedAt: row.verified_at === null ? null : String(row.verified_at),
       updatedAt: String(row.updated_at),
     }));
 }
@@ -292,6 +297,61 @@ export function confirmFactSheet(
     db.prepare("UPDATE project SET updated_at=?").run(now);
     db.exec("COMMIT");
     return { status: "confirmed", sheet: readFactSheetFromDatabase(db) };
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * 人工核实 AI 补全值：记下核实对应的条目版本，并把条目版本推进一格，
+ * 引用该事实的正文按依赖比对后转为待复核。已核实当前版本的条目不再重复推进。
+ */
+export function verifyFactItems(
+  folder: string,
+  request: VerifyFactItemsRequest,
+): VerifyFactItemsResult {
+  const expectedVersion = request?.expectedVersion;
+  if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0)
+    throw new Error("事实核实请求无效。");
+  const itemIds = request.itemIds;
+  if (
+    !Array.isArray(itemIds) ||
+    itemIds.length === 0 ||
+    itemIds.some((id) => typeof id !== "string" || id.length === 0)
+  )
+    throw new Error("事实核实请求无效。");
+
+  const db = new DatabaseSync(join(folder, "project.db"));
+  try {
+    db.exec(
+      "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE",
+    );
+    const current = readFactSheetFromDatabase(db);
+    if (current.version !== expectedVersion) {
+      db.exec("COMMIT");
+      return { status: "conflict", sheet: current };
+    }
+    const items = new Map(
+      current.items.map((item) => [item.id, item] as const),
+    );
+    const pending = [];
+    for (const id of itemIds) {
+      const item = items.get(id);
+      if (!item) throw new Error("事实条目不存在，请重新读取。");
+      if (item.sourceKind !== "ai")
+        throw new Error("只有 AI 补全的条目需要核实。");
+      if (item.verifiedVersion !== item.version) pending.push(id);
+    }
+
+    const now = new Date().toISOString();
+    const verify = db.prepare(
+      "UPDATE fact_item SET version=version+1, verified_version=version+1, verified_at=?, updated_at=? WHERE id=?",
+    );
+    for (const id of pending) verify.run(now, now, id);
+    db.prepare("UPDATE fact_sheet SET updated_at=? WHERE id=1").run(now);
+    db.prepare("UPDATE project SET updated_at=?").run(now);
+    db.exec("COMMIT");
+    return { status: "verified", sheet: readFactSheetFromDatabase(db) };
   } finally {
     db.close();
   }

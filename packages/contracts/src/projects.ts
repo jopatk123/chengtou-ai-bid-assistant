@@ -57,6 +57,8 @@ import type {
   FactSheet,
   SaveFactSheetRequest,
   SaveFactSheetResult,
+  VerifyFactItemsRequest,
+  VerifyFactItemsResult,
 } from "./facts";
 import type {
   AdoptFactDraftRequest,
@@ -285,6 +287,10 @@ export interface ProjectBridge {
     id: string,
     request: ConfirmFactSheetRequest,
   ): Promise<ConfirmFactSheetResult>;
+  verifyFactItems(
+    id: string,
+    request: VerifyFactItemsRequest,
+  ): Promise<VerifyFactItemsResult>;
   readFactDraft(id: string): Promise<FactDraftState>;
   runFactDraft(
     id: string,

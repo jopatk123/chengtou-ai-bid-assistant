@@ -1,10 +1,11 @@
-import type {
-  FactMissingStrategy,
-  FactSheet,
-  FactSourceKind,
-  FactSourceRef,
-  FactValueStrategy,
-  SaveFactSheetRequest,
+import {
+  factNeedsVerification,
+  type FactMissingStrategy,
+  type FactSheet,
+  type FactSourceKind,
+  type FactSourceRef,
+  type FactValueStrategy,
+  type SaveFactSheetRequest,
 } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
@@ -107,19 +108,20 @@ function toRequest(
   };
 }
 
-/** 事实表（M1-04-05）：分组、条目、来源和确认；起草与 AI 补全核实待 M1-04-02。 */
+/** 事实表（M1-04-05）：分组、条目、来源、确认与 AI 补全核实。 */
 export function FactSheetPanel({ projectId }: { projectId: string }) {
   const client = useQueryClient();
   const options = factSheetOptions(projectId);
   const query = useQuery(options);
-  const references = useQuery(factReferencesOptions(projectId));
+  const referencesOptions = factReferencesOptions(projectId);
+  const references = useQuery(referencesOptions);
   const navigate = useNavigation((state) => state.navigate);
   const [draft, setDraft] = useState<Draft | null>(null);
   const sheet = query.data;
   const current = draft ?? (sheet ? toDraft(sheet) : null);
   const dirty = draft !== null;
-  const statuses = new Map(
-    (sheet?.items ?? []).map((item) => [item.id, item.status] as const),
+  const savedItems = new Map(
+    (sheet?.items ?? []).map((item) => [item.id, item] as const),
   );
 
   const save = useMutation({
@@ -134,6 +136,18 @@ export function FactSheetPanel({ projectId }: { projectId: string }) {
     mutationFn: (expectedVersion: number) =>
       window.projects.confirmFactSheet(projectId, { expectedVersion }),
     onSuccess: (result) => client.setQueryData(options.queryKey, result.sheet),
+  });
+  const verify = useMutation({
+    mutationFn: (itemId: string) =>
+      window.projects.verifyFactItems(projectId, {
+        expectedVersion: sheet?.version ?? 0,
+        itemIds: [itemId],
+      }),
+    onSuccess: (result) => {
+      client.setQueryData(options.queryKey, result.sheet);
+      // 核实后引用它的正文转为待复核，引用列表的待复核标记随之变化。
+      void client.invalidateQueries({ queryKey: referencesOptions.queryKey });
+    },
   });
 
   const update = (next: Draft) => setDraft(next);
@@ -213,6 +227,14 @@ export function FactSheetPanel({ projectId }: { projectId: string }) {
               >
                 放弃修改并重新读取
               </Button>
+            </Notice>
+          )}
+          {verify.data?.status === "conflict" && (
+            <Notice tone="stale" icon={TriangleAlert} title="事实表已被更新">
+              <p>
+                已按最新版本 V{sheet.version}
+                重新读取，补全值尚未核实，请再次核实。
+              </p>
             </Notice>
           )}
           <Field label="缺值方式（项目默认）">
@@ -302,8 +324,12 @@ export function FactSheetPanel({ projectId }: { projectId: string }) {
                 {current.items
                   .filter((item) => item.groupId === group.id)
                   .map((item) => {
-                    const status = statuses.get(item.id);
+                    const saved = savedItems.get(item.id);
+                    const status = saved?.status;
                     const itemReferences = references.data?.[item.id] ?? [];
+                    const needsVerification =
+                      item.sourceKind === "ai" &&
+                      (!saved || factNeedsVerification(saved));
                     return (
                       <li
                         key={item.id}
@@ -438,7 +464,21 @@ export function FactSheetPanel({ projectId }: { projectId: string }) {
                             </Badge>
                           )}
                           {item.sourceKind === "ai" && (
-                            <Badge tone="stale">AI 补全，待核实</Badge>
+                            <Badge tone={needsVerification ? "stale" : "done"}>
+                              {needsVerification
+                                ? "AI 补全，待核实"
+                                : "AI 补全，已核实"}
+                            </Badge>
+                          )}
+                          {!dirty && needsVerification && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={verify.isPending}
+                              onClick={() => verify.mutate(item.id)}
+                            >
+                              核实补全值
+                            </Button>
                           )}
                           <Button
                             size="sm"
@@ -459,6 +499,9 @@ export function FactSheetPanel({ projectId }: { projectId: string }) {
                         {!dirty && (
                           <div className="flex flex-wrap items-center gap-2 text-xs text-fg-subtle">
                             <span>引用章节</span>
+                            {needsVerification && itemReferences.length > 0 && (
+                              <Badge tone="stale">引用了未核实的补全值</Badge>
+                            )}
                             {itemReferences.length === 0 ? (
                               <span>暂无已采用正文引用</span>
                             ) : (
@@ -517,6 +560,13 @@ export function FactSheetPanel({ projectId }: { projectId: string }) {
               {confirm.error instanceof Error
                 ? confirm.error.message
                 : "事实表未确认，请重试。"}
+            </p>
+          )}
+          {verify.isError && (
+            <p role="alert" className="text-stale-fg">
+              {verify.error instanceof Error
+                ? verify.error.message
+                : "补全值未核实，请重试。"}
             </p>
           )}
         </div>

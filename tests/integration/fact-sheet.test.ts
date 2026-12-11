@@ -1,12 +1,16 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { SaveFactSheetRequest } from "@chengtou/contracts";
+import {
+  factNeedsVerification,
+  type SaveFactSheetRequest,
+} from "@chengtou/contracts";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import {
   confirmFactSheet,
   readFactSheet,
   saveFactSheet,
+  verifyFactItems,
 } from "../../apps/desktop/src/main/modules/facts/fact-sheet";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { prepareWritingProject } from "./support/writing-project";
@@ -224,4 +228,79 @@ test("删除分组和条目后表版本递增，引用已删分组的条目被�
       items: [items[1]],
     }),
   ).toThrow("事实条目引用了不存在的分组。");
+});
+
+const aiItems: SaveFactSheetRequest["items"] = [
+  {
+    id: "f-ai",
+    groupId: "g-company",
+    label: "拟派技术负责人",
+    value: "林晓峰，电气自动化工程师",
+    valueStrategy: "inherit",
+    sourceKind: "ai",
+    sourceRef: { note: "AI 补全，待人工核对" },
+  },
+  items[0],
+];
+
+test("核实 AI 补全值推进条目版本，重复核实不再推进，内容再变后重新待核实", () => {
+  saveFactSheet(folder, { expectedVersion: 0, groups, items: aiItems });
+  confirmFactSheet(folder, { expectedVersion: 1 });
+  expect(
+    readFactSheet(folder).items.map(({ version, verifiedVersion }) => [
+      version,
+      verifiedVersion,
+    ]),
+  ).toEqual([
+    [1, null],
+    [1, null],
+  ]);
+
+  const verified = verifyFactItems(folder, {
+    expectedVersion: 1,
+    itemIds: ["f-ai"],
+  });
+  expect(verified.status).toBe("verified");
+  if (verified.status !== "verified") throw new Error("应核实成功");
+  const [ai, manual] = verified.sheet.items;
+  expect([ai.version, ai.verifiedVersion, ai.verifiedAt]).toEqual([
+    2,
+    2,
+    expect.any(String),
+  ]);
+  expect(factNeedsVerification(ai)).toBe(false);
+  // 非 AI 来源的条目不需要核实。
+  expect(factNeedsVerification(manual)).toBe(false);
+  // 核实不是内容修改：表版本与确认状态不变。
+  expect(verified.sheet.version).toBe(1);
+  expect(verified.sheet.needsReview).toBe(false);
+
+  // 已核实当前版本的条目重复核实不再推进版本。
+  expect(
+    verifyFactItems(folder, { expectedVersion: 1, itemIds: ["f-ai"] }).status,
+  ).toBe("verified");
+  expect(readFactSheet(folder).items[0].version).toBe(2);
+
+  expect(() =>
+    verifyFactItems(folder, { expectedVersion: 1, itemIds: ["f-name"] }),
+  ).toThrow("只有 AI 补全的条目需要核实。");
+  expect(() =>
+    verifyFactItems(folder, { expectedVersion: 1, itemIds: ["f-missing"] }),
+  ).toThrow("事实条目不存在");
+  expect(
+    verifyFactItems(folder, { expectedVersion: 0, itemIds: ["f-ai"] }).status,
+  ).toBe("conflict");
+
+  const changed = saveFactSheet(folder, {
+    expectedVersion: 1,
+    groups,
+    items: [{ ...aiItems[0], value: "林晓峰（已核对）" }, aiItems[1]],
+  });
+  expect(changed.status).toBe("saved");
+  if (changed.status !== "saved") throw new Error("应保存成功");
+  expect(changed.sheet.items[0]).toMatchObject({
+    version: 3,
+    verifiedVersion: 2,
+  });
+  expect(factNeedsVerification(changed.sheet.items[0])).toBe(true);
 });

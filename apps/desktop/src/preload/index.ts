@@ -94,6 +94,8 @@ const projects: ProjectBridge = {
   saveFactSheet: (id, request) => ipcRenderer.invoke("facts.save", id, request),
   confirmFactSheet: (id, request) =>
     ipcRenderer.invoke("facts.confirm", id, request),
+  verifyFactItems: (id, request) =>
+    ipcRenderer.invoke("facts.verify", id, request),
   readFactDraft: (id) => ipcRenderer.invoke("facts.readDraft", id),
   runFactDraft: (id, request) =>
     ipcRenderer.invoke("facts.runDraft", id, request),

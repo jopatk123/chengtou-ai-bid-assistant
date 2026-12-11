@@ -3,7 +3,7 @@ import { headingCandidates, recordScopeCandidates } from "./bid-scopes";
 import { hasColumn } from "./infra/db/table-columns";
 import type { DatabaseSync } from "node:sqlite";
 
-export const PROJECT_SCHEMA_VERSION = 34;
+export const PROJECT_SCHEMA_VERSION = 35;
 
 /** 批量写作表从该版本起存在，旧项目库没有这两张表。 */
 export const SECTION_BATCH_SCHEMA_VERSION = 26;
@@ -31,6 +31,9 @@ export const FACT_DRAFT_SCHEMA_VERSION = 33;
 
 /** 依赖记录从该版本起存在，旧项目库没有这张表。 */
 export const DEPENDENCY_SCHEMA_VERSION = 34;
+
+/** AI 补全值的核实记录从该版本起存在，旧项目库没有这两列。 */
+export const FACT_VERIFICATION_SCHEMA_VERSION = 35;
 
 export function migrateProject(db: DatabaseSync) {
   db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
@@ -551,6 +554,18 @@ export function migrateProject(db: DatabaseSync) {
       );
       CREATE INDEX IF NOT EXISTS dependency_dep ON dependency (dep_type, dep_id);
       PRAGMA user_version=${DEPENDENCY_SCHEMA_VERSION};`);
+    }
+    if (
+      typeof version === "number" &&
+      version >= 1 &&
+      version < FACT_VERIFICATION_SCHEMA_VERSION
+    ) {
+      // 核实记录对应的条目版本；内容再变时版本不等，读取时即重新待核实。
+      if (!hasColumn(db, "fact_item", "verified_version"))
+        db.exec("ALTER TABLE fact_item ADD COLUMN verified_version INTEGER");
+      if (!hasColumn(db, "fact_item", "verified_at"))
+        db.exec("ALTER TABLE fact_item ADD COLUMN verified_at TEXT");
+      db.exec(`PRAGMA user_version=${FACT_VERIFICATION_SCHEMA_VERSION};`);
     }
     if (
       db.prepare("PRAGMA user_version").get()?.user_version !==

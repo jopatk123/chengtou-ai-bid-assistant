@@ -766,6 +766,30 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     // 引用查看：此时还没有采用过正文，这条事实没有被引用。
     await expect(factSheet.getByText("暂无已采用正文引用")).toBeVisible();
 
+    // AI 补全值：保存并确认后标为待核实，核实后转为已核实且核实入口随之消失。
+    await factSheet.getByRole("button", { name: "新增条目" }).click();
+    await factSheet.getByLabel("事实名").nth(1).fill("拟派技术负责人");
+    await factSheet
+      .getByLabel("统一口径")
+      .nth(1)
+      .fill("林晓峰，电气自动化工程师");
+    await factSheet.getByLabel("来源类型").nth(1).selectOption("ai");
+    await factSheet.getByLabel("来源说明").nth(1).fill("AI 补全，待人工核对");
+    await factSheet.getByRole("button", { name: "保存事实表" }).click();
+    await expect(factSheet.getByText("V3 待重新确认")).toBeVisible();
+    await factSheet.getByRole("button", { name: "确认事实" }).click();
+    await expect(factSheet.getByText("V3 已确认")).toBeVisible();
+    await expect(
+      factSheet.getByText("AI 补全，待核实", { exact: true }),
+    ).toBeVisible();
+    await factSheet.getByRole("button", { name: "核实补全值" }).click();
+    await expect(
+      factSheet.getByText("AI 补全，已核实", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      factSheet.getByRole("button", { name: "核实补全值" }),
+    ).toHaveCount(0);
+
     await expect(flow.getByRole("button", { name: /项目事实/ })).toContainText(
       "已完成",
     );
