@@ -324,6 +324,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
           truncated: false,
         },
       ],
+      facts: [],
       plan: { id: savedInitial.id, fields: savedInitial.plan },
     });
     expect(readInput(b.id)).toEqual({ status: "plan_required" });
@@ -365,7 +366,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       Buffer.byteLength(material.materialJson),
     );
     expect(JSON.parse(material.materialJson)).toEqual({
-      version: "section-model-material:v2",
+      version: "section-model-material:v3",
       chapterTitle: a.title,
       plan: { focus: "优先说明项目核对。", targetWords: 800, wantsTable: true },
       servicePeriod: { value: fact.fact.value, sourceId: "source-1" },
@@ -377,6 +378,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
           sourceId: "source-2",
         },
       ],
+      facts: [],
       excerpts: [
         {
           id: "source-1",
@@ -408,6 +410,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
           truncated: false,
         },
       ]),
+      facts: [],
       plan: { id: savedSecond.id, fields: savedSecond.plan },
     });
     if (inputInitial.status !== "ready" || inputSecond.status !== "ready")
@@ -422,13 +425,14 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       body: "**项目复核安排**\n\n- 核对实施记录",
       citationIds: ["source-2"],
     };
+    const modelReply = { ...markdown, factIds: [] as string[] };
     const preview = readPreview();
     if (preview.status !== "ready" || initialPreview.status !== "ready")
       throw new Error("已保存计划应可准备模拟请求");
     expect(preview).toEqual(readPreview());
     expect(preview.requestKey).not.toBe(initialPreview.requestKey);
     const previewPayload = JSON.parse(preview.requestJson);
-    expect(previewPayload.promptId).toBe("writing.section:v2");
+    expect(previewPayload.promptId).toBe("writing.section:v3");
     expect(previewPayload.messages[1]).toEqual({
       role: "user",
       content: material.materialJson,
@@ -436,7 +440,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     expect(preview.requestJson).not.toContain(sourceId);
     const reviewMock = (raw: string, key = preview.requestKey) =>
       reviewSectionModelPreview(folder, a.id, key, raw);
-    const rawMock = JSON.stringify(markdown);
+    const rawMock = JSON.stringify(modelReply);
     expect(reviewMock(rawMock, initialPreview.requestKey)).toEqual({
       status: "input_changed",
     });
@@ -452,16 +456,22 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       html: expect.stringContaining("<li>核对实施记录</li>"),
       markdown: markdown.body,
       citations: [{ id: "source-2", source: first.scores[0].source }],
+      facts: [],
     });
     for (const [raw, reason, line] of [
       ["{", "schema", undefined],
       ["中".repeat(90_000), "size", undefined],
       [
-        JSON.stringify({ ...markdown, citationIds: ["source-3"] }),
+        JSON.stringify({ ...modelReply, citationIds: ["source-3"] }),
         "citation",
         undefined,
       ],
-      [JSON.stringify({ ...markdown, body: "# 输出标题" }), "markup", 1],
+      [
+        JSON.stringify({ ...modelReply, factIds: ["fact-9"] }),
+        "fact",
+        undefined,
+      ],
+      [JSON.stringify({ ...modelReply, body: "# 输出标题" }), "markup", 1],
     ] as const) {
       expect(reviewMock(raw)).toEqual({
         status: "invalid_output",
@@ -470,7 +480,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       });
     }
     const tableReply = JSON.stringify({
-      ...markdown,
+      ...modelReply,
       body: "表：巡检记录\n| 环节 |\n| --- |\n| 巡检 |",
     });
     expect(reviewMock(tableReply)).toMatchObject({
@@ -791,6 +801,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
           markdown: "核对完成",
           html: htmlFor("chapter-b1"),
           citations: [],
+          facts: [],
         },
       };
       expect(finishModelRun(journal, current.id, run.workerId, completed)).toBe(
@@ -847,6 +858,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
         format: "markdown",
         body: "按已确认服务期限建立履约记录。\n\n表：履约记录\n| 环节 | 内容 |\n| --- | --- |\n| 复核 | 核对期限 |",
         citationIds: ["source-1"],
+        factIds: [],
       }),
       elapsedMs: 105,
       usage: { inputTokens: 30, outputTokens: 44 },

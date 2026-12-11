@@ -12,6 +12,7 @@ import { completeText } from "../../infra/ai/chat-completions";
 import { withProject } from "../../infra/db/project-transaction";
 import type { TextModelSettingsStore } from "../../infra/config/text-model-settings";
 import { PROJECT_SCHEMA_VERSION } from "../../project-schema";
+import { factRefsAreCurrent } from "./section-fact-refs";
 import { readSectionGenerationInputFromDatabase } from "./section-generation-input";
 import { prepareSectionModelMaterial } from "./section-model-material";
 import {
@@ -112,6 +113,7 @@ function finishResponse(
       html: response.html,
       markdown: response.markdown,
       citations: response.citations,
+      facts: response.facts,
     },
   };
 }
@@ -143,7 +145,9 @@ export class SectionModelRunner {
           citations: stored.body.citations,
           savedAt: stored.savedAt,
           needsReview:
-            input.status !== "ready" || input.inputKey !== stored.inputKey,
+            input.status !== "ready" ||
+            input.inputKey !== stored.inputKey ||
+            !factRefsAreCurrent(db, stored.body.facts),
         },
       };
     });

@@ -3,12 +3,14 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type {
   OutlineSelectionState,
+  SectionFactEvidence,
   SectionGenerationBlocker,
   SectionPlanInput,
   SectionWritingContext,
   WorkingCopy,
   WritingOutlineNode,
 } from "@chengtou/contracts";
+import { readQuotableFacts } from "../facts/quotable-facts";
 import { readSectionWritingContextFromDatabase } from "./section-context";
 import { readLatestSectionPlanFromDatabase } from "./section-plan";
 import {
@@ -25,6 +27,11 @@ export type SectionGenerationInput =
       inputKey: string;
       evidence: Evidence;
       excerpts: SectionSourceExcerpt[];
+      /**
+       * 本节可引用的事实。事实不进 `inputKey`：改事实只让引用它的章节待复核，
+       * 不让全部计划和候选失效。
+       */
+      facts: SectionFactEvidence[];
       plan: { id: string; fields: SectionPlanInput };
     };
 
@@ -80,6 +87,7 @@ export function readSectionGenerationInputFromDatabase(
     inputKey,
     evidence,
     excerpts: source.excerpts,
+    facts: readQuotableFacts(db),
     plan: { id: saved.id, fields: saved.plan },
   };
 }

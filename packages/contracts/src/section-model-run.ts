@@ -16,6 +16,7 @@ export type SectionModelRunFailure =
         | "schema"
         | "size"
         | "citation"
+        | "fact"
         | "missing_table"
         | "unexpected_table"
         | "credential_echo";

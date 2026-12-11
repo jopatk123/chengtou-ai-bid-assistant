@@ -1,8 +1,17 @@
 import type { ServicePeriodFact } from "./project-facts";
 import type { SectionGenerationBlocker } from "./section-context";
 
+/** 本节可引用的事实：已确认、有取值且不含敏感标注。 */
+export type SectionFactEvidence = {
+  id: string;
+  groupTitle: string;
+  label: string;
+  value: string;
+  version: number;
+};
+
 export interface SectionModelMaterialData {
-  version: "section-model-material:v2";
+  version: "section-model-material:v3";
   chapterTitle: string;
   plan: { focus: string; targetWords: number; wantsTable: boolean };
   servicePeriod: { value: string; sourceId: string };
@@ -12,6 +21,8 @@ export interface SectionModelMaterialData {
     criterion: string;
     sourceId: string;
   }[];
+  /** 编号只是材料内的别名，事实条目 ID 与版本不发送给模型。 */
+  facts: { id: string; groupTitle: string; label: string; value: string }[];
   excerpts: {
     id: string;
     kind: "technical_criterion" | "service_period";

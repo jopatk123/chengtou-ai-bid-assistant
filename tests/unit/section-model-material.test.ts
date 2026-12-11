@@ -36,8 +36,45 @@ function input(
     excerpts: [
       { kind: "service_period", text: "12 个月", source, truncated: true },
     ],
+    facts: [],
   };
 }
+
+test("事实只以材料内编号进入材料，条目编号和版本留在本机", () => {
+  const data = input();
+  data.facts = [
+    {
+      id: "local-fact-id",
+      groupTitle: "服务承诺",
+      label: "响应时间",
+      value: "接到通知后 2 小时内到场",
+      version: 3,
+    },
+  ];
+  const material = prepareSectionModelMaterial(data);
+  if (material.status !== "ready") throw new Error("样本应可准备材料");
+  expect(JSON.parse(material.materialJson).facts).toEqual([
+    {
+      id: "fact-1",
+      groupTitle: "服务承诺",
+      label: "响应时间",
+      value: "接到通知后 2 小时内到场",
+    },
+  ]);
+  expect(material.materialJson).not.toMatch(/local-fact-id/);
+  expect(material.factRefs).toEqual([
+    { id: "fact-1", ref: { factId: "local-fact-id", version: 3 } },
+  ]);
+  expect(
+    prepareSectionModelMaterial({
+      ...data,
+      facts: [{ ...data.facts[0], value: "接到通知后 4 小时内到场" }],
+    }),
+  ).toMatchObject({
+    status: "ready",
+    reviewKey: expect.not.stringMatching(material.reviewKey),
+  });
+});
 
 test("待核对的材料文本与本机出处分开，指纹绑定材料和依据", () => {
   const data = input('参考值："每月"，保留原换行\n不得编造期限');
@@ -105,13 +142,24 @@ test.each([
   const saved = input(text);
   const excerpt = input();
   excerpt.excerpts[0].text = text;
-  for (const candidate of [saved, excerpt]) {
+  const fact = input();
+  fact.facts = [
+    {
+      id: "local-fact-id",
+      groupTitle: "资质",
+      label: "标注项",
+      value: text,
+      version: 1,
+    },
+  ];
+  for (const candidate of [saved, excerpt, fact]) {
     expect(prepareSectionModelMaterial(candidate)).toEqual({
       status: "sensitive_material",
     });
   }
   expect(saved.plan.fields.focus).toBe(text);
   expect(excerpt.excerpts[0].text).toBe(text);
+  expect(fact.facts[0].value).toBe(text);
 });
 
 test("项目编号、期限、分值和普通报价不被当成敏感值", () => {

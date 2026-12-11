@@ -15,6 +15,13 @@ import {
   sectionPreviewBlocks,
   sectionPreviewParagraphs,
 } from "./infra/content/section-html-blocks";
+import {
+  dependenciesAreCurrent,
+  readDependencies,
+  replaceDependencies,
+} from "./modules/dependencies/dependency";
+import { factRefsAreCurrent } from "./modules/writing/section-fact-refs";
+import type { SectionFactRef } from "./modules/writing/section-model-material";
 import { readSectionGenerationInputFromDatabase } from "./modules/writing/section-generation-input";
 import { readWritingOutlineFromDatabase } from "./modules/outline/writing-outline";
 import { convertModelSectionMarkdown } from "./modules/writing/model-section-markdown";
@@ -163,6 +170,17 @@ function adoptionIsCurrent(
   if (candidate.origin !== "text_model")
     return adoption.basisKey === localBasis;
   if (!localBasis) return false;
+  // 采用时记下的事实引用变了，正文里引用的取值就不再是当前事实。
+  if (
+    !dependenciesAreCurrent(
+      db,
+      readDependencies(db, {
+        type: "section_adoption",
+        id: adoption.adopted.id,
+      }),
+    )
+  )
+    return false;
   const input = readSectionGenerationInputFromDatabase(
     db,
     candidate.chapterId,
@@ -180,6 +198,25 @@ function writeAdoption(db: DatabaseSync, candidate: SectionDraftCandidate) {
   ).run(id, candidate.id, adoptedAt);
   db.prepare("UPDATE project SET updated_at=?").run(adoptedAt);
   return initialAdoption(id, adoptedAt, candidate);
+}
+
+/** 采用模型正文并记下它引用的事实；事实随后变化时该正文待复核。 */
+function writeModelAdoption(
+  db: DatabaseSync,
+  candidate: SectionDraftCandidate,
+  facts: readonly SectionFactRef[],
+): AdoptedSectionDraft {
+  const adopted = writeAdoption(db, candidate);
+  replaceDependencies(
+    db,
+    { type: "section_adoption", id: adopted.id },
+    facts.map(({ factId, version }) => ({
+      type: "fact" as const,
+      id: factId,
+      version,
+    })),
+  );
+  return adopted;
 }
 
 export function readSectionDraftFromDatabase(
@@ -339,6 +376,8 @@ export function adoptModelSectionCandidate(
       input.inputKey !== stored.inputKey
     )
       throw new Error("模型候选或写作依据已变化，请重新核对。");
+    if (!factRefsAreCurrent(db, stored.body.facts))
+      throw new Error("事实已变化，请重新生成并核对。");
     const latest = latestAdoption(db, chapterId);
     if (
       latest?.adopted.candidate.origin === "text_model" &&
@@ -357,7 +396,7 @@ export function adoptModelSectionCandidate(
     const modelBasis = "text-model:" + stored.id;
     const prior = latestCandidate(db, chapterId, modelBasis)?.candidate;
     if (prior) {
-      const adopted = writeAdoption(db, prior);
+      const adopted = writeModelAdoption(db, prior, stored.body.facts);
       db.exec("COMMIT");
       return adopted;
     }
@@ -393,7 +432,7 @@ export function adoptModelSectionCandidate(
       JSON.stringify(candidate),
       candidate.createdAt,
     );
-    const adopted = writeAdoption(db, candidate);
+    const adopted = writeModelAdoption(db, candidate, stored.body.facts);
     db.exec("COMMIT");
     return adopted;
   } finally {

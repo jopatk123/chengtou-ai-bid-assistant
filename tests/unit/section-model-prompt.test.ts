@@ -83,3 +83,29 @@ test("v2 固定样例可生成带表题的技术正文区块", async () => {
     html: expect.stringContaining("<caption>巡检与复核记录</caption>"),
   });
 });
+
+test("v3 要求事实编号，且只接受材料内的事实编号", async () => {
+  const v3 = await import("../../packages/prompts/src/writing.section/v3");
+  const citations = ["source-1", "source-2"];
+  const result = v3.checkReply(v3.examples[0], citations, ["fact-1"]);
+  if (!result.ok) throw new Error(result.reason);
+  expect(v3.promptId).toBe("writing.section:v3");
+  expect(result.reply.factIds).toEqual(["fact-1"]);
+  expect(v3.buildMessages({ materialJson: "{}" })[0].content).toBe(v3.system);
+  expect(v3.system).toContain("factIds");
+  for (const [raw, reason] of [
+    [{ ...v3.examples[0], factIds: undefined }, "schema"],
+    [{ ...v3.examples[0], factIds: ["fact-2"] }, "fact"],
+    [{ ...v3.examples[0], factIds: ["fact-1", "fact-1"] }, "fact"],
+    [{ ...v3.examples[0], factIds: [1] }, "schema"],
+  ] as const) {
+    expect(v3.checkReply(raw, citations, ["fact-1"])).toEqual({
+      ok: false,
+      reason,
+    });
+  }
+  // 不引用事实的正文合法，编号可以为空。
+  expect(
+    v3.checkReply({ ...v3.examples[0], factIds: [] }, citations, ["fact-1"]),
+  ).toMatchObject({ ok: true });
+});

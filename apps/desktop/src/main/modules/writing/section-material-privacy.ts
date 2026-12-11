@@ -10,6 +10,11 @@ export function containsLabeledSensitiveValue(
     data.plan.focus,
     data.servicePeriod.value,
     ...data.criteria.flatMap(({ name, criterion }) => [name, criterion]),
+    ...data.facts.flatMap(({ groupTitle, label, value }) => [
+      groupTitle,
+      label,
+      value,
+    ]),
     ...data.excerpts.map(({ text }) => text),
   ].some(containsLabeledSensitiveText);
 }

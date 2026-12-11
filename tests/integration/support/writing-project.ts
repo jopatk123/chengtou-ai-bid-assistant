@@ -50,13 +50,14 @@ import {
 export type Completion = Awaited<ReturnType<typeof completeText>>;
 
 /** 一次成功的模型回复，正文内容由调用方给出。 */
-export function reply(body: string): Completion {
+export function reply(body: string, factIds: string[] = []): Completion {
   return {
     ok: true,
     content: JSON.stringify({
       format: "markdown",
       body,
       citationIds: ["source-1"],
+      factIds,
     }),
     elapsedMs: 12,
     usage: { inputTokens: 20, outputTokens: 30 },

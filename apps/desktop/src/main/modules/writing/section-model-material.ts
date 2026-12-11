@@ -10,8 +10,11 @@ import {
 import { containsLabeledSensitiveValue } from "./section-material-privacy";
 import type { SectionSourceExcerpt } from "./section-source-excerpts";
 
-const materialVersion = "section-model-material:v2";
+const materialVersion = "section-model-material:v3";
 const maxMaterialBytes = 64 * 1024;
+
+/** 模型回复里的事实编号对应的本地事实条目及当时的版本；只留在本地。 */
+export type SectionFactRef = { factId: string; version: number };
 
 type ReadyInput = Extract<SectionGenerationInput, { status: "ready" }>;
 type Source = SectionSourceExcerpt["source"];
@@ -31,6 +34,8 @@ export type SectionModelMaterial =
       materialBytes: number;
       /** Stays local; never serialize the entire review object to a provider. */
       sources: { id: string; source: Source }[];
+      /** Stays local; the model only sees the aliases. */
+      factRefs: { id: string; ref: SectionFactRef }[];
     };
 
 function sourceKey(kind: SectionSourceExcerpt["kind"], source: Source) {
@@ -76,6 +81,11 @@ export function prepareSectionModelMaterial(
   if (used.size !== excerpts.length)
     return { status: "source_excerpt_unavailable" };
 
+  const factRefs = input.facts.map(({ id, version }, i) => ({
+    id: "fact-" + (i + 1),
+    ref: { factId: id, version },
+  }));
+
   // Explicit allowlist: don't serialize general analysis, project metadata,
   // business records, private locators, or unimplemented image intents.
   const data: SectionModelMaterialData = {
@@ -88,6 +98,12 @@ export function prepareSectionModelMaterial(
     },
     servicePeriod: { value: servicePeriod.value, sourceId: periodId },
     criteria,
+    facts: input.facts.map(({ groupTitle, label, value }, i) => ({
+      id: factRefs[i].id,
+      groupTitle,
+      label,
+      value,
+    })),
     excerpts: dataExcerpts,
   };
   const materialJson = JSON.stringify(data);
@@ -106,6 +122,7 @@ export function prepareSectionModelMaterial(
       .update(JSON.stringify([materialVersion, inputKey, materialJson]))
       .digest("hex"),
     sources,
+    factRefs,
   };
 }
 

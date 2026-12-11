@@ -23,7 +23,7 @@ export type DependencyRef = {
  * 上游当前的版本；上游已不存在、解析出错或不属于当前锁定范围时为 `null`。
  * 各类型的当前版本口径只在这里写全。
  */
-function currentVersion(
+export function currentDependencyVersion(
   db: DatabaseSync,
   dep: { type: DependencyType; id: string },
 ): number | null {
@@ -78,6 +78,32 @@ export function dropDependencies(
   for (const id of ownerIds) remove.run(ownerType, id);
 }
 
+/** 某个 owner 记录的全部依赖；旧项目库没有这张表时为空。 */
+export function readDependencies(
+  db: DatabaseSync,
+  owner: DependencyOwner,
+): DependencyRef[] {
+  if (!hasTable(db, "dependency")) return [];
+  const rows = db
+    .prepare(
+      "SELECT dep_type,dep_id,dep_version FROM dependency WHERE owner_type=? AND owner_id=?",
+    )
+    .all(owner.type, owner.id) as Row[];
+  return rows.map((row) => ({
+    type: String(row.dep_type) as DependencyType,
+    id: String(row.dep_id),
+    version: Number(row.dep_version),
+  }));
+}
+
+/** 一组依赖是否仍与上游当前版本一致；上游不可用同样视为不一致。 */
+export function dependenciesAreCurrent(
+  db: DatabaseSync,
+  deps: readonly DependencyRef[],
+): boolean {
+  return deps.every((dep) => currentDependencyVersion(db, dep) === dep.version);
+}
+
 /** 上游版本已变或上游已不可用的 owner；读取时据此推导待复核。 */
 export function staleOwners(
   db: DatabaseSync,
@@ -97,7 +123,8 @@ export function staleOwners(
       id: String(row.dep_id),
     };
     const key = depKey(dep);
-    if (!versions.has(key)) versions.set(key, currentVersion(db, dep));
+    if (!versions.has(key))
+      versions.set(key, currentDependencyVersion(db, dep));
     if (versions.get(key) !== Number(row.dep_version))
       stale.add(String(row.owner_id));
   }
@@ -131,7 +158,8 @@ export function rebaseDependencies(
       id: String(row.dep_id),
     };
     const key = depKey(dep);
-    if (!versions.has(key)) versions.set(key, currentVersion(db, dep));
+    if (!versions.has(key))
+      versions.set(key, currentDependencyVersion(db, dep));
     const version = versions.get(key) ?? null;
     const ownerId = String(row.owner_id);
     if (version === null) remove.run(ownerType, ownerId, dep.type, dep.id);

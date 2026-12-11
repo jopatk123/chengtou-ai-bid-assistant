@@ -7,12 +7,13 @@ import type {
 } from "@chengtou/contracts";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { hasColumn } from "../../infra/db/table-columns";
+import type { SectionFactRef } from "./section-model-material";
 
 type Row = Record<string, SQLOutputValue>;
 export type ModelCandidateBody = Pick<
   SectionModelCandidate,
   "markdown" | "citations"
-> & { html: string };
+> & { html: string; facts: SectionFactRef[] };
 
 export type ModelRunStart = {
   id: string;
@@ -145,13 +146,15 @@ export function latestModelCandidate(db: DatabaseSync, chapterId: string) {
     )
     .get(chapterId);
   if (!row) return null;
+  // 记录事实引用之前生成的候选没有这一项，按没有引用事实处理。
+  const body = JSON.parse(String(row.body_json)) as ModelCandidateBody;
   return {
     id: String(row.id),
     inputKey: String(row.input_key),
     planId: String(row.plan_id),
     model: String(row.model),
     savedAt: String(row.finished_at),
-    body: JSON.parse(String(row.body_json)) as ModelCandidateBody,
+    body: { ...body, facts: body.facts ?? [] },
   };
 }
 
