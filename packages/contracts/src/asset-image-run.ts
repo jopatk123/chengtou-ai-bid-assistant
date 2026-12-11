@@ -55,5 +55,7 @@ export interface AssetImageTask extends AssetImageRunSummary {
   projectName: string;
   /** 送进图像模型的提示词，即生成时的配图图意。 */
   prompt: string;
+  /** 资源所属小节；资源已删除时没有。 */
+  nodeId?: string;
   dismissedAt?: string;
 }

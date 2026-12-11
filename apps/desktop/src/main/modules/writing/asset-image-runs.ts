@@ -34,7 +34,7 @@ export type AssetImageRunFinish = {
 };
 
 const summaryColumns =
-  "id,asset_id,status,started_at,finished_at,model,size,elapsed_ms,input_tokens,output_tokens,failure_json,output_json";
+  "r.id,r.asset_id,r.status,r.started_at,r.finished_at,r.model,r.size,r.elapsed_ms,r.input_tokens,r.output_tokens,r.failure_json,r.output_json";
 
 function summary(row: Row): AssetImageRunSummary {
   return {
@@ -67,7 +67,7 @@ export function readImageRun(
 ): AssetImageRunSummary | null {
   if (!hasTable(db, "asset_image_run")) return null;
   const row = db
-    .prepare(`SELECT ${summaryColumns} FROM asset_image_run WHERE id=?`)
+    .prepare(`SELECT ${summaryColumns} FROM asset_image_run r WHERE r.id=?`)
     .get(id);
   return row ? summary(row) : null;
 }
@@ -87,9 +87,10 @@ export function listImageRuns(
            ORDER BY sequence DESC LIMIT 100
          )
        )
-       SELECT ${summaryColumns},prompt,dismissed_at FROM asset_image_run
-       WHERE sequence IN (SELECT sequence FROM visible)
-       ORDER BY sequence DESC`,
+       SELECT ${summaryColumns},r.prompt,r.dismissed_at,a.node_id
+       FROM asset_image_run r LEFT JOIN asset a ON a.id = r.asset_id
+       WHERE r.sequence IN (SELECT sequence FROM visible)
+       ORDER BY r.sequence DESC`,
     )
     .all();
   return rows.map((row) => ({
@@ -97,6 +98,7 @@ export function listImageRuns(
     projectId: project.id,
     projectName: project.name,
     prompt: String(row.prompt),
+    ...(typeof row.node_id === "string" && { nodeId: row.node_id }),
     ...(typeof row.dismissed_at === "string" && {
       dismissedAt: row.dismissed_at,
     }),

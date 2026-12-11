@@ -3197,6 +3197,140 @@ test("项目事实按资格要求从资信库选人，写入人员事实并在�
   }
 });
 
+/**
+ * 准备一个已确认目录和服务期限、已采用带配图正文的项目：文本模型指向 `baseUrl`，
+ * 模型回复的正文带配图块；采用后配图登记为待生成资源。
+ */
+async function prepareFigureProject(
+  app: ElectronApplication,
+  page: Page,
+  options: {
+    baseUrl: string;
+    figureMethods: ("mermaid" | "ai_image")[];
+    figureQuota: number;
+  },
+): Promise<{ projectId: string; chapterId: string }> {
+  await app.evaluate(({ dialog }, file) => {
+    dialog.showOpenDialog = async () => ({
+      canceled: false,
+      filePaths: [file],
+    });
+  }, resolve("resources/fixtures/lot-scores.docx"));
+  return page.evaluate(
+    async ({ baseUrl, runId, figureMethods, figureQuota }) => {
+      const config = await window.settings.readTextModel();
+      if (config.status === "unreadable") throw new Error("模型配置应可读取");
+      const saved = await window.settings.saveTextModel({
+        expectedRevision: config.revision,
+        model: {
+          baseUrl,
+          model: "synthetic-figure",
+          jsonMode: true,
+          timeoutMs: 10_000,
+        },
+        apiKey: "model-fixture-key",
+      });
+      if (saved.status !== "saved") throw new Error("模型配置保存失败");
+      const project = await window.projects.create("配图渲染测试");
+      const id = project.id;
+      if ((await window.projects.importDocx(id)) !== "imported")
+        throw new Error("样本应导入成功");
+      const [source] = await window.projects.sources(id);
+      await window.projects.convertDocx(id, source.id);
+      const scope = await window.projects.scopes(id);
+      await window.projects.confirmScope(
+        id,
+        scope.revision,
+        scope.candidates[1].id,
+      );
+      const scopeVersion = await window.projects.confirmRange(
+        id,
+        (await window.projects.previewRange(id)).token,
+      );
+      await window.projects.runProjectInfo(id, scopeVersion);
+      await window.projects.runProjectOverview(id, scopeVersion);
+      await window.projects.runPurchaser(id, scopeVersion);
+      await window.projects.runDelivery(id, scopeVersion);
+      await window.projects.runResponseRequirements(id, scopeVersion);
+      await window.projects.runTechnicalScores(id, scopeVersion);
+      await window.projects.confirmAnalysis(id, {
+        scopeVersion,
+        versions: {
+          projectInfo: 1,
+          projectOverview: 1,
+          partAInfo: 1,
+          techRequirements: 1,
+          deliveryAndServiceRequirements: 1,
+          responseFileRequirements: 1,
+        },
+      });
+      const scores = await window.projects.technicalScores(id);
+      const [first, second] = await window.projects.outlineCandidates(
+        id,
+        scopeVersion,
+        scores.confirmedAt!,
+      );
+      await window.projects.saveOutlineDraft(id, {
+        scopeVersion,
+        analysisConfirmedAt: scores.confirmedAt!,
+        analysisRevision: scores.analysisRevision!,
+        expectedVersion: 0,
+        candidateIds: [first.id, second.id],
+      });
+      const mappings = (await window.projects.readOutlineScoreMappings(id))!;
+      for (const item of mappings.items)
+        await window.projects.saveOutlineScoreMapping(id, {
+          basisKey: mappings.basisKey,
+          scoreId: item.scoreId,
+          decision: { kind: "chapter", chapterId: first.id },
+        });
+      await window.projects.confirmOutlineSelection(
+        id,
+        (await window.projects.readOutlineSelection(id)).review!.reviewKey,
+      );
+      const period = (await window.projects.readServicePeriod(id)).review;
+      if (period.status !== "ready") throw new Error("样本服务期限应可确认");
+      await window.projects.confirmServicePeriod(id, period.reviewKey);
+
+      // 计划启用 Mermaid 配图；采用模型正文后，两块配图登记为待生成资源。
+      const plan = await window.projects.readSectionPlan(id, first.id);
+      if (plan.review.status !== "ready") throw new Error("样本计划应可起草");
+      await window.projects.saveSectionPlan(id, first.id, {
+        basisKey: plan.review.basisKey,
+        expectedPlanId: null,
+        plan: {
+          ...plan.review.suggestion,
+          wantsImage: true,
+          figureMethods,
+          figureQuota,
+        },
+      });
+      const material = await window.projects.readSectionModelMaterial(
+        id,
+        first.id,
+      );
+      if (material.status !== "ready") throw new Error("样本材料应可准备");
+      const generated = await window.projects.generateSectionModel(
+        id,
+        first.id,
+        {
+          runId,
+          reviewKey: material.reviewKey,
+          settingsRevision: saved.settings.revision,
+        },
+      );
+      if (generated.status !== "stored" || generated.run.status !== "completed")
+        throw new Error("模型候选应已落库");
+      await window.projects.adoptSectionModel(id, first.id, {
+        candidateId: runId,
+        expectedBodyId: null,
+      });
+      return { projectId: id, chapterId: first.id };
+    },
+    { ...options, runId: randomUUID() },
+  );
+}
+
 test("Mermaid 配图在本地渲染成 PNG，源码有误时记下原因并保留源码", async () => {
   test.setTimeout(120_000);
   // 模型回复里带两块配图：一块源码正确，一块源码有误。
@@ -3246,130 +3380,11 @@ test("Mermaid 配图在本地渲染成 PNG，源码有误时记下原因并保�
   const app = await launch();
   try {
     const page = await app.firstWindow();
-    await app.evaluate(({ dialog }, file) => {
-      dialog.showOpenDialog = async () => ({
-        canceled: false,
-        filePaths: [file],
-      });
-    }, resolve("resources/fixtures/lot-scores.docx"));
-
-    // 准备一个已确认目录和服务期限、已采用带配图正文的项目。
-    const { projectId, chapterId } = await page.evaluate(
-      async ({ baseUrl, runId }) => {
-        const config = await window.settings.readTextModel();
-        if (config.status === "unreadable") throw new Error("模型配置应可读取");
-        const saved = await window.settings.saveTextModel({
-          expectedRevision: config.revision,
-          model: {
-            baseUrl,
-            model: "synthetic-figure",
-            jsonMode: true,
-            timeoutMs: 10_000,
-          },
-          apiKey: "model-fixture-key",
-        });
-        if (saved.status !== "saved") throw new Error("模型配置保存失败");
-        const project = await window.projects.create("配图渲染测试");
-        const id = project.id;
-        if ((await window.projects.importDocx(id)) !== "imported")
-          throw new Error("样本应导入成功");
-        const [source] = await window.projects.sources(id);
-        await window.projects.convertDocx(id, source.id);
-        const scope = await window.projects.scopes(id);
-        await window.projects.confirmScope(
-          id,
-          scope.revision,
-          scope.candidates[1].id,
-        );
-        const scopeVersion = await window.projects.confirmRange(
-          id,
-          (await window.projects.previewRange(id)).token,
-        );
-        await window.projects.runProjectInfo(id, scopeVersion);
-        await window.projects.runProjectOverview(id, scopeVersion);
-        await window.projects.runPurchaser(id, scopeVersion);
-        await window.projects.runDelivery(id, scopeVersion);
-        await window.projects.runResponseRequirements(id, scopeVersion);
-        await window.projects.runTechnicalScores(id, scopeVersion);
-        await window.projects.confirmAnalysis(id, {
-          scopeVersion,
-          versions: {
-            projectInfo: 1,
-            projectOverview: 1,
-            partAInfo: 1,
-            techRequirements: 1,
-            deliveryAndServiceRequirements: 1,
-            responseFileRequirements: 1,
-          },
-        });
-        const scores = await window.projects.technicalScores(id);
-        const [first, second] = await window.projects.outlineCandidates(
-          id,
-          scopeVersion,
-          scores.confirmedAt!,
-        );
-        await window.projects.saveOutlineDraft(id, {
-          scopeVersion,
-          analysisConfirmedAt: scores.confirmedAt!,
-          analysisRevision: scores.analysisRevision!,
-          expectedVersion: 0,
-          candidateIds: [first.id, second.id],
-        });
-        const mappings = (await window.projects.readOutlineScoreMappings(id))!;
-        for (const item of mappings.items)
-          await window.projects.saveOutlineScoreMapping(id, {
-            basisKey: mappings.basisKey,
-            scoreId: item.scoreId,
-            decision: { kind: "chapter", chapterId: first.id },
-          });
-        await window.projects.confirmOutlineSelection(
-          id,
-          (await window.projects.readOutlineSelection(id)).review!.reviewKey,
-        );
-        const period = (await window.projects.readServicePeriod(id)).review;
-        if (period.status !== "ready") throw new Error("样本服务期限应可确认");
-        await window.projects.confirmServicePeriod(id, period.reviewKey);
-
-        // 计划启用 Mermaid 配图；采用模型正文后，两块配图登记为待生成资源。
-        const plan = await window.projects.readSectionPlan(id, first.id);
-        if (plan.review.status !== "ready") throw new Error("样本计划应可起草");
-        await window.projects.saveSectionPlan(id, first.id, {
-          basisKey: plan.review.basisKey,
-          expectedPlanId: null,
-          plan: {
-            ...plan.review.suggestion,
-            wantsImage: true,
-            figureMethods: ["mermaid"],
-            figureQuota: 2,
-          },
-        });
-        const material = await window.projects.readSectionModelMaterial(
-          id,
-          first.id,
-        );
-        if (material.status !== "ready") throw new Error("样本材料应可准备");
-        const generated = await window.projects.generateSectionModel(
-          id,
-          first.id,
-          {
-            runId,
-            reviewKey: material.reviewKey,
-            settingsRevision: saved.settings.revision,
-          },
-        );
-        if (
-          generated.status !== "stored" ||
-          generated.run.status !== "completed"
-        )
-          throw new Error("模型候选应已落库");
-        await window.projects.adoptSectionModel(id, first.id, {
-          candidateId: runId,
-          expectedBodyId: null,
-        });
-        return { projectId: id, chapterId: first.id };
-      },
-      { baseUrl, runId: randomUUID() },
-    );
+    const { projectId, chapterId } = await prepareFigureProject(app, page, {
+      baseUrl,
+      figureMethods: ["mermaid"],
+      figureQuota: 2,
+    });
 
     const assets = await page.evaluate(
       ([id, nodeId]) => window.projects.listAssets(id, { nodeId }),
@@ -3438,6 +3453,206 @@ test("Mermaid 配图在本地渲染成 PNG，源码有误时记下原因并保�
         [projectId, good.id],
       ),
     ).toMatchObject({ status: "generated", asset: { id: good.id } });
+  } finally {
+    await app.close();
+    provider.closeAllConnections();
+    provider.close();
+  }
+});
+
+test("AI 图片经正式桌面入口落盘，并出现在任务中心且可清理", async () => {
+  test.setTimeout(120_000);
+  const figureBody = [
+    "服务期限为十二个月。",
+    "",
+    "图：厂区鸟瞰",
+    "生成：ai_image",
+    "尺寸：tall",
+    "适应：cover",
+    "提示：厂区鸟瞰，傍晚",
+  ].join("\n");
+  const imageRequests: { path?: string; auth?: string; body: string }[] = [];
+  // 同一个本机服务同时充当文本模型和图像模型：文本回复带配图的正文，图像回复给出图片地址。
+  const provider = createServer(async (request, response) => {
+    const parts: Buffer[] = [];
+    for await (const part of request) parts.push(Buffer.from(part));
+    const address = provider.address();
+    if (!address || typeof address === "string")
+      throw new Error("模型测试服务未启动");
+    if (request.url === "/image.png") {
+      // 只含识别所需签名和 IHDR 的 PNG。
+      const image = Buffer.alloc(24);
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(image);
+      image.write("IHDR", 12, "ascii");
+      image.writeUInt32BE(1080, 16);
+      image.writeUInt32BE(1920, 20);
+      response.writeHead(200, { "content-type": "image/png" });
+      response.end(image);
+      return;
+    }
+    if (request.url === "/v1/images/generations") {
+      imageRequests.push({
+        path: request.url,
+        auth: request.headers.authorization,
+        body: Buffer.concat(parts).toString("utf8"),
+      });
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({
+          data: [{ url: `http://127.0.0.1:${address.port}/image.png` }],
+        }),
+      );
+      return;
+    }
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(
+      JSON.stringify({
+        usage: { prompt_tokens: 17, completion_tokens: 11 },
+        choices: [
+          {
+            finish_reason: "stop",
+            message: {
+              content: JSON.stringify({
+                format: "markdown",
+                body: figureBody,
+                citationIds: ["source-1"],
+                factIds: [],
+              }),
+            },
+          },
+        ],
+      }),
+    );
+  });
+  provider.listen({ host: "127.0.0.1", port: 0 });
+  await once(provider, "listening");
+  const address = provider.address();
+  if (!address || typeof address === "string")
+    throw new Error("模型测试服务未启动");
+  const baseUrl = `http://127.0.0.1:${address.port}/v1`;
+
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const { projectId, chapterId } = await prepareFigureProject(app, page, {
+      baseUrl,
+      figureMethods: ["ai_image"],
+      figureQuota: 1,
+    });
+    const settingsRevision = await page.evaluate(async (baseUrl) => {
+      const config = await window.settings.readImageModel();
+      if (config.status === "unreadable")
+        throw new Error("图像模型配置应可读取");
+      const saved = await window.settings.saveImageModel({
+        expectedRevision: config.revision,
+        model: {
+          baseUrl,
+          model: "synthetic-image",
+          defaultSize: "wide",
+          timeoutMs: 10_000,
+          concurrency: 2,
+        },
+        apiKey: "image-fixture-key",
+      });
+      if (saved.status !== "saved") throw new Error("图像模型配置保存失败");
+      return saved.settings.revision;
+    }, baseUrl);
+
+    const assets = await page.evaluate(
+      ([id, nodeId]) => window.projects.listAssets(id, { nodeId }),
+      [projectId, chapterId],
+    );
+    expect(assets).toMatchObject([
+      { kind: "ai_image", status: "pending", prompt: "厂区鸟瞰，傍晚" },
+    ]);
+    const [asset] = assets;
+
+    const generated = await page.evaluate(
+      ([id, assetId, runId, revision]) =>
+        window.projects.regenerateAsset(id, assetId, {
+          runId,
+          settingsRevision: revision,
+        }),
+      [projectId, asset.id, randomUUID(), settingsRevision] as const,
+    );
+    expect(generated).toMatchObject({
+      status: "stored",
+      run: {
+        assetId: asset.id,
+        status: "completed",
+        model: "synthetic-image",
+        size: "1080x1920",
+        output: { format: "png", width: 1080, height: 1920, sizeBytes: 24 },
+      },
+    });
+    expect(imageRequests).toHaveLength(1);
+    expect(imageRequests[0]).toMatchObject({
+      path: "/v1/images/generations",
+      auth: "Bearer image-fixture-key",
+    });
+    expect(JSON.parse(imageRequests[0].body)).toMatchObject({
+      model: "synthetic-image",
+      prompt: "厂区鸟瞰，傍晚",
+      size: "1080x1920",
+    });
+
+    const [stored] = await page.evaluate(
+      ([id, nodeId]) => window.projects.listAssets(id, { nodeId }),
+      [projectId, chapterId],
+    );
+    expect(stored).toMatchObject({
+      id: asset.id,
+      status: "ready",
+      format: "png",
+      width: 1080,
+      height: 1920,
+      generationMode: "synthetic-image",
+      failure: null,
+    });
+    const file = readFileSync(
+      join(
+        test.info().outputPath("profile"),
+        "projects",
+        projectId,
+        stored.filePath!,
+      ),
+    );
+    expect(file.subarray(0, 8)).toEqual(
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    );
+
+    // 任务中心：图片生成记录可查看，清理后不再出现，资源本身不受影响。
+    await page
+      .getByRole("navigation", { name: "主导航" })
+      .getByRole("button", { name: "任务中心" })
+      .click();
+    const row = page.getByRole("row").filter({ hasText: "AI 图片生成" });
+    await expect(row).toContainText("已完成");
+    await row.click();
+    const detail = page.getByRole("complementary").filter({
+      has: page.getByText("任务详情", { exact: true }),
+    });
+    await expect(detail).toContainText("厂区鸟瞰，傍晚");
+    await expect(detail).toContainText("已生成 1080×1920 的 PNG（24 字节）。");
+    await expect(detail).not.toContainText("image-fixture-key");
+
+    await page.getByRole("button", { name: "清理已完成记录" }).click();
+    await page.getByRole("button", { name: "清理", exact: true }).click();
+    await expect(
+      page.getByRole("row").filter({ hasText: "AI 图片生成" }),
+    ).toHaveCount(0);
+    expect(
+      await page.evaluate(
+        (id) => window.projects.listAssetImageTasks(id),
+        projectId,
+      ),
+    ).toMatchObject([{ assetId: asset.id, status: "completed" }]);
+    expect(
+      await page.evaluate(
+        ([id, nodeId]) => window.projects.listAssets(id, { nodeId }),
+        [projectId, chapterId],
+      ),
+    ).toMatchObject([{ id: asset.id, status: "ready" }]);
   } finally {
     await app.close();
     provider.closeAllConnections();
