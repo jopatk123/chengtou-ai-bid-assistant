@@ -1,15 +1,27 @@
-import { expect, test } from "vitest";
+import { randomUUID } from "node:crypto";
+import { expect, test, vi } from "vitest";
 import {
   freezeDraftExport,
   previewDraftExport,
 } from "../../apps/desktop/src/main/draft-export";
+import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
 import {
+  confirmFactSheet,
+  readFactSheet,
+  saveFactSheet,
+  verifyFactItems,
+} from "../../apps/desktop/src/main/modules/facts/fact-sheet";
+import { readWritingOutline } from "../../apps/desktop/src/main/modules/outline/writing-outline";
+import { readSectionModelMaterial } from "../../apps/desktop/src/main/modules/writing/section-model-material";
+import { SectionModelRunner } from "../../apps/desktop/src/main/modules/writing/section-model-runner";
+import {
+  adoptModelSectionCandidate,
   adoptSectionCandidate,
   generateSectionCandidate,
   readSectionDraft,
   saveSectionBodyEdit,
 } from "../../apps/desktop/src/main/section-draft";
-import { prepareWritingProject } from "./support/writing-project";
+import { prepareWritingProject, reply } from "./support/writing-project";
 
 test("导出预检按小节列出配图占位，且不改变可锁定的预检版本", async () => {
   const project = await prepareWritingProject();
@@ -41,6 +53,7 @@ test("导出预检按小节列出配图占位，且不改变可锁定的预检�
     if (warned.status !== "ready") throw new Error("修订后应可导出");
     expect(warned.warnings).toEqual([
       {
+        kind: "figure_placeholder",
         chapterId: a,
         title: edited.candidate.chapterTitle,
         figurePlaceholders: 2,
@@ -50,6 +63,102 @@ test("导出预检按小节列出配图占位，且不改变可锁定的预检�
     expect(
       freezeDraftExport(project.folder, warned.reviewKey).snapshot,
     ).toEqual(warned.snapshot);
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("导出预检列出正文引用的未核实补全值，核实后不再列出", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const [quoted, other] = project.chapters;
+    const saved = saveFactSheet(project.folder, {
+      expectedVersion: 0,
+      defaultStrategy: "placeholder",
+      groups: [{ id: "g-service", title: "服务承诺" }],
+      items: [
+        {
+          id: "f-quoted",
+          groupId: "g-service",
+          label: "响应时间",
+          value: "接到通知后 2 小时内到场",
+          valueStrategy: "inherit",
+          sourceKind: "ai",
+          sourceRef: { note: "AI 补全，待人工核对" },
+        },
+        {
+          id: "f-unquoted",
+          groupId: "g-service",
+          label: "内部备注",
+          value: "仅供内部核对",
+          valueStrategy: "inherit",
+          sourceKind: "ai",
+          sourceRef: { note: "AI 补全，待人工核对" },
+        },
+      ],
+    });
+    if (saved.status !== "saved") throw new Error("事实表应可保存");
+    expect(
+      confirmFactSheet(project.folder, {
+        expectedVersion: saved.sheet.version,
+      }).status,
+    ).toBe("confirmed");
+
+    // 一节采用引用了补全值的模型正文，另一节采用不引用事实的本地候选。
+    const material = readSectionModelMaterial(project.folder, quoted);
+    if (material.status !== "ready") throw new Error("样本材料应可准备");
+    const runner = new SectionModelRunner(
+      project.config,
+      vi
+        .fn<typeof completeText>()
+        .mockResolvedValue(reply("响应时间按已确认事实执行。", ["fact-1"])),
+    );
+    const runId = randomUUID();
+    await expect(
+      runner.generate(project.folder, quoted, {
+        runId,
+        reviewKey: material.reviewKey,
+        settingsRevision: project.settingsRevision,
+      }),
+    ).resolves.toMatchObject({ status: "stored" });
+    adoptModelSectionCandidate(project.folder, quoted, {
+      candidateId: runId,
+      expectedBodyId: null,
+    });
+    const localReview = readSectionDraft(project.folder, other).review;
+    if (localReview.status !== "ready") throw new Error("样本小节应可起草");
+    adoptSectionCandidate(
+      project.folder,
+      other,
+      generateSectionCandidate(project.folder, other, localReview.basisKey).id,
+      null,
+    );
+
+    const [node] = readWritingOutline(project.folder).filter(
+      ({ id }) => id === quoted,
+    );
+    const warned = previewDraftExport(project.folder);
+    if (warned.status !== "ready") throw new Error("采用后应可导出");
+    // 只有正文实际引用的补全值进入问题清单，未被引用的条目不影响本次导出。
+    expect(warned.warnings).toEqual([
+      {
+        kind: "unverified_fact",
+        factId: "f-quoted",
+        label: "响应时间",
+        chapters: [node.title],
+      },
+    ]);
+
+    expect(
+      verifyFactItems(project.folder, {
+        expectedVersion: readFactSheet(project.folder).version,
+        itemIds: ["f-quoted"],
+      }).status,
+    ).toBe("verified");
+    // 核实后该节正文转为待复核并按占位导出，补全值不再列为问题。
+    const afterVerify = previewDraftExport(project.folder);
+    if (afterVerify.status !== "ready") throw new Error("另一节仍可导出");
+    expect(afterVerify.warnings).toEqual([]);
   } finally {
     project.cleanup();
   }

@@ -34,12 +34,26 @@ export interface TechnicalDraftSnapshot {
   chapters: DraftExportChapter[];
 }
 
-export interface DraftExportWarning {
+export interface FigurePlaceholderWarning {
+  kind: "figure_placeholder";
   chapterId: string;
   title: string;
   /** 正文中的配图占位段落数；导出按占位保留，不阻止导出。 */
   figurePlaceholders: number;
 }
+
+export interface UnverifiedFactWarning {
+  kind: "unverified_fact";
+  factId: string;
+  /** 事实名，用于定位到事实表条目。 */
+  label: string;
+  /** 引用该补全值且会进入本次导出的章节标题。 */
+  chapters: string[];
+}
+
+/** 草稿导出的问题清单：只提示并保留占位，不阻止导出。 */
+export type DraftExportWarning =
+  FigurePlaceholderWarning | UnverifiedFactWarning;
 
 export type DraftExportReview =
   | { status: "outline_required" | "fact_required" }

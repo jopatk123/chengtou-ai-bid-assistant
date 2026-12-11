@@ -1,5 +1,9 @@
 import { draftChapterPending } from "@chengtou/contracts";
-import type { StepStatus } from "@chengtou/contracts";
+import type {
+  FigurePlaceholderWarning,
+  StepStatus,
+  UnverifiedFactWarning,
+} from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileOutput, FolderOpen, TriangleAlert } from "lucide-react";
 import { Badge } from "../../../../components/Badge";
@@ -47,6 +51,15 @@ export function LocalDraftExportStep({
         ? review.chapters
         : [];
   const pending = chapters.filter(draftChapterPending).length;
+  const warnings = review?.status === "ready" ? review.warnings : [];
+  const figureWarnings = warnings.filter(
+    (warning): warning is FigurePlaceholderWarning =>
+      warning.kind === "figure_placeholder",
+  );
+  const unverifiedWarnings = warnings.filter(
+    (warning): warning is UnverifiedFactWarning =>
+      warning.kind === "unverified_fact",
+  );
   const verifiedCurrent =
     !!latest?.isCurrent && latest.fileStatus === "verified";
 
@@ -116,16 +129,32 @@ export function LocalDraftExportStep({
                   </li>
                 ))}
               </ul>
-              {review.status === "ready" && review.warnings.length > 0 && (
+              {review.status === "ready" && figureWarnings.length > 0 && (
                 <Notice
                   tone="stale"
                   icon={TriangleAlert}
                   title="正文含配图占位，导出时按占位保留"
                 >
                   <ul className="mt-1 space-y-0.5">
-                    {review.warnings.map((warning) => (
+                    {figureWarnings.map((warning) => (
                       <li key={warning.chapterId}>
                         {warning.title}：{warning.figurePlaceholders} 处配图占位
+                      </li>
+                    ))}
+                  </ul>
+                </Notice>
+              )}
+              {review.status === "ready" && unverifiedWarnings.length > 0 && (
+                <Notice
+                  tone="stale"
+                  icon={TriangleAlert}
+                  title="正文引用了未核实的 AI 补全值"
+                >
+                  <ul className="mt-1 space-y-0.5">
+                    {unverifiedWarnings.map((warning) => (
+                      <li key={warning.factId}>
+                        事实「{warning.label}」：{warning.chapters.join("、")}
+                        引用，请在事实表核实后再定稿
                       </li>
                     ))}
                   </ul>

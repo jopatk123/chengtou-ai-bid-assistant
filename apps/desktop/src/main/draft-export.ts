@@ -1,15 +1,19 @@
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type {
-  DraftExportChapter,
-  DraftExportReview,
-  FrozenDraftExport,
-  TechnicalDraftSnapshot,
+import {
+  factNeedsVerification,
+  type DraftExportChapter,
+  type DraftExportReview,
+  type DraftExportWarning,
+  type FrozenDraftExport,
+  type TechnicalDraftSnapshot,
 } from "@chengtou/contracts";
 import { readWritingOutlineFromDatabase } from "./modules/outline/writing-outline";
 import { assertUniqueBlockIds } from "./infra/content/section-html-assembly";
 import { isFigurePlaceholder } from "./infra/content/section-markdown";
+import { readFactReferencesFromDatabase } from "./modules/facts/fact-references";
+import { readFactSheetFromDatabase } from "./modules/facts/fact-sheet";
 import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
 import { readServicePeriodFromDatabase } from "./project-facts";
 import { readSectionDraftFromDatabase } from "./section-draft";
@@ -20,6 +24,34 @@ import {
 
 const digest = (text: string) =>
   createHash("sha256").update(text).digest("hex");
+
+/**
+ * 正文引用了尚未核实的 AI 补全值时按事实列入问题清单（功能需求 §5.9）。
+ * 只统计会进入本次导出的章节，待复核或未采用的章节按占位导出，不带事实取值。
+ */
+function unverifiedFactWarnings(
+  db: DatabaseSync,
+  chapters: DraftExportChapter[],
+): DraftExportWarning[] {
+  const exported = new Map(
+    chapters
+      .filter((chapter) => chapter.status === "ready")
+      .map((chapter) => [chapter.id, chapter.title] as const),
+  );
+  if (exported.size === 0) return [];
+  const references = readFactReferencesFromDatabase(db);
+  return readFactSheetFromDatabase(db)
+    .items.filter(factNeedsVerification)
+    .map((item) => ({
+      kind: "unverified_fact" as const,
+      factId: item.id,
+      label: item.label,
+      chapters: (references[item.id] ?? [])
+        .map(({ chapterId }) => exported.get(chapterId))
+        .filter((title): title is string => title !== undefined),
+    }))
+    .filter((warning) => warning.chapters.length > 0);
+}
 
 function preflight(db: DatabaseSync): DraftExportReview {
   const outline = readOutlineSelectionFromDatabase(db);
@@ -90,14 +122,24 @@ function preflight(db: DatabaseSync): DraftExportReview {
     ),
   );
   technicalDraftParagraphs(snapshot);
-  const warnings = chapters.flatMap((chapter) => {
-    if (chapter.status !== "ready") return [];
-    const figurePlaceholders =
-      chapter.paragraphs.filter(isFigurePlaceholder).length;
-    return figurePlaceholders > 0
-      ? [{ chapterId: chapter.id, title: chapter.title, figurePlaceholders }]
-      : [];
-  });
+  const warnings: DraftExportWarning[] = [
+    ...chapters.flatMap((chapter) => {
+      if (chapter.status !== "ready") return [];
+      const figurePlaceholders =
+        chapter.paragraphs.filter(isFigurePlaceholder).length;
+      return figurePlaceholders > 0
+        ? [
+            {
+              kind: "figure_placeholder" as const,
+              chapterId: chapter.id,
+              title: chapter.title,
+              figurePlaceholders,
+            },
+          ]
+        : [];
+    }),
+    ...unverifiedFactWarnings(db, chapters),
+  ];
   return {
     status: "ready",
     reviewKey: digest(JSON.stringify(snapshot)),
