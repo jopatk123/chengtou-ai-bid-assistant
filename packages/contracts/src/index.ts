@@ -12,6 +12,7 @@ export * from "./purchaser";
 
 export * from "./project-facts";
 export * from "./facts";
+export * from "./fact-draft";
 export * from "./section-draft";
 export * from "./section-text-length";
 export * from "./section-word-count";

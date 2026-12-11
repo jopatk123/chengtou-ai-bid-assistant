@@ -1,0 +1,230 @@
+import { expect, test } from "vitest";
+import {
+  buildFactDraftMaterial,
+  type FactDraftBasis,
+  type FactDraftSource,
+} from "../../apps/desktop/src/main/modules/facts/fact-draft-basis";
+import {
+  checkFactDraftReply,
+  prepareFactDraftRequest,
+  toDraftCandidates,
+} from "../../apps/desktop/src/main/modules/facts/fact-draft-material";
+
+const source: FactDraftSource = {
+  strategy: "placeholder",
+  project: [
+    { label: "项目名称", value: "智慧照明改造" },
+    { label: "联系人电话", value: "0571-88886666" },
+  ],
+  servicePeriod: [{ label: "服务期限", value: "12 个月" }],
+  scores: [
+    { name: "项目经理", criterion: "提供项目经理姓名" },
+    { name: "财务状况", criterion: "营业收入：5000 万元" },
+  ],
+  scoreRules: ["投标人须承诺质保期不少于 2 年"],
+  responseRequirements: ["投标文件须包含技术方案"],
+  projectOverview: ["采购人地址：杭州市西湖区"],
+  outline: [
+    { number: "1", title: "项目理解", depth: 1 },
+    { number: "1.1", title: "联系方式：13800138000", depth: 2 },
+  ],
+};
+
+test("起草材料剔除标注了证件号、联系方式和财务值的条目并计数", () => {
+  const { materialJson, excludedSensitive } = buildFactDraftMaterial(source);
+  const material = JSON.parse(materialJson);
+  expect(excludedSensitive).toBe(3);
+  expect(material.strategy).toBe("placeholder");
+  expect(material.project).toEqual([
+    { label: "项目名称", value: "智慧照明改造" },
+  ]);
+  expect(material.servicePeriod).toEqual([
+    { label: "服务期限", value: "12 个月" },
+  ]);
+  expect(material.scores).toEqual([
+    { name: "项目经理", criterion: "提供项目经理姓名" },
+  ]);
+  expect(material.scoreRules).toEqual(["投标人须承诺质保期不少于 2 年"]);
+  expect(material.responseRequirements).toEqual(["投标文件须包含技术方案"]);
+  expect(material.projectOverview).toEqual(["采购人地址：杭州市西湖区"]);
+  expect(material.outline).toEqual([
+    { number: "1", title: "项目理解", depth: 1 },
+  ]);
+  expect(materialJson).not.toContain("0571-88886666");
+  expect(materialJson).not.toContain("5000 万元");
+});
+
+const item = {
+  label: "项目经理",
+  category: "person" as const,
+  value: "张伟",
+  sourceKind: "ai" as const,
+  sourceNote: "评分标准要求提供姓名，材料未给出。",
+  hardRequirement: false,
+};
+
+test("人员、资质、业绩、报价和硬性要求不补全，招标文件有依据的取值保留", () => {
+  const groups = toDraftCandidates(
+    {
+      groups: [
+        {
+          title: "人员与业绩",
+          items: [
+            item,
+            { ...item, label: "资质证书", category: "qualification" },
+            { ...item, label: "类似业绩", category: "performance" },
+            { ...item, label: "投标报价", category: "price" },
+            {
+              ...item,
+              label: "质保承诺",
+              category: "service",
+              hardRequirement: true,
+            },
+            {
+              ...item,
+              label: "服务期限",
+              category: "schedule",
+              hardRequirement: true,
+            },
+            {
+              ...item,
+              label: "服务期限",
+              category: "schedule",
+              sourceKind: "tender",
+              value: "12 个月",
+            },
+            { ...item, label: "实施地点", category: "other" },
+          ],
+        },
+      ],
+    },
+    "fabricate",
+  );
+
+  const blocked = groups[0].items
+    .filter((candidate) => candidate.blockedReason !== undefined)
+    .map((candidate) => candidate.label);
+  expect(blocked).toEqual([
+    "项目经理",
+    "资质证书",
+    "类似业绩",
+    "投标报价",
+    "质保承诺",
+    "服务期限",
+  ]);
+  expect(
+    groups[0].items
+      .filter((candidate) => candidate.blockedReason !== undefined)
+      .every((candidate) => candidate.value === null),
+  ).toBe(true);
+  expect(
+    groups[0].items
+      .filter((candidate) => candidate.blockedReason === undefined)
+      .map((candidate) => [candidate.label, candidate.value]),
+  ).toEqual([
+    ["服务期限", "12 个月"],
+    ["实施地点", "张伟"],
+  ]);
+  expect(
+    groups[0].items.every((candidate) => candidate.strategy === "fabricate"),
+  ).toBe(true);
+});
+
+test("回复校验：格式、超长、条数上限和敏感内容分别拒绝", () => {
+  const reply = JSON.stringify({
+    groups: [{ title: "服务承诺", items: [{ ...item, value: null }] }],
+  });
+  expect(checkFactDraftReply(reply, "omit")).toEqual({
+    status: "ready",
+    groups: [
+      {
+        title: "服务承诺",
+        items: [
+          {
+            groupTitle: "服务承诺",
+            label: "项目经理",
+            category: "person",
+            value: null,
+            sourceKind: "ai",
+            sourceNote: "评分标准要求提供姓名，材料未给出。",
+            hardRequirement: false,
+            strategy: "omit",
+            blockedReason: "人员、资质、业绩、报价和招标硬性要求的承诺不补全。",
+          },
+        ],
+      },
+    ],
+  });
+  expect(checkFactDraftReply("不是 JSON", "omit")).toEqual({
+    status: "invalid_output",
+    reason: "schema",
+  });
+  expect(checkFactDraftReply(JSON.stringify({ groups: {} }), "omit")).toEqual({
+    status: "invalid_output",
+    reason: "schema",
+  });
+  expect(
+    checkFactDraftReply(JSON.stringify({ groups: [], extra: 1 }), "omit"),
+  ).toEqual({ status: "invalid_output", reason: "schema" });
+  expect(
+    checkFactDraftReply(
+      JSON.stringify({
+        groups: Array.from({ length: 13 }, () => ({
+          title: "分组",
+          items: [],
+        })),
+      }),
+      "omit",
+    ),
+  ).toEqual({ status: "invalid_output", reason: "limit" });
+  expect(checkFactDraftReply("x".repeat(256 * 1024 + 1), "omit")).toEqual({
+    status: "invalid_output",
+    reason: "size",
+  });
+  expect(
+    checkFactDraftReply(
+      JSON.stringify({
+        groups: [
+          {
+            title: "联系方式",
+            items: [
+              { ...item, value: null, sourceNote: "联系电话：13800138000" },
+            ],
+          },
+        ],
+      }),
+      "omit",
+    ),
+  ).toEqual({ status: "invalid_output", reason: "sensitive_output" });
+});
+
+test("依据未就绪时不起草，材料过大时按请求上限拒绝", () => {
+  expect(prepareFactDraftRequest({ status: "outline_required" })).toEqual({
+    status: "blocked",
+    reason: "outline_required",
+  });
+  expect(prepareFactDraftRequest({ status: "stale" })).toEqual({
+    status: "blocked",
+    reason: "stale",
+  });
+
+  const basis: FactDraftBasis = {
+    status: "ready",
+    basisKey: "a".repeat(64),
+    materialJson: "{}",
+    excludedSensitive: 0,
+    strategy: "omit",
+  };
+  const prepared = prepareFactDraftRequest(basis);
+  expect(prepared.status).toBe("ready");
+  if (prepared.status !== "ready") return;
+  expect(prepared.messages[1]).toEqual({ role: "user", content: "{}" });
+  expect(JSON.parse(prepared.requestJson).promptId).toBe("facts.draft:v1");
+
+  expect(
+    prepareFactDraftRequest({
+      ...basis,
+      materialJson: JSON.stringify({ text: "x".repeat(128 * 1024) }),
+    }),
+  ).toEqual({ status: "blocked", reason: "request_limit" });
+});

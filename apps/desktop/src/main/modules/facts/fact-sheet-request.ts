@@ -14,6 +14,12 @@ const MAX_VALUE_LENGTH = 4000;
 const MAX_NOTE_LENGTH = 200;
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
+/** 事实表容量上限；起草采用在合并候选时据此提前停止。 */
+export const FACT_SHEET_LIMITS = {
+  groups: MAX_GROUPS,
+  items: MAX_ITEMS,
+} as const;
+
 const MISSING_STRATEGIES: readonly FactMissingStrategy[] = [
   "fabricate",
   "omit",

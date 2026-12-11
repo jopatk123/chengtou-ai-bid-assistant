@@ -8,12 +8,15 @@ import {
   saveOutlineReviewDisposition,
 } from "./modules/outline/outline-review";
 import { OutlineReviewAiRunner } from "./modules/outline/outline-review-ai-runner";
+import { FactDraftRunner } from "./modules/facts/fact-draft-runner";
+import { adoptFactDraft } from "./modules/facts/fact-draft-adopt";
 import { SectionBatchRunner } from "./modules/writing/section-batch-runner";
 import { dismissFinishedTasks } from "./modules/writing/dismiss-finished-tasks";
 import { taskLogFileName, writeTaskLogFile } from "./task-log-file";
 import { SectionModelRunner } from "./modules/writing/section-model-runner";
 import { TextModelSettingsStore } from "./infra/config/text-model-settings";
 import type {
+  AdoptFactDraftRequest,
   AdoptModelSectionRequest,
   AddendumDecisionKind,
   ConfirmSuboutlineRequest,
@@ -21,6 +24,7 @@ import type {
   DismissFinishedTasksResult,
   ExportTaskLogsResult,
   GenerateSectionModelRequest,
+  RunFactDraftRequest,
   SaveFactSheetRequest,
   SaveTextModelSettings,
   SourceRole,
@@ -419,6 +423,38 @@ app.whenReady().then(async () => {
     "facts.confirm",
     (_, id: string, request: ConfirmFactSheetRequest) =>
       confirmFactSheet(projects.projectFolder(id), request),
+  );
+  const factDraftRunner = new FactDraftRunner(textModelSettings);
+  ipcMain.handle("facts.readDraft", (_, id: string) =>
+    factDraftRunner.read(projects.projectFolder(id)),
+  );
+  ipcMain.handle(
+    "facts.runDraft",
+    (_, id: string, request: RunFactDraftRequest) =>
+      factDraftRunner.run(projects.projectFolder(id), request),
+  );
+  ipcMain.handle("facts.cancelDraft", (_, id: string, runId: string) =>
+    factDraftRunner.cancel(projects.projectFolder(id), runId),
+  );
+  ipcMain.handle("facts.listDraftTasks", (_, id?: string) => {
+    if (id !== undefined)
+      return factDraftRunner.list(projects.projectFolder(id), id);
+    return projects
+      .listProjectIds()
+      .flatMap((id) => {
+        try {
+          return factDraftRunner.list(projects.projectFolder(id), id);
+        } catch {
+          console.warn("无法读取项目的事实起草任务", id);
+          return [];
+        }
+      })
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  });
+  ipcMain.handle(
+    "facts.adoptDraft",
+    (_, id: string, request: AdoptFactDraftRequest) =>
+      adoptFactDraft(projects.projectFolder(id), request),
   );
   ipcMain.handle("outline.readSuboutline", (_, id: string, rootId: string) =>
     readSuboutline(projects.projectFolder(id), rootId),

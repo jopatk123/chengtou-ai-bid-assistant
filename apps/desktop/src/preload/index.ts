@@ -93,6 +93,14 @@ const projects: ProjectBridge = {
   saveFactSheet: (id, request) => ipcRenderer.invoke("facts.save", id, request),
   confirmFactSheet: (id, request) =>
     ipcRenderer.invoke("facts.confirm", id, request),
+  readFactDraft: (id) => ipcRenderer.invoke("facts.readDraft", id),
+  runFactDraft: (id, request) =>
+    ipcRenderer.invoke("facts.runDraft", id, request),
+  cancelFactDraft: (id, runId) =>
+    ipcRenderer.invoke("facts.cancelDraft", id, runId),
+  listFactDraftTasks: (id) => ipcRenderer.invoke("facts.listDraftTasks", id),
+  adoptFactDraft: (id, request) =>
+    ipcRenderer.invoke("facts.adoptDraft", id, request),
   readSuboutline: (id, rootId) =>
     ipcRenderer.invoke("outline.readSuboutline", id, rootId),
   confirmSuboutline: (id, rootId, request) =>

@@ -1,0 +1,120 @@
+import type { FactMissingStrategy, FactSheet } from "./facts";
+import type { TextModelFailure } from "./text-model-settings";
+
+/**
+ * 事实起草（FR-FCT-02、FR-FCT-04）：模型只产出候选，事实表仍由用户采用。
+ * 判定口径见 `docs/02-架构与技术路线.md` §7.3.6。
+ */
+export type FactDraftRunStatus =
+  | "running"
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "interrupted"
+  | "input_changed";
+
+export type FactDraftRunFailure =
+  | { phase: "transport"; reason: TextModelFailure; httpStatus?: number }
+  | {
+      phase: "output";
+      reason:
+        "schema" | "size" | "limit" | "credential_echo" | "sensitive_output";
+    };
+
+export interface FactDraftRunSummary {
+  id: string;
+  status: FactDraftRunStatus;
+  startedAt: string;
+  finishedAt?: string;
+  model: string;
+  elapsedMs?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  failure?: FactDraftRunFailure;
+}
+
+export interface FactDraftCandidate {
+  groupTitle: string;
+  label: string;
+  category: string;
+  /** 程序按缺值方式处理后的取值；`null` 为缺值。 */
+  value: string | null;
+  sourceKind: "tender" | "ai";
+  sourceNote: string;
+  hardRequirement: boolean;
+  /** 起草时生效的缺值方式。 */
+  strategy: FactMissingStrategy;
+  /** 程序拒绝补全的原因；存在时取值保持缺值。 */
+  blockedReason?: string;
+}
+
+export interface FactDraftCandidateGroup {
+  title: string;
+  items: FactDraftCandidate[];
+}
+
+export interface FactDraftState {
+  /** 当前依据的指纹；未确认一级目录或依据待复核时为空。 */
+  basisKey: string | null;
+  /** 已保存的候选是否对应当前依据。 */
+  findings: "none" | "current" | "stale";
+  latest: FactDraftRunSummary | null;
+  draft?: {
+    runId: string;
+    model: string;
+    draftedAt: string;
+    groups: FactDraftCandidateGroup[];
+  };
+  /** 材料中因含证件号、联系方式或财务信息而被排除的条目数。 */
+  excludedSensitive: number;
+}
+
+export interface RunFactDraftRequest {
+  runId: string;
+  /** 读取时返回的依据指纹；目录、解析或缺值方式变化后与请求不一致即拒绝发送。 */
+  reviewKey: string;
+  settingsRevision: string;
+}
+
+export type RunFactDraftResult =
+  | { status: "stored"; run: FactDraftRunSummary }
+  | {
+      status:
+        | "input_changed"
+        | "settings_changed"
+        | "model_unavailable"
+        | "already_running"
+        | "invalid_request"
+        | "request_limit"
+        | "sensitive_material"
+        | "outline_required";
+    };
+
+export interface AdoptFactDraftRequest {
+  runId: string;
+  /** 采用时的事实表版本；与当前版本不符即返回冲突。 */
+  expectedVersion: number;
+  /** 省略时采用全部候选。 */
+  items?: { groupTitle: string; label: string }[];
+}
+
+export type AdoptFactDraftResult =
+  | {
+      status: "adopted";
+      sheet: FactSheet;
+      /** 新增的条目数。 */
+      added: number;
+      /** 补全原有缺值条目的数量。 */
+      filled: number;
+      /** 已有取值或重复而未采用的候选数。 */
+      skipped: number;
+    }
+  | { status: "conflict"; sheet: FactSheet }
+  | { status: "input_changed" | "not_found" };
+
+export interface FactDraftTask extends FactDraftRunSummary {
+  projectId: string;
+  projectName: string;
+  /** 记录已从任务列表清理；原记录保留，供事实追溯。 */
+  dismissedAt?: string;
+}

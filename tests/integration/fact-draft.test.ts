@@ -1,0 +1,482 @@
+import { randomUUID } from "node:crypto";
+import { expect, test, vi } from "vitest";
+import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
+import { adoptFactDraft } from "../../apps/desktop/src/main/modules/facts/fact-draft-adopt";
+import { FactDraftRunner } from "../../apps/desktop/src/main/modules/facts/fact-draft-runner";
+import {
+  readFactSheet,
+  saveFactSheet,
+} from "../../apps/desktop/src/main/modules/facts/fact-sheet";
+import { dismissFinishedTasks } from "../../apps/desktop/src/main/modules/writing/dismiss-finished-tasks";
+import { ProjectStore } from "../../apps/desktop/src/main/projects";
+import {
+  deferred,
+  prepareWritingProject,
+  type Completion,
+} from "./support/writing-project";
+
+const PLACEHOLDER = "【待填写】";
+
+function candidate(overrides: Record<string, unknown> = {}) {
+  return {
+    label: "响应时间",
+    category: "service",
+    value: "接到通知后 2 小时内到场",
+    sourceKind: "tender",
+    sourceNote: "服务要求条款给出响应时间。",
+    hardRequirement: false,
+    ...overrides,
+  };
+}
+
+function draftReply(groups: unknown[]): Completion {
+  return {
+    ok: true,
+    content: JSON.stringify({ groups }),
+    elapsedMs: 12,
+    usage: { inputTokens: 10, outputTokens: 20 },
+  };
+}
+
+function seedSheet(folder: string) {
+  return saveFactSheet(folder, {
+    expectedVersion: 0,
+    defaultStrategy: "placeholder",
+    groups: [{ id: "g-service", title: "服务承诺" }],
+    items: [
+      {
+        id: "f-period",
+        groupId: "g-service",
+        label: "服务期限",
+        value: "自合同签订之日起 12 个月",
+        valueStrategy: "inherit",
+        sourceKind: "tender",
+        sourceRef: { note: "服务期限条款" },
+      },
+      {
+        id: "f-warranty",
+        groupId: "g-service",
+        label: "质保期",
+        value: null,
+        valueStrategy: "inherit",
+        sourceKind: "tender",
+        sourceRef: { note: "质保条款" },
+      },
+    ],
+  });
+}
+
+function draftingReply(): Completion {
+  return draftReply([
+    {
+      title: "服务承诺",
+      items: [
+        candidate({ label: "服务期限", value: "24 个月" }),
+        candidate({ label: "质保期", value: "不少于 2 年" }),
+        candidate(),
+      ],
+    },
+    {
+      title: "人员配置",
+      items: [
+        candidate({
+          label: "项目经理",
+          category: "person",
+          sourceKind: "ai",
+          value: "张伟",
+          sourceNote: "评分标准要求提供姓名，材料未给出。",
+        }),
+      ],
+    },
+  ]);
+}
+
+test("起草候选须人工采用：新增条目、补全缺值，已有取值不被覆盖", async () => {
+  const project = await prepareWritingProject();
+  try {
+    expect(seedSheet(project.folder).status).toBe("saved");
+    const send = vi
+      .fn<typeof completeText>()
+      .mockResolvedValue(draftingReply());
+    const runner = new FactDraftRunner(project.config, send);
+
+    const before = runner.read(project.folder);
+    expect(before.findings).toBe("none");
+    expect(before.latest).toBeNull();
+    expect(before.draft).toBeUndefined();
+    expect(before.basisKey).toMatch(/^[a-f0-9]{64}$/);
+
+    const result = await runner.run(project.folder, {
+      runId: randomUUID(),
+      reviewKey: before.basisKey!,
+      settingsRevision: project.settingsRevision,
+    });
+    expect(result).toMatchObject({
+      status: "stored",
+      run: { status: "completed", model: "test-model" },
+    });
+    // 材料只含招标要求与目录，不含事实表内容，也不含凭据。
+    const material = send.mock.calls[0][1][1].content;
+    expect(material).toContain("服务期限");
+    expect(material).not.toContain("自合同签订之日起 12 个月");
+    expect(material).not.toContain("development-key");
+
+    const state = runner.read(project.folder);
+    expect(state.findings).toBe("current");
+    expect(state.draft?.groups.map(({ title }) => title)).toEqual([
+      "服务承诺",
+      "人员配置",
+    ]);
+    const blocked = state.draft!.groups[1].items[0];
+    expect(blocked.value).toBeNull();
+    expect(blocked.blockedReason).toBeTruthy();
+
+    const one = adoptFactDraft(project.folder, {
+      runId: state.draft!.runId,
+      expectedVersion: 1,
+      items: [{ groupTitle: "服务承诺", label: "质保期" }],
+    });
+    expect(one).toMatchObject({
+      status: "adopted",
+      added: 0,
+      filled: 1,
+      skipped: 0,
+    });
+    expect(readFactSheet(project.folder).version).toBe(2);
+
+    const all = adoptFactDraft(project.folder, {
+      runId: state.draft!.runId,
+      expectedVersion: 2,
+    });
+    expect(all).toMatchObject({
+      status: "adopted",
+      added: 2,
+      filled: 0,
+      skipped: 2,
+    });
+
+    const sheet = readFactSheet(project.folder);
+    expect(sheet.version).toBe(3);
+    expect(sheet.groups.map(({ title }) => title)).toEqual([
+      "服务承诺",
+      "人员配置",
+    ]);
+    expect(
+      sheet.items.map(({ label, value, sourceKind, sourceRef }) => ({
+        label,
+        value,
+        sourceKind,
+        note: sourceRef.note,
+      })),
+    ).toEqual([
+      {
+        label: "服务期限",
+        value: "自合同签订之日起 12 个月",
+        sourceKind: "tender",
+        note: "服务期限条款",
+      },
+      {
+        label: "质保期",
+        value: "不少于 2 年",
+        sourceKind: "tender",
+        note: "服务要求条款给出响应时间。",
+      },
+      {
+        label: "响应时间",
+        value: "接到通知后 2 小时内到场",
+        sourceKind: "tender",
+        note: "服务要求条款给出响应时间。",
+      },
+      {
+        label: "项目经理",
+        value: PLACEHOLDER,
+        sourceKind: "ai",
+        note: "评分标准要求提供姓名，材料未给出。",
+      },
+    ]);
+
+    // 候选已全部落地，再次采用不改动事实表。
+    const again = adoptFactDraft(project.folder, {
+      runId: state.draft!.runId,
+      expectedVersion: 3,
+    });
+    expect(again).toMatchObject({
+      status: "adopted",
+      added: 0,
+      filled: 0,
+      skipped: 4,
+    });
+    expect(readFactSheet(project.folder).version).toBe(3);
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("依据变化后旧候选不再适用，采用按当前依据拒绝", async () => {
+  const project = await prepareWritingProject();
+  try {
+    seedSheet(project.folder);
+    const runner = new FactDraftRunner(
+      project.config,
+      vi.fn<typeof completeText>().mockResolvedValue(draftingReply()),
+    );
+    const before = runner.read(project.folder);
+    await runner.run(project.folder, {
+      runId: randomUUID(),
+      reviewKey: before.basisKey!,
+      settingsRevision: project.settingsRevision,
+    });
+    const drafted = runner.read(project.folder);
+    expect(drafted.findings).toBe("current");
+
+    const current = readFactSheet(project.folder);
+    saveFactSheet(project.folder, {
+      expectedVersion: current.version,
+      defaultStrategy: "omit",
+      groups: current.groups.map(({ id, title }) => ({ id, title })),
+      items: current.items.map((item) => ({
+        id: item.id,
+        groupId: item.groupId,
+        label: item.label,
+        value: item.value,
+        valueStrategy: item.valueStrategy,
+        sourceKind: item.sourceKind,
+        sourceRef: item.sourceRef,
+      })),
+    });
+
+    const changed = runner.read(project.folder);
+    expect(changed.findings).toBe("stale");
+    expect(changed.basisKey).not.toBe(before.basisKey);
+    expect(changed.draft).toBeUndefined();
+    expect(
+      adoptFactDraft(project.folder, {
+        runId: drafted.draft!.runId,
+        expectedVersion: readFactSheet(project.folder).version,
+      }),
+    ).toEqual({ status: "input_changed" });
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("采用请求无效、记录不存在和版本不符都不改动事实表", async () => {
+  const project = await prepareWritingProject();
+  try {
+    seedSheet(project.folder);
+    const runner = new FactDraftRunner(
+      project.config,
+      vi.fn<typeof completeText>().mockResolvedValue(draftingReply()),
+    );
+    const before = runner.read(project.folder);
+    await runner.run(project.folder, {
+      runId: randomUUID(),
+      reviewKey: before.basisKey!,
+      settingsRevision: project.settingsRevision,
+    });
+    const { runId } = runner.read(project.folder).draft!;
+
+    expect(() =>
+      adoptFactDraft(project.folder, {
+        runId: "not-a-run",
+        expectedVersion: 1,
+      }),
+    ).toThrow("事实起草采用请求无效。");
+    expect(() =>
+      adoptFactDraft(project.folder, { runId, expectedVersion: -1 }),
+    ).toThrow("事实起草采用请求无效。");
+    expect(
+      adoptFactDraft(project.folder, {
+        runId: randomUUID(),
+        expectedVersion: 1,
+      }),
+    ).toEqual({ status: "not_found" });
+    expect(
+      adoptFactDraft(project.folder, { runId, expectedVersion: 99 }),
+    ).toMatchObject({ status: "conflict", sheet: { version: 1 } });
+    expect(readFactSheet(project.folder).version).toBe(1);
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("输出不合法、凭据回显和敏感内容都不产生候选", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const basisKey = new FactDraftRunner(project.config).read(
+      project.folder,
+    ).basisKey!;
+
+    const invalid = new FactDraftRunner(
+      project.config,
+      vi
+        .fn<typeof completeText>()
+        .mockResolvedValue(draftReply([{ title: 1 }])),
+    );
+    expect(
+      await invalid.run(project.folder, {
+        runId: randomUUID(),
+        reviewKey: basisKey,
+        settingsRevision: project.settingsRevision,
+      }),
+    ).toMatchObject({
+      status: "stored",
+      run: { status: "failed", failure: { phase: "output", reason: "schema" } },
+    });
+
+    const echoed = new FactDraftRunner(
+      project.config,
+      vi.fn<typeof completeText>().mockResolvedValue(
+        draftReply([
+          {
+            title: "服务承诺",
+            items: [candidate({ sourceNote: "development-key" })],
+          },
+        ]),
+      ),
+    );
+    expect(
+      await echoed.run(project.folder, {
+        runId: randomUUID(),
+        reviewKey: basisKey,
+        settingsRevision: project.settingsRevision,
+      }),
+    ).toMatchObject({
+      status: "stored",
+      run: {
+        status: "failed",
+        failure: { phase: "output", reason: "credential_echo" },
+      },
+    });
+
+    const sensitive = new FactDraftRunner(
+      project.config,
+      vi.fn<typeof completeText>().mockResolvedValue(
+        draftReply([
+          {
+            title: "服务承诺",
+            items: [candidate({ sourceNote: "联系电话：13800138000" })],
+          },
+        ]),
+      ),
+    );
+    expect(
+      await sensitive.run(project.folder, {
+        runId: randomUUID(),
+        reviewKey: basisKey,
+        settingsRevision: project.settingsRevision,
+      }),
+    ).toMatchObject({
+      status: "stored",
+      run: {
+        status: "failed",
+        failure: { phase: "output", reason: "sensitive_output" },
+      },
+    });
+    const rejected = new FactDraftRunner(project.config).read(project.folder);
+    expect(rejected.findings).toBe("none");
+    expect(rejected.draft).toBeUndefined();
+
+    const runner = new FactDraftRunner(
+      project.config,
+      vi.fn<typeof completeText>().mockResolvedValue(draftingReply()),
+    );
+    expect(
+      await runner.run(project.folder, {
+        runId: randomUUID(),
+        reviewKey: basisKey,
+        settingsRevision: "0".repeat(64),
+      }),
+    ).toEqual({ status: "settings_changed" });
+    expect(
+      await runner.run(project.folder, {
+        runId: randomUUID(),
+        reviewKey: "0".repeat(64),
+        settingsRevision: project.settingsRevision,
+      }),
+    ).toEqual({ status: "input_changed" });
+    expect(
+      await runner.run(project.folder, {
+        runId: "not-a-run",
+        reviewKey: basisKey,
+        settingsRevision: project.settingsRevision,
+      }),
+    ).toEqual({ status: "invalid_request" });
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("运行中的请求可取消，重复运行被拒绝，副本里记为中断", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const pending = deferred();
+    const runner = new FactDraftRunner(
+      project.config,
+      vi.fn<typeof completeText>().mockReturnValue(pending.promise),
+    );
+    const basisKey = runner.read(project.folder).basisKey!;
+    const runId = randomUUID();
+    const running = runner.run(project.folder, {
+      runId,
+      reviewKey: basisKey,
+      settingsRevision: project.settingsRevision,
+    });
+    expect(runner.read(project.folder).latest?.status).toBe("running");
+    expect(
+      await runner.run(project.folder, {
+        runId: randomUUID(),
+        reviewKey: basisKey,
+        settingsRevision: project.settingsRevision,
+      }),
+    ).toEqual({ status: "already_running" });
+    expect(runner.list(project.folder, project.id)).toMatchObject([
+      { id: runId, status: "running", projectName: "批量写作测试" },
+    ]);
+
+    // 副本没有 worker 接手，仍在运行的请求在副本里直接记为中断。
+    const store = new ProjectStore(project.root);
+    const copy = store.copy(project.id);
+    const copied = new FactDraftRunner(project.config);
+    expect(copied.list(store.projectFolder(copy.id), copy.id)).toMatchObject([
+      { id: runId, status: "interrupted" },
+    ]);
+
+    expect(runner.cancel(project.folder, runId)).toBe(true);
+    pending.resolve(draftingReply());
+    expect(await running).toMatchObject({
+      status: "stored",
+      run: { status: "cancelled" },
+    });
+    expect(runner.cancel(project.folder, runId)).toBe(false);
+    expect(runner.read(project.folder).findings).toBe("none");
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("已完成的起草可从任务列表清理，记录仍保留", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const runner = new FactDraftRunner(
+      project.config,
+      vi.fn<typeof completeText>().mockResolvedValue(draftingReply()),
+    );
+    const basisKey = runner.read(project.folder).basisKey!;
+    await runner.run(project.folder, {
+      runId: randomUUID(),
+      reviewKey: basisKey,
+      settingsRevision: project.settingsRevision,
+    });
+    expect(
+      runner.list(project.folder, project.id)[0].dismissedAt,
+    ).toBeUndefined();
+
+    expect(dismissFinishedTasks(project.folder)).toBe(1);
+    const [task] = runner.list(project.folder, project.id);
+    expect(task.dismissedAt).toBeTruthy();
+    expect(runner.read(project.folder).findings).toBe("current");
+  } finally {
+    project.cleanup();
+  }
+});

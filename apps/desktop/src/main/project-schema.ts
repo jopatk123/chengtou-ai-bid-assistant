@@ -3,7 +3,7 @@ import { headingCandidates, recordScopeCandidates } from "./bid-scopes";
 import { hasColumn } from "./infra/db/table-columns";
 import type { DatabaseSync } from "node:sqlite";
 
-export const PROJECT_SCHEMA_VERSION = 32;
+export const PROJECT_SCHEMA_VERSION = 33;
 
 /** 批量写作表从该版本起存在，旧项目库没有这两张表。 */
 export const SECTION_BATCH_SCHEMA_VERSION = 26;
@@ -25,6 +25,9 @@ export const FACT_SHEET_SCHEMA_VERSION = 31;
 
 /** 目录审核 AI 检查的运行记录从该版本起存在，旧项目库没有这张表。 */
 export const OUTLINE_REVIEW_AI_SCHEMA_VERSION = 32;
+
+/** 事实起草的运行记录从该版本起存在，旧项目库没有这张表。 */
+export const FACT_DRAFT_SCHEMA_VERSION = 33;
 
 export function migrateProject(db: DatabaseSync) {
   db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
@@ -495,6 +498,39 @@ export function migrateProject(db: DatabaseSync) {
       CREATE UNIQUE INDEX IF NOT EXISTS outline_review_ai_run_active
         ON outline_review_ai_run (status) WHERE status='running';
       PRAGMA user_version=${OUTLINE_REVIEW_AI_SCHEMA_VERSION};`);
+    }
+    if (
+      typeof version === "number" &&
+      version >= 1 &&
+      version < FACT_DRAFT_SCHEMA_VERSION
+    ) {
+      db.exec(`CREATE TABLE IF NOT EXISTS fact_draft_run (
+        sequence INTEGER PRIMARY KEY,
+        id TEXT NOT NULL UNIQUE,
+        basis_key TEXT NOT NULL,
+        worker_id TEXT NOT NULL,
+        worker_pid INTEGER NOT NULL CHECK (worker_pid > 0),
+        expires_at INTEGER NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('running','completed','failed','cancelled','interrupted','input_changed')),
+        model TEXT NOT NULL,
+        request_json TEXT NOT NULL,
+        started_at TEXT NOT NULL,
+        finished_at TEXT,
+        elapsed_ms INTEGER,
+        input_tokens INTEGER,
+        output_tokens INTEGER,
+        failure_json TEXT,
+        response_text TEXT,
+        candidates_json TEXT,
+        dismissed_at TEXT,
+        CHECK ((status='completed') = (candidates_json IS NOT NULL)),
+        CHECK ((status='running') = (finished_at IS NULL))
+      );
+      CREATE INDEX IF NOT EXISTS fact_draft_run_latest
+        ON fact_draft_run (sequence DESC);
+      CREATE UNIQUE INDEX IF NOT EXISTS fact_draft_run_active
+        ON fact_draft_run (status) WHERE status='running';
+      PRAGMA user_version=${FACT_DRAFT_SCHEMA_VERSION};`);
     }
     if (
       db.prepare("PRAGMA user_version").get()?.user_version !==

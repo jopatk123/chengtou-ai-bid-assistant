@@ -20,6 +20,7 @@ import { AiMark } from "../../AiMark";
 import { numberedTitles } from "../../outline";
 import { Metric, StepFrame } from "../StepFrame";
 import { FactTable } from "./FactTable";
+import { FactDraftPanel } from "./FactDraftPanel";
 import { FactSheetPanel } from "./FactSheetPanel";
 import { ServicePeriodSection } from "./ServicePeriodSection";
 
@@ -52,6 +53,7 @@ function RealFactsStep({
     >
       <div className="space-y-4 p-5">
         <ServicePeriodSection projectId={data.project.id} />
+        <FactDraftPanel projectId={data.project.id} />
         <FactSheetPanel projectId={data.project.id} />
       </div>
     </StepFrame>

@@ -36,7 +36,8 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
   const model = task.modelTask;
   const batch = task.batchTask;
   const review = task.reviewTask;
-  const run = model ?? review;
+  const draft = task.draftTask;
+  const run = model ?? review ?? draft;
   const cancel = useMutation({
     mutationFn: async () =>
       model
@@ -47,7 +48,9 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
           )
         : review
           ? window.projects.cancelOutlineReviewAi(task.projectId, review.id)
-          : false,
+          : draft
+            ? window.projects.cancelFactDraft(task.projectId, draft.id)
+            : false,
     onSettled: () => client.invalidateQueries({ queryKey: ["tasks"] }),
   });
   const act = useMutation({
@@ -79,7 +82,14 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
     navigate({
       name: "workbench",
       projectId: task.projectId,
-      step: model || batch ? "writing" : review ? "outline" : undefined,
+      step:
+        model || batch
+          ? "writing"
+          : review
+            ? "outline"
+            : draft
+              ? "facts"
+              : undefined,
       chapterId,
     });
   const batchProblem =
@@ -209,7 +219,13 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
                   unavailable={run ? undefined : unavailable}
                   onClick={() => openProject(model?.chapterId)}
                 >
-                  {model ? "返回写作台" : review ? "返回目录审核" : "重试"}
+                  {model
+                    ? "返回写作台"
+                    : review
+                      ? "返回目录审核"
+                      : draft
+                        ? "返回事实步骤"
+                        : "重试"}
                 </Button>
               )}
               {(task.status === "running" ||

@@ -1,4 +1,5 @@
 import type {
+  FactDraftTask,
   OutlineReviewAiTask,
   SectionBatchTask,
   SectionModelTask,
@@ -24,6 +25,7 @@ export type TaskRecord = TaskItem & {
   modelTask?: SectionModelTask;
   batchTask?: SectionBatchTask;
   reviewTask?: OutlineReviewAiTask;
+  draftTask?: FactDraftTask;
 };
 
 export function useTaskCenter() {
@@ -34,11 +36,12 @@ export function useTaskCenter() {
     refetchInterval(query) {
       // 暂停的批量仍有在途请求，状态要继续刷新。
       return query.state.data?.some(
-        ({ modelTask, batchTask, reviewTask }) =>
+        ({ modelTask, batchTask, reviewTask, draftTask }) =>
           modelTask?.status === "running" ||
           batchTask?.status === "running" ||
           batchTask?.status === "paused" ||
-          reviewTask?.status === "running",
+          reviewTask?.status === "running" ||
+          draftTask?.status === "running",
       )
         ? 1000
         : false;

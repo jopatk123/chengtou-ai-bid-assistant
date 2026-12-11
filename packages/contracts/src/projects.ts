@@ -58,6 +58,14 @@ import type {
   SaveFactSheetResult,
 } from "./facts";
 import type {
+  AdoptFactDraftRequest,
+  AdoptFactDraftResult,
+  FactDraftState,
+  FactDraftTask,
+  RunFactDraftRequest,
+  RunFactDraftResult,
+} from "./fact-draft";
+import type {
   OutlineDraft,
   SaveOutlineDraftResult,
   OutlineScoreMappings,
@@ -275,6 +283,17 @@ export interface ProjectBridge {
     id: string,
     request: ConfirmFactSheetRequest,
   ): Promise<ConfirmFactSheetResult>;
+  readFactDraft(id: string): Promise<FactDraftState>;
+  runFactDraft(
+    id: string,
+    request: RunFactDraftRequest,
+  ): Promise<RunFactDraftResult>;
+  cancelFactDraft(id: string, runId: string): Promise<boolean>;
+  listFactDraftTasks(projectId?: string): Promise<FactDraftTask[]>;
+  adoptFactDraft(
+    id: string,
+    request: AdoptFactDraftRequest,
+  ): Promise<AdoptFactDraftResult>;
   readSuboutline(id: string, rootId: string): Promise<SuboutlineState>;
   confirmSuboutline(
     id: string,
