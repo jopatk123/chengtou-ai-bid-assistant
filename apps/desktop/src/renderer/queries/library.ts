@@ -1,4 +1,5 @@
 import type {
+  LibraryAsset,
   LibraryCompanyProfile,
   LibrarySensitive,
 } from "@chengtou/contracts";
@@ -36,16 +37,6 @@ export type Performance = {
   proofs: number;
 };
 
-export type LibraryImage = {
-  id: string;
-  name: string;
-  category: string;
-  tags: string[];
-  sizeBytes: number;
-  /** 被项目引用的次数；被引用时不能直接删除（FR-LIB-05）。 */
-  references: number;
-};
-
 export type KnowledgeDoc = {
   id: string;
   name: string;
@@ -64,11 +55,12 @@ export type StyleTemplate = {
 };
 
 export type Library = {
-  company: LibraryCompanyProfile;
+  /** 企业信息尚未录入时为 `null`；其余条目仍可维护。 */
+  company: LibraryCompanyProfile | null;
   certificates: Certificate[];
   employees: Employee[];
   performances: Performance[];
-  images: LibraryImage[];
+  images: LibraryAsset[];
   knowledge: KnowledgeDoc[];
   styles: StyleTemplate[];
 };

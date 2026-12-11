@@ -25,6 +25,12 @@ import {
   getLibraryProfile,
   saveLibraryProfile,
 } from "./modules/library/company-profile";
+import {
+  addLibraryAssets,
+  deleteLibraryAsset,
+  libraryAssetPath,
+  listLibraryAssets,
+} from "./modules/library/assets";
 import type {
   AdoptFactDraftRequest,
   AdoptModelSectionRequest,
@@ -210,6 +216,32 @@ app.whenReady().then(async () => {
   ipcMain.handle("library.saveProfile", (_, request: unknown) =>
     saveLibraryProfile(libraryFile, request),
   );
+  ipcMain.handle("library.listAssets", () => listLibraryAssets(libraryFile));
+  ipcMain.handle("library.addAsset", async (event, request: unknown) => {
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    if (!owner) throw new Error("资料库窗口已关闭");
+    const { canceled, filePaths } = await dialog.showOpenDialog(owner, {
+      title: "导入证件图片",
+      properties: ["openFile", "multiSelections"],
+      filters: [
+        {
+          name: "图片与证明文件",
+          extensions: ["jpg", "jpeg", "png", "webp", "pdf"],
+        },
+      ],
+    });
+    if (canceled || !filePaths.length) return { status: "cancelled" };
+    const body = typeof request === "object" && request !== null ? request : {};
+    return addLibraryAssets(libraryFile, { ...body, paths: filePaths });
+  });
+  ipcMain.handle("library.deleteAsset", (_, assetId: unknown) =>
+    deleteLibraryAsset(libraryFile, assetId),
+  );
+  ipcMain.handle("library.openAsset", async (_, assetId: unknown) => {
+    const path = libraryAssetPath(libraryFile, assetId);
+    if (!path) throw new Error("图片不存在");
+    await shell.openPath(path);
+  });
   ipcMain.handle("outline.readScoreMappings", (_, id: string) =>
     readOutlineScoreMappings(projects.projectFolder(id)),
   );

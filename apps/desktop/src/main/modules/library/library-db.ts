@@ -10,9 +10,14 @@ export function withLibrary<T>(file: string, use: (db: DatabaseSync) => T): T {
   try {
     migrateLibrary(db);
     db.exec("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
-    const result = use(db);
-    db.exec("COMMIT");
-    return result;
+    try {
+      const result = use(db);
+      db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
   } finally {
     db.close();
   }

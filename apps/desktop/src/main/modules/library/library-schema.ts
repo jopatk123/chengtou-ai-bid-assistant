@@ -1,6 +1,79 @@
 import type { DatabaseSync } from "node:sqlite";
 
-export const LIBRARY_SCHEMA_VERSION = 1;
+export const LIBRARY_SCHEMA_VERSION = 2;
+
+/** 每个版本一条 SQL，按版本号顺序执行；已执行的版本跳过。 */
+const MIGRATIONS: { version: number; sql: string }[] = [
+  {
+    version: 1,
+    sql: `CREATE TABLE credential_profile (
+      id TEXT PRIMARY KEY,
+      company_name TEXT NOT NULL,
+      credit_code TEXT,
+      legal_representative TEXT,
+      address TEXT,
+      contact_person TEXT,
+      contact_phone TEXT,
+      email TEXT,
+      bank_name TEXT,
+      bank_account TEXT,
+      extra_json TEXT,
+      updated_at TEXT NOT NULL
+    );`,
+  },
+  {
+    version: 2,
+    sql: `CREATE TABLE credential_asset (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL,
+      name TEXT NOT NULL,
+      file_path TEXT NOT NULL,
+      sha256 TEXT NOT NULL UNIQUE,
+      size_bytes INTEGER NOT NULL,
+      tags_json TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE credential_certificate (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      certificate_no TEXT,
+      issuer TEXT,
+      valid_from TEXT,
+      valid_to TEXT,
+      category TEXT,
+      image_asset_ids_json TEXT NOT NULL DEFAULT '[]',
+      notes TEXT,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE credential_employee (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      role TEXT,
+      title TEXT,
+      education TEXT,
+      major TEXT,
+      years_experience INTEGER,
+      id_card_no TEXT,
+      phone TEXT,
+      email TEXT,
+      certificates_json TEXT NOT NULL DEFAULT '[]',
+      photo_asset_id TEXT,
+      bio TEXT,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE credential_performance (
+      id TEXT PRIMARY KEY,
+      project_name TEXT NOT NULL,
+      client_name TEXT,
+      amount REAL,
+      signed_at TEXT,
+      role TEXT,
+      description TEXT,
+      proof_asset_ids_json TEXT NOT NULL DEFAULT '[]',
+      updated_at TEXT NOT NULL
+    );`,
+  },
+];
 
 /**
  * 资料库与项目库分离，版本记在 `library_meta`（架构 §7.4）。
@@ -23,24 +96,14 @@ export function migrateLibrary(db: DatabaseSync) {
       version > LIBRARY_SCHEMA_VERSION
     )
       throw new Error("资料库版本不受支持");
-    if (version < 1) {
-      db.exec(`CREATE TABLE credential_profile (
-        id TEXT PRIMARY KEY,
-        company_name TEXT NOT NULL,
-        credit_code TEXT,
-        legal_representative TEXT,
-        address TEXT,
-        contact_person TEXT,
-        contact_phone TEXT,
-        email TEXT,
-        bank_name TEXT,
-        bank_account TEXT,
-        extra_json TEXT,
-        updated_at TEXT NOT NULL
-      );
-      INSERT INTO library_meta (key, value) VALUES ('schema_version', '1')
-        ON CONFLICT(key) DO UPDATE SET value='1';`);
+    for (const migration of MIGRATIONS) {
+      if (version >= migration.version) continue;
+      db.exec(migration.sql);
     }
+    db.prepare(
+      `INSERT INTO library_meta (key, value) VALUES ('schema_version', ?)
+       ON CONFLICT(key) DO UPDATE SET value=excluded.value`,
+    ).run(String(LIBRARY_SCHEMA_VERSION));
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");

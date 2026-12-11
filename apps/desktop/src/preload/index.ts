@@ -220,5 +220,9 @@ contextBridge.exposeInMainWorld("settings", settings);
 const library: LibraryBridge = {
   getProfile: () => ipcRenderer.invoke("library.getProfile"),
   saveProfile: (request) => ipcRenderer.invoke("library.saveProfile", request),
+  listAssets: () => ipcRenderer.invoke("library.listAssets"),
+  addAssets: (request) => ipcRenderer.invoke("library.addAsset", request),
+  deleteAsset: (assetId) => ipcRenderer.invoke("library.deleteAsset", assetId),
+  openAsset: (assetId) => ipcRenderer.invoke("library.openAsset", assetId),
 };
 contextBridge.exposeInMainWorld("library", library);

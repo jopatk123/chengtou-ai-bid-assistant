@@ -1,13 +1,8 @@
-import { Image, Link2 } from "lucide-react";
+import { Image } from "lucide-react";
 import { Badge } from "../../components/Badge";
 import { DataTable } from "../../components/DataTable";
-import { daysUntil, formatBytes, formatNumber } from "../../lib/format";
-import type {
-  Certificate,
-  Employee,
-  LibraryImage,
-  Performance,
-} from "../../queries/library";
+import { daysUntil, formatNumber } from "../../lib/format";
+import type { Certificate, Employee, Performance } from "../../queries/library";
 import { Sensitive } from "./Sensitive";
 
 const EXPIRY_WARNING_DAYS = 90;
@@ -186,64 +181,6 @@ export function PerformanceTable({ rows }: { rows: Performance[] }) {
           width: "w-16",
           align: "right",
           render: (row) => <Count value={row.proofs} />,
-        },
-      ]}
-    />
-  );
-}
-
-export function ImageTable({ rows }: { rows: LibraryImage[] }) {
-  return (
-    <DataTable
-      rows={rows}
-      rowKey={(row) => row.id}
-      columns={[
-        {
-          key: "name",
-          header: "文件",
-          render: (row) => (
-            <span className="font-medium text-fg">{row.name}</span>
-          ),
-        },
-        {
-          key: "category",
-          header: "分类",
-          width: "w-28",
-          render: (row) => row.category,
-        },
-        {
-          key: "tags",
-          header: "标签",
-          width: "w-48",
-          render: (row) => (
-            <span className="flex gap-1">
-              {row.tags.map((tag) => (
-                <Badge key={tag}>{tag}</Badge>
-              ))}
-            </span>
-          ),
-        },
-        {
-          key: "size",
-          header: "大小",
-          width: "w-24",
-          align: "right",
-          render: (row) => formatBytes(row.sizeBytes),
-        },
-        {
-          key: "refs",
-          header: "引用",
-          width: "w-24",
-          align: "right",
-          render: (row) =>
-            row.references ? (
-              <span className="inline-flex items-center gap-1 text-fg-muted">
-                <Link2 className="size-3.5" strokeWidth={1.75} />
-                {row.references} 处
-              </span>
-            ) : (
-              <span className="text-fg-subtle">未引用</span>
-            ),
         },
       ]}
     />

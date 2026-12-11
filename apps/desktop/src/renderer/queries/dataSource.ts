@@ -26,7 +26,7 @@ export type UiDataSource = {
   getWritingOverview(projectId: string): Promise<WritingOverview | null>;
   getExportState(projectId: string): Promise<ExportState | null>;
   listTasks(): Promise<TaskRecord[]>;
-  getLibrary(): Promise<Library | null>;
+  getLibrary(): Promise<Library>;
   getSettings(): Promise<AppSettings | null>;
 };
 
@@ -308,15 +308,17 @@ const localSource: UiDataSource = {
     ].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   },
   getLibrary: async () => {
-    const company = await window.library.getProfile();
-    if (!company) return null;
-    // 证书、员工、业绩、图片、知识库和样式模板待 M1-08-02 及之后接入。
+    const [company, images] = await Promise.all([
+      window.library.getProfile(),
+      window.library.listAssets(),
+    ]);
+    // 证书、员工、业绩、知识库和样式模板待 M1-08-02 及之后接入。
     return {
       company,
       certificates: [],
       employees: [],
       performances: [],
-      images: [],
+      images,
       knowledge: [],
       styles: [],
     };

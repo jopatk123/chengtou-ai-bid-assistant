@@ -73,7 +73,7 @@ test("正式构建的外壳：空项目列表、未开放入口明确不可用",
     await page.keyboard.press("Escape");
 
     await nav.getByRole("button", { name: "资料库" }).click();
-    await expect(page.getByText("资料库还是空的")).toBeVisible();
+    await expect(page.getByText("还没有企业信息")).toBeVisible();
     await expect(
       page.getByRole("button", { name: "新增资信条目" }),
     ).toBeDisabled();
@@ -2433,7 +2433,7 @@ test("资料库企业信息保存后只回显脱敏值，重启后仍在并可�
       .getByRole("navigation", { name: "主导航" })
       .getByRole("button", { name: "资料库" })
       .click();
-    await expect(page.getByText("资料库还是空的")).toBeVisible();
+    await expect(page.getByText("还没有企业信息")).toBeVisible();
 
     await page.getByRole("button", { name: "填写企业信息" }).click();
     const dialog = page.getByRole("dialog", { name: "企业基本信息" });
@@ -2491,5 +2491,79 @@ test("资料库企业信息保存后只回显脱敏值，重启后仍在并可�
     expect(await page.content()).not.toContain(creditCode);
   } finally {
     await reopened.close();
+  }
+});
+
+test("资料库证件图片按内容去重，删除需二次确认且连同文件移除", async () => {
+  const logo = resolve("resources/brand/logo-mark.png");
+  const vertical = resolve("resources/brand/logo-vertical.png");
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page
+      .getByRole("navigation", { name: "主导航" })
+      .getByRole("button", { name: "资料库" })
+      .click();
+    await page.getByRole("tab", { name: /证件图片/ }).click();
+    await expect(page.getByText("还没有证件图片")).toBeVisible();
+
+    const importing = page.getByRole("dialog", { name: "导入证件图片" });
+    await page.getByRole("button", { name: "导入图片" }).click();
+    await importing.getByLabel("分类").selectOption("资质证书");
+    await importing.getByLabel("标签").fill("正本, 2026");
+    await app.evaluate(
+      ({ dialog }, paths) => {
+        dialog.showOpenDialog = async () => ({
+          canceled: false,
+          filePaths: paths,
+        });
+      },
+      [logo, vertical],
+    );
+    await importing.getByRole("button", { name: "选择文件并导入" }).click();
+    await expect(importing).toHaveCount(0);
+    await expect(page.getByText("已导入 2 张图片。")).toBeVisible();
+    await expect(
+      page.getByRole("row").filter({ hasText: "logo-mark.png" }),
+    ).toHaveCount(1);
+    await expect(
+      page.getByRole("row").filter({ hasText: "logo-vertical.png" }),
+    ).toHaveCount(1);
+
+    // 同一文件再导入一次：按内容哈希去重，不新增条目。
+    await page.getByRole("button", { name: "导入图片" }).click();
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [path],
+      });
+    }, logo);
+    await importing.getByRole("button", { name: "选择文件并导入" }).click();
+    await expect(
+      page.getByText(
+        "已导入 0 张图片；另有 1 张与已有图片内容相同，未重复导入。",
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("row").filter({ hasText: "logo-mark.png" }),
+    ).toHaveCount(1);
+
+    await page
+      .getByRole("row")
+      .filter({ hasText: "logo-mark.png" })
+      .getByRole("button", { name: "删除" })
+      .click();
+    const confirm = page.getByRole("dialog", { name: "删除图片" });
+    await expect(confirm).toBeVisible();
+    await confirm.getByRole("button", { name: "删除" }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(
+      page.getByRole("row").filter({ hasText: "logo-mark.png" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("row").filter({ hasText: "logo-vertical.png" }),
+    ).toHaveCount(1);
+  } finally {
+    await app.close();
   }
 });
