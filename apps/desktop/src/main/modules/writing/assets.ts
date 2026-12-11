@@ -23,6 +23,7 @@ import {
 } from "@chengtou/contracts";
 import { readImageInfo } from "./asset-image";
 import { countAssetReferences } from "./asset-references";
+import { snapshotLocksAssetFile } from "./asset-snapshot-lock";
 
 const MAX_ASSET_BYTES = 20 * 1024 * 1024;
 const KIND_FOLDERS: Record<AssetKind, string> = {
@@ -115,13 +116,22 @@ export function listProjectAssetsFromDatabase(
     .map(readAsset);
 }
 
-function assetFile(folder: string, relative: string): string | null {
+/** 库内相对路径对应的本机文件；路径不是本模块写入的形式时返回 `null`。 */
+export function storedAssetFile(
+  folder: string,
+  relative: string,
+): string | null {
   return STORED_PATH.test(relative) ? join(folder, relative) : null;
 }
 
-function removeAssetFile(folder: string, relative: string) {
-  const path = assetFile(folder, relative);
-  if (path) rmSync(path, { force: true });
+/**
+ * 资源记录不再指向这个文件时移除它；被导出快照锁定的旧文件保留，
+ * 快照才能按当时的图片重导。
+ */
+function releaseAssetFile(db: DatabaseSync, folder: string, relative: string) {
+  const path = storedAssetFile(folder, relative);
+  if (path && !snapshotLocksAssetFile(db, relative))
+    rmSync(path, { force: true });
 }
 
 /**
@@ -218,7 +228,7 @@ export function storeAssetBytes(
     current.id,
   );
   if (current.filePath && current.filePath !== relative)
-    removeAssetFile(folder, current.filePath);
+    releaseAssetFile(db, folder, current.filePath);
   return mustRead(db, current.id);
 }
 
@@ -234,7 +244,7 @@ export function failAsset(
     `UPDATE asset SET status='failed', file_path=NULL, format=NULL, width=NULL,
      height=NULL, size_bytes=0, sha256=NULL, failure=?, updated_at=? WHERE id=?`,
   ).run(reason, new Date().toISOString(), current.id);
-  if (current.filePath) removeAssetFile(folder, current.filePath);
+  if (current.filePath) releaseAssetFile(db, folder, current.filePath);
   return mustRead(db, current.id);
 }
 
@@ -314,7 +324,7 @@ function deleteAssetRecord(
   folder: string,
   assetId: unknown,
 ):
-  | { status: "deleted"; filePath: string | null }
+  | { status: "deleted"; filePath: string | null; locked: boolean }
   | { status: "referenced"; references: number }
   | { status: "not_found" } {
   const db = new DatabaseSync(join(folder, "project.db"));
@@ -333,8 +343,11 @@ function deleteAssetRecord(
     }
     db.prepare("DELETE FROM asset WHERE id=?").run(current.id);
     db.prepare("UPDATE project SET updated_at=?").run(new Date().toISOString());
+    // 锁定状态与删除同事务判定；文件等提交后再动。
+    const locked =
+      current.filePath !== null && snapshotLocksAssetFile(db, current.filePath);
     db.exec("COMMIT");
-    return { status: "deleted", filePath: current.filePath };
+    return { status: "deleted", filePath: current.filePath, locked };
   } finally {
     db.close();
   }
@@ -347,7 +360,10 @@ export function deleteProjectAsset(
   const removed = deleteAssetRecord(folder, assetId);
   if (removed.status !== "deleted") return removed;
   // 记录提交后才删文件：提交失败时记录和文件仍然成对。
-  if (removed.filePath) removeAssetFile(folder, removed.filePath);
+  if (removed.filePath && !removed.locked) {
+    const path = storedAssetFile(folder, removed.filePath);
+    if (path) rmSync(path, { force: true });
+  }
   return { status: "deleted" };
 }
 
@@ -361,7 +377,7 @@ export function projectAssetPath(
     db.exec("BEGIN");
     const asset = readProjectAssetFromDatabase(db, assetId);
     if (!asset?.filePath) return null;
-    const path = assetFile(folder, asset.filePath);
+    const path = storedAssetFile(folder, asset.filePath);
     return path && existsSync(path) ? path : null;
   } finally {
     db.close();

@@ -11,9 +11,14 @@ import {
 } from "@chengtou/contracts";
 import { readWritingOutlineFromDatabase } from "./modules/outline/writing-outline";
 import { assertUniqueBlockIds } from "./infra/content/section-html-assembly";
+import { validateSectionHtml } from "./infra/content/section-html";
 import { isFigurePlaceholder } from "./infra/content/section-markdown";
 import { readFactReferencesFromDatabase } from "./modules/facts/fact-references";
 import { readFactSheetFromDatabase } from "./modules/facts/fact-sheet";
+import {
+  lockExportAssets,
+  snapshotImageReader,
+} from "./modules/writing/export-assets";
 import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
 import { readServicePeriodFromDatabase } from "./project-facts";
 import { readSectionDraftFromDatabase } from "./section-draft";
@@ -53,7 +58,14 @@ function unverifiedFactWarnings(
     .filter((warning) => warning.chapters.length > 0);
 }
 
-function preflight(db: DatabaseSync): DraftExportReview {
+/** 正文里已绑定资源的配图引用的资源编号，按配图出现顺序。 */
+function figureAssetIds(html: string): string[] {
+  const checked = validateSectionHtml(html);
+  if (!checked.ok) throw new Error("正文格式无效，无法读取配图引用。");
+  return checked.blocks.flatMap((block) => block.figure?.assetRef ?? []);
+}
+
+function preflight(db: DatabaseSync, folder: string): DraftExportReview {
   const outline = readOutlineSelectionFromDatabase(db);
   if (!outline.confirmation || outline.needsReview)
     return { status: "outline_required" };
@@ -97,6 +109,22 @@ function preflight(db: DatabaseSync): DraftExportReview {
   );
   if (!chapters.some(({ status }) => status === "ready"))
     return { status: "no_current_body", chapters };
+  const figures = chapters.flatMap((chapter) =>
+    chapter.status === "ready" && chapter.contentHtml !== undefined
+      ? [
+          {
+            chapterId: chapter.id,
+            title: chapter.title,
+            assetIds: figureAssetIds(chapter.contentHtml),
+          },
+        ]
+      : [],
+  );
+  const locked = lockExportAssets(
+    folder,
+    db,
+    figures.flatMap(({ assetIds }) => assetIds),
+  );
   const snapshot: TechnicalDraftSnapshot = {
     format: "technical-draft-v1",
     projectName: String(
@@ -106,6 +134,7 @@ function preflight(db: DatabaseSync): DraftExportReview {
     outlineConfirmationId: outline.confirmation.id,
     factConfirmationId: period.confirmation.id,
     chapters,
+    assets: locked.assets,
   };
   // Validate paragraph text and cross-section block ids before offering a lockable preview.
   assertUniqueBlockIds(
@@ -138,6 +167,19 @@ function preflight(db: DatabaseSync): DraftExportReview {
           ]
         : [];
     }),
+    ...figures.flatMap(({ chapterId, title, assetIds }) => {
+      const unavailable = assetIds.filter((id) => locked.unavailable.has(id));
+      return unavailable.length > 0
+        ? [
+            {
+              kind: "figure_unavailable" as const,
+              chapterId,
+              title,
+              figures: unavailable.length,
+            },
+          ]
+        : [];
+    }),
     ...unverifiedFactWarnings(db, chapters),
   ];
   return {
@@ -152,7 +194,7 @@ export function previewDraftExport(folder: string): DraftExportReview {
   const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
   try {
     db.exec("BEGIN");
-    return preflight(db);
+    return preflight(db, folder);
   } finally {
     db.close();
   }
@@ -167,7 +209,7 @@ export function freezeDraftExport(
   const db = new DatabaseSync(join(folder, "project.db"));
   try {
     db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
-    const review = preflight(db);
+    const review = preflight(db, folder);
     if (review.status !== "ready" || review.reviewKey !== reviewKey)
       throw new Error("导出依据已变化或尚无可导出的正文，请重新预检。");
     const previous = db
@@ -226,5 +268,8 @@ export function renderFrozenDraftExport(
 ): Promise<Buffer> {
   const locked = readFrozenDraftExport(folder, id);
   if (!locked) throw new Error("未找到锁定的导出快照。");
-  return buildTechnicalDraftDocx(locked.snapshot);
+  return buildTechnicalDraftDocx(
+    locked.snapshot,
+    snapshotImageReader(folder, locked.snapshot),
+  );
 }

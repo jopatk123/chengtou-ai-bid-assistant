@@ -1,6 +1,7 @@
 import { draftChapterPending } from "@chengtou/contracts";
 import type {
   FigurePlaceholderWarning,
+  FigureUnavailableWarning,
   StepStatus,
   UnverifiedFactWarning,
 } from "@chengtou/contracts";
@@ -55,6 +56,10 @@ export function LocalDraftExportStep({
   const figureWarnings = warnings.filter(
     (warning): warning is FigurePlaceholderWarning =>
       warning.kind === "figure_placeholder",
+  );
+  const unavailableWarnings = warnings.filter(
+    (warning): warning is FigureUnavailableWarning =>
+      warning.kind === "figure_unavailable",
   );
   const unverifiedWarnings = warnings.filter(
     (warning): warning is UnverifiedFactWarning =>
@@ -139,6 +144,22 @@ export function LocalDraftExportStep({
                     {figureWarnings.map((warning) => (
                       <li key={warning.chapterId}>
                         {warning.title}：{warning.figurePlaceholders} 处配图占位
+                      </li>
+                    ))}
+                  </ul>
+                </Notice>
+              )}
+              {review.status === "ready" && unavailableWarnings.length > 0 && (
+                <Notice
+                  tone="stale"
+                  icon={TriangleAlert}
+                  title="部分配图无法导出，将按占位保留"
+                >
+                  <ul className="mt-1 space-y-0.5">
+                    {unavailableWarnings.map((warning) => (
+                      <li key={warning.chapterId}>
+                        {warning.title}：{warning.figures}{" "}
+                        张配图待生成、生成失败或格式不支持
                       </li>
                     ))}
                   </ul>

@@ -26,6 +26,12 @@ const imageParts: Readonly<
   bmp: { extension: "bmp", contentType: "image/bmp" },
 };
 
+/** 按字节识别图片；格式不是 Word 能直接嵌入的四种之一时返回 `null`。 */
+export function draftEmbeddableImage(bytes: Uint8Array) {
+  const info = readImageInfo(bytes);
+  return info && imageParts[info.format] ? info : null;
+}
+
 const EMU_PER_PIXEL = 9525;
 const EMU_PER_TWIP = 635;
 const PAGE_WIDTH = 11906;
@@ -127,9 +133,9 @@ export async function buildTechnicalDraftDocx(
         let entry = embedded.get(assetId);
         if (!entry) {
           const bytes = readImage(assetId);
-          const info = bytes ? readImageInfo(bytes) : null;
-          const part = info ? imageParts[info.format] : undefined;
-          if (!bytes || !info || !part) return null;
+          const info = bytes ? draftEmbeddableImage(bytes) : null;
+          if (!bytes || !info) return null;
+          const part = imageParts[info.format];
           entry = {
             relationshipId: "rId" + (embedded.size + 2),
             part: `media/${assetId}.${part.extension}`,

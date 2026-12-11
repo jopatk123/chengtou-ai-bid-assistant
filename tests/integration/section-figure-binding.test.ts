@@ -1,18 +1,13 @@
-import { randomUUID } from "node:crypto";
-import { expect, test, vi } from "vitest";
-import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
+import { expect, test } from "vitest";
 import {
   deleteProjectAsset,
   listProjectAssets,
 } from "../../apps/desktop/src/main/modules/writing/assets";
-import { readSectionModelMaterial } from "../../apps/desktop/src/main/modules/writing/section-model-material";
-import { SectionModelRunner } from "../../apps/desktop/src/main/modules/writing/section-model-runner";
 import {
-  adoptModelSectionCandidate,
   readSectionDraft,
   saveSectionBodyEdit,
 } from "../../apps/desktop/src/main/section-draft";
-import { prepareWritingProject, reply } from "./support/writing-project";
+import { prepareWritingProject, runModelBody } from "./support/writing-project";
 
 const figureLines = [
   "图：巡检路线示意",
@@ -37,38 +32,11 @@ function referencedFigure(assetId: string) {
   );
 }
 
-type Project = Awaited<ReturnType<typeof prepareWritingProject>>;
-
-/** 跑一次单节写作，返回可重复调用的采用入口。 */
-async function runModelBody(
-  project: Project,
-  chapterId: string,
-  markdown: string,
-) {
-  const material = readSectionModelMaterial(project.folder, chapterId);
-  if (material.status !== "ready") throw new Error("样本材料应可准备");
-  const send = vi.fn<typeof completeText>().mockResolvedValue(reply(markdown));
-  const runner = new SectionModelRunner(project.config, send);
-  const runId = randomUUID();
-  await expect(
-    runner.generate(project.folder, chapterId, {
-      runId,
-      reviewKey: material.reviewKey,
-      settingsRevision: project.settingsRevision,
-    }),
-  ).resolves.toMatchObject({ status: "stored", run: { status: "completed" } });
-  return () =>
-    adoptModelSectionCandidate(project.folder, chapterId, {
-      candidateId: runId,
-      expectedBodyId: null,
-    });
-}
-
 test("采用模型候选时为未绑定的配图登记待生成资源，编号写回正文和 Markdown", async () => {
   const project = await prepareWritingProject();
   try {
     const [chapterId] = project.chapters;
-    const adopt = await runModelBody(
+    const { adopt } = await runModelBody(
       project,
       chapterId,
       ["见下图。", "", ...figureLines, "", "以上。"].join("\n"),
@@ -117,7 +85,7 @@ test("模型候选写了不存在的资源编号时拒绝采用，不登记资�
   const project = await prepareWritingProject();
   try {
     const [chapterId] = project.chapters;
-    const adopt = await runModelBody(
+    const { adopt } = await runModelBody(
       project,
       chapterId,
       ["见下图。", "", referencedFigure(MISSING_ASSET)].join("\n"),
@@ -134,7 +102,7 @@ test("保存编辑时为新增配图登记资源，正文未变时不重复登�
   const project = await prepareWritingProject();
   try {
     const [chapterId] = project.chapters;
-    const adopt = await runModelBody(project, chapterId, "见下图。");
+    const { adopt } = await runModelBody(project, chapterId, "见下图。");
     const adopted = adopt();
     expect(listProjectAssets(project.folder)).toEqual([]);
 
@@ -182,7 +150,7 @@ test("配图引用不存在的资源或资源类型不符时拒绝保存，不�
   const project = await prepareWritingProject();
   try {
     const [chapterId] = project.chapters;
-    const adopt = await runModelBody(project, chapterId, "见下图。");
+    const { adopt } = await runModelBody(project, chapterId, "见下图。");
     const adopted = adopt();
     const save = (expectedBodyId: string, markdown: string) =>
       saveSectionBodyEdit(project.folder, chapterId, {
@@ -222,7 +190,7 @@ test("当前正文引用的资源不能删除；正文不再引用后可删除",
   const project = await prepareWritingProject();
   try {
     const [chapterId] = project.chapters;
-    const adopt = await runModelBody(
+    const { adopt } = await runModelBody(
       project,
       chapterId,
       ["见下图。", "", ...figureLines].join("\n"),
@@ -257,16 +225,16 @@ test("两个小节引用同一资源时按引用数计数", async () => {
   const project = await prepareWritingProject();
   try {
     const [first, second] = project.chapters;
-    const adoptFirst = await runModelBody(
+    const firstBody = await runModelBody(
       project,
       first,
       ["见下图。", "", ...figureLines].join("\n"),
     );
-    adoptFirst();
+    firstBody.adopt();
     const [asset] = listProjectAssets(project.folder, { nodeId: first });
 
-    const adoptSecond = await runModelBody(project, second, "另见下图。");
-    const adopted = adoptSecond();
+    const secondBody = await runModelBody(project, second, "另见下图。");
+    const adopted = secondBody.adopt();
     saveSectionBodyEdit(project.folder, second, {
       expectedBodyId: adopted.body.id,
       markdown: ["另见下图。", "", referencedFigure(asset.id)].join("\n"),

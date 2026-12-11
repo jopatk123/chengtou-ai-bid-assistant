@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { SectionBatchState } from "@chengtou/contracts";
+import { vi } from "vitest";
 import {
   confirmAnalysis,
   runAnalysis,
@@ -17,6 +19,8 @@ import {
   readSectionWritingPlan,
   saveSectionWritingPlan,
 } from "../../../apps/desktop/src/main/modules/writing/section-plan";
+import { readSectionModelMaterial } from "../../../apps/desktop/src/main/modules/writing/section-model-material";
+import { SectionModelRunner } from "../../../apps/desktop/src/main/modules/writing/section-model-runner";
 import { outlineCandidates } from "../../../apps/desktop/src/main/outline-candidates";
 import {
   confirmOutlineSelection,
@@ -27,6 +31,7 @@ import {
   readOutlineScoreMappings,
   saveOutlineScoreMapping,
 } from "../../../apps/desktop/src/main/outline-score-mapping";
+import { adoptModelSectionCandidate } from "../../../apps/desktop/src/main/section-draft";
 import {
   confirmServicePeriod,
   readServicePeriod,
@@ -217,5 +222,38 @@ export async function prepareWritingProject() {
     config,
     settingsRevision: savedConfig.settings.revision,
     cleanup: () => rmSync(root, { recursive: true, force: true }),
+  };
+}
+
+export type WritingProject = Awaited<ReturnType<typeof prepareWritingProject>>;
+
+/**
+ * 跑一次单节写作并等模型候选落库；`adopt` 可重复调用，用来采用这份候选。
+ */
+export async function runModelBody(
+  project: WritingProject,
+  chapterId: string,
+  markdown: string,
+) {
+  const material = readSectionModelMaterial(project.folder, chapterId);
+  if (material.status !== "ready") throw new Error("样本材料应可准备");
+  const runner = new SectionModelRunner(
+    project.config,
+    vi.fn<typeof completeText>().mockResolvedValue(reply(markdown)),
+  );
+  const runId = randomUUID();
+  const result = await runner.generate(project.folder, chapterId, {
+    runId,
+    reviewKey: material.reviewKey,
+    settingsRevision: project.settingsRevision,
+  });
+  if (result.status !== "stored") throw new Error("模型候选应已落库。");
+  return {
+    runId,
+    adopt: () =>
+      adoptModelSectionCandidate(project.folder, chapterId, {
+        candidateId: runId,
+        expectedBodyId: null,
+      }),
   };
 }
