@@ -26,6 +26,8 @@ const blockers: Record<Reason, string> = {
   source_excerpt_unavailable: "无法唯一定位摘录，请核对评分与期限出处。",
   source_excerpt_limit: "本章原文摘录超出上限，未准备材料。",
   material_limit: "本章拟发送材料超出上限，未准备不完整的材料。",
+  sensitive_material:
+    "本章材料含明确标注的敏感信息，未准备材料。请检查写作重点及所用依据中的证件号、联系方式或财务信息。",
 };
 
 export function SectionModelMaterialPanel({

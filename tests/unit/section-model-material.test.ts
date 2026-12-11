@@ -91,3 +91,32 @@ test("按整个序列化 UTF-8 计量；超限不截断或退回部分材料", (
     });
   }
 });
+
+test.each([
+  "身份证号：90000000000000000X",
+  "联系电话：＋８６（０１０）００００００００",
+  "邮箱: placeholder@example.invalid",
+  "银行账号：0000 0000 0000 0000",
+  "净利润：-8.54 万元",
+])("明确标注的敏感值只返回阻断状态，不回显或准备部分材料（%#）", (text) => {
+  const saved = input(text);
+  const excerpt = input();
+  excerpt.excerpts[0].text = text;
+  for (const candidate of [saved, excerpt]) {
+    expect(prepareSectionModelMaterial(candidate)).toEqual({
+      status: "sensitive_material",
+    });
+  }
+  expect(saved.plan.fields.focus).toBe(text);
+  expect(excerpt.excerpts[0].text).toBe(text);
+});
+
+test("项目编号、期限、分值和普通报价不被当成敏感值", () => {
+  const text =
+    "项目编号：ZB-2026-001；服务期限：365 日；总价上限：100 万元；满分：13.25；电话：待填；护照号：待核对。";
+  const result = prepareSectionModelMaterial(input(text));
+  expect(result).toMatchObject({
+    status: "ready",
+    data: { plan: { focus: text } },
+  });
+});

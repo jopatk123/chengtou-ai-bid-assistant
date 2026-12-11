@@ -7,6 +7,7 @@ import {
   readSectionGenerationInput,
   type SectionGenerationInput,
 } from "./section-generation-input";
+import { containsLabeledSensitiveValue } from "./section-material-privacy";
 import type { SectionSourceExcerpt } from "./section-source-excerpts";
 
 const materialVersion = "section-model-material:v1";
@@ -15,7 +16,8 @@ const maxMaterialBytes = 64 * 1024;
 type ReadyInput = Extract<SectionGenerationInput, { status: "ready" }>;
 type Source = SectionSourceExcerpt["source"];
 type Unavailable =
-  Exclude<SectionGenerationInput, ReadyInput> | { status: "material_limit" };
+  | Exclude<SectionGenerationInput, ReadyInput>
+  | { status: "material_limit" | "sensitive_material" };
 
 export type SectionModelMaterial =
   | Unavailable
@@ -87,6 +89,8 @@ export function prepareSectionModelMaterial(
   const materialJson = JSON.stringify(data);
   const materialBytes = Buffer.byteLength(materialJson, "utf8");
   if (materialBytes > maxMaterialBytes) return { status: "material_limit" };
+  if (containsLabeledSensitiveValue(data))
+    return { status: "sensitive_material" };
 
   return {
     status: "ready",

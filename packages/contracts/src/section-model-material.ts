@@ -22,7 +22,11 @@ export interface SectionModelMaterialData {
 
 /** Local data review; sources are locators, not part of the material payload. */
 export type SectionModelMaterialReview =
-  | { status: "blocked"; reason: SectionGenerationBlocker | "material_limit" }
+  | {
+      status: "blocked";
+      reason:
+        SectionGenerationBlocker | "material_limit" | "sensitive_material";
+    }
   | {
       status: "ready";
       data: SectionModelMaterialData;

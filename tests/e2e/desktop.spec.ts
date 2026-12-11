@@ -634,6 +634,23 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(planEditor.getByLabel("写作重点")).toHaveValue(
       "按应急响应级别安排联络和复盘。",
     );
+    await planEditor.getByLabel("写作重点").fill("联系电话：010-00000000");
+    await planEditor.getByRole("button", { name: "保存写作计划" }).click();
+    await expect(materialPanel).toContainText("本章材料含明确标注的敏感信息");
+    await expect(materialPanel).not.toContainText("010-00000000");
+    expect(await readProposedMaterial()).toEqual({
+      status: "blocked",
+      reason: "sensitive_material",
+    });
+    await plan
+      .getByRole("button", { name: "编辑写作计划", exact: true })
+      .click();
+    await expect(planEditor.getByLabel("写作重点")).toHaveValue(
+      "联系电话：010-00000000",
+    );
+    await planEditor
+      .getByLabel("写作重点")
+      .fill("按应急响应级别安排联络和复盘。");
     await planEditor.getByRole("button", { name: "保存写作计划" }).click();
     await expect(planEditor).toHaveCount(0);
     await expect(plan).toContainText("写作计划已保存");
