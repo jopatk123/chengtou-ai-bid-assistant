@@ -8,6 +8,7 @@ export type DraftExportChapter =
       adoptedId: string;
       bodyVersionId?: string;
       paragraphs: string[];
+      contentHtml?: string;
       source: SectionDraftCandidate["source"];
     }
   | { id: string; title: string; status: "missing" | "stale" };

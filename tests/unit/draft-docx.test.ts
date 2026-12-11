@@ -57,3 +57,48 @@ test("拒绝无法写入 XML 的字符，而非输出损坏的 DOCX", async () =
     }),
   ).rejects.toThrow("无法写入 Word");
 });
+
+test("保留正文的行内格式、编号和原生可编辑表格", async () => {
+  const chapter = fixture.chapters[0];
+  if (chapter.status !== "ready") throw new Error("测试章节尚未采用");
+  const html = [
+    '<p id="intro">执行 <em><strong>巡检</strong></em> &amp; 复核。<br>保存记录。</p>',
+    '<ol id="schedule" start="3"><li>登记</li><li>复核</li></ol>',
+    '<table id="records" data-yb-preset="headerRow">' +
+      "<caption>巡检记录表</caption><thead><tr>" +
+      '<th scope="col"><strong>环节</strong></th><th scope="col">记录</th>' +
+      "</tr></thead><tbody><tr><td>巡检</td><td>核对</td></tr></tbody></table>",
+  ]
+    .map((block) => "<!-- yibiao:block -->\n" + block)
+    .join("\n\n");
+  const snapshot = {
+    ...fixture,
+    chapters: [{ ...chapter, contentHtml: html }],
+  };
+  const buffer = await buildTechnicalDraftDocx(snapshot);
+  expect(await buildTechnicalDraftDocx(snapshot)).toEqual(buffer);
+  const zip = await JSZip.loadAsync(buffer, { checkCRC32: true });
+  const document = await zip.file("word/document.xml")!.async("string");
+
+  expect(document).toContain("<w:b/><w:i/>");
+  expect(document).toContain("3. ");
+  expect(document).toContain("4. ");
+  expect(document).toContain("巡检记录表");
+  expect(document).toContain("<w:tblHeader/>");
+  expect(document.match(/<w:gridCol /g)).toHaveLength(2);
+  expect(document.match(/<w:tc>/g)).toHaveLength(4);
+  expect(document).not.toContain("<w:b/><w:b/>");
+  expect(document).not.toContain("第一行 &lt;核对&gt;");
+  expect(document).not.toContain("<table");
+});
+
+test("草稿预检拒绝快照内结构无效的 HTML", async () => {
+  const chapter = fixture.chapters[0];
+  if (chapter.status !== "ready") throw new Error("测试章节尚未采用");
+  await expect(
+    buildTechnicalDraftDocx({
+      ...fixture,
+      chapters: [{ ...chapter, contentHtml: '<p id="bad">没有区块标记</p>' }],
+    }),
+  ).rejects.toThrow("正文格式无效");
+});

@@ -1,6 +1,7 @@
 import type { TechnicalDraftSnapshot } from "@chengtou/contracts";
 import JSZip from "jszip";
-import { assertDocumentText } from "./document-text";
+import { draftParagraph as paragraph } from "./draft-word-ml";
+import { sectionWordXml } from "./infra/content/section-word-ml";
 
 const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const wordNs = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -10,24 +11,6 @@ const officeRelations =
   "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const mimePrefix =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.";
-
-function escapeXml(value: string) {
-  assertDocumentText(value);
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
-}
-
-type Style = "DraftTitle" | "Heading1" | "Normal" | "DraftNote";
-
-function paragraph(value: string, style: Style = "Normal") {
-  const runs = escapeXml(value)
-    .split(/\r\n|\r|\n/)
-    .map((line) => `<w:t xml:space="preserve">${line}</w:t>`)
-    .join("<w:br/>");
-  return `<w:p><w:pPr><w:pStyle w:val="${style}"/></w:pPr><w:r>${runs}</w:r></w:p>`;
-}
 
 export function technicalDraftParagraphs(
   snapshot: TechnicalDraftSnapshot,
@@ -52,7 +35,11 @@ export function technicalDraftParagraphs(
   snapshot.chapters.forEach((chapter, index) => {
     blocks.push(paragraph(`${index + 1}. ${chapter.title}`, "Heading1"));
     if (chapter.status === "ready") {
-      for (const text of chapter.paragraphs) blocks.push(paragraph(text));
+      if (chapter.contentHtml !== undefined) {
+        blocks.push(sectionWordXml(chapter.contentHtml));
+      } else {
+        for (const text of chapter.paragraphs) blocks.push(paragraph(text));
+      }
       const label = chapter.bodyVersionId ? "原草稿依据" : "依据";
       blocks.push(paragraph(`${label}：${chapter.source.label}`, "DraftNote"));
     } else {
