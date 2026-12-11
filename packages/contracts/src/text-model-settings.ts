@@ -18,7 +18,7 @@ export type TextModelSettings =
 export interface SaveTextModelSettings {
   expectedRevision: string;
   model: TextModelPreferences;
-  /** If omitted, keep the current key. */
+  /** If omitted, reuse the current key only for the same origin. */
   apiKey?: string;
 }
 
@@ -27,7 +27,10 @@ export type SaveTextModelResult =
       status: "saved";
       settings: Extract<TextModelSettings, { status: "ready" }>;
     }
-  | { status: "changed" | "invalid" | "unreadable" | "write_failed" };
+  | {
+      status:
+        "changed" | "invalid" | "key_required" | "unreadable" | "write_failed";
+    };
 
 export type TextModelFailure =
   | "invalid_configuration"

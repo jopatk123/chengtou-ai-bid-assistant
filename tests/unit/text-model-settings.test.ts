@@ -80,6 +80,30 @@ test("preserves unknown settings and the current key while rejecting stale edits
   });
 });
 
+test("只在同源服务沿用密钥，更换服务须显式填写", () => {
+  store.save({ expectedRevision: readRevision(), model, apiKey: secret });
+  const sameOrigin = { ...model, baseUrl: "https://MODEL.invalid:443/v2" };
+  expect(
+    store.save({ expectedRevision: readRevision(), model: sameOrigin }).status,
+  ).toBe("saved");
+  const revision = readRevision();
+  const other = { ...model, baseUrl: "https://other.invalid/v1" };
+  for (const baseUrl of [other.baseUrl, "https://model.invalid:8443/v1"]) {
+    expect(
+      store.save({ expectedRevision: revision, model: { ...model, baseUrl } }),
+    ).toEqual({ status: "key_required" });
+    expect(readRevision()).toBe(revision);
+  }
+  expect(
+    store.save({
+      expectedRevision: revision,
+      model: other,
+      apiKey: "new-service-key",
+    }).status,
+  ).toBe("saved");
+  expect(store.activeModel()).toEqual({ ...other, apiKey: "new-service-key" });
+});
+
 test("recovers from the last valid backup and preserves that backup on repair", () => {
   const primary = join(folder, "user_config.json");
   const backup = join(folder, "user_config.backup.json");

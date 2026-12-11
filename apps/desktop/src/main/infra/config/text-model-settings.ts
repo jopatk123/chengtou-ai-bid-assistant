@@ -153,6 +153,12 @@ export class TextModelSettingsStore {
       request.apiKey === undefined ? loaded.model?.apiKey : request.apiKey;
     const model = parseModel({ ...request.model, apiKey });
     if (!model) return { status: "invalid" };
+    if (
+      request.apiKey === undefined &&
+      loaded.model &&
+      new URL(model.baseUrl).origin !== new URL(loaded.model.baseUrl).origin
+    )
+      return { status: "key_required" };
 
     const document = {
       ...loaded.document,

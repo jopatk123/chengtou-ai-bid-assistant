@@ -19,6 +19,7 @@ const defaults: TextModelPreferences = {
   jsonMode: true,
 };
 const saveErrors = {
+  key_required: "服务地址已切换，请输入该服务的 API Key 再保存。",
   invalid: "核对地址、模型、超时和 API Key 后再保存。",
   changed: "配置已变化。请重新读取后再编辑。",
   unreadable: "本机配置无法读取，请检查配置文件及备份。",
@@ -129,7 +130,7 @@ function TextModelForm({
           label="API Key"
           hint={
             settings.status === "ready"
-              ? "已保存。留空时保留现有密钥。"
+              ? "同一服务可留空沿用密钥。更换协议、主机或端口时须重新填写。"
               : undefined
           }
         >
