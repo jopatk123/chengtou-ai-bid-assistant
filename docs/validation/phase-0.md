@@ -25,7 +25,19 @@
 
 WPS Office 12.1.26046 在 macOS arm64 打开该 DOCX，进入正文编辑界面且未出现文档修复提示。标题、正文、表题和两列三行的表格均可见。WPS 同时显示应用上次退出的数据恢复提示，未指向本样稿。
 
-真实模型的结构、出处、受限正文及本地 Word 写入链路已经验证。Open XML 助手尚无源码基线，图像嵌入待单独记录。V0-3 的完整通过标准见[实施路线图](../03-实施路线图.md#35-v0-3-模型输出)。
+真实模型的结构、出处、受限正文及本地 Word 写入链路已经验证。Open XML 助手尚无源码基线。图像独立验证见下一节。V0-3 的完整通过标准见[实施路线图](../03-实施路线图.md#35-v0-3-模型输出)。
+
+## V0-3 图像模型与嵌入预检 · 2026-12-11
+
+使用测试网关的 `doubao-seedream-5-0-flash-260915` 生成一张自编道路照明插图。请求尺寸为 1920 × 1080，返回 JPEG，实际尺寸相符，原件 309,224 字节。生成耗时 11,653 毫秒，重试 0 次。原图通过短期火山 TOS 地址取回，嵌入时按原长宽比写入 Word 原生图片。
+
+```sh
+node --input-type=module -e 'const { runnerImport } = await import("vite"); const { resolve } = await import("node:path"); await runnerImport(resolve("scripts/phase-0-image.ts"), { configFile: false });'
+```
+
+生成时注入 `BID_IMAGE_URL` 和 `BID_IMAGE_KEY`；只重做嵌入时，将 `BID_IMAGE_INPUT` 设为已下载 JPEG 或 PNG 的本机路径。样稿输出 `test-results/phase-0/v0-3-image.docx`。
+
+LibreOffice 26.8.2.2 成功导出单页 PDF，页面上的道路和灯杆完整可见。图片重新采样至 1639 × 922，仍保持 16:9 比例。目标 WPS 和应用内生图、资源管理待验证。
 
 ## V0-1 页码域预检 · 2026-12-11
 
