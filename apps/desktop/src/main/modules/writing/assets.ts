@@ -100,9 +100,10 @@ export function listProjectAssetsFromDatabase(
 ): ProjectAsset[] {
   return db
     .prepare(
+      // 按登记先后列出：同一毫秒内登记的多条资源靠自增 rowid 区分，不靠随机编号。
       `SELECT ${COLUMNS} FROM asset
        WHERE (? IS NULL OR node_id=?) AND (? IS NULL OR kind=?)
-       ORDER BY created_at, id`,
+       ORDER BY rowid`,
     )
     .all(
       filter.nodeId ?? null,

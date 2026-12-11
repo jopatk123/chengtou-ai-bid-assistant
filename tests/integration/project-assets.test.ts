@@ -229,3 +229,17 @@ test("列表按小节和类型筛选，筛选条件无效时拒绝", () => {
   expect(() => listProjectAssets(folder, { nodeId: "" })).toThrow();
   expect(() => listProjectAssets(folder, "全部")).toThrow();
 });
+
+test("同一事务内登记的多条资源按登记先后列出", () => {
+  const ids = withProject((db) => {
+    const created: string[] = [];
+    for (let index = 0; index < 50; index++)
+      created.push(
+        createPendingAsset(db, { nodeId: "chapter-1", kind: "mermaid" }).id,
+      );
+    return created;
+  });
+  expect(
+    listProjectAssets(folder, { nodeId: "chapter-1" }).map(({ id }) => id),
+  ).toEqual(ids);
+});
