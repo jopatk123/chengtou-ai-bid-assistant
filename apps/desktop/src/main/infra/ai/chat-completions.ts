@@ -1,0 +1,179 @@
+export type TextModel = {
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  jsonMode: boolean;
+  timeoutMs: number;
+};
+
+type Message = {
+  role: "system" | "user";
+  content: string;
+};
+
+type Usage = { inputTokens: number; outputTokens: number };
+
+type Failure =
+  | "invalid_configuration"
+  | "cancelled"
+  | "timeout"
+  | "network"
+  | "http"
+  | "response_limit"
+  | "invalid_response"
+  | "incomplete";
+
+type Completion =
+  | { ok: true; content: string; usage?: Usage }
+  | { ok: false; reason: Failure; httpStatus?: number; usage?: Usage };
+
+const responseLimit = 1024 * 1024;
+
+function endpoint(baseUrl: string): URL | undefined {
+  let url: URL;
+  try {
+    url = new URL(baseUrl);
+  } catch {
+    return;
+  }
+
+  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (
+    (url.protocol !== "https:" && !(loopback && url.protocol === "http:")) ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash
+  )
+    return;
+
+  url.pathname = url.pathname.replace(/\/+$/, "") + "/chat/completions";
+  return url;
+}
+
+function record(value: unknown): Record<string, unknown> | undefined {
+  if (typeof value === "object" && value !== null && !Array.isArray(value))
+    return value as Record<string, unknown>;
+}
+
+function tokenUsage(value: unknown): Usage | undefined {
+  const usage = record(value);
+  const inputTokens = usage?.prompt_tokens;
+  const outputTokens = usage?.completion_tokens;
+  if (
+    typeof inputTokens === "number" &&
+    Number.isSafeInteger(inputTokens) &&
+    inputTokens >= 0 &&
+    typeof outputTokens === "number" &&
+    Number.isSafeInteger(outputTokens) &&
+    outputTokens >= 0
+  )
+    return { inputTokens, outputTokens };
+}
+
+async function readCompletion(response: Response): Promise<Completion> {
+  const reader = response.body?.getReader();
+  if (!reader) return { ok: false, reason: "invalid_response" };
+  const decoder = new TextDecoder();
+  const parts: string[] = [];
+  let bytes = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > responseLimit) {
+        void reader.cancel().catch(() => {});
+        return { ok: false, reason: "response_limit" };
+      }
+      parts.push(decoder.decode(value, { stream: true }));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  parts.push(decoder.decode());
+
+  let payload: Record<string, unknown> | undefined;
+  try {
+    payload = record(JSON.parse(parts.join("")));
+  } catch {
+    return { ok: false, reason: "invalid_response" };
+  }
+  const choices = payload?.choices;
+  const choice = Array.isArray(choices) ? record(choices[0]) : undefined;
+  const usage = tokenUsage(payload?.usage);
+  if (!choice) return { ok: false, reason: "invalid_response", usage };
+  if (
+    choice.finish_reason === "length" ||
+    choice.finish_reason === "content_filter"
+  )
+    return { ok: false, reason: "incomplete", usage };
+  const content = record(choice.message)?.content;
+  if (
+    choice.finish_reason !== "stop" ||
+    typeof content !== "string" ||
+    !content.trim()
+  )
+    return { ok: false, reason: "invalid_response", usage };
+  return { ok: true, content, usage };
+}
+
+/** A single non-streaming request. The caller owns any retry and output validation. */
+export async function completeText(
+  model: TextModel,
+  messages: readonly Message[],
+  maxTokens: number,
+  signal?: AbortSignal,
+  request: typeof fetch = fetch,
+): Promise<Completion & { elapsedMs: number }> {
+  const started = performance.now();
+  const finish = (result: Completion) => ({
+    ...result,
+    elapsedMs: Math.round(performance.now() - started),
+  });
+  const url = endpoint(model.baseUrl);
+  if (
+    !url ||
+    !/^[!-~]+$/.test(model.apiKey) ||
+    !model.model.trim() ||
+    !Number.isSafeInteger(model.timeoutMs) ||
+    model.timeoutMs < 1 ||
+    model.timeoutMs > 300_000 ||
+    !Number.isSafeInteger(maxTokens) ||
+    maxTokens < 1
+  )
+    return finish({ ok: false, reason: "invalid_configuration" });
+  if (signal?.aborted) return finish({ ok: false, reason: "cancelled" });
+
+  const timeout = AbortSignal.timeout(model.timeoutMs);
+  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  try {
+    const response = await request(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${model.apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: model.model,
+        messages,
+        max_tokens: maxTokens,
+        ...(model.jsonMode ? { response_format: { type: "json_object" } } : {}),
+      }),
+      redirect: "manual",
+      signal: combined,
+    });
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {});
+      return finish({ ok: false, reason: "http", httpStatus: response.status });
+    }
+    return finish(await readCompletion(response));
+  } catch {
+    if (combined.aborted)
+      return finish({
+        ok: false,
+        reason: combined.reason === timeout.reason ? "timeout" : "cancelled",
+      });
+    return finish({ ok: false, reason: "network" });
+  }
+}
