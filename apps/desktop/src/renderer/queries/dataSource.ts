@@ -4,7 +4,7 @@ import type { Library } from "./library";
 import type { OutlineReview } from "./outline";
 import type { AppSettings } from "./settings";
 import type { TaskRecord } from "./tasks";
-import { toTaskRecord } from "./modelTasks";
+import { toAiCall, toTaskRecord } from "./modelTasks";
 import type { ProjectSummary, WorkbenchSnapshot } from "./viewModels";
 import type { Chapter, WritingOverview } from "./writing";
 
@@ -44,6 +44,7 @@ const localSource: UiDataSource = {
       purchaser,
       responseRequirements,
       projectOverview,
+      modelTasks,
     ] = await Promise.all([
       window.projects.projectInfo(id),
       window.projects.technicalScores(id),
@@ -51,6 +52,7 @@ const localSource: UiDataSource = {
       window.projects.purchaser(id),
       window.projects.responseRequirements(id),
       window.projects.projectOverview(id),
+      window.projects.listModelTasks(id),
     ]);
     const scores = technical.result;
     const items =
@@ -214,9 +216,9 @@ const localSource: UiDataSource = {
       ],
       scoreItems:
         scores && technical.lockedVersion === scores.scopeVersion ? items : [],
-      tasks: [],
+      tasks: modelTasks.map(toTaskRecord),
       todos: [],
-      aiCalls: [],
+      aiCalls: modelTasks.flatMap(toAiCall),
     };
   },
   getOutlineReview: async () => null,

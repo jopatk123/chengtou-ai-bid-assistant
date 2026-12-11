@@ -223,17 +223,23 @@ function AiCallTable({ calls }: { calls: AiCallItem[] }) {
               {call.model}
             </td>
             <td className="px-3 text-right tabular-nums">
-              {formatNumber(call.inputTokens)}
+              {call.inputTokens === undefined
+                ? "—"
+                : formatNumber(call.inputTokens)}
             </td>
             <td className="px-3 text-right tabular-nums">
-              {formatNumber(call.outputTokens)}
+              {call.outputTokens === undefined
+                ? "—"
+                : formatNumber(call.outputTokens)}
             </td>
             <td className="px-3 text-right text-fg-muted tabular-nums">
               {formatDuration(call.durationMs)}
             </td>
             <td className="px-3">
-              <Badge tone={call.ok ? "done" : "failed"}>
-                {call.ok ? "成功" : "失败"}
+              <Badge
+                tone={call.ok ? "done" : call.label ? "neutral" : "failed"}
+              >
+                {call.label ?? (call.ok ? "成功" : "失败")}
               </Badge>
             </td>
           </tr>

@@ -123,7 +123,7 @@ export interface RangePreview {
 }
 
 export interface ProjectBridge {
-  listModelTasks(): Promise<SectionModelTask[]>;
+  listModelTasks(projectId?: string): Promise<SectionModelTask[]>;
   readDraftExportPage(id: string): Promise<DraftExportPageState>;
   publishDraftExport(id: string, reviewKey: string): Promise<void>;
   revealDraftExport(id: string, snapshotId: string): Promise<void>;

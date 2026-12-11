@@ -162,7 +162,7 @@ export class SectionModelRunner {
 
   list(
     folder: string,
-    project: { id: string; name: string },
+    project: { id: string; name?: string },
   ): SectionModelTask[] {
     return withProject(folder, (db) => {
       if (
@@ -174,7 +174,12 @@ export class SectionModelRunner {
       )
         return [];
       interruptAbandonedModelRuns(db, null, this.workerId, Date.now());
-      return listModelRuns(db, project);
+      const name =
+        project.name ??
+        db.prepare("SELECT name FROM project WHERE id=?").get(project.id)?.name;
+      return typeof name === "string"
+        ? listModelRuns(db, { id: project.id, name })
+        : [];
     });
   }
 

@@ -185,14 +185,21 @@ app.whenReady().then(async () => {
       readSectionModelMaterialReview(projects.projectFolder(id), chapterId),
   );
   const modelRunner = new SectionModelRunner(textModelSettings);
-  ipcMain.handle("writing.listModelTasks", () =>
-    projects
+  ipcMain.handle("writing.listModelTasks", (_, id?: string) => {
+    if (id !== undefined)
+      return modelRunner.list(projects.projectFolder(id), { id });
+    return projects
       .list()
-      .flatMap((project) =>
-        modelRunner.list(projects.projectFolder(project.id), project),
-      )
-      .sort((a, b) => b.startedAt.localeCompare(a.startedAt)),
-  );
+      .flatMap((project) => {
+        try {
+          return modelRunner.list(projects.projectFolder(project.id), project);
+        } catch {
+          console.warn("无法读取项目的模型任务", project.id);
+          return [];
+        }
+      })
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  });
   ipcMain.handle(
     "writing.readSectionModelRun",
     (_, id: string, chapterId: string) =>

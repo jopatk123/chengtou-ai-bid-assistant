@@ -62,9 +62,13 @@ export function SectionModelRunPanel({
         void client.invalidateQueries({ queryKey: textModelSettingsKey });
     },
     onSettled: () =>
-      client.invalidateQueries({
-        queryKey: sectionModelRunKey(projectId, chapterId),
-      }),
+      Promise.all([
+        client.invalidateQueries({
+          queryKey: sectionModelRunKey(projectId, chapterId),
+        }),
+        client.invalidateQueries({ queryKey: ["workbench", projectId] }),
+        client.invalidateQueries({ queryKey: ["tasks"] }),
+      ]),
   });
   const state = useQuery({
     queryKey: key,

@@ -165,11 +165,12 @@ export type AiCallItem = {
   id: string;
   taskName: string;
   model: string;
-  inputTokens: number;
-  outputTokens: number;
+  inputTokens?: number;
+  outputTokens?: number;
   durationMs: number;
   at: string;
   ok: boolean;
+  label?: string;
 };
 
 export type WorkbenchSnapshot = {

@@ -3,7 +3,7 @@ import type {
   SectionModelTask,
 } from "@chengtou/contracts";
 import type { TaskRecord } from "./tasks";
-import type { TaskStatus } from "./viewModels";
+import type { AiCallItem, TaskStatus } from "./viewModels";
 import { sectionModelRunMessage } from "./textModel";
 
 const statusMap: Record<SectionModelRunStatus, TaskStatus> = {
@@ -46,4 +46,26 @@ export function toTaskRecord(modelTask: SectionModelTask): TaskRecord {
     ],
     modelTask,
   };
+}
+
+export function toAiCall(task: SectionModelTask): AiCallItem[] {
+  if (task.elapsedMs === undefined) return [];
+  return [
+    {
+      id: task.id,
+      taskName: task.chapterTitle,
+      model: task.model,
+      inputTokens: task.inputTokens,
+      outputTokens: task.outputTokens,
+      durationMs: task.elapsedMs,
+      at: task.startedAt,
+      ok: task.status === "completed",
+      label:
+        task.status === "input_changed"
+          ? "待复核"
+          : task.status === "cancelled"
+            ? "已取消"
+            : undefined,
+    },
+  ];
 }

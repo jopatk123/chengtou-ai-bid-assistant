@@ -904,6 +904,16 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(taskDetail).toContainText("输入 17，输出 29 tokens");
     await expect(taskDetail).not.toContainText("model-fixture-key");
     await taskDetail.getByRole("button", { name }).click();
+    await page.getByRole("tab", { name: /AI 调用/ }).click();
+    const aiCalls = page.getByRole("tabpanel", { name: /AI 调用/ });
+    await expect(aiCalls).toContainText("synthetic-section");
+    await expect(
+      aiCalls.getByRole("row").filter({ hasText: "应急修复方案" }),
+    ).toContainText("成功");
+    await page
+      .getByTestId("bottom")
+      .getByRole("button", { name: "收起底部面板" })
+      .click();
     await rehearsal.getByRole("button", { name: "运行离线演练" }).click();
     await expect(rehearsal).toContainText("离线候选已保存");
     await expect(rehearsal.getByLabel("离线候选预览")).toContainText(
