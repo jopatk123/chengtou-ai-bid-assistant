@@ -15,23 +15,18 @@ import { resumeSampleTasks } from "./project-tasks";
 import { randomUUID } from "node:crypto";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import {
-  basename,
-  dirname,
-  isAbsolute,
-  join,
-  relative,
-  resolve,
-} from "node:path";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
   stepsForMode,
@@ -85,8 +80,11 @@ function writeRegistry(file: string, projects: RegisteredProject[]) {
 
 /** 复制目标不能落在项目文件夹内部，否则拷贝会把自己套进去。 */
 function isInside(folder: string, candidate: string) {
-  const rest = relative(resolve(folder), resolve(candidate));
-  return rest === "" || (!rest.startsWith("..") && !isAbsolute(rest));
+  const rest = relative(realpathSync(folder), realpathSync(candidate));
+  return (
+    rest === "" ||
+    (rest !== ".." && !rest.startsWith(`..${sep}`) && !isAbsolute(rest))
+  );
 }
 
 const NOT_PROJECT_FOLDER = "所选文件夹不是项目目录";
@@ -126,7 +124,7 @@ export class ProjectStore {
           found.set(entry.name, join(this.root, entry.name));
     if (this.registryFile)
       for (const { id, folder } of readRegistry(this.registryFile))
-        if (!found.has(id)) found.set(id, folder);
+        if (!found.has(id) || existsSync(folder)) found.set(id, folder);
     return [...found].map(([id, folder]) => ({ id, folder }));
   }
 
@@ -163,28 +161,43 @@ export class ProjectStore {
   openFromFolder(folder: string): OpenFolderResult {
     this.registry();
     const id = readProjectId(folder);
-    const clash = this.known().find(
-      (entry) =>
-        entry.id === id &&
-        resolve(entry.folder) !== resolve(folder) &&
-        existsSync(entry.folder),
-    );
+    const clash = this.hasFolderConflict(id, folder);
     if (clash)
       return { kind: "conflict", folder, name: this.read(folder, id).name };
     const summary = this.read(folder, id);
-    this.register(id, folder);
+    if (
+      !this.known().some((entry) => entry.id === id && existsSync(entry.folder))
+    )
+      this.register(
+        id,
+        lstatSync(folder).isSymbolicLink() ? realpathSync(folder) : folder,
+      );
     return { kind: "opened", project: summary };
+  }
+
+  private hasFolderConflict(id: string, folder: string): boolean {
+    const known = this.known().find((entry) => entry.id === id);
+    return (
+      !!known &&
+      existsSync(known.folder) &&
+      realpathSync(known.folder) !== realpathSync(folder)
+    );
   }
 
   /** 手工复制的文件夹编号重复：改用新编号作为副本打开，并记住它的位置。 */
   openFolderAsCopy(folder: string): ProjectSummary {
     this.registry();
+    if (lstatSync(folder).isSymbolicLink()) folder = realpathSync(folder);
     const id = readProjectId(folder);
+    if (!this.hasFolderConflict(id, folder))
+      throw new Error("所选文件夹没有项目编号冲突");
     const name = `${this.read(folder, id).name} 副本`;
     const copyId = randomUUID();
     reassignProjectIdentity(folder, copyId, name, new Date().toISOString());
     // 默认目录按文件夹名找项目，落在其中且仍用旧编号命名的副本同步改名。
-    const inRoot = resolve(dirname(folder)) === resolve(this.root);
+    const inRoot =
+      existsSync(this.root) &&
+      realpathSync(dirname(folder)) === realpathSync(this.root);
     if (!inRoot || !projectId.test(basename(folder))) {
       this.register(copyId, folder);
       return this.read(folder, copyId);
@@ -204,9 +217,9 @@ export class ProjectStore {
         throw new Error("保存位置不存在或不是文件夹");
     }
     const parent = location ?? this.root;
+    mkdirSync(parent, { recursive: true });
     if (isInside(source, parent))
       throw new Error("保存位置不能放在项目文件夹内部");
-    mkdirSync(parent, { recursive: true });
     const copyId = randomUUID();
     const staging = mkdtempSync(join(parent, ".copying-"));
     try {
@@ -362,12 +375,12 @@ export class ProjectStore {
     if (typeof id !== "string" || !projectId.test(id))
       throw new Error("项目编号无效");
     const folder = join(this.root, id);
-    if (existsSync(folder)) return folder;
     const registered = this.registryFile
       ? readRegistry(this.registryFile).find((entry) => entry.id === id)
       : undefined;
-    if (!registered) throw new Error("项目目录不存在");
-    return registered.folder;
+    if (registered && existsSync(registered.folder)) return registered.folder;
+    if (existsSync(folder)) return folder;
+    throw new Error("项目目录不存在");
   }
 
   /** 重命名只改名称和最后修改时间，文件夹与编号不变（FR-PRJ-03）。 */

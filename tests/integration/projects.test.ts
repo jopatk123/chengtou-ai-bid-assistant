@@ -6,6 +6,7 @@ import {
   readFileSync,
   readdirSync,
   renameSync,
+  symlinkSync,
   writeFileSync,
   rmSync,
 } from "node:fs";
@@ -331,6 +332,8 @@ test("落在默认目录且沿用旧编号的副本同步改名，避免原项�
   const manual = join(root, project.id);
   cpSync(join(elsewhere, project.id), manual, { recursive: true });
 
+  expect(store.projectFolder(project.id)).toBe(join(elsewhere, project.id));
+  expect(store.openFromFolder(manual).kind).toBe("conflict");
   const copy = store.openFolderAsCopy(manual);
   expect(copy.id).not.toBe(project.id);
   expect(existsSync(manual)).toBe(false);
@@ -342,4 +345,15 @@ test("落在默认目录且沿用旧编号的副本同步改名，避免原项�
       .map((item) => item.id)
       .sort(),
   ).toEqual([project.id, copy.id].sort());
+});
+
+test("同一项目的目录别名不会触发副本改号", () => {
+  const store = new ProjectStore(root, registry);
+  const project = store.create("原件");
+  const alias = join(elsewhere, "项目别名");
+  symlinkSync(store.projectFolder(project.id), alias, "junction");
+  expect(store.openFromFolder(alias)).toEqual({ kind: "opened", project });
+  expect(() => store.openFolderAsCopy(alias)).toThrow("没有项目编号冲突");
+  expect(() => store.copy(project.id, alias)).toThrow("项目文件夹内部");
+  expect(store.open(project.id)).toEqual(project);
 });
