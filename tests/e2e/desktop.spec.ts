@@ -948,8 +948,18 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       ],
     });
     expect(JSON.stringify(proposed)).not.toMatch(
-      /由评委分别打分|wantsImage|materialJson|requestJson|system/,
+      /由评委分别打分|materialJson|requestJson|system/,
     );
+    // 配图计划随材料发送，只含方式和数量，不含任何路径或提示词。
+    expect(proposed).toMatchObject({
+      data: {
+        plan: {
+          wantsImage: false,
+          figureMethods: [],
+          figureQuota: 0,
+        },
+      },
+    });
     const received: string[] = [];
     const provider = createServer(async (request, response) => {
       const parts: Buffer[] = [];

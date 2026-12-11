@@ -1,12 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type {
-  SavedSectionPlan,
-  SaveSectionPlanRequest,
-  SectionPlanInput,
-  SectionWritingContext,
-  SectionWritingPlanState,
+import {
+  DEFAULT_FIGURE_METHODS,
+  defaultFigureQuota,
+  isPlanFigureMethod,
+  MAX_FIGURE_QUOTA,
+  type SavedSectionPlan,
+  type SaveSectionPlanRequest,
+  type SectionPlanInput,
+  type SectionWritingContext,
+  type SectionWritingPlanState,
 } from "@chengtou/contracts";
 import { assertDocumentText } from "../../document-text";
 import { readSectionWritingContextFromDatabase } from "./section-context";
@@ -36,6 +40,27 @@ function suggestion(context: ReadyContext): SectionPlanInput {
     targetWords: 500 + 150 * Math.min(count, 6),
     wantsTable: false,
     wantsImage: false,
+    figureMethods: [],
+    figureQuota: 0,
+  };
+}
+
+/** 库里或调用方给的计划可能没有配图字段：缺哪个补哪个的默认值。 */
+type StoredPlan = Omit<SectionPlanInput, "figureMethods" | "figureQuota"> &
+  Partial<Pick<SectionPlanInput, "figureMethods" | "figureQuota">>;
+
+/** 旧计划没有配图方式和配额：按默认方式补齐，读出和保存的计划字段始终齐全。 */
+function withFigureDefaults(plan: StoredPlan): SectionPlanInput {
+  if (plan.figureMethods !== undefined && plan.figureQuota !== undefined)
+    return plan as SectionPlanInput;
+  return {
+    ...plan,
+    figureMethods:
+      plan.figureMethods ??
+      (plan.wantsImage ? [...DEFAULT_FIGURE_METHODS] : []),
+    figureQuota:
+      plan.figureQuota ??
+      (plan.wantsImage ? defaultFigureQuota(plan.targetWords) : 0),
   };
 }
 
@@ -56,7 +81,9 @@ export function readLatestSectionPlanFromDatabase(
           typeof row.parent_plan_id === "string" ? row.parent_plan_id : null,
         basisKey: String(row.basis_key),
         savedAt: String(row.saved_at),
-        plan: JSON.parse(String(row.plan_json)) as SectionPlanInput,
+        plan: withFigureDefaults(
+          JSON.parse(String(row.plan_json)) as StoredPlan,
+        ),
       }
     : null;
 }
@@ -112,7 +139,25 @@ function normalize(plan: SectionPlanInput | undefined): SectionPlanInput {
     throw new Error("目标字数须为 100 至 10,000 的整数。");
   if (typeof wantsTable !== "boolean" || typeof wantsImage !== "boolean")
     throw new Error("请明确选择是否计划使用表格和配图。");
-  return { focus, targetWords, wantsTable, wantsImage };
+  const base = { focus, targetWords, wantsTable, wantsImage };
+  // 未开配图时不看方式和数量，一律清零；开了才校验。
+  if (!wantsImage) return { ...base, figureMethods: [], figureQuota: 0 };
+  const { figureMethods, figureQuota } = withFigureDefaults(plan);
+  if (
+    !Array.isArray(figureMethods) ||
+    !figureMethods.every(isPlanFigureMethod) ||
+    new Set(figureMethods).size !== figureMethods.length
+  )
+    throw new Error("配图生成方式无效。");
+  if (figureMethods.length === 0)
+    throw new Error("计划使用配图时至少选择一种生成方式。");
+  if (
+    !Number.isSafeInteger(figureQuota) ||
+    figureQuota < 1 ||
+    figureQuota > MAX_FIGURE_QUOTA
+  )
+    throw new Error(`配图数量上限须为 1 至 ${MAX_FIGURE_QUOTA} 的整数。`);
+  return { ...base, figureMethods: [...figureMethods], figureQuota };
 }
 
 export function saveSectionWritingPlan(

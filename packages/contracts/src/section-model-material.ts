@@ -1,5 +1,6 @@
 import type { ServicePeriodFact } from "./project-facts";
 import type { SectionGenerationBlocker } from "./section-context";
+import type { PlanFigureMethod } from "./section-plan";
 
 /** 本节可引用的事实：已确认、有取值且不含敏感标注。 */
 export type SectionFactEvidence = {
@@ -11,9 +12,18 @@ export type SectionFactEvidence = {
 };
 
 export interface SectionModelMaterialData {
-  version: "section-model-material:v3";
+  version: "section-model-material:v4";
   chapterTitle: string;
-  plan: { focus: string; targetWords: number; wantsTable: boolean };
+  plan: {
+    focus: string;
+    targetWords: number;
+    wantsTable: boolean;
+    wantsImage: boolean;
+    /** 允许模型使用的配图生成方式；`wantsImage` 为 false 时为空。 */
+    figureMethods: PlanFigureMethod[];
+    /** 本节配图上限；`wantsImage` 为 false 时为 0。 */
+    figureQuota: number;
+  };
   servicePeriod: { value: string; sourceId: string };
   criteria: {
     name: string;

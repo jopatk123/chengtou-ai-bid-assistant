@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { SectionBatchState } from "@chengtou/contracts";
+import type { PlanFigureMethod, SectionBatchState } from "@chengtou/contracts";
 import { vi } from "vitest";
 import {
   confirmAnalysis,
@@ -227,10 +227,30 @@ export async function prepareWritingProject() {
 
 export type WritingProject = Awaited<ReturnType<typeof prepareWritingProject>>;
 
-/**
- * 跑一次单节写作并等模型候选落库；`adopt` 可重复调用，用来采用这份候选。
- */
-export async function runModelBody(
+/** 给已起草计划的小节换一版带配图的计划；模型只按计划产出配图。 */
+export function saveFigurePlan(
+  project: WritingProject,
+  chapterId: string,
+  figureMethods: PlanFigureMethod[] = ["mermaid", "ai_image"],
+  figureQuota = 2,
+) {
+  const state = readSectionWritingPlan(project.folder, chapterId);
+  if (state.review.status !== "ready" || !state.saved)
+    throw new Error("样本计划应已保存");
+  return saveSectionWritingPlan(project.folder, chapterId, {
+    basisKey: state.review.basisKey,
+    expectedPlanId: state.saved.id,
+    plan: {
+      ...state.saved.plan,
+      wantsImage: true,
+      figureMethods,
+      figureQuota,
+    },
+  });
+}
+
+/** 把材料发给模型并等这次运行结束；不判断结果。 */
+export async function sendModelBody(
   project: WritingProject,
   chapterId: string,
   markdown: string,
@@ -247,13 +267,24 @@ export async function runModelBody(
     reviewKey: material.reviewKey,
     settingsRevision: project.settingsRevision,
   });
-  if (result.status !== "stored") throw new Error("模型候选应已落库。");
   return {
     runId,
+    result,
     adopt: () =>
       adoptModelSectionCandidate(project.folder, chapterId, {
         candidateId: runId,
         expectedBodyId: null,
       }),
   };
+}
+
+/** 发给模型并确认候选已落库；`adopt` 可重复调用，用来采用这份候选。 */
+export async function runModelBody(
+  project: WritingProject,
+  chapterId: string,
+  markdown: string,
+) {
+  const run = await sendModelBody(project, chapterId, markdown);
+  if (run.result.status !== "stored") throw new Error("模型候选应已落库。");
+  return run;
 }

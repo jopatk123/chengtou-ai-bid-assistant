@@ -19,6 +19,14 @@ export type SectionModelRunFailure =
         | "fact"
         | "missing_table"
         | "unexpected_table"
+        /** 没有计划配图却写了配图块。 */
+        | "figure_unplanned"
+        /** 配图用了计划未允许的生成方式。 */
+        | "figure_method"
+        /** 配图数量超过计划上限。 */
+        | "figure_quota"
+        /** 模型自己写了资源编号；资源编号由程序绑定。 */
+        | "figure_bound"
         | "credential_echo";
     }
   | { phase: "output"; reason: "markup"; line: number };

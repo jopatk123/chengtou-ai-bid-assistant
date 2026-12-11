@@ -8,8 +8,14 @@ export { checkReply, outputSchema, type SectionReply } from "./v1";
 
 export const promptId = "writing.section:v2";
 
-export const bodyRule =
-  "body 使用段落、单层连续编号或项目列表、简单星号加粗或强调。不同块之间留空行。不用标题、原始 HTML、链接、代码块、嵌套列表或图片。";
+/** 正文可用块与块间分隔；v4 起配图块另行规定。 */
+export const bodyFormatRule =
+  "body 使用段落、单层连续编号或项目列表、简单星号加粗或强调。不同块之间留空行。";
+
+/** 正文不写的标记。 */
+export const bodyLimitsRule = "不用标题、原始 HTML、链接、代码块、嵌套列表";
+
+export const bodyRule = `${bodyFormatRule}${bodyLimitsRule}或图片。`;
 
 /** 表格写法；单节写作按计划决定有无，调整长度时按原文决定有无。 */
 export const tableFormatRule =

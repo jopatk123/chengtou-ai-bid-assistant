@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto";
+import { isPlanFigureMethod, type PlanFigureMethod } from "@chengtou/contracts";
 import {
   buildMessages,
   checkReply,
   outputSchema,
   promptId,
-} from "../../../../../../packages/prompts/src/writing.section/v3";
+} from "../../../../../../packages/prompts/src/writing.section/v4";
+import { sectionPreviewBlocks } from "../../infra/content/section-html-blocks";
 import { convertModelSectionMarkdown } from "./model-section-markdown";
 import {
   readSectionModelMaterial,
@@ -22,6 +24,8 @@ type Request = {
   requestJson: string;
   messages: ReturnType<typeof buildMessages>;
   wantsTable: boolean;
+  /** 计划允许的配图方式和数量上限；没有配图计划时方法为空、上限为 0。 */
+  figures: { methods: PlanFigureMethod[]; quota: number };
   sources: Material["sources"];
   factRefs: Material["factRefs"];
 };
@@ -45,7 +49,11 @@ type Review =
         | "citation"
         | "fact"
         | "missing_table"
-        | "unexpected_table";
+        | "unexpected_table"
+        | "figure_unplanned"
+        | "figure_method"
+        | "figure_quota"
+        | "figure_bound";
     }
   | { status: "invalid_output"; reason: "markup"; line: number };
 
@@ -66,14 +74,21 @@ export function prepareSectionModelPreview(
 ): Prepared {
   if (material.status !== "ready")
     return { status: "blocked", reason: material.status };
-  const messages = buildMessages(material);
+  const { wantsImage, figureMethods, figureQuota } = material.data.plan;
+  const figures = wantsImage
+    ? { methods: figureMethods, quota: figureQuota }
+    : { methods: [], quota: 0 };
+  const messages = buildMessages({
+    materialJson: material.materialJson,
+    figureMethods: figures.methods,
+  });
   const requestJson = JSON.stringify({ promptId, messages, outputSchema });
   if (Buffer.byteLength(requestJson, "utf8") > maxRequestBytes)
     return { status: "blocked", reason: "request_limit" };
   const requestKey = createHash("sha256")
     .update(
       JSON.stringify([
-        "section-model-preview:v3",
+        "section-model-preview:v4",
         material.reviewKey,
         requestJson,
       ]),
@@ -85,6 +100,7 @@ export function prepareSectionModelPreview(
     requestJson,
     messages,
     wantsTable: material.data.plan.wantsTable,
+    figures,
     sources: material.sources,
     factRefs: material.factRefs,
   };
@@ -135,6 +151,24 @@ export function checkSectionModelReply(
     return { status: "invalid_output", reason: "missing_table" };
   if (!request.wantsTable && hasTable)
     return { status: "invalid_output", reason: "unexpected_table" };
+  // 配图块与计划核对：计划决定有无、方式和数量；资源编号只能由程序绑定。
+  const figures = sectionPreviewBlocks(converted.html).filter(
+    (block) => block.kind === "figure",
+  );
+  if (figures.length > 0 && request.figures.quota === 0)
+    return { status: "invalid_output", reason: "figure_unplanned" };
+  if (figures.length > request.figures.quota)
+    return { status: "invalid_output", reason: "figure_quota" };
+  if (figures.some((figure) => figure.assetId !== null))
+    return { status: "invalid_output", reason: "figure_bound" };
+  if (
+    figures.some(
+      (figure) =>
+        !isPlanFigureMethod(figure.generation) ||
+        !request.figures.methods.includes(figure.generation),
+    )
+  )
+    return { status: "invalid_output", reason: "figure_method" };
   return {
     status: "ready",
     requestKey: request.requestKey,

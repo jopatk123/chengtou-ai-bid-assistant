@@ -16,7 +16,11 @@ import {
   replaceProjectAsset,
 } from "../../apps/desktop/src/main/modules/writing/assets";
 import { saveSectionBodyEdit } from "../../apps/desktop/src/main/section-draft";
-import { prepareWritingProject, runModelBody } from "./support/writing-project";
+import {
+  prepareWritingProject,
+  runModelBody,
+  saveFigurePlan,
+} from "./support/writing-project";
 
 const figureLines = [
   "图：巡检路线示意",
@@ -59,6 +63,7 @@ async function projectWithFigures() {
   const project = await prepareWritingProject();
   const source = mkdtempSync(join(tmpdir(), "chengtou-export-assets-"));
   const [chapterId] = project.chapters;
+  saveFigurePlan(project, chapterId);
   const { adopt } = await runModelBody(
     project,
     chapterId,

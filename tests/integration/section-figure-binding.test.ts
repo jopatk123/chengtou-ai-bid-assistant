@@ -7,7 +7,12 @@ import {
   readSectionDraft,
   saveSectionBodyEdit,
 } from "../../apps/desktop/src/main/section-draft";
-import { prepareWritingProject, runModelBody } from "./support/writing-project";
+import {
+  prepareWritingProject,
+  runModelBody,
+  saveFigurePlan,
+  sendModelBody,
+} from "./support/writing-project";
 
 const figureLines = [
   "图：巡检路线示意",
@@ -36,6 +41,7 @@ test("采用模型候选时为未绑定的配图登记待生成资源，编号�
   const project = await prepareWritingProject();
   try {
     const [chapterId] = project.chapters;
+    saveFigurePlan(project, chapterId);
     const { adopt } = await runModelBody(
       project,
       chapterId,
@@ -81,16 +87,23 @@ test("采用模型候选时为未绑定的配图登记待生成资源，编号�
   }
 });
 
-test("模型候选写了不存在的资源编号时拒绝采用，不登记资源也不产生采用记录", async () => {
+test("模型自己写资源编号时候选被拒绝，不登记资源也不产生采用记录", async () => {
   const project = await prepareWritingProject();
   try {
     const [chapterId] = project.chapters;
-    const { adopt } = await runModelBody(
+    saveFigurePlan(project, chapterId);
+    const { result } = await sendModelBody(
       project,
       chapterId,
       ["见下图。", "", referencedFigure(MISSING_ASSET)].join("\n"),
     );
-    expect(() => adopt()).toThrow("第 3 行：配图引用的资源不存在。");
+    expect(result).toMatchObject({
+      status: "stored",
+      run: {
+        status: "failed",
+        failure: { phase: "output", reason: "figure_bound" },
+      },
+    });
     expect(listProjectAssets(project.folder)).toEqual([]);
     expect(readSectionDraft(project.folder, chapterId).adopted).toBeNull();
   } finally {
@@ -190,6 +203,7 @@ test("当前正文引用的资源不能删除；正文不再引用后可删除",
   const project = await prepareWritingProject();
   try {
     const [chapterId] = project.chapters;
+    saveFigurePlan(project, chapterId);
     const { adopt } = await runModelBody(
       project,
       chapterId,
@@ -225,6 +239,7 @@ test("两个小节引用同一资源时按引用数计数", async () => {
   const project = await prepareWritingProject();
   try {
     const [first, second] = project.chapters;
+    saveFigurePlan(project, first);
     const firstBody = await runModelBody(
       project,
       first,
