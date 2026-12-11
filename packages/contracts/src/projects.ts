@@ -18,7 +18,10 @@ import type {
   StartSectionBatchRequest,
   StartSectionBatchResult,
 } from "./section-batch";
-import type { DismissFinishedTasksResult } from "./task-records";
+import type {
+  DismissFinishedTasksResult,
+  ExportTaskLogsResult,
+} from "./task-records";
 import type {
   SaveSectionPlanRequest,
   SavedSectionPlan,
@@ -135,6 +138,8 @@ export interface ProjectBridge {
   listModelTasks(projectId?: string): Promise<SectionModelTask[]>;
   listBatchTasks(projectId?: string): Promise<SectionBatchTask[]>;
   dismissFinishedTasks(): Promise<DismissFinishedTasksResult>;
+  /** 日志内容由渲染层按任务记录拼装；保存位置由主进程询问用户。 */
+  exportTaskLogs(contents: string): Promise<ExportTaskLogsResult>;
   readDraftExportPage(id: string): Promise<DraftExportPageState>;
   publishDraftExport(id: string, reviewKey: string): Promise<void>;
   revealDraftExport(id: string, snapshotId: string): Promise<void>;

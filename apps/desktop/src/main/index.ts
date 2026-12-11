@@ -5,12 +5,14 @@ import {
 import { readWritingOutline } from "./modules/outline/writing-outline";
 import { SectionBatchRunner } from "./modules/writing/section-batch-runner";
 import { dismissFinishedTasks } from "./modules/writing/dismiss-finished-tasks";
+import { taskLogFileName, writeTaskLogFile } from "./task-log-file";
 import { SectionModelRunner } from "./modules/writing/section-model-runner";
 import { TextModelSettingsStore } from "./infra/config/text-model-settings";
 import type {
   AdoptModelSectionRequest,
   ConfirmSuboutlineRequest,
   DismissFinishedTasksResult,
+  ExportTaskLogsResult,
   GenerateSectionModelRequest,
   SaveTextModelSettings,
   StartSectionBatchRequest,
@@ -291,6 +293,24 @@ app.whenReady().then(async () => {
         }
       }
       return { dismissed, skipped };
+    },
+  );
+  ipcMain.handle(
+    "writing.exportTaskLogs",
+    async (event, contents: unknown): Promise<ExportTaskLogsResult> => {
+      const owner = BrowserWindow.fromWebContents(event.sender);
+      if (!owner) throw new Error("任务中心窗口已关闭");
+      const { canceled, filePath } = await dialog.showSaveDialog(owner, {
+        title: "导出任务日志",
+        defaultPath: join(
+          app.getPath("documents"),
+          taskLogFileName(new Date()),
+        ),
+        filters: [{ name: "文本文件", extensions: ["txt"] }],
+      });
+      if (canceled || !filePath) return { status: "cancelled" };
+      await writeTaskLogFile(filePath, contents);
+      return { status: "saved", path: filePath };
     },
   );
   ipcMain.handle(

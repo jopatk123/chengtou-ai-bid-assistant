@@ -1,16 +1,20 @@
 import { Eraser, FileDown, ListChecks } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import type { SectionBatchItem } from "@chengtou/contracts";
 import { Button } from "../../components/Button";
 import { Dialog } from "../../components/Dialog";
 import { EmptyState } from "../../components/EmptyState";
 import { SearchInput } from "../../components/Input";
 import { Segmented } from "../../components/Tabs";
 import { useDismissFinishedTasks, useTaskCenter } from "../../queries/tasks";
+import type { TaskRecord } from "../../queries/tasks";
 import type { TaskStatus } from "../../queries/viewModels";
-import { notYet, TASK_STATUS_META } from "../shared/labels";
+import { TASK_STATUS_META } from "../shared/labels";
 import { PageHeader } from "../shared/PageHeader";
 import { TaskDetail } from "./TaskDetail";
 import { TaskTable } from "./TaskTable";
+import { buildTaskLogText } from "./taskLog";
 
 type Filter = "all" | TaskStatus;
 
@@ -27,6 +31,33 @@ const FILTERS: Filter[] = [
 export function TaskCenterPage() {
   const { data: tasks = [], isPending, isError, refetch } = useTaskCenter();
   const dismiss = useDismissFinishedTasks();
+  const exportLogs = useMutation({
+    mutationFn: async (listed: TaskRecord[]) => {
+      const batchItems = new Map<string, SectionBatchItem[]>();
+      for (const task of listed) {
+        if (!task.batchTask) continue;
+        try {
+          const state = await window.projects.readSectionBatch(
+            task.projectId,
+            task.batchTask.id,
+          );
+          if (state) batchItems.set(task.id, state.items);
+        } catch {
+          // 明细读不到时照常导出其余日志，文本里注明未包含小节状态。
+        }
+      }
+      return {
+        ...(await window.projects.exportTaskLogs(
+          buildTaskLogText({
+            tasks: listed,
+            batchItems,
+            exportedAt: new Date().toISOString(),
+          }),
+        )),
+        count: listed.length,
+      };
+    },
+  });
   const [filter, setFilter] = useState<Filter>("all");
   const [keyword, setKeyword] = useState("");
   const [selectedId, setSelectedId] = useState<string>();
@@ -53,7 +84,14 @@ export function TaskCenterPage() {
         description="查看项目任务的进展和历史。中断的模型请求可回到工作台重新核对后发起。"
         actions={
           <>
-            <Button icon={FileDown} unavailable={notYet("M1-09-05")}>
+            <Button
+              icon={FileDown}
+              disabled={visible.length === 0 || exportLogs.isPending}
+              onClick={() => {
+                exportLogs.reset();
+                exportLogs.mutate(visible);
+              }}
+            >
               导出日志
             </Button>
             <Button
@@ -66,6 +104,21 @@ export function TaskCenterPage() {
           </>
         }
       />
+      {exportLogs.data?.status === "saved" && (
+        <p role="status" className="px-5 text-sm text-fg-muted">
+          {`已导出 ${exportLogs.data.count} 条任务的日志：${exportLogs.data.path}`}
+        </p>
+      )}
+      {exportLogs.data?.status === "cancelled" && (
+        <p role="status" className="px-5 text-sm text-fg-muted">
+          已取消导出，未写入文件。
+        </p>
+      )}
+      {exportLogs.isError && (
+        <p role="alert" className="px-5 text-sm text-failed-fg">
+          导出未完成，请重试。
+        </p>
+      )}
       {dismiss.data && (
         <p role="status" className="px-5 text-sm text-fg-muted">
           {`已清理 ${dismiss.data.dismissed} 条成功记录。`}

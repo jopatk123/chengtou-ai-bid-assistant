@@ -6,6 +6,8 @@ const projects: ProjectBridge = {
   listBatchTasks: (id) => ipcRenderer.invoke("writing.listBatchTasks", id),
   dismissFinishedTasks: () =>
     ipcRenderer.invoke("writing.dismissFinishedTasks"),
+  exportTaskLogs: (contents) =>
+    ipcRenderer.invoke("writing.exportTaskLogs", contents),
   previewRange: (id) => ipcRenderer.invoke("scope.previewRange", id),
   confirmRange: (id, token) =>
     ipcRenderer.invoke("project.confirmImport", id, token),

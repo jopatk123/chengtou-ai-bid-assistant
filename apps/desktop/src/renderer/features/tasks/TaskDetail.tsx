@@ -20,14 +20,13 @@ import type { TaskRecord } from "../../queries/tasks";
 import { useNavigation } from "../../stores/navigation";
 import { BatchItemList } from "../shared/BatchItemList";
 import { notYet, TASK_STATUS_META } from "../shared/labels";
+import { TASK_LOG_LEVEL_LABEL } from "./taskLog";
 
 const LEVEL_CLASS = {
   info: "text-fg-subtle",
   warn: "text-stale-fg",
   error: "text-failed-fg",
 } as const;
-
-const LEVEL_LABEL = { info: "信息", warn: "警告", error: "错误" } as const;
 
 export function TaskDetail({ task }: { task: TaskRecord }) {
   const navigate = useNavigation((state) => state.navigate);
@@ -278,7 +277,7 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
                 {formatTime(entry.at)}
               </span>
               <span className={cn("shrink-0", LEVEL_CLASS[entry.level])}>
-                {LEVEL_LABEL[entry.level]}
+                {TASK_LOG_LEVEL_LABEL[entry.level]}
               </span>
               <span
                 className={cn(
