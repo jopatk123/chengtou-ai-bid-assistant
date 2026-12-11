@@ -12,6 +12,7 @@ import {
   projectScopes,
 } from "../../apps/desktop/src/main/bid-scopes";
 import { runDelivery } from "../../apps/desktop/src/main/delivery";
+import { previewOfflineSectionDraft } from "../../apps/desktop/src/main/modules/writing/section-offline-preview";
 import { readSectionGenerationInput } from "../../apps/desktop/src/main/modules/writing/section-generation-input";
 import { readSectionWritingContext } from "../../apps/desktop/src/main/modules/writing/section-context";
 import {
@@ -153,6 +154,11 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     );
     expect(read("not-selected")).toEqual({ status: "chapter_excluded" });
     expect(read(a.id)).toEqual({ status: "fact_required" });
+    await expect(
+      previewOfflineSectionDraft(folder, a.id, "1".repeat(64), async () => {
+        throw new Error("未确认事实时不得调用模拟器");
+      }),
+    ).resolves.toEqual({ status: "blocked", reason: "fact_required" });
     expect(readInput()).toEqual({ status: "fact_required" });
     expect(readInput("not-selected")).toEqual({ status: "chapter_excluded" });
     const readPlan = (chapterId = a.id) =>
@@ -314,6 +320,78 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     if (inputInitial.status !== "ready" || inputSecond.status !== "ready")
       throw new Error("保存当前计划后应可装配写作输入");
     expect(inputSecond.inputKey).not.toBe(inputInitial.inputKey);
+    const offline = (
+      provider: Parameters<typeof previewOfflineSectionDraft>[3],
+    ) =>
+      previewOfflineSectionDraft(folder, a.id, inputSecond.inputKey, provider);
+    const markdown = {
+      format: "markdown",
+      body: "**项目复核安排**\n\n- 核对实施记录",
+      citationIds: ["source-2"],
+    };
+    const generated = await offline(async (input) => {
+      expect(input.plan.targetWords).toBe(800);
+      expect(input.mappedScores.map((item) => item.name)).toEqual(["巡检评分"]);
+      expect(input.excerpts[1]).toMatchObject({
+        id: "source-2",
+        kind: "technical_criterion",
+      });
+      expect(JSON.stringify(input)).not.toContain(sourceId);
+      return markdown;
+    });
+    expect(generated).toMatchObject({
+      status: "ready",
+      inputKey: inputSecond.inputKey,
+      planVersion: savedSecond.id,
+      html: expect.stringContaining("<strong>项目复核安排</strong>"),
+      citations: [
+        { id: "source-2", excerpt: { source: first.scores[0].source } },
+      ],
+    });
+    const htmlFor = (id: string) =>
+      '<!-- yibiao:block -->\n<p id="' + id + '">合成正文</p>';
+    await expect(
+      offline(async ({ blockIdPrefix }) => ({
+        format: "html",
+        body: htmlFor(blockIdPrefix + "-b1"),
+        citationIds: ["source-1"],
+      })),
+    ).resolves.toMatchObject({ status: "ready" });
+    for (const [output, reason] of [
+      [null, "schema"],
+      [{ ...markdown, extra: true }, "schema"],
+      [{ ...markdown, body: "字".repeat(100_001) }, "size"],
+      [{ ...markdown, citationIds: ["source-9"] }, "citation"],
+      [{ ...markdown, citationIds: ["source-1", "source-1"] }, "citation"],
+      [{ ...markdown, body: "<script>bad</script>" }, "markup"],
+      [
+        { ...markdown, format: "html", body: htmlFor("other-b1") },
+        "block_scope",
+      ],
+      [
+        { ...markdown, format: "html", body: htmlFor("outside").slice(0, -4) },
+        "markup",
+      ],
+    ] as const)
+      await expect(offline(async () => output)).resolves.toMatchObject({
+        status: "invalid_output",
+        reason,
+      });
+    await expect(
+      offline(async () => {
+        throw Error("合成私有错误");
+      }),
+    ).resolves.toEqual({ status: "provider_failed" });
+    await expect(
+      previewOfflineSectionDraft(
+        folder,
+        a.id,
+        inputInitial.inputKey,
+        async () => {
+          throw new Error("旧版本不应进入模拟器");
+        },
+      ),
+    ).resolves.toEqual({ status: "input_changed" });
     expect(JSON.stringify(inputSecond)).not.toMatch(
       /修复评分|此项不应用于正文|样本仅验证适用项/,
     );
@@ -334,11 +412,17 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     expect(readInput(b.id)).toEqual({ status: "plan_required" });
     expect(readSectionDraft(folder, a.id)).toEqual(beforePlanBody);
 
-    saveOutlineScoreMapping(folder, {
-      basisKey,
-      scoreId: "inspection",
-      decision: { kind: "chapter", chapterId: b.id },
-    });
+    await expect(
+      offline(async () => {
+        await Promise.resolve();
+        saveOutlineScoreMapping(folder, {
+          basisKey,
+          scoreId: "inspection",
+          decision: { kind: "chapter", chapterId: b.id },
+        });
+        return markdown;
+      }),
+    ).resolves.toEqual({ status: "input_changed" });
     expect(read(a.id)).toEqual({ status: "outline_stale" });
     expect(readInput()).toEqual({ status: "outline_stale" });
     expect(readPlan()).toEqual({
