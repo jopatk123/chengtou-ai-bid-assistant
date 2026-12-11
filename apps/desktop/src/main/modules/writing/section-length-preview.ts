@@ -9,7 +9,7 @@ import {
   checkReply,
   outputSchema,
   promptId,
-} from "../../../../../../packages/prompts/src/writing.lengthAdjust/v1";
+} from "../../../../../../packages/prompts/src/writing.lengthAdjust/v2";
 import {
   sectionFigureSignatures,
   sectionPreviewBlocks,
@@ -77,7 +77,7 @@ export function prepareSectionLengthPreview(
     requestKey: createHash("sha256")
       .update(
         JSON.stringify([
-          "section-length-preview:v1",
+          "section-length-preview:v2",
           material.reviewKey,
           requestJson,
         ]),
