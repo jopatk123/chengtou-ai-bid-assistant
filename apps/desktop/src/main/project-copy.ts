@@ -85,8 +85,8 @@ export function reassignProjectIdentity(
       interruptRunningConsistencyRuns(db, at);
       interruptRunningConflictRuns(db, at);
       recoverBatches(db, new Set(), at);
-      db.exec("COMMIT");
       writeManifest(folder, id, name, String(row.mode));
+      db.exec("COMMIT");
     } catch (error) {
       db.exec("ROLLBACK");
       throw error;

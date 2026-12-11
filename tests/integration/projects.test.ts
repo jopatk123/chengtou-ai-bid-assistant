@@ -357,3 +357,25 @@ test("同一项目的目录别名不会触发副本改号", () => {
   expect(() => store.copy(project.id, alias)).toThrow("项目文件夹内部");
   expect(store.open(project.id)).toEqual(project);
 });
+
+test("清单无法更新时重命名和手工副本改号一同回滚", () => {
+  const store = new ProjectStore(root, registry);
+  const project = store.create("原名");
+  const folder = store.projectFolder(project.id);
+  rmSync(join(folder, "manifest.json"));
+  mkdirSync(join(folder, "manifest.json"));
+  expect(() => store.rename(project.id, "新名")).toThrow();
+  expect(store.open(project.id)).toEqual(project);
+
+  const manual = join(elsewhere, "副本");
+  cpSync(folder, manual, { recursive: true });
+  expect(() => store.openFolderAsCopy(manual)).toThrow();
+  expect(store.openFromFolder(manual)).toEqual({
+    kind: "conflict",
+    folder: manual,
+    name: "原名",
+  });
+  expect(readdirSync(manual).filter((name) => name.endsWith(".tmp"))).toEqual(
+    [],
+  );
+});

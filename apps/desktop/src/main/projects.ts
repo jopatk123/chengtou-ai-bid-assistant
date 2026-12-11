@@ -397,8 +397,8 @@ export class ProjectStore {
         .run(trimmed, new Date().toISOString(), id);
       const row = db.prepare("SELECT mode FROM project WHERE id=?").get(id);
       if (!result.changes || !row) throw new Error("项目记录无效");
-      db.exec("COMMIT");
       writeManifest(folder, id, trimmed, String(row.mode));
+      db.exec("COMMIT");
     } finally {
       db.close();
     }
