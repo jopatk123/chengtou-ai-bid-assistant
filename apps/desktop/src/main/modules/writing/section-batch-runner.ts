@@ -335,9 +335,7 @@ export class SectionBatchRunner {
       if (selected.status !== "ready") return selected.status;
       const outline = readOutlineSelectionFromDatabase(db);
       const tree = readWritingOutlineFromDatabase(db, outline);
-      const node = tree.find(
-        (entry) => entry.id === chapterId && entry.isLeaf,
-      );
+      const node = tree.find((entry) => entry.id === chapterId && entry.isLeaf);
       if (!node || hasRunningModelRun(db, chapterId)) return "input_changed";
       const material = prepareSectionModelMaterial(
         readSectionGenerationInputFromDatabase(db, node.id, outline, tree),
@@ -470,8 +468,7 @@ export class SectionBatchRunner {
 
   private settle(folder: string, batchId: string) {
     const state = this.active.get(batchId);
-    if (!state || state.inFlight > 0 || state.paused || state.cancelled)
-      return;
+    if (!state || state.inFlight > 0 || state.paused || state.cancelled) return;
     const done = withProject(folder, (db) => {
       const header = readBatchHeader(db, batchId);
       if (!header || header.status !== "running") return false;

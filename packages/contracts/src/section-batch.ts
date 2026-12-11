@@ -23,11 +23,7 @@ export type SectionBatchItemStatus =
   | "interrupted";
 
 export type SectionBatchStatus =
-  | "running"
-  | "paused"
-  | "completed"
-  | "cancelled"
-  | "interrupted";
+  "running" | "paused" | "completed" | "cancelled" | "interrupted";
 
 /** One writing leaf as it stands before any batch is approved. */
 export interface SectionBatchCandidate {

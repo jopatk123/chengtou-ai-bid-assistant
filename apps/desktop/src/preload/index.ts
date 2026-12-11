@@ -40,12 +40,7 @@ const projects: ProjectBridge = {
   cancelSectionBatch: (id, batchId) =>
     ipcRenderer.invoke("writing.cancelSectionBatch", id, batchId),
   retrySectionBatchItem: (id, batchId, chapterId) =>
-    ipcRenderer.invoke(
-      "writing.retrySectionBatchItem",
-      id,
-      batchId,
-      chapterId,
-    ),
+    ipcRenderer.invoke("writing.retrySectionBatchItem", id, batchId, chapterId),
   readOfflineRehearsal: (id, chapterId) =>
     ipcRenderer.invoke("writing.readOfflineRehearsal", id, chapterId),
   runOfflineRehearsal: (id, chapterId, request) =>

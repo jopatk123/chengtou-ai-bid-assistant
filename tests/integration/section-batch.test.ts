@@ -57,7 +57,11 @@ type Completion = Awaited<ReturnType<typeof completeText>>;
 function reply(body: string): Completion {
   return {
     ok: true,
-    content: JSON.stringify({ format: "markdown", body, citationIds: ["source-1"] }),
+    content: JSON.stringify({
+      format: "markdown",
+      body,
+      citationIds: ["source-1"],
+    }),
     elapsedMs: 12,
     usage: { inputTokens: 20, outputTokens: 30 },
   };
@@ -220,16 +224,20 @@ async function until(
 test("预览列出可发送小节，核对版本后按顺序生成且不自动采用", async () => {
   const project = await prepareProject();
   try {
-    const send = vi.fn<typeof completeText>().mockResolvedValue(reply("正文一"));
+    const send = vi
+      .fn<typeof completeText>()
+      .mockResolvedValue(reply("正文一"));
     const models = new SectionModelRunner(project.config, send);
     const batch = new SectionBatchRunner(models, project.config);
     const [a, b] = project.chapters;
 
     const preview = batch.preview(project.folder);
-    expect(preview.map(({ chapterId, status }) => [chapterId, status])).toEqual([
-      [a, "ready"],
-      [b, "ready"],
-    ]);
+    expect(preview.map(({ chapterId, status }) => [chapterId, status])).toEqual(
+      [
+        [a, "ready"],
+        [b, "ready"],
+      ],
+    );
     expect(preview[0]).toMatchObject({ hasCandidate: false, running: false });
     expect(preview[0].reviewKey).toMatch(/^[a-f0-9]{64}$/);
 
@@ -328,10 +336,12 @@ test("并发上限、暂停、继续和取消只影响未完成的小节", async
       .mockResolvedValue(reply("正文二"));
     const models = new SectionModelRunner(project.config, send);
     const batch = new SectionBatchRunner(models, project.config);
-    const items = batch.preview(project.folder).map(({ chapterId, reviewKey }) => ({
-      chapterId,
-      reviewKey: reviewKey!,
-    }));
+    const items = batch
+      .preview(project.folder)
+      .map(({ chapterId, reviewKey }) => ({
+        chapterId,
+        reviewKey: reviewKey!,
+      }));
     const batchId = randomUUID();
     expect(
       batch.start(project.folder, {
@@ -382,9 +392,12 @@ test("并发上限、暂停、继续和取消只影响未完成的小节", async
         : Promise.resolve(reply("正文三")),
     );
     const cancelId = randomUUID();
-    const cancelItems = batch.preview(project.folder).map(
-      ({ chapterId, reviewKey }) => ({ chapterId, reviewKey: reviewKey! }),
-    );
+    const cancelItems = batch
+      .preview(project.folder)
+      .map(({ chapterId, reviewKey }) => ({
+        chapterId,
+        reviewKey: reviewKey!,
+      }));
     expect(
       batch.start(project.folder, {
         batchId: cancelId,
@@ -435,10 +448,12 @@ test("失败小节可单独重试，材料或模型配置变化时拒绝重发",
     const models = new SectionModelRunner(project.config, send);
     const batch = new SectionBatchRunner(models, project.config);
     const [a, b] = project.chapters;
-    const items = batch.preview(project.folder).map(({ chapterId, reviewKey }) => ({
-      chapterId,
-      reviewKey: reviewKey!,
-    }));
+    const items = batch
+      .preview(project.folder)
+      .map(({ chapterId, reviewKey }) => ({
+        chapterId,
+        reviewKey: reviewKey!,
+      }));
     const batchId = randomUUID();
     expect(
       batch.start(project.folder, {
@@ -466,7 +481,10 @@ test("失败小节可单独重试，材料或模型配置变化时拒绝重发",
     saveSectionWritingPlan(project.folder, a, {
       basisKey: plan.basisKey,
       expectedPlanId: plan.id,
-      plan: { ...readSectionWritingPlan(project.folder, a).saved!.plan, targetWords: 900 },
+      plan: {
+        ...readSectionWritingPlan(project.folder, a).saved!.plan,
+        targetWords: 900,
+      },
     });
     expect(batch.retry(project.folder, batchId, a)).toEqual({
       status: "input_changed",
@@ -502,10 +520,12 @@ test("生成途中依据变化时，未开始的小节不再发送", async () =>
     const models = new SectionModelRunner(project.config, send);
     const batch = new SectionBatchRunner(models, project.config);
     const [, b] = project.chapters;
-    const items = batch.preview(project.folder).map(({ chapterId, reviewKey }) => ({
-      chapterId,
-      reviewKey: reviewKey!,
-    }));
+    const items = batch
+      .preview(project.folder)
+      .map(({ chapterId, reviewKey }) => ({
+        chapterId,
+        reviewKey: reviewKey!,
+      }));
     const batchId = randomUUID();
     expect(
       batch.start(project.folder, {
@@ -520,14 +540,19 @@ test("生成途中依据变化时，未开始的小节不再发送", async () =>
     saveSectionWritingPlan(project.folder, b, {
       basisKey: plan.basisKey,
       expectedPlanId: plan.id,
-      plan: { ...readSectionWritingPlan(project.folder, b).saved!.plan, targetWords: 700 },
+      plan: {
+        ...readSectionWritingPlan(project.folder, b).saved!.plan,
+        targetWords: 700,
+      },
     });
     first.resolve(reply("正文一"));
     const finished = await until(
       () => batch.read(project.folder, batchId),
       (state) => state.status === "completed",
     );
-    expect(finished.items.map(({ status, reason }) => [status, reason])).toEqual([
+    expect(
+      finished.items.map(({ status, reason }) => [status, reason]),
+    ).toEqual([
       ["completed", undefined],
       ["blocked", "input_changed"],
     ]);
@@ -550,10 +575,12 @@ test("重启后未完成的批量标记为中断，可继续排队的小节", as
       .mockResolvedValue(reply("续跑正文"));
     const models = new SectionModelRunner(project.config, send);
     const before = new SectionBatchRunner(models, project.config);
-    const items = before.preview(project.folder).map(({ chapterId, reviewKey }) => ({
-      chapterId,
-      reviewKey: reviewKey!,
-    }));
+    const items = before
+      .preview(project.folder)
+      .map(({ chapterId, reviewKey }) => ({
+        chapterId,
+        reviewKey: reviewKey!,
+      }));
     const batchId = randomUUID();
     expect(
       before.start(project.folder, {
