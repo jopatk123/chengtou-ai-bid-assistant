@@ -128,3 +128,53 @@ test.each([
     issue: { code },
   });
 });
+
+const table = (
+  rows: string,
+  header = '<th scope="col">环节</th><th scope="col">内容</th>',
+) =>
+  marker +
+  '\n<table data-yb-preset="headerRow" id="work-table">' +
+  "<caption>巡检记录 &amp; 复核</caption>\n" +
+  "<thead><tr>" +
+  header +
+  "</tr></thead>\n<tbody>" +
+  rows +
+  "</tbody></table>";
+const dataRow = "<tr><td>巡检</td><td><strong>归档</strong><br>复核</td></tr>";
+
+test("验证带表题和列标题的矩形表格，保留区块范围", () => {
+  const content = table(dataRow + "\n" + dataRow);
+  const input = block("intro", "按下表执行。") + "\n\n" + content;
+  const result = validateSectionHtml(input);
+  expect(result).toMatchObject({
+    ok: true,
+    blocks: [
+      { kind: "p", id: "intro" },
+      { kind: "table", id: "work-table", table: { columns: 2, rows: 2 } },
+    ],
+  });
+  if (!result.ok) return;
+  const { start, end } = result.blocks[1];
+  expect(input.slice(start, end)).toBe(content.slice(marker.length + 1));
+});
+
+test.each([
+  ["缺少表题", table(dataRow).replace(/<caption>.*<\/caption>/, "")],
+  ["列标题缺少 scope", table(dataRow, "<th>环节</th><th>内容</th>")],
+  ["列标题使用行作用域", table(dataRow).replace('scope="col"', 'scope="row"')],
+  ["数据行缺列", table("<tr><td>巡检</td></tr>")],
+  ["数据行多列", table(dataRow.replace("</tr>", "<td>多列</td></tr>"))],
+  ["空表体", table("")],
+  ["缺少闭合标签", table(dataRow).replace("</td>", "")],
+  ["嵌套表格", table(dataRow.replace("巡检", "<table></table>"))],
+  ["表格内的链接", table(dataRow.replace("巡检", '<a href="x">巡检</a>'))],
+  ["合并单元格", table(dataRow.replace("<td>", '<td colspan="2">'))],
+  ["列数超过限制", table(dataRow, '<th scope="col">环节</th>'.repeat(13))],
+  ["行数超过限制", table(dataRow.repeat(201))],
+])("拒绝表格问题 %s", (_, input) => {
+  expect(validateSectionHtml(input)).toMatchObject({
+    ok: false,
+    issue: { code: "table" },
+  });
+});
