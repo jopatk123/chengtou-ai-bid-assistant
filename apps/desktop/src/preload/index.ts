@@ -141,6 +141,7 @@ const projects: ProjectBridge = {
   openProjectFolder: () => ipcRenderer.invoke("project.openFolder"),
   archive: (id, archived) =>
     ipcRenderer.invoke("project.archive", id, archived),
+  remove: (id, confirm) => ipcRenderer.invoke("project.delete", id, confirm),
 };
 contextBridge.exposeInMainWorld("projects", projects);
 

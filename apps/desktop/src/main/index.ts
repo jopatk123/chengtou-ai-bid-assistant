@@ -154,6 +154,7 @@ app.whenReady().then(async () => {
   const projects = new ProjectStore(
     join(userData, "projects"),
     join(userData, "config", "project-folders.json"),
+    join(userData, "trash"),
   );
   const textModelSettings = new TextModelSettingsStore(
     join(userData, "config"),
@@ -449,6 +450,9 @@ app.whenReady().then(async () => {
   ipcMain.handle("project.open", (_, id: string) => projects.open(id));
   ipcMain.handle("project.archive", (_, id: string, archived: boolean) =>
     projects.archive(id, archived),
+  );
+  ipcMain.handle("project.delete", (_, id: string, confirm: boolean) =>
+    projects.remove(id, confirm),
   );
   ipcMain.handle("project.create", (_, name: string, location?: string) =>
     projects.create(name, location),

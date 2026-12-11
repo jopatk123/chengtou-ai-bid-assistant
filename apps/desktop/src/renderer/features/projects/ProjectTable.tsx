@@ -30,9 +30,11 @@ function Deadline({ iso }: { iso?: string }) {
 export function ProjectTable({
   projects,
   onArchive,
+  onRemove,
 }: {
   projects: ProjectSummary[];
   onArchive: (project: ProjectSummary) => void;
+  onRemove: (project: ProjectSummary) => void;
 }) {
   const navigate = useNavigation((state) => state.navigate);
   const open = (project: ProjectSummary) =>
@@ -129,7 +131,12 @@ export function ProjectTable({
                     {project.archived ? "取消归档" : "归档"}
                   </MenuItem>
                   <MenuSeparator />
-                  <MenuItem icon={Trash2} danger unavailable="未开放">
+                  <MenuItem
+                    icon={Trash2}
+                    danger
+                    unavailable={isDemoMode ? NOT_AVAILABLE : undefined}
+                    onSelect={() => onRemove(project)}
+                  >
                     移入回收站
                   </MenuItem>
                 </Menu>

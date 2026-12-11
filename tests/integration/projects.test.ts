@@ -16,14 +16,17 @@ import { ProjectStore } from "../../apps/desktop/src/main/projects";
 let root: string;
 let elsewhere: string;
 let registry: string;
+let trash: string;
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "bid-projects-"));
   elsewhere = mkdtempSync(join(tmpdir(), "bid-elsewhere-"));
   registry = join(root, "config", "project-folders.json");
+  trash = mkdtempSync(join(tmpdir(), "bid-trash-"));
 });
 afterEach(() => {
   rmSync(root, { recursive: true, force: true });
   rmSync(elsewhere, { recursive: true, force: true });
+  rmSync(trash, { recursive: true, force: true });
 });
 
 test("同名项目独立保存，重新读取以数据库为准", () => {
@@ -118,4 +121,39 @@ test("归档只改状态，文件夹不动且仍可打开", () => {
   expect(store.list()[0].archived).toBe(false);
   expect(() => store.archive("../", true)).toThrow("项目编号无效");
   expect(() => store.archive(randomUUID(), true)).toThrow("项目目录不存在");
+});
+
+test("移入回收站需二次确认，移回项目目录后可以重新打开", () => {
+  const store = new ProjectStore(root, registry, trash);
+  const project = store.create("回收站项目");
+  expect(() => store.remove(project.id, false)).toThrow("二次确认");
+  expect(store.list()).toHaveLength(1);
+
+  store.remove(project.id, true);
+  expect(store.list()).toEqual([]);
+  expect(existsSync(join(root, project.id))).toBe(false);
+  expect(existsSync(join(trash, project.id, "project.db"))).toBe(true);
+
+  renameSync(join(trash, project.id), join(root, project.id));
+  expect(store.list().map((item) => item.id)).toEqual([project.id]);
+  expect(store.open(project.id)).toEqual(project);
+});
+test("自选位置的项目移入回收站后不再登记，回收站已有同名项目时拒绝", () => {
+  const store = new ProjectStore(root, registry, trash);
+  const project = store.create("外置回收站项目", elsewhere);
+  store.remove(project.id, true);
+  expect(existsSync(join(elsewhere, project.id))).toBe(false);
+  expect(store.list()).toEqual([]);
+  expect(() => store.projectFolder(project.id)).toThrow("项目目录不存在");
+
+  const second = store.create("第二个项目");
+  mkdirSync(join(trash, second.id), { recursive: true });
+  expect(() => store.remove(second.id, true)).toThrow("回收站中已有同名项目");
+  expect(store.list().map((item) => item.id)).toEqual([second.id]);
+});
+test("没有回收站目录时拒绝移入回收站", () => {
+  const store = new ProjectStore(root, registry);
+  const project = store.create("无回收站项目");
+  expect(() => store.remove(project.id, true)).toThrow("当前不支持回收站");
+  expect(store.list()).toHaveLength(1);
 });

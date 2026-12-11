@@ -1,6 +1,12 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { mkdirSync, readFileSync, renameSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+} from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
 import mammoth from "mammoth";
 import {
@@ -1747,6 +1753,55 @@ test("项目可归档和取消归档，状态在重开后保持", async () => {
     await expect(row).toHaveCount(0);
     await filters.getByRole("radio", { name: "进行中" }).click();
     await expect(row.getByText("已归档")).toHaveCount(0);
+  } finally {
+    await reopened.close();
+  }
+});
+
+test("移入回收站需二次确认，移回项目目录后可以重新打开", async () => {
+  const name = "回收站测试";
+  const profile = test.info().outputPath("profile");
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    await page.getByRole("textbox", { name: "项目名称" }).fill(name);
+    await page.getByRole("button", { name: "创建项目" }).click();
+    await openProjectList(page);
+
+    const row = page.getByRole("row").filter({ hasText: name });
+    const dialog = page.getByRole("dialog", { name: "移入回收站" });
+    await row.getByRole("button", { name: "更多操作" }).click();
+    await page.getByRole("menuitem", { name: "移入回收站" }).click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "取消" }).click();
+    await expect(row).toHaveCount(1);
+
+    await row.getByRole("button", { name: "更多操作" }).click();
+    await page.getByRole("menuitem", { name: "移入回收站" }).click();
+    await dialog.getByRole("button", { name: "移入回收站" }).click();
+    await expect(row).toHaveCount(0);
+    await expect(page.getByText("还没有投标项目")).toBeVisible();
+  } finally {
+    await app.close();
+  }
+
+  const [trashed] = readdirSync(join(profile, "trash"));
+  expect(existsSync(join(profile, "trash", trashed, "project.db"))).toBe(true);
+  renameSync(
+    join(profile, "trash", trashed),
+    join(profile, "projects", trashed),
+  );
+
+  const reopened = await launch();
+  try {
+    const page = await reopened.firstWindow();
+    const row = page.getByRole("row").filter({ hasText: name });
+    await expect(row).toHaveCount(1);
+    await row.click();
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
   } finally {
     await reopened.close();
   }

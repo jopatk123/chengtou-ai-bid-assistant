@@ -90,6 +90,7 @@ export class ProjectStore {
   constructor(
     private readonly root: string,
     private readonly registryFile?: string,
+    private readonly trashRoot?: string,
   ) {}
 
   /** 默认目录里的项目，加上用户自选位置或从文件夹打开的项目。 */
@@ -118,6 +119,16 @@ export class ProjectStore {
       entries.some((entry) => entry.id === id)
         ? entries.map((entry) => (entry.id === id ? { id, folder } : entry))
         : [...entries, { id, folder }],
+    );
+  }
+
+  private unregister(id: string) {
+    if (!this.registryFile) return;
+    const entries = readRegistry(this.registryFile);
+    if (!entries.some((entry) => entry.id === id)) return;
+    writeRegistry(
+      this.registryFile,
+      entries.filter((entry) => entry.id !== id),
     );
   }
 
@@ -284,6 +295,30 @@ export class ProjectStore {
     } finally {
       db.close();
     }
+  }
+
+  /**
+   * 移入回收站：整个文件夹移到回收站目录，不永久删除，也不改状态（FR-PRJ-11）。
+   * 把文件夹移回项目目录后可以重新打开。
+   */
+  remove(id: string, confirm: boolean): void {
+    if (!confirm) throw new Error("移入回收站前需要二次确认");
+    if (!this.trashRoot) throw new Error("当前不支持回收站");
+    const folder = this.projectFolder(id);
+    mkdirSync(this.trashRoot, { recursive: true });
+    const target = join(this.trashRoot, id);
+    if (existsSync(target))
+      throw new Error("回收站中已有同名项目，请先移走后再试");
+    try {
+      renameSync(folder, target);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EXDEV")
+        throw new Error("项目与回收站不在同一磁盘，无法移入回收站", {
+          cause: error,
+        });
+      throw error;
+    }
+    this.unregister(id);
   }
 
   sources(id: string) {

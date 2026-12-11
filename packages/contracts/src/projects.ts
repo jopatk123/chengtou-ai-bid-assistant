@@ -327,4 +327,6 @@ export interface ProjectBridge {
   openProjectFolder(): Promise<ProjectSummary | null>;
   /** 归档只改状态，文件夹不动；传入 false 时取消归档。 */
   archive(id: string, archived: boolean): Promise<void>;
+  /** 二次确认后把项目文件夹移入回收站目录，不永久删除。 */
+  remove(id: string, confirm: boolean): Promise<void>;
 }
