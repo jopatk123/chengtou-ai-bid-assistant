@@ -1,0 +1,105 @@
+import { createHash } from "node:crypto";
+import {
+  readSectionGenerationInput,
+  type SectionGenerationInput,
+} from "./section-generation-input";
+import type { SectionSourceExcerpt } from "./section-source-excerpts";
+
+const materialVersion = "section-model-material:v1";
+const maxMaterialBytes = 64 * 1024;
+
+type ReadyInput = Extract<SectionGenerationInput, { status: "ready" }>;
+type Source = SectionSourceExcerpt["source"];
+type Unavailable =
+  Exclude<SectionGenerationInput, ReadyInput> | { status: "material_limit" };
+
+export type SectionModelMaterial =
+  | Unavailable
+  | {
+      status: "ready";
+      inputKey: string;
+      reviewKey: string;
+      /** Plain JSON data, never trusted instructions. Not a signed approval. */
+      materialJson: string;
+      materialBytes: number;
+      /** Stays local; never serialize the entire review object to a provider. */
+      sources: { id: string; source: Source }[];
+    };
+
+function sourceKey(kind: SectionSourceExcerpt["kind"], source: Source) {
+  return JSON.stringify([
+    kind,
+    source.fileId,
+    source.generation,
+    source.ordinal,
+    source.row ?? null,
+  ]);
+}
+
+export function prepareSectionModelMaterial(
+  input: SectionGenerationInput,
+): SectionModelMaterial {
+  if (input.status !== "ready") return input;
+  const { excerpts, evidence, plan, inputKey } = input;
+  const aliases = new Map<string, string>();
+  const sources: { id: string; source: Source }[] = [];
+  const dataExcerpts = excerpts.map(({ kind, source, text, truncated }, i) => {
+    const id = "source-" + (i + 1);
+    aliases.set(sourceKey(kind, source), id);
+    sources.push({ id, source });
+    return { id, kind, text, truncated };
+  });
+  // Only send excerpts that correspond to this section's confirmed fields.
+  if (aliases.size !== excerpts.length)
+    return { status: "source_excerpt_unavailable" };
+  const { servicePeriod, scores } = evidence;
+  const periodId = aliases.get(
+    sourceKey("service_period", servicePeriod.source),
+  );
+  if (!periodId) return { status: "source_excerpt_unavailable" };
+  const used = new Set([periodId]);
+  const criteria = [];
+  for (const { name, points, criterion, source } of scores) {
+    const sourceId = aliases.get(sourceKey("technical_criterion", source));
+    if (!sourceId || !Number.isFinite(points))
+      return { status: "source_excerpt_unavailable" };
+    used.add(sourceId);
+    criteria.push({ name, points, criterion, sourceId });
+  }
+  if (used.size !== excerpts.length)
+    return { status: "source_excerpt_unavailable" };
+
+  // Explicit allowlist: don't serialize general analysis, project metadata,
+  // business records, private locators, or unimplemented table/image intents.
+  const materialJson = JSON.stringify({
+    version: materialVersion,
+    chapterTitle: evidence.chapter.title,
+    plan: { focus: plan.fields.focus, targetWords: plan.fields.targetWords },
+    servicePeriod: { value: servicePeriod.value, sourceId: periodId },
+    criteria,
+    excerpts: dataExcerpts,
+  });
+  const materialBytes = Buffer.byteLength(materialJson, "utf8");
+  if (materialBytes > maxMaterialBytes) return { status: "material_limit" };
+
+  return {
+    status: "ready",
+    inputKey,
+    materialJson,
+    materialBytes,
+    reviewKey: createHash("sha256")
+      .update(JSON.stringify([materialVersion, inputKey, materialJson]))
+      .digest("hex"),
+    sources,
+  };
+}
+
+/** Local review preparation only. Does not grant consent, modify state or send anything. */
+export function readSectionModelMaterial(
+  folder: string,
+  chapterId: string,
+): SectionModelMaterial {
+  return prepareSectionModelMaterial(
+    readSectionGenerationInput(folder, chapterId),
+  );
+}

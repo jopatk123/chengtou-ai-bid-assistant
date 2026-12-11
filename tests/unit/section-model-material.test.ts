@@ -1,0 +1,93 @@
+import { expect, test } from "vitest";
+import type { SectionGenerationInput } from "../../apps/desktop/src/main/modules/writing/section-generation-input";
+import { prepareSectionModelMaterial } from "../../apps/desktop/src/main/modules/writing/section-model-material";
+
+function input(
+  focus = "突出可核对的实施步骤",
+): Extract<SectionGenerationInput, { status: "ready" }> {
+  const source = {
+    fileId: "local-file-id",
+    generation: 1,
+    ordinal: 2,
+    label: "不对外公开的文件名",
+  };
+  return {
+    status: "ready",
+    inputKey: "input-one",
+    evidence: {
+      status: "ready",
+      basisKey: "basis-one",
+      chapter: { id: "local-chapter-id", title: "巡检方案" },
+      versions: {
+        scope: 1,
+        analysis: "analysis-one",
+        outlineConfirmation: "outline-one",
+        servicePeriodConfirmation: "period-one",
+        technicalScores: 1,
+        servicePeriodAnalysis: 1,
+      },
+      servicePeriod: { value: "12 个月", source },
+      scores: [],
+    },
+    plan: {
+      id: "local-plan-id",
+      fields: { focus, targetWords: 500, wantsTable: false, wantsImage: true },
+    },
+    excerpts: [
+      { kind: "service_period", text: "12 个月", source, truncated: true },
+    ],
+  };
+}
+
+test("待核对的材料文本与本机出处分开，指纹绑定材料和依据", () => {
+  const data = input('参考值："每月"，保留原换行\n不得编造期限');
+  const material = prepareSectionModelMaterial(data);
+  if (material.status !== "ready") throw new Error("样本应可准备材料");
+  expect(material.materialJson).not.toMatch(/local-|不对外公开|wantsImage/);
+  expect(JSON.parse(material.materialJson).plan.focus).toBe(
+    data.plan.fields.focus,
+  );
+  expect(JSON.parse(material.materialJson).excerpts[0].truncated).toBe(true);
+  expect(material.sources[0]?.source.label).toBe("不对外公开的文件名");
+  expect(prepareSectionModelMaterial(data)).toEqual(material);
+  for (const candidate of [
+    { ...data, inputKey: "input-two" },
+    input("修改写作重点"),
+  ]) {
+    expect(prepareSectionModelMaterial(candidate)).toMatchObject({
+      status: "ready",
+      reviewKey: expect.not.stringMatching(material.reviewKey),
+    });
+  }
+});
+
+test("出处无对应项或不属于本节时不返回任何材料", () => {
+  const data = input();
+  const [excerpt] = data.excerpts;
+  for (const excerpts of [
+    [],
+    [excerpt, excerpt],
+    [excerpt, { ...excerpt, source: { ...excerpt.source, ordinal: 3 } }],
+    [{ ...excerpt, kind: "technical_criterion" as const }],
+  ]) {
+    expect(prepareSectionModelMaterial({ ...data, excerpts })).toEqual({
+      status: "source_excerpt_unavailable",
+    });
+  }
+});
+
+test("按整个序列化 UTF-8 计量；超限不截断或退回部分材料", () => {
+  const large = input("中".repeat(25_000));
+  const baseline = prepareSectionModelMaterial(input(""));
+  if (baseline.status !== "ready") throw new Error("样本应可准备材料");
+  const room = 64 * 1024 - baseline.materialBytes;
+  expect(prepareSectionModelMaterial(input("a".repeat(room)))).toMatchObject({
+    status: "ready",
+    materialBytes: 64 * 1024,
+  });
+  for (const data of [large, input("a".repeat(room + 1))]) {
+    expect(prepareSectionModelMaterial(data)).toEqual({
+      status: "material_limit",
+    });
+  }
+});

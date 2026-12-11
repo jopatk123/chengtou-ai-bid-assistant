@@ -18,6 +18,7 @@ import {
 } from "../../apps/desktop/src/main/modules/writing/section-offline-candidate";
 import { previewOfflineSectionDraft } from "../../apps/desktop/src/main/modules/writing/section-offline-preview";
 import { readSectionGenerationInput } from "../../apps/desktop/src/main/modules/writing/section-generation-input";
+import { readSectionModelMaterial } from "../../apps/desktop/src/main/modules/writing/section-model-material";
 import { readSectionWritingContext } from "../../apps/desktop/src/main/modules/writing/section-context";
 import {
   readSectionWritingPlan,
@@ -264,8 +265,11 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       savePlan({ ...request, plan: { ...suggested, focus: "  " } }),
     ).toThrow("写作重点");
     expect(readInput()).toEqual({ status: "plan_required" });
+    const readMaterial = () => readSectionModelMaterial(folder, a.id);
+    expect(readMaterial()).toEqual({ status: "plan_required" });
     const savedInitial = savePlan(request);
     const inputInitial = readInput();
+    const initialMaterial = readMaterial();
     expect(inputInitial).toEqual({
       status: "ready",
       inputKey: expect.stringMatching(/^[a-f0-9]{64}$/),
@@ -309,6 +313,46 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       },
     });
     const inputSecond = readInput();
+    const material = readMaterial();
+    if (material.status !== "ready" || initialMaterial.status !== "ready")
+      throw new Error("已保存计划应可准备材料");
+    expect(material).toEqual(readMaterial());
+    expect(material.reviewKey).not.toBe(initialMaterial.reviewKey);
+    expect(material.materialBytes).toBe(
+      Buffer.byteLength(material.materialJson),
+    );
+    expect(JSON.parse(material.materialJson)).toEqual({
+      version: "section-model-material:v1",
+      chapterTitle: a.title,
+      plan: { focus: "优先说明项目核对。", targetWords: 800 },
+      servicePeriod: { value: fact.fact.value, sourceId: "source-1" },
+      criteria: [
+        {
+          name: "巡检评分",
+          points: 11,
+          criterion: "按巡检记录核对",
+          sourceId: "source-2",
+        },
+      ],
+      excerpts: [
+        {
+          id: "source-1",
+          kind: "service_period",
+          text: fact.fact.value,
+          truncated: false,
+        },
+        {
+          id: "source-2",
+          kind: "technical_criterion",
+          text: "覆盖巡检和应急修复得 12.5 分。",
+          truncated: false,
+        },
+      ],
+    });
+    expect(material.sources).toEqual([
+      { id: "source-1", source: first.servicePeriod.source },
+      { id: "source-2", source: first.scores[0].source },
+    ]);
     expect(inputSecond).toEqual({
       status: "ready",
       inputKey: expect.stringMatching(/^[a-f0-9]{64}$/),
@@ -536,6 +580,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     if (revisedA.status !== "ready") throw new Error("预计重新确认后可读取");
     expect(revisedA.basisKey).not.toBe(first.basisKey);
     expect(readInput()).toEqual({ status: "plan_stale" });
+    expect(readMaterial()).toEqual({ status: "plan_stale" });
     const reviewedPlan = readPlan();
     expect(reviewedPlan).toMatchObject({
       saved: savedSecond,
