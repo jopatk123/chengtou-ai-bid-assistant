@@ -1704,3 +1704,50 @@ test("重启后恢复步骤内容的滚动位置", async () => {
     await reopened.close();
   }
 });
+
+test("项目可归档和取消归档，状态在重开后保持", async () => {
+  const name = "归档测试";
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    await page.getByRole("textbox", { name: "项目名称" }).fill(name);
+    await page.getByRole("button", { name: "创建项目" }).click();
+    await openProjectList(page);
+
+    const filters = page.getByRole("radiogroup", { name: "项目筛选" });
+    const row = page.getByRole("row").filter({ hasText: name });
+    await row.getByRole("button", { name: "更多操作" }).click();
+    await page.getByRole("menuitem", { name: "归档" }).click();
+    await expect(row).toHaveCount(0);
+
+    await filters.getByRole("radio", { name: "已归档" }).click();
+    await expect(row.getByText("已归档")).toBeVisible();
+  } finally {
+    await app.close();
+  }
+
+  const reopened = await launch();
+  try {
+    const page = await reopened.firstWindow();
+    await openProjectList(page);
+    const filters = page.getByRole("radiogroup", { name: "项目筛选" });
+    await filters.getByRole("radio", { name: "已归档" }).click();
+    const row = page.getByRole("row").filter({ hasText: name });
+    await expect(row.getByText("已归档")).toBeVisible();
+    await row.click();
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+
+    await openProjectList(page);
+    await filters.getByRole("radio", { name: "已归档" }).click();
+    await row.getByRole("button", { name: "更多操作" }).click();
+    await page.getByRole("menuitem", { name: "取消归档" }).click();
+    await expect(row).toHaveCount(0);
+    await filters.getByRole("radio", { name: "进行中" }).click();
+    await expect(row.getByText("已归档")).toHaveCount(0);
+  } finally {
+    await reopened.close();
+  }
+});

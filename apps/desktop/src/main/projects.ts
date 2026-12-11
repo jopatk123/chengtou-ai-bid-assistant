@@ -270,6 +270,22 @@ export class ProjectStore {
     return registered.folder;
   }
 
+  /** 归档只改状态，文件夹不动，仍可打开（FR-PRJ-10）。 */
+  archive(id: string, archived: boolean): void {
+    const folder = this.projectFolder(id);
+    const db = new DatabaseSync(join(folder, "project.db"));
+    try {
+      db.exec("BEGIN IMMEDIATE");
+      const result = db
+        .prepare("UPDATE project SET status=? WHERE id=?")
+        .run(archived ? "archived" : "active", id);
+      if (!result.changes) throw new Error("项目记录无效");
+      db.exec("COMMIT");
+    } finally {
+      db.close();
+    }
+  }
+
   sources(id: string) {
     const db = new DatabaseSync(join(this.projectFolder(id), "project.db"), {
       readOnly: true,

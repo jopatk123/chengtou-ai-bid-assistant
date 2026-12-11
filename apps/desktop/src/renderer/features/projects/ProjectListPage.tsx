@@ -67,6 +67,16 @@ export function ProjectListPage() {
     }
   }
 
+  async function archive(project: ProjectSummary) {
+    setMessage("");
+    try {
+      await window.projects.archive(project.id, !project.archived);
+      await queryClient.invalidateQueries({ queryKey: ["projects"] });
+    } catch {
+      setMessage("归档状态未保存，请确认项目文件夹仍在原处后重试。");
+    }
+  }
+
   const newProject = (
     <Button variant="primary" icon={Plus} onClick={() => setCreating(true)}>
       新建项目
@@ -144,7 +154,7 @@ export function ProjectListPage() {
               onChange={(event) => setKeyword(event.target.value)}
             />
           </div>
-          <ProjectTable projects={visible} />
+          <ProjectTable projects={visible} onArchive={archive} />
         </div>
       )}
 

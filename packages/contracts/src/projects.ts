@@ -325,4 +325,6 @@ export interface ProjectBridge {
   chooseProjectLocation(): Promise<string | null>;
   /** 由主进程弹出文件夹选择框并打开其中的项目；取消时为空。 */
   openProjectFolder(): Promise<ProjectSummary | null>;
+  /** 归档只改状态，文件夹不动；传入 false 时取消归档。 */
+  archive(id: string, archived: boolean): Promise<void>;
 }

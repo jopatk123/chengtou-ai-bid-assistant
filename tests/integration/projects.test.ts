@@ -7,6 +7,7 @@ import {
   writeFileSync,
   rmSync,
 } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
@@ -101,4 +102,20 @@ test("注册表损坏时仍能列出默认目录里的项目", () => {
   mkdirSync(join(root, "config"), { recursive: true });
   writeFileSync(registry, "{ 不是数组");
   expect(store.list().map((item) => item.id)).toEqual([project.id]);
+});
+
+test("归档只改状态，文件夹不动且仍可打开", () => {
+  const store = new ProjectStore(root);
+  const project = store.create("归档项目");
+  store.archive(project.id, true);
+  const [archived] = store.list();
+  expect(archived.archived).toBe(true);
+  expect(archived.updatedAt).toBe(project.updatedAt);
+  expect(existsSync(join(root, project.id, "project.db"))).toBe(true);
+  expect(store.open(project.id)?.archived).toBe(true);
+
+  store.archive(project.id, false);
+  expect(store.list()[0].archived).toBe(false);
+  expect(() => store.archive("../", true)).toThrow("项目编号无效");
+  expect(() => store.archive(randomUUID(), true)).toThrow("项目目录不存在");
 });

@@ -10,9 +10,10 @@ import { Badge } from "../../components/Badge";
 import { EmptyState } from "../../components/EmptyState";
 import { Menu, MenuItem, MenuSeparator } from "../../components/Menu";
 import { daysUntil, formatDateTime } from "../../lib/format";
+import { isDemoMode } from "../../queries/dataSource";
 import type { ProjectSummary } from "../../queries/viewModels";
 import { useNavigation } from "../../stores/navigation";
-import { MODE_LABEL, STEP_META } from "../shared/labels";
+import { MODE_LABEL, NOT_AVAILABLE, STEP_META } from "../shared/labels";
 import { StepProgress } from "../shared/StepProgress";
 
 function Deadline({ iso }: { iso?: string }) {
@@ -26,7 +27,13 @@ function Deadline({ iso }: { iso?: string }) {
   );
 }
 
-export function ProjectTable({ projects }: { projects: ProjectSummary[] }) {
+export function ProjectTable({
+  projects,
+  onArchive,
+}: {
+  projects: ProjectSummary[];
+  onArchive: (project: ProjectSummary) => void;
+}) {
   const navigate = useNavigation((state) => state.navigate);
   const open = (project: ProjectSummary) =>
     navigate({
@@ -114,7 +121,11 @@ export function ProjectTable({ projects }: { projects: ProjectSummary[] }) {
                   <MenuItem icon={Copy} unavailable="未开放">
                     复制项目
                   </MenuItem>
-                  <MenuItem icon={Archive} unavailable="未开放">
+                  <MenuItem
+                    icon={Archive}
+                    unavailable={isDemoMode ? NOT_AVAILABLE : undefined}
+                    onSelect={() => onArchive(project)}
+                  >
                     {project.archived ? "取消归档" : "归档"}
                   </MenuItem>
                   <MenuSeparator />

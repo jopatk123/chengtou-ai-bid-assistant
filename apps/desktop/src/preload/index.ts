@@ -139,6 +139,8 @@ const projects: ProjectBridge = {
     ipcRenderer.invoke("project.create", name, location),
   chooseProjectLocation: () => ipcRenderer.invoke("project.chooseLocation"),
   openProjectFolder: () => ipcRenderer.invoke("project.openFolder"),
+  archive: (id, archived) =>
+    ipcRenderer.invoke("project.archive", id, archived),
 };
 contextBridge.exposeInMainWorld("projects", projects);
 

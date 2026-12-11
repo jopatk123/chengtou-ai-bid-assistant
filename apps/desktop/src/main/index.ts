@@ -447,6 +447,9 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle("project.list", () => projects.list());
   ipcMain.handle("project.open", (_, id: string) => projects.open(id));
+  ipcMain.handle("project.archive", (_, id: string, archived: boolean) =>
+    projects.archive(id, archived),
+  );
   ipcMain.handle("project.create", (_, name: string, location?: string) =>
     projects.create(name, location),
   );
