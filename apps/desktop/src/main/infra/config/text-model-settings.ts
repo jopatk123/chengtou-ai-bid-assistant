@@ -135,6 +135,14 @@ export class TextModelSettingsStore {
     return this.load()?.model;
   }
 
+  select(expectedRevision: string) {
+    const loaded = this.load();
+    if (!loaded?.model) return { status: "model_unavailable" } as const;
+    if (expectedRevision !== this.revision(loaded))
+      return { status: "settings_changed" } as const;
+    return { status: "ready", model: loaded.model } as const;
+  }
+
   save(request: SaveTextModelSettings): SaveTextModelResult {
     const loaded = this.load();
     if (!loaded) return { status: "unreadable" };

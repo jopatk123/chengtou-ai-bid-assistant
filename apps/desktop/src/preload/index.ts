@@ -18,6 +18,12 @@ const projects: ProjectBridge = {
     ipcRenderer.invoke("writing.readSectionContext", id, chapterId),
   readSectionModelMaterial: (id, chapterId) =>
     ipcRenderer.invoke("writing.readSectionModelMaterial", id, chapterId),
+  readSectionModelRun: (id, chapterId) =>
+    ipcRenderer.invoke("writing.readSectionModelRun", id, chapterId),
+  generateSectionModel: (id, chapterId, request) =>
+    ipcRenderer.invoke("writing.generateSectionModel", id, chapterId, request),
+  cancelSectionModel: (id, chapterId, runId) =>
+    ipcRenderer.invoke("writing.cancelSectionModel", id, chapterId, runId),
   readOfflineRehearsal: (id, chapterId) =>
     ipcRenderer.invoke("writing.readOfflineRehearsal", id, chapterId),
   runOfflineRehearsal: (id, chapterId, request) =>

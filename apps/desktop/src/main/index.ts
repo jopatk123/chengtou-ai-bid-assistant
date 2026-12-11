@@ -1,5 +1,9 @@
+import { SectionModelRunner } from "./modules/writing/section-model-runner";
 import { TextModelSettingsStore } from "./infra/config/text-model-settings";
-import type { SaveTextModelSettings } from "@chengtou/contracts";
+import type {
+  GenerateSectionModelRequest,
+  SaveTextModelSettings,
+} from "@chengtou/contracts";
 import {
   confirmOutlineSelection,
   readOutlineSelection,
@@ -171,6 +175,22 @@ app.whenReady().then(async () => {
     "writing.readSectionModelMaterial",
     (_, id: string, chapterId: string) =>
       readSectionModelMaterialReview(projects.projectFolder(id), chapterId),
+  );
+  const modelRunner = new SectionModelRunner(textModelSettings);
+  ipcMain.handle(
+    "writing.readSectionModelRun",
+    (_, id: string, chapterId: string) =>
+      modelRunner.read(projects.projectFolder(id), chapterId),
+  );
+  ipcMain.handle(
+    "writing.generateSectionModel",
+    (_, id: string, chapterId: string, request: GenerateSectionModelRequest) =>
+      modelRunner.generate(projects.projectFolder(id), chapterId, request),
+  );
+  ipcMain.handle(
+    "writing.cancelSectionModel",
+    (_, id: string, chapterId: string, runId: string) =>
+      modelRunner.cancel(projects.projectFolder(id), chapterId, runId),
   );
   ipcMain.handle(
     "writing.readOfflineRehearsal",

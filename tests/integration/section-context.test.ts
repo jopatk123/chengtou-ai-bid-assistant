@@ -1,3 +1,7 @@
+import { randomUUID } from "node:crypto";
+import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
+import { TextModelSettingsStore } from "../../apps/desktop/src/main/infra/config/text-model-settings";
+import { SectionModelRunner } from "../../apps/desktop/src/main/modules/writing/section-model-runner";
 import {
   finishModelRun,
   type ModelRunFinish,
@@ -10,7 +14,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import {
   confirmAnalysis,
   runAnalysis,
@@ -798,11 +802,114 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       reopenedJournal.close();
     }
 
+    const config = new TextModelSettingsStore(join(root, "test-config"));
+    const empty = config.read();
+    if (empty.status !== "empty") throw new Error("配置应从空值开始");
+    const model = {
+      baseUrl: "https://model.invalid/v1",
+      model: "test-model",
+      jsonMode: true,
+      timeoutMs: 1000,
+    };
+    const savedConfig = config.save({
+      expectedRevision: empty.revision,
+      model,
+      apiKey: "development-key",
+    });
+    if (savedConfig.status !== "saved") throw new Error("测试配置保存失败");
+    const currentMaterial = readMaterial();
+    if (currentMaterial.status !== "ready") throw new Error("测试材料不可用");
+    const send = vi.fn<typeof completeText>().mockResolvedValue({
+      ok: true,
+      content: JSON.stringify({
+        format: "markdown",
+        body: "按已确认服务期限建立履约记录。",
+        citationIds: ["source-1"],
+      }),
+      elapsedMs: 105,
+      usage: { inputTokens: 30, outputTokens: 44 },
+    });
+    const runner = new SectionModelRunner(config, send);
+    const requestModel = {
+      runId: randomUUID(),
+      reviewKey: currentMaterial.reviewKey,
+      settingsRevision: savedConfig.settings.revision,
+    };
+    await expect(
+      runner.generate(folder, a.id, {
+        ...requestModel,
+        reviewKey: material.reviewKey,
+      }),
+    ).resolves.toMatchObject({ status: "input_changed" });
+    await expect(
+      runner.generate(folder, a.id, {
+        ...requestModel,
+        settingsRevision: empty.revision,
+      }),
+    ).resolves.toMatchObject({ status: "settings_changed" });
+    expect(send).not.toHaveBeenCalled();
+    await expect(
+      runner.generate(folder, a.id, requestModel),
+    ).resolves.toMatchObject({
+      status: "stored",
+      run: { id: requestModel.runId, status: "completed", outputTokens: 44 },
+    });
+    await expect(
+      runner.generate(folder, a.id, requestModel),
+    ).resolves.toMatchObject({
+      status: "stored",
+      run: { id: requestModel.runId, status: "completed" },
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][1][1].content).toBe(currentMaterial.materialJson);
+    expect(send.mock.calls[0][1][1].content).not.toContain(sourceId);
+    expect(runner.read(folder, a.id)).toMatchObject({
+      candidate: {
+        id: requestModel.runId,
+        citations: currentMaterial.sources,
+        needsReview: false,
+      },
+    });
+    send.mockImplementationOnce(
+      (_model, _messages, _tokens, signal) =>
+        new Promise((resolve) =>
+          signal?.addEventListener(
+            "abort",
+            () =>
+              resolve({
+                ok: false,
+                elapsedMs: 20,
+                reason: "cancelled",
+              }),
+            { once: true },
+          ),
+        ),
+    );
+    const cancelId = randomUUID();
+    const running = runner.generate(folder, a.id, {
+      ...requestModel,
+      runId: cancelId,
+    });
+    expect(runner.read(folder, a.id).latest?.status).toBe("running");
+    await expect(
+      runner.generate(folder, a.id, { ...requestModel, runId: randomUUID() }),
+    ).resolves.toMatchObject({ status: "already_running" });
+    expect(runner.cancel(folder, a.id, cancelId)).toBe(true);
+    await expect(running).resolves.toMatchObject({
+      status: "stored",
+      run: { status: "cancelled" },
+    });
+    expect(runner.read(folder, a.id)).toMatchObject({
+      latest: { status: "cancelled" },
+      candidate: { id: requestModel.runId },
+    });
+
     runAnalysis(folder, "techRequirements", scopeVersion, () => ({
       ...scoreResult,
       items: scoreResult.items.slice(0, 1),
     }));
     expect(read(b.id)).toEqual({ status: "outline_stale" });
+    expect(runner.read(folder, a.id).candidate?.needsReview).toBe(true);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

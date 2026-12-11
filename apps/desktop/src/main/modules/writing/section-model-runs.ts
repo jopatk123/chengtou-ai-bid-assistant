@@ -174,8 +174,8 @@ export function interruptAbandonedModelRuns(
     .all(chapterId);
   for (const row of rows) {
     if (
-      row.worker_id !== workerId &&
-      (Number(row.expires_at) <= now || !alive(Number(row.worker_pid)))
+      Number(row.expires_at) <= now ||
+      (row.worker_id !== workerId && !alive(Number(row.worker_pid)))
     )
       finishModelRun(db, String(row.id), String(row.worker_id), {
         finishedAt: new Date(now).toISOString(),

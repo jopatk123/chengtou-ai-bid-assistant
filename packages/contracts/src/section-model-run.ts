@@ -57,5 +57,7 @@ export type GenerateSectionModelResult =
         | "settings_changed"
         | "model_unavailable"
         | "already_running"
-        | "invalid_request";
+        | "invalid_request"
+        | "request_limit"
+        | "sensitive_material";
     };

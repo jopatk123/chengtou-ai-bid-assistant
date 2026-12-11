@@ -1,4 +1,9 @@
 import type {
+  GenerateSectionModelRequest,
+  GenerateSectionModelResult,
+  SectionModelRunState,
+} from "./section-model-run";
+import type {
   SaveSectionPlanRequest,
   SavedSectionPlan,
   SectionWritingPlanState,
@@ -120,6 +125,20 @@ export interface ProjectBridge {
     id: string,
     chapterId: string,
   ): Promise<SectionModelMaterialReview>;
+  readSectionModelRun(
+    id: string,
+    chapterId: string,
+  ): Promise<SectionModelRunState>;
+  generateSectionModel(
+    id: string,
+    chapterId: string,
+    request: GenerateSectionModelRequest,
+  ): Promise<GenerateSectionModelResult>;
+  cancelSectionModel(
+    id: string,
+    chapterId: string,
+    runId: string,
+  ): Promise<boolean>;
   readOfflineRehearsal(
     id: string,
     chapterId: string,
