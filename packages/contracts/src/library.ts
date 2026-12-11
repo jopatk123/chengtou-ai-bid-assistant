@@ -183,6 +183,48 @@ export type SaveLibraryEmployeeResult =
         | "unknown_asset";
     };
 
+/** 业绩（FR-LIB-04）；金额单位为万元，完工时间按年月记录。 */
+export interface LibraryPerformance {
+  id: string;
+  projectName: string;
+  clientName: string | null;
+  amountWan: number | null;
+  /** 完工年月 `YYYY-MM`。 */
+  completedAt: string | null;
+  role: string | null;
+  proofAssetIds: string[];
+  description: string | null;
+  updatedAt: string;
+}
+
+/** 省略 `id` 表示新增，填写则按该 ID 覆盖。 */
+export interface SaveLibraryPerformanceRequest {
+  id?: string;
+  projectName: string;
+  clientName: string | null;
+  amountWan: number | null;
+  completedAt: string | null;
+  role: string | null;
+  proofAssetIds: string[];
+  description: string | null;
+}
+
+export type SaveLibraryPerformanceResult =
+  | { status: "saved"; performance: LibraryPerformance }
+  /** 填写了 `id` 但条目已不存在。 */
+  | { status: "not_found" }
+  | {
+      status: "invalid";
+      reason:
+        | "malformed"
+        | "name_required"
+        | "field_too_long"
+        | "number_invalid"
+        | "date_invalid"
+        | "list_invalid"
+        | "unknown_asset";
+    };
+
 export interface LibraryBridge {
   getProfile(): Promise<LibraryCompanyProfile | null>;
   saveProfile(
@@ -198,6 +240,11 @@ export interface LibraryBridge {
     request: SaveLibraryEmployeeRequest,
   ): Promise<SaveLibraryEmployeeResult>;
   deleteEmployee(employeeId: string): Promise<DeleteLibraryEntryResult>;
+  listPerformances(): Promise<LibraryPerformance[]>;
+  savePerformance(
+    request: SaveLibraryPerformanceRequest,
+  ): Promise<SaveLibraryPerformanceResult>;
+  deletePerformance(performanceId: string): Promise<DeleteLibraryEntryResult>;
   listAssets(): Promise<LibraryAsset[]>;
   addAssets(request: AddLibraryAssetRequest): Promise<AddLibraryAssetsResult>;
   deleteAsset(assetId: string): Promise<DeleteLibraryAssetResult>;

@@ -5,22 +5,17 @@ import type {
   SaveLibraryCertificateResult,
 } from "@chengtou/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  CircleAlert,
-  ExternalLink,
-  Image as ImageIcon,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import { CircleAlert, Image as ImageIcon, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "../../components/Badge";
 import { Button } from "../../components/Button";
 import { DataTable } from "../../components/DataTable";
 import { Dialog } from "../../components/Dialog";
-import { Input } from "../../components/Input";
 import { Notice } from "../../components/Notice";
 import { daysUntil } from "../../lib/format";
 import { isDemoMode } from "../../queries/dataSource";
+import { AssetCheckList } from "./AssetCheckList";
+import { LabeledInput, LabeledTextarea } from "./FormFields";
 
 const EXPIRY_WARNING_DAYS = 90;
 
@@ -94,34 +89,6 @@ function Expiry({ date }: { date: string | null }) {
   );
 }
 
-function PlainField({
-  id,
-  label,
-  type = "text",
-  value,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  type?: "text" | "date";
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-sm font-medium text-fg">
-        {label}
-      </label>
-      <Input
-        id={id}
-        type={type}
-        value={value}
-        onChange={(event) => onChange(event.currentTarget.value)}
-      />
-    </div>
-  );
-}
-
 function CertificateForm({
   certificate,
   assets,
@@ -149,12 +116,6 @@ function CertificateForm({
       : save.data?.status === "not_found"
         ? "证书已不存在，请关闭后重新新增。"
         : undefined;
-  const [openFailed, setOpenFailed] = useState(false);
-  const open = useMutation({
-    mutationFn: (assetId: string) => window.library.openAsset(assetId),
-    onSuccess: () => setOpenFailed(false),
-    onError: () => setOpenFailed(true),
-  });
 
   function toggleAsset(assetId: string, checked: boolean) {
     setDraft((current) => ({
@@ -167,26 +128,26 @@ function CertificateForm({
 
   return (
     <div className="space-y-4">
-      <PlainField
+      <LabeledInput
         id="certificate-name"
         label="证书名称"
         value={draft.name}
         onChange={(name) => setDraft((current) => ({ ...current, name }))}
       />
-      <PlainField
+      <LabeledInput
         id="certificate-number"
         label="编号"
         value={draft.number}
         onChange={(number) => setDraft((current) => ({ ...current, number }))}
       />
-      <PlainField
+      <LabeledInput
         id="certificate-issuer"
         label="发证机关"
         value={draft.issuer}
         onChange={(issuer) => setDraft((current) => ({ ...current, issuer }))}
       />
       <div className="grid grid-cols-2 gap-3">
-        <PlainField
+        <LabeledInput
           id="certificate-valid-from"
           label="有效期起"
           type="date"
@@ -195,7 +156,7 @@ function CertificateForm({
             setDraft((current) => ({ ...current, validFrom }))
           }
         />
-        <PlainField
+        <LabeledInput
           id="certificate-valid-until"
           label="有效期止"
           type="date"
@@ -205,7 +166,7 @@ function CertificateForm({
           }
         />
       </div>
-      <PlainField
+      <LabeledInput
         id="certificate-category"
         label="类别"
         value={draft.category}
@@ -213,63 +174,18 @@ function CertificateForm({
           setDraft((current) => ({ ...current, category }))
         }
       />
-      <div className="space-y-1.5">
-        <label
-          htmlFor="certificate-notes"
-          className="block text-sm font-medium text-fg"
-        >
-          备注
-        </label>
-        <textarea
-          id="certificate-notes"
-          rows={2}
-          className="w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-base text-fg focus:border-accent focus:ring-2 focus:ring-accent-ring focus:outline-none"
-          value={draft.notes}
-          onChange={(event) => {
-            const notes = event.currentTarget.value;
-            setDraft((current) => ({ ...current, notes }));
-          }}
-        />
-      </div>
-      <div className="space-y-1.5">
-        <span className="block text-sm font-medium text-fg">关联图片</span>
-        {assets.length === 0 ? (
-          <p className="text-xs text-fg-subtle">
-            资料库还没有证件图片，请先到「证件图片」页导入。
-          </p>
-        ) : (
-          <ul className="max-h-40 space-y-1 overflow-auto rounded-md border border-line p-2">
-            {assets.map((asset) => (
-              <li key={asset.id} className="flex items-center gap-2">
-                <label className="flex min-w-0 flex-1 items-center gap-2 text-sm text-fg">
-                  <input
-                    type="checkbox"
-                    checked={draft.imageAssetIds.includes(asset.id)}
-                    onChange={(event) =>
-                      toggleAsset(asset.id, event.currentTarget.checked)
-                    }
-                  />
-                  <span className="truncate">{asset.name}</span>
-                  <Badge outline>{asset.kind}</Badge>
-                </label>
-                <Button
-                  size="sm"
-                  icon={ExternalLink}
-                  disabled={open.isPending}
-                  onClick={() => open.mutate(asset.id)}
-                >
-                  打开
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {openFailed && (
-          <p role="alert" className="text-sm text-failed-fg">
-            无法打开该图片。
-          </p>
-        )}
-      </div>
+      <LabeledTextarea
+        id="certificate-notes"
+        label="备注"
+        value={draft.notes}
+        onChange={(notes) => setDraft((current) => ({ ...current, notes }))}
+      />
+      <AssetCheckList
+        label="关联图片"
+        assets={assets}
+        selected={draft.imageAssetIds}
+        onToggle={toggleAsset}
+      />
       {problem && (
         <p role="alert" className="text-sm text-failed-fg">
           {problem}

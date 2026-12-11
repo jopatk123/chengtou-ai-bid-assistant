@@ -3,19 +3,10 @@ import type {
   LibraryCertificate,
   LibraryCompanyProfile,
   LibraryEmployee,
+  LibraryPerformance,
 } from "@chengtou/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { dataSource } from "./dataSource";
-
-export type Performance = {
-  id: string;
-  project: string;
-  client: string;
-  amountWan: number;
-  completedAt: string;
-  role: string;
-  proofs: number;
-};
 
 export type KnowledgeDoc = {
   id: string;
@@ -39,7 +30,7 @@ export type Library = {
   company: LibraryCompanyProfile | null;
   certificates: LibraryCertificate[];
   employees: LibraryEmployee[];
-  performances: Performance[];
+  performances: LibraryPerformance[];
   images: LibraryAsset[];
   knowledge: KnowledgeDoc[];
   styles: StyleTemplate[];

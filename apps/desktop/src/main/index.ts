@@ -41,6 +41,11 @@ import {
   listLibraryEmployees,
   saveLibraryEmployee,
 } from "./modules/library/employees";
+import {
+  deleteLibraryPerformance,
+  listLibraryPerformances,
+  saveLibraryPerformance,
+} from "./modules/library/performances";
 import type {
   AdoptFactDraftRequest,
   AdoptModelSectionRequest,
@@ -243,6 +248,15 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle("library.deleteEmployee", (_, employeeId: unknown) =>
     deleteLibraryEmployee(libraryFile, employeeId),
+  );
+  ipcMain.handle("library.listPerformances", () =>
+    listLibraryPerformances(libraryFile),
+  );
+  ipcMain.handle("library.savePerformance", (_, request: unknown) =>
+    saveLibraryPerformance(libraryFile, request),
+  );
+  ipcMain.handle("library.deletePerformance", (_, performanceId: unknown) =>
+    deleteLibraryPerformance(libraryFile, performanceId),
   );
   ipcMain.handle("library.listAssets", () => listLibraryAssets(libraryFile));
   ipcMain.handle("library.addAsset", async (event, request: unknown) => {

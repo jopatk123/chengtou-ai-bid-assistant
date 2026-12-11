@@ -2775,3 +2775,110 @@ test("资料库员工敏感字段只回显脱敏值，关联照片后图片不�
     await app.close();
   }
 });
+
+test("资料库业绩可按时间和金额筛选，证明图片被引用时不能直接删除", async () => {
+  const logo = resolve("resources/brand/logo-mark.png");
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page
+      .getByRole("navigation", { name: "主导航" })
+      .getByRole("button", { name: "资料库" })
+      .click();
+
+    await page.getByRole("tab", { name: /证件图片/ }).click();
+    const importing = page.getByRole("dialog", { name: "导入证件图片" });
+    await page.getByRole("button", { name: "导入图片" }).click();
+    await importing.getByLabel("分类").selectOption("业绩证明");
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [path],
+      });
+    }, logo);
+    await importing.getByRole("button", { name: "选择文件并导入" }).click();
+    await expect(importing).toHaveCount(0);
+
+    await page.getByRole("tab", { name: /业绩/ }).click();
+    await expect(page.getByText("还没有业绩")).toBeVisible();
+
+    await page.getByRole("button", { name: "新增业绩" }).click();
+    const editor = page.getByRole("dialog", { name: "新增业绩" });
+    await expect(editor).toBeVisible();
+    await editor.getByLabel("项目名称").fill("仓山区城市道路照明设施运维服务");
+    await editor.getByLabel("客户").fill("福州市仓山区城市管理局");
+    await editor.getByLabel(/合同金额/).fill("986");
+    await editor.getByLabel("完成时间").fill("2025-03");
+    await editor.getByLabel("承担角色").fill("总承包");
+    await editor.getByRole("checkbox", { name: /logo-mark\.png/ }).check();
+    await editor.getByRole("button", { name: "保存" }).click();
+    await expect(editor).toHaveCount(0);
+
+    await page.getByRole("button", { name: "新增业绩" }).click();
+    const second = page.getByRole("dialog", { name: "新增业绩" });
+    await second.getByLabel("项目名称").fill("闽侯县上街镇道路照明维护项目");
+    await second.getByLabel("客户").fill("闽侯县上街镇人民政府");
+    await second.getByLabel(/合同金额/).fill("318");
+    await second.getByLabel("完成时间").fill("2023-06");
+    await second.getByLabel("承担角色").fill("运维");
+    await second.getByRole("button", { name: "保存" }).click();
+    await expect(second).toHaveCount(0);
+
+    const first = page
+      .getByRole("row")
+      .filter({ hasText: "仓山区城市道路照明设施运维服务" });
+    const other = page
+      .getByRole("row")
+      .filter({ hasText: "闽侯县上街镇道路照明维护项目" });
+    await expect(first.getByText("986")).toBeVisible();
+    await expect(first.getByText("2025-03")).toBeVisible();
+    await expect(other.getByText("318")).toBeVisible();
+
+    await page.getByLabel("完成时间起").fill("2024-01");
+    await expect(first).toHaveCount(1);
+    await expect(other).toHaveCount(0);
+    await page.getByRole("button", { name: "重置筛选" }).click();
+    await expect(other).toHaveCount(1);
+
+    await page.getByLabel(/金额下限/).fill("500");
+    await expect(first).toHaveCount(1);
+    await expect(other).toHaveCount(0);
+    await page.getByRole("button", { name: "重置筛选" }).click();
+
+    // 证明图片被引用时不能直接删除。
+    await page.getByRole("tab", { name: /证件图片/ }).click();
+    const imageRow = page.getByRole("row").filter({ hasText: "logo-mark.png" });
+    await expect(imageRow.getByText("1 处")).toBeVisible();
+    await imageRow.getByRole("button", { name: "删除" }).click();
+    const confirmImage = page.getByRole("dialog", { name: "删除图片" });
+    await confirmImage.getByRole("button", { name: "删除" }).click();
+    await expect(confirmImage).toHaveCount(0);
+    await expect(
+      page.getByText("该图片被 1 处资信条目引用，不能直接删除。"),
+    ).toBeVisible();
+
+    // 删除业绩只解除引用，图片仍可再删除。
+    await page.getByRole("tab", { name: /业绩/ }).click();
+    await page
+      .getByRole("row")
+      .filter({ hasText: "仓山区城市道路照明设施运维服务" })
+      .getByRole("button", { name: "删除" })
+      .click();
+    const confirmPerformance = page.getByRole("dialog", { name: "删除业绩" });
+    await confirmPerformance.getByRole("button", { name: "删除" }).click();
+    await expect(confirmPerformance).toHaveCount(0);
+
+    await page.getByRole("tab", { name: /证件图片/ }).click();
+    const released = page.getByRole("row").filter({ hasText: "logo-mark.png" });
+    await expect(released.getByText("未引用")).toBeVisible();
+    await released.getByRole("button", { name: "删除" }).click();
+    const confirmReleased = page.getByRole("dialog", { name: "删除图片" });
+    await confirmReleased.getByRole("button", { name: "删除" }).click();
+    await expect(confirmReleased).toHaveCount(0);
+    await expect(
+      page.getByRole("row").filter({ hasText: "logo-mark.png" }),
+    ).toHaveCount(0);
+  } finally {
+    await app.close();
+  }
+});

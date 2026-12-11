@@ -11,9 +11,9 @@ import { Badge } from "../../components/Badge";
 import { Button } from "../../components/Button";
 import { DataTable } from "../../components/DataTable";
 import { Dialog } from "../../components/Dialog";
-import { Input } from "../../components/Input";
 import { Notice } from "../../components/Notice";
 import { isDemoMode } from "../../queries/dataSource";
+import { LabeledInput, LabeledTextarea } from "./FormFields";
 import { Sensitive } from "./Sensitive";
 import {
   SensitiveField,
@@ -108,35 +108,6 @@ function toRequest(
   return request;
 }
 
-function PlainField({
-  id,
-  label,
-  type = "text",
-  value,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  type?: "text" | "number";
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-sm font-medium text-fg">
-        {label}
-      </label>
-      <Input
-        id={id}
-        type={type}
-        min={type === "number" ? 0 : undefined}
-        value={value}
-        onChange={(event) => onChange(event.currentTarget.value)}
-      />
-    </div>
-  );
-}
-
 function EmployeeForm({
   employee,
   assets,
@@ -174,26 +145,26 @@ function EmployeeForm({
 
   return (
     <div className="space-y-4">
-      <PlainField
+      <LabeledInput
         id="employee-name"
         label="姓名"
         value={draft.name}
         onChange={(name) => setDraft((current) => ({ ...current, name }))}
       />
-      <PlainField
+      <LabeledInput
         id="employee-role"
         label="角色"
         value={draft.role}
         onChange={(role) => setDraft((current) => ({ ...current, role }))}
       />
-      <PlainField
+      <LabeledInput
         id="employee-title"
         label="职称"
         value={draft.title}
         onChange={(title) => setDraft((current) => ({ ...current, title }))}
       />
       <div className="grid grid-cols-2 gap-3">
-        <PlainField
+        <LabeledInput
           id="employee-education"
           label="学历"
           value={draft.education}
@@ -201,14 +172,14 @@ function EmployeeForm({
             setDraft((current) => ({ ...current, education }))
           }
         />
-        <PlainField
+        <LabeledInput
           id="employee-major"
           label="专业"
           value={draft.major}
           onChange={(major) => setDraft((current) => ({ ...current, major }))}
         />
       </div>
-      <PlainField
+      <LabeledInput
         id="employee-years"
         label="工作年限"
         type="number"
@@ -217,7 +188,7 @@ function EmployeeForm({
           setDraft((current) => ({ ...current, yearsExperience }))
         }
       />
-      <PlainField
+      <LabeledInput
         id="employee-certificates"
         label="证书"
         value={draft.certificates}
@@ -249,24 +220,12 @@ function EmployeeForm({
           ))}
         </select>
       </div>
-      <div className="space-y-1.5">
-        <label
-          htmlFor="employee-bio"
-          className="block text-sm font-medium text-fg"
-        >
-          简介
-        </label>
-        <textarea
-          id="employee-bio"
-          rows={2}
-          className="w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-base text-fg focus:border-accent focus:ring-2 focus:ring-accent-ring focus:outline-none"
-          value={draft.bio}
-          onChange={(event) => {
-            const bio = event.currentTarget.value;
-            setDraft((current) => ({ ...current, bio }));
-          }}
-        />
-      </div>
+      <LabeledTextarea
+        id="employee-bio"
+        label="简介"
+        value={draft.bio}
+        onChange={(bio) => setDraft((current) => ({ ...current, bio }))}
+      />
       <div className="space-y-3 border-t border-line pt-3">
         <p className="text-xs text-fg-subtle">
           敏感字段只用于商务回填，保存后界面只显示脱敏值；留空表示不修改。

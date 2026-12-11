@@ -230,6 +230,11 @@ const library: LibraryBridge = {
     ipcRenderer.invoke("library.saveEmployee", request),
   deleteEmployee: (employeeId) =>
     ipcRenderer.invoke("library.deleteEmployee", employeeId),
+  listPerformances: () => ipcRenderer.invoke("library.listPerformances"),
+  savePerformance: (request) =>
+    ipcRenderer.invoke("library.savePerformance", request),
+  deletePerformance: (performanceId) =>
+    ipcRenderer.invoke("library.deletePerformance", performanceId),
   listAssets: () => ipcRenderer.invoke("library.listAssets"),
   addAssets: (request) => ipcRenderer.invoke("library.addAsset", request),
   deleteAsset: (assetId) => ipcRenderer.invoke("library.deleteAsset", assetId),

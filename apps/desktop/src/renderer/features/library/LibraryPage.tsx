@@ -11,8 +11,8 @@ import { AssetPanel } from "./AssetPanel";
 import { CertificatePanel } from "./CertificatePanel";
 import { CompanyEditor } from "./CompanyEditor";
 import { CompanyPanel } from "./CompanyPanel";
-import { PerformanceTable } from "./CredentialPanels";
 import { EmployeePanel } from "./EmployeePanel";
+import { PerformancePanel } from "./PerformancePanel";
 import { KnowledgeTable, StyleTemplateList } from "./ResourcePanels";
 
 export function LibraryPage() {
@@ -90,7 +90,10 @@ export function LibraryPage() {
             <EmployeePanel rows={library.employees} assets={library.images} />
           </Panel>
           <Panel value="performances">
-            <PerformanceTable rows={library.performances} />
+            <PerformancePanel
+              rows={library.performances}
+              assets={library.images}
+            />
           </Panel>
           <Panel
             value="images"
