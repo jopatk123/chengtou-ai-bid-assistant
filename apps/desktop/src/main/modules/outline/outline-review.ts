@@ -4,37 +4,20 @@ import type {
   OutlineReviewIssue,
   OutlineReviewState,
   SaveOutlineReviewDispositionRequest,
-  TechnicalScores,
 } from "@chengtou/contracts";
-import { readAnalysisFromDatabase } from "../../analysis-results";
-import { readOutlineSelectionFromDatabase } from "../../outline-confirmation";
-import { findOutlineReviewIssues } from "./outline-review-checks";
-import { readWritingOutlineFromDatabase } from "./writing-outline";
+import { reviewIssuesForBasis } from "./outline-review-ai-runs";
+import { readOutlineReviewBasis } from "./outline-review-basis";
 
 const MAX_REASON_LENGTH = 200;
 
 function reviewFromDatabase(db: DatabaseSync): OutlineReviewState {
-  const outline = readOutlineSelectionFromDatabase(db);
-  const confirmation = outline.confirmation;
-  if (!confirmation) return { status: "outline_required", issues: [] };
-  const nodes = readWritingOutlineFromDatabase(db, outline);
-  if (outline.needsReview || nodes.some(({ needsReview }) => needsReview))
-    return { status: "stale", issues: [] };
-
-  const scores = readAnalysisFromDatabase<TechnicalScores>(
-    db,
-    "techRequirements",
-  );
-  const scoreNames = new Map(
-    (scores.result?.payload?.items ?? []).map(
-      ({ id, name }) => [id, name] as const,
-    ),
-  );
-  const findings = findOutlineReviewIssues({
-    nodes,
-    coverage: confirmation.snapshot.coverage,
-    scoreNames,
-  });
+  const basis = readOutlineReviewBasis(db);
+  if (basis.status !== "ready") return { status: basis.status, issues: [] };
+  // AI 意见随运行记录保存，只在依据仍一致时并入；程序意见每次读取重算。
+  const issues = [
+    ...basis.findings,
+    ...reviewIssuesForBasis(db, basis.basisKey, basis.nodes),
+  ];
   const handled = new Map(
     db
       .prepare(
@@ -52,7 +35,7 @@ function reviewFromDatabase(db: DatabaseSync): OutlineReviewState {
   );
   return {
     status: "ready",
-    issues: findings.map((issue): OutlineReviewIssue => {
+    issues: issues.map((issue): OutlineReviewIssue => {
       const row = handled.get(issue.id);
       if (!row) return issue;
       return {

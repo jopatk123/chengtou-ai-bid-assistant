@@ -66,7 +66,11 @@ import type {
   SaveOutlineScoreMappingRequest,
 } from "./outline";
 import type {
+  OutlineReviewAiState,
+  OutlineReviewAiTask,
   OutlineReviewState,
+  RunOutlineReviewAiRequest,
+  RunOutlineReviewAiResult,
   SaveOutlineReviewDispositionRequest,
 } from "./outline-review";
 import type {
@@ -279,6 +283,13 @@ export interface ProjectBridge {
   ): Promise<ConfirmSuboutlineResult>;
   readWritingOutline(id: string): Promise<WritingOutlineNode[]>;
   readOutlineReview(id: string): Promise<OutlineReviewState>;
+  readOutlineReviewAi(id: string): Promise<OutlineReviewAiState>;
+  runOutlineReviewAi(
+    id: string,
+    request: RunOutlineReviewAiRequest,
+  ): Promise<RunOutlineReviewAiResult>;
+  cancelOutlineReviewAi(id: string, runId: string): Promise<boolean>;
+  listOutlineReviewAiTasks(projectId?: string): Promise<OutlineReviewAiTask[]>;
   saveOutlineReviewDisposition(
     id: string,
     request: SaveOutlineReviewDispositionRequest,

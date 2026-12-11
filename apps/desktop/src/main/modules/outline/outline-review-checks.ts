@@ -21,7 +21,12 @@ type Finding = Omit<OutlineReviewIssue, "id" | "disposition"> & {
 const numberingPrefix =
   /^(?:第[一二三四五六七八九十百零〇0-9]+[章节篇部分][ \t]*|[（(][一二三四五六七八九十0-9]+[)）][ \t]*|[一二三四五六七八九十]+[、.．][ \t]*|[0-9]+(?:(?:[.．、][0-9]+)+[.．、)）]?|[.．、)）]|[ \t]+)[ \t]*)/u;
 
-function issueId(code: string, nodeId: string, detail: string) {
+/** 意见标识：检查项、节点和触发内容；目录改动后旧处理记录不再命中。 */
+export function outlineReviewIssueId(
+  code: string,
+  nodeId: string,
+  detail: string,
+) {
   return createHash("sha256")
     .update([code, nodeId, detail].join("\u0000"))
     .digest("hex")
@@ -158,7 +163,7 @@ export function findOutlineReviewIssues(
     ...numberingPrefixes(input),
   ].map(({ detail, ...finding }) => ({
     ...finding,
-    id: issueId(finding.code, finding.nodeId ?? "", detail),
+    id: outlineReviewIssueId(finding.code, finding.nodeId ?? "", detail),
     disposition: "open" as const,
   }));
 }

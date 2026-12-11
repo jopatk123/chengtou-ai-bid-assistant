@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { dismissFinishedReviewRuns } from "../outline/outline-review-ai-runs";
 import { migrateProject } from "../../project-schema";
 import { dismissFinishedBatches } from "./section-batch-store";
 import { dismissFinishedModelRuns } from "./section-model-runs";
@@ -20,7 +21,9 @@ export function dismissFinishedTasks(folder: string): number {
     try {
       const at = new Date().toISOString();
       const dismissed =
-        dismissFinishedModelRuns(db, at) + dismissFinishedBatches(db, at);
+        dismissFinishedModelRuns(db, at) +
+        dismissFinishedBatches(db, at) +
+        dismissFinishedReviewRuns(db, at);
       db.exec("COMMIT");
       return dismissed;
     } catch (error) {

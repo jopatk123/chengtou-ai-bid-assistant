@@ -653,6 +653,13 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     });
     await expect(review).toContainText("1 条待处理");
     await expect(review).toContainText("评分响应只能整章写作");
+    await expect(
+      review.getByRole("button", { name: "运行 AI 检查" }),
+    ).toBeDisabled();
+    await expect(review).toContainText(
+      "请先在设置中保存文本模型，才能运行 AI 检查。",
+    );
+    await expect(review).toContainText("尚未运行 AI 检查");
     await suboutline.getByLabel("本章目标字数").fill("800");
     await expect(suboutline).toContainText("建议 1 节");
     await suboutline.getByRole("button", { name: "生成字数建议" }).click();

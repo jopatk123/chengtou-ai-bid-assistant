@@ -6,6 +6,7 @@ import type { AppSettings } from "./settings";
 import type { TaskRecord } from "./tasks";
 import { toBatchTaskRecord } from "./batchTasks";
 import { toAiCall, toTaskRecord } from "./modelTasks";
+import { toReviewAiCall, toReviewTaskRecord } from "./outlineReviewAi";
 import type { ProjectSummary, WorkbenchSnapshot } from "./viewModels";
 import type { Chapter, WritingOverview } from "./writing";
 
@@ -46,6 +47,7 @@ const localSource: UiDataSource = {
       responseRequirements,
       projectOverview,
       modelTasks,
+      reviewTasks,
       addenda,
     ] = await Promise.all([
       window.projects.projectInfo(id),
@@ -55,6 +57,7 @@ const localSource: UiDataSource = {
       window.projects.responseRequirements(id),
       window.projects.projectOverview(id),
       window.projects.listModelTasks(id),
+      window.projects.listOutlineReviewAiTasks(id),
       window.projects.listAddenda(id),
     ]);
     const scores = technical.result;
@@ -218,10 +221,18 @@ const localSource: UiDataSource = {
       ],
       scoreItems:
         scores && technical.lockedVersion === scores.scopeVersion ? items : [],
-      tasks: modelTasks.filter((task) => !task.dismissedAt).map(toTaskRecord),
+      tasks: [
+        ...modelTasks.filter((task) => !task.dismissedAt).map(toTaskRecord),
+        ...reviewTasks
+          .filter((task) => !task.dismissedAt)
+          .map(toReviewTaskRecord),
+      ],
       todos: [],
       // 调用追溯不随任务列表清理，章节仍能查到生成时的调用。
-      aiCalls: modelTasks.flatMap(toAiCall),
+      aiCalls: [
+        ...modelTasks.flatMap(toAiCall),
+        ...reviewTasks.flatMap(toReviewAiCall),
+      ],
     };
   },
   getOutlineReview: async () => null,
@@ -230,13 +241,17 @@ const localSource: UiDataSource = {
   getWritingOverview: async () => null,
   getExportState: async () => null,
   listTasks: async () => {
-    const [modelTasks, batchTasks] = await Promise.all([
+    const [modelTasks, batchTasks, reviewTasks] = await Promise.all([
       window.projects.listModelTasks(),
       window.projects.listBatchTasks(),
+      window.projects.listOutlineReviewAiTasks(),
     ]);
     return [
       ...modelTasks.filter((task) => !task.dismissedAt).map(toTaskRecord),
       ...batchTasks.filter((task) => !task.dismissedAt).map(toBatchTaskRecord),
+      ...reviewTasks
+        .filter((task) => !task.dismissedAt)
+        .map(toReviewTaskRecord),
     ].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   },
   getLibrary: async () => null,

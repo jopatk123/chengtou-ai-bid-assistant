@@ -1,6 +1,7 @@
 import { cpSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { interruptRunningReviewRuns } from "./modules/outline/outline-review-ai-runs";
 import { recoverBatches } from "./modules/writing/section-batch-store";
 import { interruptRunningModelRuns } from "./modules/writing/section-model-runs";
 import { writeManifest } from "./project-manifest";
@@ -74,6 +75,7 @@ export function reassignProjectIdentity(
       );
       db.prepare("UPDATE step_state SET project_id=?").run(id);
       interruptRunningModelRuns(db, at);
+      interruptRunningReviewRuns(db, at);
       recoverBatches(db, new Set(), at);
       db.exec("COMMIT");
       writeManifest(folder, id, name, String(row.mode));

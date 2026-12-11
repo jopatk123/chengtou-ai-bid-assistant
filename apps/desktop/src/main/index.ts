@@ -7,6 +7,7 @@ import {
   readOutlineReview,
   saveOutlineReviewDisposition,
 } from "./modules/outline/outline-review";
+import { OutlineReviewAiRunner } from "./modules/outline/outline-review-ai-runner";
 import { SectionBatchRunner } from "./modules/writing/section-batch-runner";
 import { dismissFinishedTasks } from "./modules/writing/dismiss-finished-tasks";
 import { taskLogFileName, writeTaskLogFile } from "./task-log-file";
@@ -25,6 +26,7 @@ import type {
   SourceRole,
   StartSectionBatchRequest,
   SaveOutlineReviewDispositionRequest,
+  RunOutlineReviewAiRequest,
 } from "@chengtou/contracts";
 import {
   confirmOutlineSelection,
@@ -432,6 +434,33 @@ app.whenReady().then(async () => {
   ipcMain.handle("outline.readReview", (_, id: string) =>
     readOutlineReview(projects.projectFolder(id)),
   );
+  const reviewAiRunner = new OutlineReviewAiRunner(textModelSettings);
+  ipcMain.handle("outline.readReviewAi", (_, id: string) =>
+    reviewAiRunner.read(projects.projectFolder(id)),
+  );
+  ipcMain.handle(
+    "outline.runReviewAi",
+    (_, id: string, request: RunOutlineReviewAiRequest) =>
+      reviewAiRunner.run(projects.projectFolder(id), request),
+  );
+  ipcMain.handle("outline.cancelReviewAi", (_, id: string, runId: string) =>
+    reviewAiRunner.cancel(projects.projectFolder(id), runId),
+  );
+  ipcMain.handle("outline.listReviewAiTasks", (_, id?: string) => {
+    if (id !== undefined)
+      return reviewAiRunner.list(projects.projectFolder(id), id);
+    return projects
+      .listProjectIds()
+      .flatMap((id) => {
+        try {
+          return reviewAiRunner.list(projects.projectFolder(id), id);
+        } catch {
+          console.warn("无法读取项目的目录审核任务", id);
+          return [];
+        }
+      })
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  });
   ipcMain.handle(
     "outline.saveReviewDisposition",
     (_, id: string, request: SaveOutlineReviewDispositionRequest) =>

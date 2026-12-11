@@ -35,6 +35,8 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
   const client = useQueryClient();
   const model = task.modelTask;
   const batch = task.batchTask;
+  const review = task.reviewTask;
+  const run = model ?? review;
   const cancel = useMutation({
     mutationFn: async () =>
       model
@@ -43,7 +45,9 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
             model.chapterId,
             model.id,
           )
-        : false,
+        : review
+          ? window.projects.cancelOutlineReviewAi(task.projectId, review.id)
+          : false,
     onSettled: () => client.invalidateQueries({ queryKey: ["tasks"] }),
   });
   const act = useMutation({
@@ -75,7 +79,7 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
     navigate({
       name: "workbench",
       projectId: task.projectId,
-      step: model || batch ? "writing" : undefined,
+      step: model || batch ? "writing" : review ? "outline" : undefined,
       chapterId,
     });
   const batchProblem =
@@ -114,21 +118,22 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
           <dd className="text-fg-muted">{task.detail}</dd>
           <dt className="text-fg-subtle">AI 调用</dt>
           <dd className="text-fg tabular-nums">{task.aiCalls} 次</dd>
-          {model?.elapsedMs !== undefined && (
+          {run && run.elapsedMs !== undefined && (
             <>
               <dt className="text-fg-subtle">耗时</dt>
               <dd className="text-fg tabular-nums">
-                {model.elapsedMs.toLocaleString()} 毫秒
+                {run.elapsedMs.toLocaleString()} 毫秒
               </dd>
             </>
           )}
-          {model?.inputTokens !== undefined &&
-            model.outputTokens !== undefined && (
+          {run &&
+            run.inputTokens !== undefined &&
+            run.outputTokens !== undefined && (
               <>
                 <dt className="text-fg-subtle">模型用量</dt>
                 <dd className="text-fg tabular-nums">
-                  输入 {model.inputTokens.toLocaleString()}，输出{" "}
-                  {model.outputTokens.toLocaleString()} tokens
+                  输入 {run.inputTokens.toLocaleString()}，输出{" "}
+                  {run.outputTokens.toLocaleString()} tokens
                 </dd>
               </>
             )}
@@ -187,7 +192,7 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
             </>
           ) : (
             <>
-              {task.status === "running" && !model && (
+              {task.status === "running" && !run && (
                 <Button size="sm" icon={Pause} unavailable={unavailable}>
                   暂停
                 </Button>
@@ -201,10 +206,10 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
                 <Button
                   size="sm"
                   icon={RotateCcw}
-                  unavailable={model ? undefined : unavailable}
+                  unavailable={run ? undefined : unavailable}
                   onClick={() => openProject(model?.chapterId)}
                 >
-                  {model ? "返回写作台" : "重试"}
+                  {model ? "返回写作台" : review ? "返回目录审核" : "重试"}
                 </Button>
               )}
               {(task.status === "running" ||
@@ -215,7 +220,7 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
                   variant="ghost"
                   icon={Ban}
                   disabled={cancel.isPending}
-                  unavailable={model ? undefined : unavailable}
+                  unavailable={run ? undefined : unavailable}
                   onClick={() => cancel.mutate()}
                 >
                   取消
