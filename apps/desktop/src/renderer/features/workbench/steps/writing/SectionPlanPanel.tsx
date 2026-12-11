@@ -16,6 +16,7 @@ type Ready = Extract<SectionWritingPlanState["review"], { status: "ready" }>;
 type Session = {
   basisKey: string;
   expectedPlanId: string | null;
+  reviewing: boolean;
   initial: SectionPlanInput;
   suggestion: SectionPlanInput;
 };
@@ -70,7 +71,8 @@ export function SectionPlanPanel({
     setSession({
       basisKey: revision.basisKey,
       expectedPlanId: currentPlanId,
-      initial: saved && !stale ? saved.plan : revision.suggestion,
+      reviewing: stale,
+      initial: saved?.plan ?? revision.suggestion,
       suggestion: revision.suggestion,
     });
   }
@@ -239,7 +241,11 @@ function PlanEditor({
         if (!open) askClose();
       }}
       title="编辑本章写作计划"
-      description="核对重点、篇幅和图表意向后保存。不会改动已采用的正文。"
+      description={
+        session.reviewing
+          ? "当前显示上次保存的计划。请对照新依据和本地建议核对，保存后将按新依据记录一版。"
+          : "核对重点、篇幅和图表意向后保存。不会改动已采用的正文。"
+      }
       footer={
         discard ? (
           <>

@@ -968,6 +968,10 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await basis.getByLabel("不适用理由").fill("本次范围不含该项服务。");
     await saveMapping.click();
     await expect(basis.getByText(/不适用 1 项/)).toBeVisible();
+    await candidates.getByRole("checkbox", { name: "应急修复方案" }).check();
+    await expect(
+      page.getByText("草稿已保存 · 2 章", { exact: true }),
+    ).toBeVisible();
     await page
       .getByRole("button", { name: "确认一级目录", exact: true })
       .click();
@@ -981,13 +985,27 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await page.getByRole("button", { name: "确认服务期限" }).click();
     await expect(page.getByText("服务期限已确认")).toBeVisible();
     await writing.click();
-    await expect(
-      page.getByLabel("写作章节").locator("option:checked"),
-    ).toHaveText("巡检实施方案");
+    await page.getByLabel("写作章节").selectOption({ label: "巡检实施方案" });
     await expect(reviewEvidence).toContainText(
       "当前目录未将技术评分项映射到本章。",
     );
     await expect(reviewEvidence).not.toContainText("本次范围不含该项服务。");
+    await page.getByLabel("写作章节").selectOption({ label: "应急修复方案" });
+    await reopenedPlan
+      .getByRole("button", { name: "按新依据复核计划" })
+      .click();
+    await expect(reopenedPlanEditor.getByLabel("写作重点")).toHaveValue(
+      "按应急响应级别安排联络和复盘。",
+    );
+    await expect(reopenedPlanEditor.getByLabel("目标字数")).toHaveValue("880");
+    await expect(reopenedPlanEditor.getByLabel("计划使用表格")).toBeChecked();
+    await reopenedPlanEditor.getByText("查看本地建议").click();
+    await expect(reopenedPlanEditor).toContainText("本章暂无适用评分映射");
+    await reopenedPlanEditor
+      .getByRole("button", { name: "保存写作计划" })
+      .click();
+    await expect(reopenedPlan).toContainText("写作计划已保存");
+    await expect(reopenedPlan).toContainText("按应急响应级别安排联络和复盘。");
     await factFlow.getByRole("button", { name: /目录/ }).click();
     await page.reload();
     await expect(basis.getByLabel("不适用理由")).toHaveValue(
