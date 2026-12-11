@@ -225,12 +225,10 @@ function CertificateForm({
           rows={2}
           className="w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-base text-fg focus:border-accent focus:ring-2 focus:ring-accent-ring focus:outline-none"
           value={draft.notes}
-          onChange={(event) =>
-            setDraft((current) => ({
-              ...current,
-              notes: event.currentTarget.value,
-            }))
-          }
+          onChange={(event) => {
+            const notes = event.currentTarget.value;
+            setDraft((current) => ({ ...current, notes }));
+          }}
         />
       </div>
       <div className="space-y-1.5">
