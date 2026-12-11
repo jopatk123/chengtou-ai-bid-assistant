@@ -752,6 +752,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     expect(Object.keys(proposed).sort()).toEqual([
       "data",
       "materialBytes",
+      "reviewKey",
       "sources",
       "status",
     ]);

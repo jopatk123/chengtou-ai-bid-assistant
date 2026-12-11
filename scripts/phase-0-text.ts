@@ -44,7 +44,7 @@ async function validateWriting() {
       plan: {
         focus: "分别说明巡检记录和异常复核安排，附一张说明表。",
         targetWords: 180,
-        table: true,
+        wantsTable: true,
       },
       facts: [{ label: "服务期限", value: "十二个月" }],
       excerpts,

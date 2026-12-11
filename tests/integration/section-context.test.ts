@@ -21,6 +21,7 @@ import { readSectionGenerationInput } from "../../apps/desktop/src/main/modules/
 import {
   readSectionModelPreview,
   reviewSectionModelPreview,
+  checkSectionModelReply,
 } from "../../apps/desktop/src/main/modules/writing/section-model-preview";
 import {
   readSectionModelMaterial,
@@ -330,6 +331,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       status: "ready",
       data: JSON.parse(material.materialJson),
       materialBytes: material.materialBytes,
+      reviewKey: material.reviewKey,
       sources: material.sources,
     });
     expect(material.reviewKey).not.toBe(initialMaterial.reviewKey);
@@ -337,9 +339,9 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       Buffer.byteLength(material.materialJson),
     );
     expect(JSON.parse(material.materialJson)).toEqual({
-      version: "section-model-material:v1",
+      version: "section-model-material:v2",
       chapterTitle: a.title,
-      plan: { focus: "优先说明项目核对。", targetWords: 800 },
+      plan: { focus: "优先说明项目核对。", targetWords: 800, wantsTable: true },
       servicePeriod: { value: fact.fact.value, sourceId: "source-1" },
       criteria: [
         {
@@ -400,7 +402,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     expect(preview).toEqual(readPreview());
     expect(preview.requestKey).not.toBe(initialPreview.requestKey);
     const previewPayload = JSON.parse(preview.requestJson);
-    expect(previewPayload.promptId).toBe("writing.section:v1");
+    expect(previewPayload.promptId).toBe("writing.section:v2");
     expect(previewPayload.messages[1]).toEqual({
       role: "user",
       content: material.materialJson,
@@ -416,6 +418,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       status: "ready",
       requestKey: preview.requestKey,
       html: expect.stringContaining("<li>核对实施记录</li>"),
+      markdown: markdown.body,
       citations: [{ id: "source-2", source: first.scores[0].source }],
     });
     for (const [raw, reason, line] of [
@@ -434,6 +437,21 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
         ...(line === undefined ? {} : { line }),
       });
     }
+    const tableReply = JSON.stringify({
+      ...markdown,
+      body: "表：巡检记录\n| 环节 |\n| --- |\n| 巡检 |",
+    });
+    expect(reviewMock(tableReply)).toMatchObject({
+      status: "ready",
+      html: expect.stringContaining("<caption>巡检记录</caption>"),
+    });
+    expect(
+      checkSectionModelReply(
+        a.id,
+        { ...preview, wantsTable: false },
+        tableReply,
+      ),
+    ).toEqual({ status: "invalid_output", reason: "unexpected_table" });
     const generated = await offline(async (input) => {
       expect(input.plan.targetWords).toBe(800);
       expect(input.mappedScores.map((item) => item.name)).toEqual(["巡检评分"]);

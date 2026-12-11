@@ -127,6 +127,12 @@ function MaterialDetails({ result }: { result: Ready }) {
             {plan.targetWords} 字
           </dd>
         </div>
+        <div>
+          <dt className="text-xs text-fg-muted">数据表格</dt>
+          <dd className="mt-1 text-sm text-fg">
+            {plan.wantsTable ? "需要" : "无需"}
+          </dd>
+        </div>
         <div className="min-w-0">
           <dt className="text-xs text-fg-muted">已确认服务期限</dt>
           <dd className="selectable mt-1 whitespace-pre-wrap break-words text-sm text-fg">

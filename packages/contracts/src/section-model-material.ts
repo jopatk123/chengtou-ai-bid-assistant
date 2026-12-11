@@ -2,9 +2,9 @@ import type { ServicePeriodFact } from "./project-facts";
 import type { SectionGenerationBlocker } from "./section-context";
 
 export interface SectionModelMaterialData {
-  version: "section-model-material:v1";
+  version: "section-model-material:v2";
   chapterTitle: string;
-  plan: { focus: string; targetWords: number };
+  plan: { focus: string; targetWords: number; wantsTable: boolean };
   servicePeriod: { value: string; sourceId: string };
   criteria: {
     name: string;
@@ -30,6 +30,7 @@ export type SectionModelMaterialReview =
   | {
       status: "ready";
       data: SectionModelMaterialData;
+      reviewKey: string;
       materialBytes: number;
       sources: { id: string; source: ServicePeriodFact["source"] }[];
     };

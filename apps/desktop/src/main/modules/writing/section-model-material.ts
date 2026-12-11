@@ -10,7 +10,7 @@ import {
 import { containsLabeledSensitiveValue } from "./section-material-privacy";
 import type { SectionSourceExcerpt } from "./section-source-excerpts";
 
-const materialVersion = "section-model-material:v1";
+const materialVersion = "section-model-material:v2";
 const maxMaterialBytes = 64 * 1024;
 
 type ReadyInput = Extract<SectionGenerationInput, { status: "ready" }>;
@@ -77,11 +77,15 @@ export function prepareSectionModelMaterial(
     return { status: "source_excerpt_unavailable" };
 
   // Explicit allowlist: don't serialize general analysis, project metadata,
-  // business records, private locators, or unimplemented table/image intents.
+  // business records, private locators, or unimplemented image intents.
   const data: SectionModelMaterialData = {
     version: materialVersion,
     chapterTitle: evidence.chapter.title,
-    plan: { focus: plan.fields.focus, targetWords: plan.fields.targetWords },
+    plan: {
+      focus: plan.fields.focus,
+      targetWords: plan.fields.targetWords,
+      wantsTable: plan.fields.wantsTable,
+    },
     servicePeriod: { value: servicePeriod.value, sourceId: periodId },
     criteria,
     excerpts: dataExcerpts,
@@ -115,7 +119,7 @@ export function readSectionModelMaterial(
   );
 }
 
-/** Renderer view of the same projected values, without transport or digests. */
+/** Renderer view of the projected values, with a version key for later checks. */
 export function readSectionModelMaterialReview(
   folder: string,
   chapterId: string,
@@ -126,6 +130,7 @@ export function readSectionModelMaterialReview(
   return {
     status: "ready",
     data: material.data,
+    reviewKey: material.reviewKey,
     materialBytes: material.materialBytes,
     sources: material.sources,
   };

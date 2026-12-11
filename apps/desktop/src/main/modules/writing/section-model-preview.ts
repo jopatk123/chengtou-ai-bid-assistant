@@ -4,7 +4,7 @@ import {
   checkReply,
   outputSchema,
   promptId,
-} from "../../../../../../packages/prompts/src/writing.section/v1";
+} from "../../../../../../packages/prompts/src/writing.section/v2";
 import { convertSectionMarkdown } from "../../infra/content/section-markdown";
 import {
   readSectionModelMaterial,
@@ -19,6 +19,8 @@ type Request = {
   requestKey: string;
   /** Provider-independent preview bytes, not an HTTP request. */
   requestJson: string;
+  messages: ReturnType<typeof buildMessages>;
+  wantsTable: boolean;
   sources: Material["sources"];
 };
 type Prepared =
@@ -28,10 +30,14 @@ type Review =
       status: "ready";
       requestKey: string;
       html: string;
+      markdown: string;
       citations: Material["sources"];
     }
   | { status: "input_changed" }
-  | { status: "invalid_output"; reason: "schema" | "size" | "citation" }
+  | {
+      status: "invalid_output";
+      reason: "schema" | "size" | "citation" | "unexpected_table";
+    }
   | { status: "invalid_output"; reason: "markup"; line: number };
 
 const maxRequestBytes = 128 * 1024;
@@ -41,20 +47,24 @@ export function readSectionModelPreview(
   folder: string,
   chapterId: string,
 ): Prepared {
-  const material = readSectionModelMaterial(folder, chapterId);
+  return prepareSectionModelPreview(
+    readSectionModelMaterial(folder, chapterId),
+  );
+}
+
+export function prepareSectionModelPreview(
+  material: SectionModelMaterial,
+): Prepared {
   if (material.status !== "ready")
     return { status: "blocked", reason: material.status };
-  const requestJson = JSON.stringify({
-    promptId,
-    messages: buildMessages(material),
-    outputSchema,
-  });
+  const messages = buildMessages(material);
+  const requestJson = JSON.stringify({ promptId, messages, outputSchema });
   if (Buffer.byteLength(requestJson, "utf8") > maxRequestBytes)
     return { status: "blocked", reason: "request_limit" };
   const requestKey = createHash("sha256")
     .update(
       JSON.stringify([
-        "section-model-preview:v1",
+        "section-model-preview:v2",
         material.reviewKey,
         requestJson,
       ]),
@@ -64,6 +74,8 @@ export function readSectionModelPreview(
     status: "ready",
     requestKey,
     requestJson,
+    messages,
+    wantsTable: material.data.plan.wantsTable,
     sources: material.sources,
   };
 }
@@ -80,7 +92,14 @@ export function reviewSectionModelPreview(
   const request = readSectionModelPreview(folder, chapterId);
   if (request.status !== "ready" || request.requestKey !== expectedRequestKey)
     return { status: "input_changed" };
+  return checkSectionModelReply(chapterId, request, responseJson);
+}
 
+export function checkSectionModelReply(
+  chapterId: string,
+  request: Extract<Prepared, { status: "ready" }>,
+  responseJson: string,
+): Exclude<Review, { status: "input_changed" }> {
   if (Buffer.byteLength(responseJson, "utf8") > maxResponseBytes)
     return { status: "invalid_output", reason: "size" };
   let value: unknown;
@@ -103,10 +122,13 @@ export function reviewSectionModelPreview(
       reason: "markup",
       line: converted.issue.line,
     };
+  if (!request.wantsTable && converted.html.includes("<table "))
+    return { status: "invalid_output", reason: "unexpected_table" };
   return {
     status: "ready",
     requestKey: request.requestKey,
     html: converted.html,
+    markdown: checked.reply.body,
     citations: checked.reply.citationIds.map((id) => sources.get(id)!),
   };
 }
