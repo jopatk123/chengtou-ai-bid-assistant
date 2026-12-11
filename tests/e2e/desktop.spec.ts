@@ -1399,6 +1399,30 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       page.getByRole("button", { name: "在文件夹中显示" }),
     ).toBeEnabled();
 
+    await writing.click();
+    const reopenedAdopted = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "已采用正文", exact: true }),
+    });
+    const reopenedConsistency = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "全文一致性", exact: true }),
+    });
+    await reopenedAdopted.getByRole("button", { name: "编辑正文" }).click();
+    const conflictEditor = page.getByRole("dialog", { name: "编辑已采用正文" });
+    await conflictEditor
+      .getByRole("textbox", { name: "章节正文" })
+      .fill("服务期限：二十四个月。\n\n按月检查执行记录。");
+    await conflictEditor.getByRole("button", { name: "保存正文" }).click();
+    await expect(conflictEditor).toHaveCount(0);
+    await expect(reopenedConsistency).toContainText("1 处冲突");
+    await expect(reopenedConsistency).toContainText(
+      "台账：自开工通知之日起十二个月",
+    );
+    await expect(reopenedConsistency).toContainText("正文：二十四个月");
+    await reopenedConsistency.getByRole("button", { name: /定位到/ }).click();
+    await expect(
+      page.getByLabel("写作章节").locator("option:checked"),
+    ).toHaveText("应急修复方案");
+
     await factFlow.getByRole("button", { name: /目录/ }).click();
 
     await expect(basis.getByText("已覆盖 1 项")).toBeVisible();
