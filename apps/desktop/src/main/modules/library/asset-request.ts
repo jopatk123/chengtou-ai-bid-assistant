@@ -2,6 +2,7 @@ import {
   LIBRARY_ASSET_KINDS,
   type LibraryAssetKind,
 } from "@chengtou/contracts";
+import { isRecord } from "./field-rules";
 
 const MAX_TAGS = 10;
 const MAX_TAG_LENGTH = 30;
@@ -15,10 +16,6 @@ export type NormalizedAddAssetsRequest = {
 export type NormalizeAddAssetsResult =
   | { status: "ready"; request: NormalizedAddAssetsRequest }
   | { status: "invalid"; reason: "malformed" | "kind_invalid" };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function isAssetKind(value: unknown): value is LibraryAssetKind {
   return (
@@ -62,11 +59,4 @@ export function normalizeAddAssetsRequest(
   const paths = normalizePaths(request.paths);
   if (!tags || !paths) return { status: "invalid", reason: "malformed" };
   return { status: "ready", request: { kind: request.kind, tags, paths } };
-}
-
-/** 资信条目 ID：只接受非空字符串，其余按未找到处理。 */
-export function normalizeAssetId(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const id = value.trim();
-  return id || null;
 }

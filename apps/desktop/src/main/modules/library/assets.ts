@@ -14,8 +14,10 @@ import type {
   LibraryAsset,
   LibraryAssetKind,
 } from "@chengtou/contracts";
-import { normalizeAddAssetsRequest, normalizeAssetId } from "./asset-request";
+import { normalizeAddAssetsRequest } from "./asset-request";
+import { entryId } from "./field-rules";
 import { withLibrary } from "./library-db";
+import { parseStringArray } from "./row-values";
 
 const ALLOWED_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp", ".pdf"]);
 const MAX_ASSET_BYTES = 20 * 1024 * 1024;
@@ -23,18 +25,6 @@ const MAX_ASSET_BYTES = 20 * 1024 * 1024;
 const STORED_PATH = /^assets\/[a-f0-9-]+\.(jpg|jpeg|png|webp|pdf)$/;
 const ASSET_COLUMNS =
   "id, name, kind, tags_json, size_bytes, created_at FROM credential_asset";
-
-function parseStringArray(value: unknown): string[] {
-  if (typeof value !== "string") return [];
-  try {
-    const parsed: unknown = JSON.parse(value);
-    return Array.isArray(parsed)
-      ? parsed.filter((item): item is string => typeof item === "string")
-      : [];
-  } catch {
-    return [];
-  }
-}
 
 /** 资信条目对图片的引用数：证书图片、业绩证明和员工照片。 */
 export function assetReferenceCounts(db: DatabaseSync): Map<string, number> {
@@ -182,7 +172,7 @@ export function deleteLibraryAsset(
   file: string,
   assetId: unknown,
 ): DeleteLibraryAssetResult {
-  const id = normalizeAssetId(assetId);
+  const id = entryId(assetId);
   if (!id) return { status: "not_found" };
   return withLibrary(file, (db) => {
     const row = db
@@ -203,7 +193,7 @@ export function libraryAssetPath(
   file: string,
   assetId: unknown,
 ): string | null {
-  const id = normalizeAssetId(assetId);
+  const id = entryId(assetId);
   if (!id) return null;
   return withLibrary(file, (db) => {
     const row = db

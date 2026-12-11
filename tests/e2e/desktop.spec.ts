@@ -75,8 +75,10 @@ test("正式构建的外壳：空项目列表、未开放入口明确不可用",
     await nav.getByRole("button", { name: "资料库" }).click();
     await expect(page.getByText("还没有企业信息")).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "新增资信条目" }),
+      page.getByRole("button", { name: "导入知识库文档" }),
     ).toBeDisabled();
+    await page.getByRole("tab", { name: /资质证书/ }).click();
+    await expect(page.getByText("还没有资质证书")).toBeVisible();
     expect(new URL(page.url()).hash).toBe("#/library");
 
     await nav.getByRole("button", { name: "任务中心" }).click();
@@ -2563,6 +2565,115 @@ test("资料库证件图片按内容去重，删除需二次确认且连同文�
     await expect(
       page.getByRole("row").filter({ hasText: "logo-vertical.png" }),
     ).toHaveCount(1);
+  } finally {
+    await app.close();
+  }
+});
+
+test("资料库证书可新增、编辑并关联图片，被引用的图片不能直接删除", async () => {
+  const logo = resolve("resources/brand/logo-mark.png");
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page
+      .getByRole("navigation", { name: "主导航" })
+      .getByRole("button", { name: "资料库" })
+      .click();
+
+    // 先导入一张证件图片，供证书关联。
+    await page.getByRole("tab", { name: /证件图片/ }).click();
+    const importing = page.getByRole("dialog", { name: "导入证件图片" });
+    await page.getByRole("button", { name: "导入图片" }).click();
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [path],
+      });
+    }, logo);
+    await importing.getByRole("button", { name: "选择文件并导入" }).click();
+    await expect(importing).toHaveCount(0);
+    await expect(page.getByText("已导入 1 张图片。")).toBeVisible();
+
+    await page.getByRole("tab", { name: /资质证书/ }).click();
+    await expect(page.getByText("还没有资质证书")).toBeVisible();
+    await page.getByRole("button", { name: "新增证书" }).click();
+    const editor = page.getByRole("dialog", { name: "新增证书" });
+    await expect(editor).toBeVisible();
+    await editor
+      .getByRole("textbox", { name: "证书名称" })
+      .fill("照明一级资质");
+    await editor.getByRole("textbox", { name: "编号" }).fill("D235001");
+    await editor
+      .getByRole("textbox", { name: "发证机关" })
+      .fill("福建省住房和城乡建设厅");
+    await editor.getByLabel("有效期起").fill("2018-01-01");
+    await editor.getByLabel("有效期止").fill("2020-06-30");
+    await editor.getByRole("textbox", { name: "类别" }).fill("施工资质");
+    await editor.getByRole("checkbox", { name: /logo-mark\.png/ }).check();
+    await editor.getByRole("button", { name: "保存" }).click();
+    await expect(editor).toHaveCount(0);
+
+    const row = page.getByRole("row").filter({ hasText: "照明一级资质" });
+    await expect(row).toHaveCount(1);
+    await expect(row.getByText("D235001")).toBeVisible();
+    // 截止日期早于今天时给出过期提醒。
+    await expect(row.getByText("已过期")).toBeVisible();
+
+    await row.getByRole("button", { name: "编辑" }).click();
+    const editing = page.getByRole("dialog", { name: "编辑证书" });
+    await expect(editing).toBeVisible();
+    await expect(
+      editing.getByRole("textbox", { name: "证书名称" }),
+    ).toHaveValue("照明一级资质");
+    // 起始日期晚于截止日期时拒绝保存，条目不变。
+    await editing.getByLabel("有效期止").fill("2017-01-01");
+    await editing.getByRole("button", { name: "保存" }).click();
+    await expect(editing.getByRole("alert")).toHaveText(
+      "有效期需为有效日期，且起始日期不晚于截止日期。",
+    );
+    await editing.getByRole("textbox", { name: "编号" }).fill("D235009");
+    await editing.getByLabel("有效期止").fill("2028-06-30");
+    await editing.getByRole("button", { name: "保存" }).click();
+    await expect(editing).toHaveCount(0);
+    await expect(row.getByText("D235009")).toBeVisible();
+    await expect(row.getByText("已过期")).toHaveCount(0);
+
+    // 证书引用图片后，图片不能直接删除。
+    await page.getByRole("tab", { name: /证件图片/ }).click();
+    const imageRow = page.getByRole("row").filter({ hasText: "logo-mark.png" });
+    await expect(imageRow.getByText("1 处")).toBeVisible();
+    await imageRow.getByRole("button", { name: "删除" }).click();
+    const confirmImage = page.getByRole("dialog", { name: "删除图片" });
+    await confirmImage.getByRole("button", { name: "删除" }).click();
+    await expect(confirmImage).toHaveCount(0);
+    await expect(
+      page.getByText("该图片被 1 处资信条目引用，不能直接删除。"),
+    ).toBeVisible();
+    await expect(imageRow).toHaveCount(1);
+
+    // 删除证书只解除引用，图片仍可单独删除。
+    await page.getByRole("tab", { name: /资质证书/ }).click();
+    await page
+      .getByRole("row")
+      .filter({ hasText: "照明一级资质" })
+      .getByRole("button", { name: "删除" })
+      .click();
+    const confirmCertificate = page.getByRole("dialog", { name: "删除证书" });
+    await expect(confirmCertificate).toBeVisible();
+    await confirmCertificate.getByRole("button", { name: "删除" }).click();
+    await expect(confirmCertificate).toHaveCount(0);
+    await expect(page.getByText("还没有资质证书")).toBeVisible();
+
+    await page.getByRole("tab", { name: /证件图片/ }).click();
+    const released = page.getByRole("row").filter({ hasText: "logo-mark.png" });
+    await expect(released.getByText("未引用")).toBeVisible();
+    await released.getByRole("button", { name: "删除" }).click();
+    const confirmReleased = page.getByRole("dialog", { name: "删除图片" });
+    await confirmReleased.getByRole("button", { name: "删除" }).click();
+    await expect(confirmReleased).toHaveCount(0);
+    await expect(
+      page.getByRole("row").filter({ hasText: "logo-mark.png" }),
+    ).toHaveCount(0);
   } finally {
     await app.close();
   }

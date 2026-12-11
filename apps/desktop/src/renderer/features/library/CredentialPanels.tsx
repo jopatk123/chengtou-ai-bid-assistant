@@ -1,26 +1,9 @@
 import { Image } from "lucide-react";
 import { Badge } from "../../components/Badge";
 import { DataTable } from "../../components/DataTable";
-import { daysUntil, formatNumber } from "../../lib/format";
-import type { Certificate, Employee, Performance } from "../../queries/library";
+import { formatNumber } from "../../lib/format";
+import type { Employee, Performance } from "../../queries/library";
 import { Sensitive } from "./Sensitive";
-
-const EXPIRY_WARNING_DAYS = 90;
-
-function Expiry({ date }: { date: string | null }) {
-  if (!date) return <span className="text-fg-subtle">长期</span>;
-  const days = daysUntil(`${date}T23:59:59+08:00`);
-  return (
-    <span className="flex items-center gap-2">
-      <span className="tabular-nums">{date}</span>
-      {days < 0 ? (
-        <Badge tone="failed">已过期</Badge>
-      ) : days <= EXPIRY_WARNING_DAYS ? (
-        <Badge tone="stale">剩 {days} 天</Badge>
-      ) : null}
-    </span>
-  );
-}
 
 const Count = ({ value }: { value: number }) => (
   <span className="inline-flex items-center gap-1 text-fg-muted">
@@ -28,53 +11,6 @@ const Count = ({ value }: { value: number }) => (
     {value}
   </span>
 );
-
-export function CertificateTable({ rows }: { rows: Certificate[] }) {
-  return (
-    <DataTable
-      rows={rows}
-      rowKey={(row) => row.id}
-      columns={[
-        {
-          key: "name",
-          header: "证书名称",
-          render: (row) => (
-            <span className="font-medium text-fg">{row.name}</span>
-          ),
-        },
-        {
-          key: "number",
-          header: "编号",
-          width: "w-48",
-          render: (row) => (
-            <span className="font-mono text-xs text-fg-muted">
-              {row.number}
-            </span>
-          ),
-        },
-        {
-          key: "issuer",
-          header: "发证机关",
-          width: "w-48",
-          render: (row) => <span className="text-fg-muted">{row.issuer}</span>,
-        },
-        {
-          key: "valid",
-          header: "有效期至",
-          width: "w-44",
-          render: (row) => <Expiry date={row.validUntil} />,
-        },
-        {
-          key: "images",
-          header: "图片",
-          width: "w-16",
-          align: "right",
-          render: (row) => <Count value={row.images} />,
-        },
-      ]}
-    />
-  );
-}
 
 export function EmployeeTable({ rows }: { rows: Employee[] }) {
   return (

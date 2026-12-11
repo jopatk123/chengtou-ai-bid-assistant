@@ -1,4 +1,4 @@
-import { Building2, Info, Plus, Upload } from "lucide-react";
+import { Building2, Info, Upload } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
@@ -8,13 +8,10 @@ import { useLibrary } from "../../queries/library";
 import { notYet } from "../shared/labels";
 import { PageHeader } from "../shared/PageHeader";
 import { AssetPanel } from "./AssetPanel";
+import { CertificatePanel } from "./CertificatePanel";
 import { CompanyEditor } from "./CompanyEditor";
 import { CompanyPanel } from "./CompanyPanel";
-import {
-  CertificateTable,
-  EmployeeTable,
-  PerformanceTable,
-} from "./CredentialPanels";
+import { EmployeeTable, PerformanceTable } from "./CredentialPanels";
 import { KnowledgeTable, StyleTemplateList } from "./ResourcePanels";
 
 export function LibraryPage() {
@@ -26,18 +23,9 @@ export function LibraryPage() {
         title="资料库"
         description="跨项目共用的企业资信、知识库和 Word 样式模板；项目只记录引用，不复制条目本体。"
         actions={
-          <>
-            <Button icon={Upload} unavailable={notYet("M1-08-03")}>
-              导入知识库文档
-            </Button>
-            <Button
-              variant="primary"
-              icon={Plus}
-              unavailable={notYet("M1-08-02")}
-            >
-              新增资信条目
-            </Button>
-          </>
+          <Button icon={Upload} unavailable={notYet("M1-08-03")}>
+            导入知识库文档
+          </Button>
         }
       />
       {isPending || !library ? null : (
@@ -89,7 +77,10 @@ export function LibraryPage() {
             value="certificates"
             note="证书 90 天内到期时提醒；过期证书不会被回填选用。"
           >
-            <CertificateTable rows={library.certificates} />
+            <CertificatePanel
+              rows={library.certificates}
+              assets={library.images}
+            />
           </Panel>
           <Panel
             value="employees"

@@ -83,11 +83,62 @@ export type DeleteLibraryAssetResult =
   | { status: "referenced"; references: number }
   | { status: "not_found" };
 
+/** 资信条目的通用删除结果；删除条目不会删除它引用的图片。 */
+export type DeleteLibraryEntryResult =
+  { status: "deleted" } | { status: "not_found" };
+
+/** 资质证书（FR-LIB-02）。 */
+export interface LibraryCertificate {
+  id: string;
+  name: string;
+  number: string | null;
+  issuer: string | null;
+  validFrom: string | null;
+  validUntil: string | null;
+  category: string | null;
+  imageAssetIds: string[];
+  notes: string | null;
+  updatedAt: string;
+}
+
+/** 省略 `id` 表示新增，填写则按该 ID 覆盖。 */
+export interface SaveLibraryCertificateRequest {
+  id?: string;
+  name: string;
+  number: string | null;
+  issuer: string | null;
+  validFrom: string | null;
+  validUntil: string | null;
+  category: string | null;
+  imageAssetIds: string[];
+  notes: string | null;
+}
+
+export type SaveLibraryCertificateResult =
+  | { status: "saved"; certificate: LibraryCertificate }
+  /** 填写了 `id` 但条目已不存在。 */
+  | { status: "not_found" }
+  | {
+      status: "invalid";
+      reason:
+        | "malformed"
+        | "name_required"
+        | "field_too_long"
+        | "date_invalid"
+        | "list_invalid"
+        | "unknown_asset";
+    };
+
 export interface LibraryBridge {
   getProfile(): Promise<LibraryCompanyProfile | null>;
   saveProfile(
     request: SaveLibraryProfileRequest,
   ): Promise<SaveLibraryProfileResult>;
+  listCertificates(): Promise<LibraryCertificate[]>;
+  saveCertificate(
+    request: SaveLibraryCertificateRequest,
+  ): Promise<SaveLibraryCertificateResult>;
+  deleteCertificate(certificateId: string): Promise<DeleteLibraryEntryResult>;
   listAssets(): Promise<LibraryAsset[]>;
   addAssets(request: AddLibraryAssetRequest): Promise<AddLibraryAssetsResult>;
   deleteAsset(assetId: string): Promise<DeleteLibraryAssetResult>;

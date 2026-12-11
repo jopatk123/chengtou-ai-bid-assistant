@@ -1,8 +1,5 @@
 import { expect, test } from "vitest";
-import {
-  normalizeAddAssetsRequest,
-  normalizeAssetId,
-} from "../../apps/desktop/src/main/modules/library/asset-request";
+import { normalizeAddAssetsRequest } from "../../apps/desktop/src/main/modules/library/asset-request";
 
 test("非对象请求与空路径列表按格式错误拒绝", () => {
   for (const request of [
@@ -68,11 +65,4 @@ test("标签数量或长度超限时按格式错误拒绝", () => {
       paths: ["/tmp/a.png"],
     }),
   ).toEqual({ status: "invalid", reason: "malformed" });
-});
-
-test("条目 ID 只接受非空字符串", () => {
-  expect(normalizeAssetId(" asset-1 ")).toBe("asset-1");
-  for (const value of ["", "   ", null, undefined, 1, {}]) {
-    expect(normalizeAssetId(value)).toBeNull();
-  }
 });

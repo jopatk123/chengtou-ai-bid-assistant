@@ -308,14 +308,15 @@ const localSource: UiDataSource = {
     ].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   },
   getLibrary: async () => {
-    const [company, images] = await Promise.all([
+    const [company, certificates, images] = await Promise.all([
       window.library.getProfile(),
+      window.library.listCertificates(),
       window.library.listAssets(),
     ]);
-    // 证书、员工、业绩、知识库和样式模板待 M1-08-02 及之后接入。
+    // 员工、业绩、知识库和样式模板待 M1-08-02 及之后接入。
     return {
       company,
-      certificates: [],
+      certificates,
       employees: [],
       performances: [],
       images,

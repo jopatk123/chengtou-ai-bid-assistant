@@ -1,19 +1,11 @@
 import type {
   LibraryAsset,
+  LibraryCertificate,
   LibraryCompanyProfile,
   LibrarySensitive,
 } from "@chengtou/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { dataSource } from "./dataSource";
-
-export type Certificate = {
-  id: string;
-  name: string;
-  number: string;
-  issuer: string;
-  validUntil: string | null;
-  images: number;
-};
 
 export type Employee = {
   id: string;
@@ -57,7 +49,7 @@ export type StyleTemplate = {
 export type Library = {
   /** 企业信息尚未录入时为 `null`；其余条目仍可维护。 */
   company: LibraryCompanyProfile | null;
-  certificates: Certificate[];
+  certificates: LibraryCertificate[];
   employees: Employee[];
   performances: Performance[];
   images: LibraryAsset[];

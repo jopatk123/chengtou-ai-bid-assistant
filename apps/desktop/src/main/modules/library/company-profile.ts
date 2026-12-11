@@ -5,13 +5,10 @@ import type {
 } from "@chengtou/contracts";
 import { normalizeLibraryProfileRequest } from "./company-profile-request";
 import { withLibrary } from "./library-db";
+import { optionalText } from "./row-values";
 import { maskSensitive } from "./sensitive-mask";
 
 const profileId = "company";
-
-function optionalText(value: unknown): string | null {
-  return value === null || value === undefined ? null : String(value);
-}
 
 function readProfile(db: DatabaseSync): LibraryCompanyProfile | null {
   const row = db

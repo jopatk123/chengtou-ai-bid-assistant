@@ -31,6 +31,11 @@ import {
   libraryAssetPath,
   listLibraryAssets,
 } from "./modules/library/assets";
+import {
+  deleteLibraryCertificate,
+  listLibraryCertificates,
+  saveLibraryCertificate,
+} from "./modules/library/certificates";
 import type {
   AdoptFactDraftRequest,
   AdoptModelSectionRequest,
@@ -215,6 +220,15 @@ app.whenReady().then(async () => {
   ipcMain.handle("library.getProfile", () => getLibraryProfile(libraryFile));
   ipcMain.handle("library.saveProfile", (_, request: unknown) =>
     saveLibraryProfile(libraryFile, request),
+  );
+  ipcMain.handle("library.listCertificates", () =>
+    listLibraryCertificates(libraryFile),
+  );
+  ipcMain.handle("library.saveCertificate", (_, request: unknown) =>
+    saveLibraryCertificate(libraryFile, request),
+  );
+  ipcMain.handle("library.deleteCertificate", (_, certificateId: unknown) =>
+    deleteLibraryCertificate(libraryFile, certificateId),
   );
   ipcMain.handle("library.listAssets", () => listLibraryAssets(libraryFile));
   ipcMain.handle("library.addAsset", async (event, request: unknown) => {
