@@ -2,6 +2,12 @@ import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
 import { readServicePeriodFromDatabase } from "./project-facts";
 import { readWritingProgress } from "./section-draft";
 import { recoverWorkingCopies } from "./working-range";
+import {
+  copyProjectFiles,
+  reassignProjectIdentity,
+  snapshotDatabase,
+} from "./project-copy";
+import { writeManifest } from "./project-manifest";
 import { migrateProject, PROJECT_SCHEMA_VERSION } from "./project-schema";
 import { cleanUnpublishedSources, listSources } from "./project-sources";
 import { resumeSampleTasks } from "./project-tasks";
@@ -17,9 +23,20 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+} from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { stepsForMode, type ProjectSummary } from "@chengtou/contracts";
+import {
+  stepsForMode,
+  type OpenFolderResult,
+  type ProjectSummary,
+} from "@chengtou/contracts";
 
 const projectId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const folders = [
@@ -65,12 +82,10 @@ function writeRegistry(file: string, projects: RegisteredProject[]) {
   renameSync(file + ".tmp", file);
 }
 
-/** 清单只记编号、名称和模式；创建、重命名和复制都要让它与数据库一致。 */
-function writeManifest(folder: string, id: string, name: string, mode: string) {
-  writeFileSync(
-    join(folder, "manifest.json"),
-    JSON.stringify({ id, name, mode }, null, 2),
-  );
+/** 复制目标不能落在项目文件夹内部，否则拷贝会把自己套进去。 */
+function isInside(folder: string, candidate: string) {
+  const rest = relative(resolve(folder), resolve(candidate));
+  return rest === "" || (!rest.startsWith("..") && !isAbsolute(rest));
 }
 
 const NOT_PROJECT_FOLDER = "所选文件夹不是项目目录";
@@ -140,13 +155,76 @@ export class ProjectStore {
     );
   }
 
-  /** 从用户选定的文件夹打开已有项目，并记住它的位置。 */
-  openFromFolder(folder: string): ProjectSummary {
+  /**
+   * 从用户选定的文件夹打开已有项目，并记住它的位置。
+   * 编号与仍在别处的项目重复时说明这是手工复制的副本，交给调用方决定是否换编号。
+   */
+  openFromFolder(folder: string): OpenFolderResult {
     this.registry();
     const id = readProjectId(folder);
+    const clash = this.known().find(
+      (entry) =>
+        entry.id === id &&
+        resolve(entry.folder) !== resolve(folder) &&
+        existsSync(entry.folder),
+    );
+    if (clash)
+      return { kind: "conflict", folder, name: this.read(folder, id).name };
     const summary = this.read(folder, id);
     this.register(id, folder);
-    return summary;
+    return { kind: "opened", project: summary };
+  }
+
+  /** 手工复制的文件夹编号重复：改用新编号作为副本打开，并记住它的位置。 */
+  openFolderAsCopy(folder: string): ProjectSummary {
+    this.registry();
+    const id = readProjectId(folder);
+    const name = `${this.read(folder, id).name} 副本`;
+    const copyId = randomUUID();
+    reassignProjectIdentity(folder, copyId, name, new Date().toISOString());
+    // 默认目录按文件夹名找项目，落在其中且仍用旧编号命名的副本同步改名。
+    const inRoot = resolve(dirname(folder)) === resolve(this.root);
+    if (!inRoot || !projectId.test(basename(folder))) {
+      this.register(copyId, folder);
+      return this.read(folder, copyId);
+    }
+    const target = join(this.root, copyId);
+    renameSync(folder, target);
+    return this.read(target, copyId);
+  }
+
+  /** 应用内复制：数据库取一致性快照，其余文件整份拷贝，副本换新编号后独立可开（FR-PRJ-10）。 */
+  copy(id: string, location?: string): ProjectSummary {
+    const source = this.projectFolder(id);
+    const original = this.read(source, id);
+    if (location !== undefined) {
+      this.registry();
+      if (!existsSync(location) || !statSync(location).isDirectory())
+        throw new Error("保存位置不存在或不是文件夹");
+    }
+    const parent = location ?? this.root;
+    if (isInside(source, parent))
+      throw new Error("保存位置不能放在项目文件夹内部");
+    mkdirSync(parent, { recursive: true });
+    const copyId = randomUUID();
+    const staging = mkdtempSync(join(parent, ".copying-"));
+    try {
+      copyProjectFiles(source, staging);
+      snapshotDatabase(source, join(staging, "project.db"));
+      reassignProjectIdentity(
+        staging,
+        copyId,
+        `${original.name} 副本`,
+        new Date().toISOString(),
+      );
+      const summary = this.read(staging, copyId);
+      const folder = join(parent, copyId);
+      renameSync(staging, folder);
+      if (location !== undefined) this.register(copyId, folder);
+      return summary;
+    } finally {
+      rmSync(staging, { recursive: true, force: true });
+    }
   }
 
   create(input: string, location?: string): ProjectSummary {

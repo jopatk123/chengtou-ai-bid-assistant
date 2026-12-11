@@ -1,6 +1,7 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -1854,6 +1855,103 @@ test("项目可重命名，名称在重开后保持", async () => {
     await expect(
       page.getByRole("row").filter({ hasText: renamed }),
     ).toHaveCount(1);
+  } finally {
+    await reopened.close();
+  }
+});
+
+test("应用内复制项目，副本换编号后可独立打开", async () => {
+  const name = "复制测试";
+  const copyName = `${name} 副本`;
+  const profile = test.info().outputPath("profile");
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    await page.getByRole("textbox", { name: "项目名称" }).fill(name);
+    await page.getByRole("button", { name: "创建项目" }).click();
+    await openProjectList(page);
+
+    await page
+      .getByRole("row")
+      .filter({ hasText: name })
+      .getByRole("button", { name: "更多操作" })
+      .click();
+    await page.getByRole("menuitem", { name: "复制项目" }).click();
+    const dialog = page.getByRole("dialog", { name: "复制项目" });
+    await expect(dialog.getByLabel("保存位置")).toHaveValue(
+      "应用数据目录 / projects",
+    );
+    await dialog.getByRole("button", { name: "复制项目" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      page.getByRole("row").filter({ hasText: copyName }),
+    ).toHaveCount(1);
+    await expect(page.getByRole("row").filter({ hasText: name })).toHaveCount(
+      2,
+    );
+  } finally {
+    await app.close();
+  }
+
+  expect(readdirSync(join(profile, "projects"))).toHaveLength(2);
+
+  const reopened = await launch();
+  try {
+    const page = await reopened.firstWindow();
+    await openProjectList(page);
+    await page.getByRole("row").filter({ hasText: copyName }).click();
+    await expect(
+      page.getByRole("heading", { name: copyName, exact: true }),
+    ).toBeVisible();
+  } finally {
+    await reopened.close();
+  }
+});
+
+test("手工复制的文件夹编号重复时提示，并作为副本打开", async () => {
+  const name = "手工副本源";
+  const copyName = `${name} 副本`;
+  const profile = test.info().outputPath("profile");
+  const manual = test.info().outputPath("手工副本");
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    await page.getByRole("textbox", { name: "项目名称" }).fill(name);
+    await page.getByRole("button", { name: "创建项目" }).click();
+  } finally {
+    await app.close();
+  }
+
+  const [id] = readdirSync(join(profile, "projects"));
+  cpSync(join(profile, "projects", id), manual, { recursive: true });
+
+  const reopened = await launch();
+  try {
+    const page = await reopened.firstWindow();
+    await openProjectList(page);
+    await reopened.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [folder],
+      });
+    }, manual);
+    await page.getByRole("button", { name: "打开项目文件夹" }).click();
+    const dialog = page.getByRole("dialog", { name: "项目编号重复" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "作为副本打开" }).click();
+    await expect(
+      page.getByRole("heading", { name: copyName, exact: true }),
+    ).toBeVisible();
+
+    await openProjectList(page);
+    await expect(
+      page.getByRole("row").filter({ hasText: copyName }),
+    ).toHaveCount(1);
+    await expect(page.getByRole("row").filter({ hasText: name })).toHaveCount(
+      2,
+    );
   } finally {
     await reopened.close();
   }

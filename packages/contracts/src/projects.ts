@@ -143,6 +143,11 @@ export interface RangePreview {
   pendingAddenda: number;
 }
 
+/** 从文件夹打开的结果：编号与仍在别处的项目重复时按手工副本处理。 */
+export type OpenFolderResult =
+  | { kind: "opened"; project: ProjectSummary }
+  | { kind: "conflict"; folder: string; name: string };
+
 export interface ProjectBridge {
   listModelTasks(projectId?: string): Promise<SectionModelTask[]>;
   listBatchTasks(projectId?: string): Promise<SectionBatchTask[]>;
@@ -324,7 +329,11 @@ export interface ProjectBridge {
   /** 由主进程弹出文件夹选择框，返回用户选定的保存位置；取消时为空。 */
   chooseProjectLocation(): Promise<string | null>;
   /** 由主进程弹出文件夹选择框并打开其中的项目；取消时为空。 */
-  openProjectFolder(): Promise<ProjectSummary | null>;
+  openProjectFolder(): Promise<OpenFolderResult | null>;
+  /** 编号重复的文件夹改用新编号作为副本打开，并记住它的位置。 */
+  openProjectFolderAsCopy(folder: string): Promise<ProjectSummary>;
+  /** 应用内复制：副本使用新编号和独立文件夹，可单独打开；省略位置时落在默认项目目录。 */
+  copy(id: string, location?: string): Promise<ProjectSummary>;
   /** 重命名只改项目名称和最后修改时间，文件夹与编号不变。 */
   rename(id: string, name: string): Promise<void>;
   /** 归档只改状态，文件夹不动；传入 false 时取消归档。 */

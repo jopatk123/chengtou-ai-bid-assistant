@@ -124,6 +124,20 @@ export function dismissFinishedModelRuns(db: DatabaseSync, at: string): number {
   );
 }
 
+/** 副本没有 worker 接手：仍在运行的请求直接记为中断，避免副本里留下永远运行中的任务。 */
+export function interruptRunningModelRuns(
+  db: DatabaseSync,
+  at: string,
+): number {
+  return Number(
+    db
+      .prepare(
+        "UPDATE section_model_run SET status='interrupted',finished_at=? WHERE status='running'",
+      )
+      .run(at).changes,
+  );
+}
+
 export function latestModelCandidate(db: DatabaseSync, chapterId: string) {
   const row = db
     .prepare(

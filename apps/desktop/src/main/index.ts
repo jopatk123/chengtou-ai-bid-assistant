@@ -460,6 +460,12 @@ app.whenReady().then(async () => {
   ipcMain.handle("project.create", (_, name: string, location?: string) =>
     projects.create(name, location),
   );
+  ipcMain.handle("project.copy", (_, id: string, location?: string) =>
+    projects.copy(id, location),
+  );
+  ipcMain.handle("project.openFolderAsCopy", (_, folder: string) =>
+    projects.openFolderAsCopy(folder),
+  );
   ipcMain.handle("project.chooseLocation", async (event) => {
     const owner = BrowserWindow.fromWebContents(event.sender);
     if (!owner) throw new Error("项目窗口已关闭");

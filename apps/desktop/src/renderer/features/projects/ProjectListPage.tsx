@@ -11,7 +11,9 @@ import type { ProjectSummary } from "../../queries/viewModels";
 import { useNavigation } from "../../stores/navigation";
 import { NOT_AVAILABLE } from "../shared/labels";
 import { PageHeader } from "../shared/PageHeader";
+import { CopyProjectDialog } from "./CopyProjectDialog";
 import { NewProjectDialog } from "./NewProjectDialog";
+import { OpenFolderConflictDialog } from "./OpenFolderConflictDialog";
 import { RemoveProjectDialog } from "./RemoveProjectDialog";
 import { RenameProjectDialog } from "./RenameProjectDialog";
 import { ProjectStats } from "./ProjectStats";
@@ -41,7 +43,12 @@ export function ProjectListPage() {
   const [creating, setCreating] = useState(false);
   const [opening, setOpening] = useState(false);
   const [renaming, setRenaming] = useState<ProjectSummary | null>(null);
+  const [copying, setCopying] = useState<ProjectSummary | null>(null);
   const [removing, setRemoving] = useState<ProjectSummary | null>(null);
+  const [conflict, setConflict] = useState<{
+    folder: string;
+    name: string;
+  } | null>(null);
   const [message, setMessage] = useState("");
   const navigate = useNavigation((state) => state.navigate);
 
@@ -56,13 +63,17 @@ export function ProjectListPage() {
     setOpening(true);
     setMessage("");
     try {
-      const project = await window.projects.openProjectFolder();
-      if (!project) return;
+      const result = await window.projects.openProjectFolder();
+      if (!result) return;
+      if (result.kind === "conflict") {
+        setConflict({ folder: result.folder, name: result.name });
+        return;
+      }
       await queryClient.invalidateQueries({ queryKey: ["projects"] });
       navigate({
         name: "workbench",
-        projectId: project.id,
-        step: project.lastStep,
+        projectId: result.project.id,
+        step: result.project.lastStep,
       });
     } catch {
       setMessage("无法打开所选文件夹，请确认其中有本程序创建的项目。");
@@ -161,6 +172,7 @@ export function ProjectListPage() {
           <ProjectTable
             projects={visible}
             onRename={setRenaming}
+            onCopy={setCopying}
             onArchive={archive}
             onRemove={setRemoving}
           />
@@ -177,6 +189,36 @@ export function ProjectListPage() {
           onRenamed={async () => {
             await queryClient.invalidateQueries({ queryKey: ["projects"] });
             setRenaming(null);
+          }}
+        />
+      )}
+      {copying && (
+        <CopyProjectDialog
+          project={copying}
+          onOpenChange={(open) => {
+            if (!open) setCopying(null);
+          }}
+          onCopied={async () => {
+            await queryClient.invalidateQueries({ queryKey: ["projects"] });
+            setCopying(null);
+          }}
+        />
+      )}
+      {conflict && (
+        <OpenFolderConflictDialog
+          folder={conflict.folder}
+          name={conflict.name}
+          onOpenChange={(open) => {
+            if (!open) setConflict(null);
+          }}
+          onOpened={async (project) => {
+            await queryClient.invalidateQueries({ queryKey: ["projects"] });
+            setConflict(null);
+            navigate({
+              name: "workbench",
+              projectId: project.id,
+              step: project.lastStep,
+            });
           }}
         />
       )}

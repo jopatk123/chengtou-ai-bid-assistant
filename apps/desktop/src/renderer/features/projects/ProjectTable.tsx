@@ -30,11 +30,13 @@ function Deadline({ iso }: { iso?: string }) {
 export function ProjectTable({
   projects,
   onRename,
+  onCopy,
   onArchive,
   onRemove,
 }: {
   projects: ProjectSummary[];
   onRename: (project: ProjectSummary) => void;
+  onCopy: (project: ProjectSummary) => void;
   onArchive: (project: ProjectSummary) => void;
   onRemove: (project: ProjectSummary) => void;
 }) {
@@ -126,7 +128,11 @@ export function ProjectTable({
                   >
                     重命名
                   </MenuItem>
-                  <MenuItem icon={Copy} unavailable="未开放">
+                  <MenuItem
+                    icon={Copy}
+                    unavailable={isDemoMode ? NOT_AVAILABLE : undefined}
+                    onSelect={() => onCopy(project)}
+                  >
                     复制项目
                   </MenuItem>
                   <MenuItem
