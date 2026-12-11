@@ -1,4 +1,5 @@
 import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
+import { readFactSheetFromDatabase } from "./modules/facts/fact-sheet";
 import { readServicePeriodFromDatabase } from "./project-facts";
 import { readWritingProgress } from "./section-draft";
 import { recoverWorkingCopies } from "./working-range";
@@ -309,9 +310,14 @@ export class ProjectStore {
             ? "in_progress"
             : "awaiting_confirmation";
         const service = readServicePeriodFromDatabase(db, outline);
-        if (service.needsReview) steps.facts = "stale";
-        else if (service.confirmation) steps.facts = "completed";
-        else if (service.review.status === "ready")
+        const sheet = readFactSheetFromDatabase(db);
+        // 事实表为空时不要求确认；一旦有条目，确认版本落后即待确认或待复核。
+        const sheetPending =
+          sheet.items.length > 0 && sheet.confirmedVersion !== sheet.version;
+        if (service.needsReview || sheet.needsReview) steps.facts = "stale";
+        else if (service.confirmation && !sheetPending)
+          steps.facts = "completed";
+        else if (service.review.status === "ready" || sheetPending)
           steps.facts = "awaiting_confirmation";
         else if (service.review.status !== "outline_required")
           steps.facts = "in_progress";

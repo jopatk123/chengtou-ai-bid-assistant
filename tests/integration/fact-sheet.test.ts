@@ -9,6 +9,7 @@ import {
   saveFactSheet,
 } from "../../apps/desktop/src/main/modules/facts/fact-sheet";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
+import { prepareWritingProject } from "./support/writing-project";
 
 const groups: SaveFactSheetRequest["groups"] = [
   { id: "g-company", title: "公司信息" },
@@ -177,6 +178,29 @@ test("只调顺序不算修改事实，版本和确认状态保持不变", () =>
     ["f-lead", "confirmed", 0],
     ["f-name", "confirmed", 1],
   ]);
+});
+
+test("事实步骤状态由服务期限和事实表确认共同推导", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const store = new ProjectStore(project.root);
+    expect(store.open(project.id)?.steps.facts).toBe("completed");
+
+    saveFactSheet(project.folder, { expectedVersion: 0, groups, items });
+    expect(store.open(project.id)?.steps.facts).toBe("awaiting_confirmation");
+
+    confirmFactSheet(project.folder, { expectedVersion: 1 });
+    expect(store.open(project.id)?.steps.facts).toBe("completed");
+
+    saveFactSheet(project.folder, {
+      expectedVersion: 1,
+      groups,
+      items: [items[0], { ...items[1], value: "林晓峰，电气自动化工程师" }],
+    });
+    expect(store.open(project.id)?.steps.facts).toBe("stale");
+  } finally {
+    project.cleanup();
+  }
 });
 
 test("删除分组和条目后表版本递增，引用已删分组的条目被拒绝", () => {
