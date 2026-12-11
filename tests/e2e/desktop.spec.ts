@@ -1000,12 +1000,17 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     const wordCount = page.locator("section").filter({
       has: page.getByRole("heading", { name: "全文统计", exact: true }),
     });
+    const consistency = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "全文一致性", exact: true }),
+    });
     await expect(candidate.getByText("候选尚未采用")).toBeVisible();
     await expect(candidate.getByText("本地规则 · 未调用模型")).toBeVisible();
     await expect(adopted.getByText("本节尚无已采用正文。")).toBeVisible();
     const bodyLength = adopted.getByRole("group", { name: "正文字数" });
     await expect(bodyLength).toHaveCount(0);
     await expect(wordCount).toContainText("合计 0 字");
+    await expect(consistency).toContainText("已核对 0/");
+    await expect(consistency).toContainText("未发现冲突");
     await candidate.getByRole("button", { name: /块 6 · 行 2/ }).click();
     await expect(
       page.locator('[data-ordinal="6"] tr[aria-current="true"]'),
@@ -1027,6 +1032,11 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(bodyLength).toContainText("正文 19 字");
     await expect(bodyLength).toContainText("计划 880 字");
     await expect(wordCount).toContainText("合计 19 字");
+    await expect(consistency).toContainText("已核对 1/");
+    await consistency.getByText(/查看台账/).click();
+    await expect(
+      consistency.getByRole("row").filter({ hasText: "服务期限" }),
+    ).toContainText("自开工通知之日起十二个月");
     await wordCount.getByText(/按小节查看/).click();
     await expect(
       wordCount.getByRole("row").filter({ hasText: "应急修复方案" }),
@@ -1134,6 +1144,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(bodyLength).toContainText("正文 29 字");
     await expect(bodyLength).toContainText("计划 900 字");
     await expect(wordCount).toContainText("合计 29 字");
+    await expect(consistency).toContainText("未发现冲突");
     await expect(
       candidate.getByText("本项目服务期限：自开工通知之日起十二个月"),
     ).toBeVisible();

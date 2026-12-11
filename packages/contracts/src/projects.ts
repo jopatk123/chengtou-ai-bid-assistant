@@ -41,6 +41,7 @@ import type {
 import type { SectionModelMaterialReview } from "./section-model-material";
 import type { SectionWritingContext } from "./section-context";
 import type { WritingWordCountState } from "./section-word-count";
+import type { WritingConsistencyState } from "./writing-consistency";
 import type { DraftExportPageState } from "./draft-export";
 import type {
   AdoptModelSectionRequest,
@@ -225,6 +226,7 @@ export interface ProjectBridge {
     chapterId: string,
   ): Promise<SectionWritingPlanState>;
   readWritingWordCount(id: string): Promise<WritingWordCountState>;
+  readWritingConsistency(id: string): Promise<WritingConsistencyState>;
   saveSectionPlan(
     id: string,
     chapterId: string,

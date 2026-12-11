@@ -53,6 +53,8 @@ const projects: ProjectBridge = {
   readSectionPlan: (id, chapterId) =>
     ipcRenderer.invoke("writing.readSectionPlan", id, chapterId),
   readWritingWordCount: (id) => ipcRenderer.invoke("writing.readWordCount", id),
+  readWritingConsistency: (id) =>
+    ipcRenderer.invoke("writing.readConsistency", id),
   saveSectionPlan: (id, chapterId, request) =>
     ipcRenderer.invoke("writing.saveSectionPlan", id, chapterId, request),
   readSectionDraft: (id, chapterId) =>

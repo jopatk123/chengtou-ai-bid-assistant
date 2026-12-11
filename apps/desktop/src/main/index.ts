@@ -35,6 +35,7 @@ import {
 import { readSectionModelMaterialReview } from "./modules/writing/section-model-material";
 import { readSectionWritingContext } from "./modules/writing/section-context";
 import { readWritingWordCount } from "./modules/writing/section-word-count";
+import { readWritingConsistency } from "./modules/writing/consistency-ledger";
 import {
   adoptModelSectionCandidate,
   adoptSectionCandidate,
@@ -342,6 +343,9 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle("writing.readWordCount", (_, id: string) =>
     readWritingWordCount(projects.projectFolder(id)),
+  );
+  ipcMain.handle("writing.readConsistency", (_, id: string) =>
+    readWritingConsistency(projects.projectFolder(id)),
   );
   ipcMain.handle(
     "writing.saveSectionPlan",
