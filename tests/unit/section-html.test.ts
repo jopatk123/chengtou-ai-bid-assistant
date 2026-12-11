@@ -223,6 +223,29 @@ test("验证独立配图并保留区块范围，资源编号可由程序后补",
   });
 });
 
+test("配图解析给出提示词原文和图片属性区的位置，程序可在该处写入资源编号", () => {
+  const unbound = figure(
+    figureAttributes,
+    figureContent.replace(` data-yb-asset-ref="${assetId}"`, ""),
+  );
+  const result = validateSectionHtml(unbound);
+  expect(result).toMatchObject({
+    ok: true,
+    blocks: [{ figure: { prompt: "graph TD; A-->B;", assetRef: null } }],
+  });
+  if (!result.ok) return;
+  const { imageStart } = result.blocks[0].figure!;
+  expect(unbound.slice(imageStart, imageStart + 5)).toBe(" alt=");
+  const bound =
+    unbound.slice(0, imageStart) +
+    ` data-yb-asset-ref="${assetId}"` +
+    unbound.slice(imageStart);
+  expect(validateSectionHtml(bound)).toMatchObject({
+    ok: true,
+    blocks: [{ figure: { assetRef: assetId } }],
+  });
+});
+
 test("配图允许属性乱序、子元素间换行、自闭合图片和空图注", () => {
   const content = figure(
     'data-yb-fit="cover" data-yb-size="square" id="route" data-yb-generation="ai_image"',

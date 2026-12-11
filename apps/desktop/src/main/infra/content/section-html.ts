@@ -58,7 +58,11 @@ type Block = {
 
 type BlockAttributes =
   | { kind: "p" | "ol" | "ul" | "table"; id: string; listStart?: number }
-  | { kind: "figure"; id: string; figure: Omit<SectionFigure, "assetRef"> };
+  | {
+      kind: "figure";
+      id: string;
+      figure: Pick<SectionFigure, "generation" | "size" | "fit">;
+    };
 
 export type SectionHtmlValidation =
   | { ok: true; blocks: Block[] }
@@ -293,7 +297,12 @@ export function validateSectionHtml(input: string): SectionHtmlValidation {
         );
       }
       offset = result.end;
-      figure = { ...attrs.figure, assetRef: result.assetRef };
+      figure = {
+        ...attrs.figure,
+        assetRef: result.assetRef,
+        prompt: result.prompt,
+        imageStart: result.imageStart,
+      };
     } else {
       let items = 0;
       while (true) {

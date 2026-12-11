@@ -69,4 +69,8 @@ export type ReplaceAssetResult =
       reason: "malformed" | "unsupported_file" | "too_large";
     };
 
-export type DeleteAssetResult = { status: "deleted" } | { status: "not_found" };
+export type DeleteAssetResult =
+  | { status: "deleted" }
+  /** 仍被当前正文引用；`references` 是引用它的配图数。 */
+  | { status: "referenced"; references: number }
+  | { status: "not_found" };

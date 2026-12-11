@@ -87,3 +87,65 @@ export function readMarkdownFigure(
     next,
   };
 }
+
+export type MarkdownFigureBlock = {
+  /** 「图：」所在的行号，从 1 起。 */
+  line: number;
+  /** 字段行之后的位置（行下标，从 0 起）；新的字段行写在这里。 */
+  end: number;
+  /** 块内已写的资源编号；没写时为空。 */
+  assetId: string | null;
+};
+
+/** 保留换行符的逐行切分：行尾是 `\r\n`、`\n` 或 `\r`。 */
+function linesWithEnding(markdown: string): string[] {
+  return markdown.match(/[^\r\n]*(?:\r\n?|\n|$)/g) ?? [];
+}
+
+/**
+ * 已通过转换的 Markdown 里的配图块：按出现顺序给出行号、块尾和已写的资源编号。
+ * 只认已校验的结构：「图：」行起始，字段行直到空行或文末。
+ */
+export function readMarkdownFigureBlocks(
+  markdown: string,
+): MarkdownFigureBlock[] {
+  const source = linesWithEnding(markdown);
+  const blocks: MarkdownFigureBlock[] = [];
+  for (let index = 0; index < source.length; index++) {
+    if (!source[index].startsWith("图：")) continue;
+    let end = index + 1;
+    let assetId: string | null = null;
+    for (; end < source.length && /[^ \t\r\n]/.test(source[end]); end++) {
+      if (source[end].startsWith("资源："))
+        assetId = source[end].slice("资源：".length).trim();
+    }
+    blocks.push({ line: index + 1, end, assetId });
+    index = end - 1;
+  }
+  return blocks;
+}
+
+/**
+ * 给尚未写「资源：」的配图块各补一行；编号按配图出现顺序依次写入，
+ * 其余内容（含换行符）原样保留。
+ */
+export function writeMarkdownFigureAssets(
+  markdown: string,
+  assetIds: readonly string[],
+): string {
+  const source = linesWithEnding(markdown);
+  const unbound = readMarkdownFigureBlocks(markdown).filter(
+    (block) => block.assetId === null,
+  );
+  if (unbound.length !== assetIds.length)
+    throw new Error("配图块与资源编号数量不一致。");
+  // 从后往前插入，前面的行下标不受影响。
+  for (let index = unbound.length - 1; index >= 0; index--) {
+    const { end } = unbound[index];
+    // 新行沿用块尾行的换行符；块尾行在文末、没有换行符时，由新行自带换行。
+    const ending = /(?:\r\n?|\n)$/.exec(source[end - 1])?.[0];
+    const line = `资源：${assetIds[index]}`;
+    source.splice(end, 0, ending ? line + ending : "\n" + line);
+  }
+  return source.join("");
+}

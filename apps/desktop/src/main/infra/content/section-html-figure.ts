@@ -16,10 +16,20 @@ export type SectionFigure = {
   fit: FigureFit;
   /** 程序绑定的资源编号；模型输出的配图尚未绑定时为空。 */
   assetRef: string | null;
+  /** 提示词原文。 */
+  prompt: string;
+  /** `img` 属性区的起点；程序在这里写入资源编号。 */
+  imageStart: number;
 };
 
 export type FigureResult =
-  | { ok: true; end: number; assetRef: string | null }
+  | {
+      ok: true;
+      end: number;
+      assetRef: string | null;
+      prompt: string;
+      imageStart: number;
+    }
   | { ok: false; offset: number; reason: "structure" | "inline" };
 
 const space = /[ \t\r\n]*/y;
@@ -72,6 +82,7 @@ export function readSectionFigure(
   const image = at(imageOpen, input, offset);
   if (!image) return structure();
   offset += image[0].length;
+  const imageStart = offset;
   let alt: string | null | undefined;
   let assetRef: string | null = null;
   let referenced = false;
@@ -104,5 +115,5 @@ export function readSectionFigure(
   const caption = read("figcaption", false);
   if (!caption.ok) return caption;
   if (!take("</figure>")) return structure();
-  return { ok: true, end: offset, assetRef };
+  return { ok: true, end: offset, assetRef, prompt: prompt.text, imageStart };
 }

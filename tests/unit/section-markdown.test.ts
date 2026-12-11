@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
 import { validateSectionHtml } from "../../apps/desktop/src/main/infra/content/section-html";
 import {
+  readMarkdownFigureBlocks,
+  writeMarkdownFigureAssets,
+} from "../../apps/desktop/src/main/infra/content/section-markdown-figure";
+import {
   convertSectionMarkdown,
   figurePlaceholderText,
   isFigurePlaceholder,
@@ -271,4 +275,90 @@ test.each([
     ok: false,
     issue: { code: "syntax", line },
   });
+});
+
+const assetA = "0f1c2d3e-4a5b-6c7d-8e9f-0a1b2c3d4e5f";
+const assetB = "1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d";
+const secondFigureLines = [
+  "图：厂区鸟瞰",
+  "生成：ai_image",
+  "尺寸：square",
+  "适应：cover",
+  "提示：厂区鸟瞰",
+];
+
+test("读取配图块的行号、块尾和已写的资源编号", () => {
+  const markdown = [
+    "见下图。",
+    "",
+    ...figureLines,
+    "",
+    ...secondFigureLines.slice(0, 4),
+    `资源：${assetA}`,
+    secondFigureLines[4],
+    "",
+    "以上。",
+  ].join("\n");
+  expect(readMarkdownFigureBlocks(markdown)).toEqual([
+    { line: 3, end: 7, assetId: null },
+    { line: 9, end: 14, assetId: assetA },
+  ]);
+});
+
+test("按出现顺序给未绑定的配图块补写资源编号，其余内容和换行符原样保留", () => {
+  const markdown = [
+    "见下图。",
+    "",
+    ...figureLines,
+    "",
+    ...secondFigureLines.slice(0, 4),
+    `资源：${assetA}`,
+    secondFigureLines[4],
+    "",
+    "以上。",
+  ].join("\r\n");
+  const written = writeMarkdownFigureAssets(markdown, [assetB]);
+  expect(written).toBe(
+    [
+      "见下图。",
+      "",
+      ...figureLines,
+      `资源：${assetB}`,
+      "",
+      ...secondFigureLines.slice(0, 4),
+      `资源：${assetA}`,
+      secondFigureLines[4],
+      "",
+      "以上。",
+    ].join("\r\n"),
+  );
+  // 已绑定的块不再写，编号数量对不上时拒绝。
+  expect(writeMarkdownFigureAssets(written, [])).toBe(written);
+  expect(() => writeMarkdownFigureAssets(markdown, [])).toThrow(
+    "配图块与资源编号数量不一致",
+  );
+  expect(() => writeMarkdownFigureAssets(markdown, [assetA, assetB])).toThrow(
+    "配图块与资源编号数量不一致",
+  );
+  // 补写后的 Markdown 仍能转换，编号进入图片标签。
+  expect(convertSectionMarkdown(written, "fig")).toMatchObject({
+    ok: true,
+    html: expect.stringContaining(
+      `<img alt="巡检路线示意" data-yb-asset-ref="${assetB}">`,
+    ),
+  });
+});
+
+test("配图块在文末且没有换行符时，新行自带换行", () => {
+  const markdown = ["见下图。", "", ...figureLines].join("\n");
+  expect(readMarkdownFigureBlocks(markdown)).toEqual([
+    { line: 3, end: 7, assetId: null },
+  ]);
+  const written = writeMarkdownFigureAssets(markdown, [assetB]);
+  expect(written).toBe(
+    ["见下图。", "", ...figureLines, `资源：${assetB}`].join("\n"),
+  );
+  expect(readMarkdownFigureBlocks(written)).toEqual([
+    { line: 3, end: 8, assetId: assetB },
+  ]);
 });

@@ -22,6 +22,7 @@ import {
   type ReplaceAssetResult,
 } from "@chengtou/contracts";
 import { readImageInfo } from "./asset-image";
+import { countAssetReferences } from "./asset-references";
 
 const MAX_ASSET_BYTES = 20 * 1024 * 1024;
 const KIND_FOLDERS: Record<AssetKind, string> = {
@@ -312,7 +313,10 @@ export function replaceProjectAsset(
 function deleteAssetRecord(
   folder: string,
   assetId: unknown,
-): { status: "deleted"; filePath: string | null } | { status: "not_found" } {
+):
+  | { status: "deleted"; filePath: string | null }
+  | { status: "referenced"; references: number }
+  | { status: "not_found" } {
   const db = new DatabaseSync(join(folder, "project.db"));
   try {
     db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
@@ -320,6 +324,12 @@ function deleteAssetRecord(
     if (!current) {
       db.exec("COMMIT");
       return { status: "not_found" };
+    }
+    // 仍在当前正文里的资源不能删：删了正文就引用悬空。
+    const references = countAssetReferences(db, current.id);
+    if (references > 0) {
+      db.exec("COMMIT");
+      return { status: "referenced", references };
     }
     db.prepare("DELETE FROM asset WHERE id=?").run(current.id);
     db.prepare("UPDATE project SET updated_at=?").run(new Date().toISOString());
@@ -335,7 +345,7 @@ export function deleteProjectAsset(
   assetId: unknown,
 ): DeleteAssetResult {
   const removed = deleteAssetRecord(folder, assetId);
-  if (removed.status === "not_found") return removed;
+  if (removed.status !== "deleted") return removed;
   // 记录提交后才删文件：提交失败时记录和文件仍然成对。
   if (removed.filePath) removeAssetFile(folder, removed.filePath);
   return { status: "deleted" };
