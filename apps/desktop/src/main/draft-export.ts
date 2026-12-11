@@ -8,6 +8,7 @@ import type {
   TechnicalDraftSnapshot,
 } from "@chengtou/contracts";
 import { readWritingOutlineFromDatabase } from "./modules/outline/writing-outline";
+import { assertUniqueBlockIds } from "./infra/content/section-html-assembly";
 import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
 import { readServicePeriodFromDatabase } from "./project-facts";
 import { readSectionDraftFromDatabase } from "./section-draft";
@@ -73,7 +74,20 @@ function preflight(db: DatabaseSync): DraftExportReview {
     factConfirmationId: period.confirmation.id,
     chapters,
   };
-  // Validate paragraph text before offering a lockable preview.
+  // Validate paragraph text and cross-section block ids before offering a lockable preview.
+  assertUniqueBlockIds(
+    chapters.flatMap((chapter) =>
+      chapter.status === "ready" && chapter.contentHtml !== undefined
+        ? [
+            {
+              id: chapter.id,
+              title: chapter.title,
+              html: chapter.contentHtml,
+            },
+          ]
+        : [],
+    ),
+  );
   technicalDraftParagraphs(snapshot);
   return {
     status: "ready",
