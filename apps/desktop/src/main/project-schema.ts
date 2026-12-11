@@ -2,7 +2,7 @@ import type { SourceBlock } from "@chengtou/contracts";
 import { headingCandidates, recordScopeCandidates } from "./bid-scopes";
 import type { DatabaseSync } from "node:sqlite";
 
-export const PROJECT_SCHEMA_VERSION = 20;
+export const PROJECT_SCHEMA_VERSION = 21;
 
 export function migrateProject(db: DatabaseSync) {
   db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
@@ -229,6 +229,23 @@ export function migrateProject(db: DatabaseSync) {
       );
       CREATE INDEX section_writing_plan_latest
         ON section_writing_plan(chapter_id,sequence DESC);
+      PRAGMA user_version=20;`);
+    }
+    if (typeof version === "number" && version >= 1 && version <= 20) {
+      db.exec(`CREATE TABLE section_offline_candidate (
+        sequence INTEGER PRIMARY KEY,
+        id TEXT NOT NULL UNIQUE,
+        chapter_id TEXT NOT NULL,
+        parent_id TEXT REFERENCES section_offline_candidate(id),
+        plan_id TEXT NOT NULL REFERENCES section_writing_plan(id),
+        outline_confirmation_id TEXT NOT NULL REFERENCES outline_confirmation(id),
+        fact_confirmation_id TEXT NOT NULL REFERENCES project_fact_confirmation(id),
+        input_key TEXT NOT NULL,
+        body_json TEXT NOT NULL,
+        saved_at TEXT NOT NULL
+      );
+      CREATE INDEX section_offline_candidate_latest
+        ON section_offline_candidate(chapter_id,sequence DESC);
       PRAGMA user_version=${PROJECT_SCHEMA_VERSION};`);
     } else if (version !== PROJECT_SCHEMA_VERSION) {
       throw new Error("项目数据库版本不受支持");

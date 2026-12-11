@@ -12,6 +12,10 @@ import {
   projectScopes,
 } from "../../apps/desktop/src/main/bid-scopes";
 import { runDelivery } from "../../apps/desktop/src/main/delivery";
+import {
+  generateAndSaveOfflineSectionCandidate,
+  readOfflineSectionCandidate,
+} from "../../apps/desktop/src/main/modules/writing/section-offline-candidate";
 import { previewOfflineSectionDraft } from "../../apps/desktop/src/main/modules/writing/section-offline-preview";
 import { readSectionGenerationInput } from "../../apps/desktop/src/main/modules/writing/section-generation-input";
 import { readSectionWritingContext } from "../../apps/desktop/src/main/modules/writing/section-context";
@@ -217,7 +221,9 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     expect(read(a.id)).toEqual(first);
     const old = new DatabaseSync(join(folder, "project.db"));
     try {
-      old.exec("DROP TABLE section_writing_plan; PRAGMA user_version=19");
+      old.exec(
+        "DROP TABLE section_offline_candidate; DROP TABLE section_writing_plan; PRAGMA user_version=19",
+      );
     } finally {
       old.close();
     }
@@ -392,6 +398,78 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
         },
       ),
     ).resolves.toEqual({ status: "input_changed" });
+    const v20 = new DatabaseSync(join(folder, "project.db"));
+    try {
+      v20.exec("DROP TABLE section_offline_candidate; PRAGMA user_version=20");
+    } finally {
+      v20.close();
+    }
+    expect(new ProjectStore(root).open(id)).toBeTruthy();
+    expect(readPlan().saved).toEqual(savedSecond);
+    const saveCandidate = (
+      expectedCandidateId: string | null,
+      provider: Parameters<typeof generateAndSaveOfflineSectionCandidate>[3],
+    ) =>
+      generateAndSaveOfflineSectionCandidate(
+        folder,
+        a.id,
+        { inputKey: inputSecond.inputKey, expectedCandidateId },
+        provider,
+      );
+    expect(readOfflineSectionCandidate(folder, a.id)).toMatchObject({
+      candidate: null,
+      isLatest: false,
+      needsReview: false,
+    });
+    await expect(
+      saveCandidate(null, async () => ({
+        ...markdown,
+        citationIds: ["source-9"],
+      })),
+    ).resolves.toMatchObject({ status: "invalid_output" });
+    expect(readOfflineSectionCandidate(folder, a.id).candidate).toBeNull();
+    const firstCandidate = await saveCandidate(null, async () => markdown);
+    expect(firstCandidate).toMatchObject({
+      status: "saved",
+      candidate: {
+        origin: "offline_simulation",
+        parentId: null,
+        inputKey: inputSecond.inputKey,
+        planVersion: savedSecond.id,
+      },
+    });
+    if (firstCandidate.status !== "saved") throw Error("合成候选应保存");
+    const firstId = firstCandidate.candidate.id;
+    await expect(saveCandidate(firstId, async () => markdown)).resolves.toEqual(
+      firstCandidate,
+    );
+    const [candidateA, candidateB] = await Promise.all([
+      saveCandidate(firstId, async () => ({ ...markdown, body: "候选第二版" })),
+      saveCandidate(firstId, async () => ({
+        ...markdown,
+        body: "另一窗口候选",
+      })),
+    ]);
+    const winner = candidateA.status === "saved" ? candidateA : candidateB;
+    if (winner.status !== "saved") throw Error("只应有一个窗口保存成功");
+    expect(candidateA === winner ? candidateB : candidateA).toEqual({
+      status: "candidate_changed",
+    });
+    expect(winner.candidate.parentId).toBe(firstId);
+    expect(new ProjectStore(root).open(id)).toBeTruthy();
+    expect(readOfflineSectionCandidate(folder, a.id)).toMatchObject({
+      candidate: winner.candidate,
+      isLatest: true,
+      needsReview: false,
+    });
+    expect(readOfflineSectionCandidate(folder, a.id, firstId)).toMatchObject({
+      candidate: firstCandidate.candidate,
+      isLatest: false,
+      needsReview: false,
+    });
+    expect(
+      readOfflineSectionCandidate(folder, b.id, firstId).candidate,
+    ).toBeNull();
     expect(JSON.stringify(inputSecond)).not.toMatch(
       /修复评分|此项不应用于正文|样本仅验证适用项/,
     );
@@ -413,7 +491,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     expect(readSectionDraft(folder, a.id)).toEqual(beforePlanBody);
 
     await expect(
-      offline(async () => {
+      saveCandidate(winner.candidate.id, async () => {
         await Promise.resolve();
         saveOutlineScoreMapping(folder, {
           basisKey,
@@ -424,6 +502,16 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       }),
     ).resolves.toEqual({ status: "input_changed" });
     expect(read(a.id)).toEqual({ status: "outline_stale" });
+    expect(readOfflineSectionCandidate(folder, a.id)).toMatchObject({
+      candidate: winner.candidate,
+      isLatest: true,
+      needsReview: true,
+    });
+    expect(readOfflineSectionCandidate(folder, a.id, firstId)).toMatchObject({
+      candidate: firstCandidate.candidate,
+      isLatest: false,
+      needsReview: true,
+    });
     expect(readInput()).toEqual({ status: "outline_stale" });
     expect(readPlan()).toEqual({
       review: { status: "outline_stale" },
@@ -479,7 +567,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     });
     try {
       expect(history.prepare("PRAGMA user_version").get()).toMatchObject({
-        user_version: 20,
+        user_version: 21,
       });
       const versions = history
         .prepare(
