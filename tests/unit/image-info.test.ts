@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { readImageInfo } from "../../apps/desktop/src/main/modules/writing/asset-image";
+import { readImageInfo } from "../../apps/desktop/src/main/infra/files/image-info";
 
 /** 只造出识别所需的头部字节，图像数据本身不参与识别。 */
 function png(width: number, height: number) {

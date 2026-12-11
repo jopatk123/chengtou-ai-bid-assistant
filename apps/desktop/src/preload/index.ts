@@ -233,6 +233,11 @@ const settings: SettingsBridge = {
     ipcRenderer.invoke("settings.saveTextModel", request),
   testTextModel: (revision) =>
     ipcRenderer.invoke("settings.testTextModel", revision),
+  readImageModel: () => ipcRenderer.invoke("settings.readImageModel"),
+  saveImageModel: (request) =>
+    ipcRenderer.invoke("settings.saveImageModel", request),
+  testImageModel: (revision) =>
+    ipcRenderer.invoke("settings.testImageModel", revision),
 };
 contextBridge.exposeInMainWorld("settings", settings);
 

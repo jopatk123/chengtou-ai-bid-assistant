@@ -29,6 +29,7 @@ import {
   readSectionLengthMaterialReview,
 } from "./modules/writing/section-length-material";
 import { TextModelSettingsStore } from "./infra/config/text-model-settings";
+import { ImageModelSettingsStore } from "./infra/config/image-model-settings";
 import {
   getLibraryProfile,
   saveLibraryProfile,
@@ -82,6 +83,7 @@ import type {
   RunConsistencyModelRequest,
   RunSourceConflictModelRequest,
   SaveFactSheetRequest,
+  SaveImageModelSettings,
   SaveTextModelSettings,
   SourceRole,
   VerifyFactItemsRequest,
@@ -252,6 +254,17 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle("settings.testTextModel", (_, revision: string) =>
     textModelSettings.test(revision),
+  );
+  const imageModelSettings = new ImageModelSettingsStore(
+    join(userData, "config"),
+  );
+  ipcMain.handle("settings.readImageModel", () => imageModelSettings.read());
+  ipcMain.handle(
+    "settings.saveImageModel",
+    (_, request: SaveImageModelSettings) => imageModelSettings.save(request),
+  );
+  ipcMain.handle("settings.testImageModel", (_, revision: string) =>
+    imageModelSettings.test(revision),
   );
   const libraryFile = join(userData, "library", "library.db");
   ipcMain.handle("library.getProfile", () => getLibraryProfile(libraryFile));

@@ -13,6 +13,7 @@ import { DatabaseSync } from "node:sqlite";
 import {
   ASSET_KINDS,
   isAssetId,
+  MAX_ASSET_BYTES,
   type AssetKind,
   type AssetListFilter,
   type AssetStatus,
@@ -21,11 +22,10 @@ import {
   type ProjectAsset,
   type ReplaceAssetResult,
 } from "@chengtou/contracts";
-import { readImageInfo } from "./asset-image";
+import { readImageInfo } from "../../infra/files/image-info";
 import { countAssetReferences } from "./asset-references";
 import { snapshotLocksAssetFile } from "./asset-snapshot-lock";
 
-const MAX_ASSET_BYTES = 20 * 1024 * 1024;
 const KIND_FOLDERS: Record<AssetKind, string> = {
   ai_image: "ai",
   mermaid: "mermaid",

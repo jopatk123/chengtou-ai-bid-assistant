@@ -18,6 +18,14 @@ export const FIGURE_SIZES = ["square", "wide", "tall", "panorama"] as const;
 
 export type FigureSize = (typeof FIGURE_SIZES)[number];
 
+/** AI 图片按版式比例请求图像模型时的像素尺寸（FR-WRT-13）。 */
+export const FIGURE_IMAGE_PIXELS = {
+  square: "1024x1024",
+  wide: "1920x1080",
+  tall: "1080x1920",
+  panorama: "2560x1080",
+} as const satisfies Record<FigureSize, string>;
+
 /** 图片在版式框内的适应方式，即 `data-yb-fit`。 */
 export const FIGURE_FITS = ["contain", "cover"] as const;
 

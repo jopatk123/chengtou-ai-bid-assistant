@@ -138,15 +138,16 @@ test("保存文本模型并从正式桌面入口测试连接，重开后密钥�
     app = await launch();
     const page = await app.firstWindow();
     await page.getByRole("button", { name: "设置" }).click();
+    const textModel = page.getByRole("region", { name: "文本模型" });
     const baseUrl = `http://127.0.0.1:${address.port}/v1`;
-    await page.getByLabel("Base URL").fill(baseUrl);
-    await page.getByLabel("模型名").fill("test-model");
-    await page.getByLabel("API Key").fill("e2e-key");
-    await page.getByRole("button", { name: "保存配置" }).click();
-    await expect(page.getByLabel("API Key")).toHaveValue("");
-    await page.getByRole("button", { name: "测试连接" }).click();
+    await textModel.getByLabel("Base URL").fill(baseUrl);
+    await textModel.getByLabel("模型名").fill("test-model");
+    await textModel.getByLabel("API Key").fill("e2e-key");
+    await textModel.getByRole("button", { name: "保存配置" }).click();
+    await expect(textModel.getByLabel("API Key")).toHaveValue("");
+    await textModel.getByRole("button", { name: "测试连接" }).click();
     await expect(
-      page.getByRole("status").filter({ hasText: "连接正常" }),
+      textModel.getByRole("status").filter({ hasText: "连接正常" }),
     ).toBeVisible();
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({
@@ -162,8 +163,11 @@ test("保存文本模型并从正式桌面入口测试连接，重开后密钥�
     app = await launch();
     const reopened = await app.firstWindow();
     await reopened.getByRole("button", { name: "设置" }).click();
-    await expect(reopened.getByLabel("Base URL")).toHaveValue(baseUrl);
-    await expect(reopened.getByLabel("API Key")).toHaveValue("");
+    const reopenedTextModel = reopened.getByRole("region", {
+      name: "文本模型",
+    });
+    await expect(reopenedTextModel.getByLabel("Base URL")).toHaveValue(baseUrl);
+    await expect(reopenedTextModel.getByLabel("API Key")).toHaveValue("");
     const settings = await reopened.evaluate(() =>
       window.settings.readTextModel(),
     );
@@ -172,6 +176,110 @@ test("保存文本模型并从正式桌面入口测试连接，重开后密钥�
       model: { model: "test-model" },
     });
     expect(JSON.stringify(settings)).not.toContain("e2e-key");
+  } finally {
+    await app?.close();
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+test("保存图像模型并从正式桌面入口测试生图，重开后密钥仍隐藏", async () => {
+  const requests: { path?: string; auth?: string; body: string }[] = [];
+  const server = createServer(async (request, response) => {
+    const parts: Buffer[] = [];
+    for await (const part of request) parts.push(Buffer.from(part));
+    if (request.url === "/image.png") {
+      // 只含识别所需签名和 IHDR 的 PNG。
+      const image = Buffer.alloc(24);
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(image);
+      image.write("IHDR", 12, "ascii");
+      image.writeUInt32BE(1080, 16);
+      image.writeUInt32BE(1920, 20);
+      response.writeHead(200, { "content-type": "image/png" });
+      response.end(image);
+      return;
+    }
+    requests.push({
+      path: request.url,
+      auth: request.headers.authorization,
+      body: Buffer.concat(parts).toString("utf8"),
+    });
+    const address = server.address();
+    if (!address || typeof address === "string")
+      throw new Error("图像模型测试服务未启动");
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(
+      JSON.stringify({
+        data: [{ url: `http://127.0.0.1:${address.port}/image.png` }],
+      }),
+    );
+  });
+  server.listen({ host: "127.0.0.1", port: 0 });
+  await once(server, "listening");
+
+  let app: ElectronApplication | undefined;
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string")
+      throw new Error("图像模型测试服务未启动");
+    app = await launch();
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "设置" }).click();
+    const imageModel = page.getByRole("region", { name: "图像模型" });
+    const baseUrl = `http://127.0.0.1:${address.port}/v1`;
+    await expect(
+      imageModel.getByRole("button", { name: "测试生图" }),
+    ).toBeDisabled();
+    await imageModel.getByLabel("Base URL").fill(baseUrl);
+    await imageModel.getByLabel("模型名").fill("test-image-model");
+    await imageModel.getByLabel("API Key").fill("e2e-image-key");
+    await imageModel.getByLabel("默认比例").selectOption("tall");
+    await imageModel.getByLabel("并发").selectOption("3");
+    await imageModel.getByRole("button", { name: "保存配置" }).click();
+    await expect(imageModel.getByLabel("API Key")).toHaveValue("");
+    await imageModel.getByRole("button", { name: "测试生图" }).click();
+    await expect(
+      imageModel
+        .getByRole("status")
+        .filter({ hasText: "生成 1080×1920 的 PNG（24 字节）" }),
+    ).toBeVisible();
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      path: "/v1/images/generations",
+      auth: "Bearer e2e-image-key",
+    });
+    expect(JSON.parse(requests[0].body)).toMatchObject({
+      model: "test-image-model",
+      size: "1080x1920",
+      n: 1,
+      response_format: "url",
+      watermark: false,
+    });
+
+    await app.close();
+    app = await launch();
+    const reopened = await app.firstWindow();
+    await reopened.getByRole("button", { name: "设置" }).click();
+    const reopenedImageModel = reopened.getByRole("region", {
+      name: "图像模型",
+    });
+    await expect(reopenedImageModel.getByLabel("Base URL")).toHaveValue(
+      baseUrl,
+    );
+    await expect(reopenedImageModel.getByLabel("默认比例")).toHaveValue("tall");
+    await expect(reopenedImageModel.getByLabel("API Key")).toHaveValue("");
+    const settings = await reopened.evaluate(() =>
+      window.settings.readImageModel(),
+    );
+    expect(settings).toMatchObject({
+      status: "ready",
+      model: {
+        model: "test-image-model",
+        defaultSize: "tall",
+        concurrency: 3,
+      },
+    });
+    expect(JSON.stringify(settings)).not.toContain("e2e-image-key");
   } finally {
     await app?.close();
     server.closeAllConnections();

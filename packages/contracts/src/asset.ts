@@ -23,6 +23,9 @@ export function isAssetId(value: unknown): value is string {
 /** 按文件头识别的图片格式；识别不出时为 `null`，原字节仍保留。 */
 export const IMAGE_FORMATS = ["png", "jpeg", "gif", "bmp", "webp"] as const;
 
+/** 单个资源文件的大小上限；图像模型取回的原图同样受它约束。 */
+export const MAX_ASSET_BYTES = 20 * 1024 * 1024;
+
 export type ImageFormat = (typeof IMAGE_FORMATS)[number];
 
 /** 待生成、已有文件、生成失败。 */

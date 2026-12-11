@@ -8,7 +8,7 @@ import {
   sectionWordXml,
   type SectionImage,
 } from "./infra/content/section-word-ml";
-import { readImageInfo } from "./modules/writing/asset-image";
+import { readImageInfo } from "./infra/files/image-info";
 
 const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const relationNs =
