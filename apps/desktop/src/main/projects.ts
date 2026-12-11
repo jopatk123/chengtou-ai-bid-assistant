@@ -7,14 +7,17 @@ import { cleanUnpublishedSources, listSources } from "./project-sources";
 import { resumeSampleTasks } from "./project-tasks";
 import { randomUUID } from "node:crypto";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   readdirSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { stepsForMode, type ProjectSummary } from "@chengtou/contracts";
 
@@ -34,17 +37,113 @@ const folders = [
   "openxml-jobs",
 ];
 
-export class ProjectStore {
-  constructor(private readonly root: string) {}
+/** 默认目录之外的项目：编号与文件夹的对应关系记在本机，供列表和打开时查找。 */
+type RegisteredProject = { id: string; folder: string };
 
-  create(input: string): ProjectSummary {
+function readRegistry(file: string): RegisteredProject[] {
+  if (!existsSync(file)) return [];
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as unknown[]).flatMap((entry) => {
+      if (typeof entry !== "object" || entry === null) return [];
+      const { id, folder } = entry as Record<string, unknown>;
+      return typeof id === "string" &&
+        typeof folder === "string" &&
+        projectId.test(id)
+        ? [{ id, folder }]
+        : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
+function writeRegistry(file: string, projects: RegisteredProject[]) {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file + ".tmp", JSON.stringify(projects, null, 2));
+  renameSync(file + ".tmp", file);
+}
+
+const NOT_PROJECT_FOLDER = "所选文件夹不是项目目录";
+
+/** 读出文件夹里项目的编号；不是本程序的项目目录时统一报错。 */
+function readProjectId(folder: string): string {
+  const file = join(folder, "project.db");
+  if (!existsSync(file)) throw new Error(NOT_PROJECT_FOLDER);
+  let db: DatabaseSync | undefined;
+  try {
+    db = new DatabaseSync(file, { readOnly: true });
+    db.exec("BEGIN");
+    const row = db.prepare("SELECT id FROM project LIMIT 1").get();
+    const id = row ? String(row.id) : "";
+    if (!projectId.test(id)) throw new Error(NOT_PROJECT_FOLDER);
+    return id;
+  } catch {
+    throw new Error(NOT_PROJECT_FOLDER);
+  } finally {
+    db?.close();
+  }
+}
+
+export class ProjectStore {
+  constructor(
+    private readonly root: string,
+    private readonly registryFile?: string,
+  ) {}
+
+  /** 默认目录里的项目，加上用户自选位置或从文件夹打开的项目。 */
+  private known(): RegisteredProject[] {
+    const found = new Map<string, string>();
+    if (existsSync(this.root))
+      for (const entry of readdirSync(this.root, { withFileTypes: true }))
+        if (entry.isDirectory() && projectId.test(entry.name))
+          found.set(entry.name, join(this.root, entry.name));
+    if (this.registryFile)
+      for (const { id, folder } of readRegistry(this.registryFile))
+        if (!found.has(id)) found.set(id, folder);
+    return [...found].map(([id, folder]) => ({ id, folder }));
+  }
+
+  private registry(): string {
+    if (!this.registryFile) throw new Error("当前不支持自定义保存位置");
+    return this.registryFile;
+  }
+
+  private register(id: string, folder: string) {
+    const file = this.registry();
+    const entries = readRegistry(file);
+    writeRegistry(
+      file,
+      entries.some((entry) => entry.id === id)
+        ? entries.map((entry) => (entry.id === id ? { id, folder } : entry))
+        : [...entries, { id, folder }],
+    );
+  }
+
+  /** 从用户选定的文件夹打开已有项目，并记住它的位置。 */
+  openFromFolder(folder: string): ProjectSummary {
+    this.registry();
+    const id = readProjectId(folder);
+    const summary = this.read(folder, id);
+    this.register(id, folder);
+    return summary;
+  }
+
+  create(input: string, location?: string): ProjectSummary {
     if (typeof input !== "string" || !input.trim())
       throw new Error("请填写项目名称");
+    if (location !== undefined) {
+      this.registry();
+      if (!existsSync(location) || !statSync(location).isDirectory())
+        throw new Error("保存位置不存在或不是文件夹");
+    }
     const name = input.trim();
     const id = randomUUID();
     const now = new Date().toISOString();
-    mkdirSync(this.root, { recursive: true });
-    const staging = mkdtempSync(join(this.root, ".creating-"));
+    const parent = location ?? this.root;
+    mkdirSync(parent, { recursive: true });
+    const staging = mkdtempSync(join(parent, ".creating-"));
     try {
       for (const folder of folders)
         mkdirSync(join(staging, folder), { recursive: true });
@@ -74,7 +173,9 @@ export class ProjectStore {
         JSON.stringify({ id, name, mode: "technical" }, null, 2),
       );
       const summary = this.read(staging, id);
-      renameSync(staging, join(this.root, id));
+      const folder = join(parent, id);
+      renameSync(staging, folder);
+      if (location !== undefined) this.register(id, folder);
       return summary;
     } finally {
       rmSync(staging, { recursive: true, force: true });
@@ -140,7 +241,7 @@ export class ProjectStore {
 
   open(id: string): ProjectSummary | null {
     if (typeof id !== "string" || !projectId.test(id)) return null;
-    const folder = join(this.root, id);
+    const folder = this.projectFolder(id);
     const project = this.read(folder, id);
     const db = new DatabaseSync(join(folder, "project.db"));
     try {
@@ -160,7 +261,13 @@ export class ProjectStore {
   projectFolder(id: string) {
     if (typeof id !== "string" || !projectId.test(id))
       throw new Error("项目编号无效");
-    return join(this.root, id);
+    const folder = join(this.root, id);
+    if (existsSync(folder)) return folder;
+    const registered = this.registryFile
+      ? readRegistry(this.registryFile).find((entry) => entry.id === id)
+      : undefined;
+    if (!registered) throw new Error("项目目录不存在");
+    return registered.folder;
   }
 
   sources(id: string) {
@@ -176,16 +283,14 @@ export class ProjectStore {
 
   listProjectIds(): string[] {
     mkdirSync(this.root, { recursive: true });
-    return readdirSync(this.root, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && projectId.test(entry.name))
-      .map((entry) => entry.name);
+    return this.known().map(({ id }) => id);
   }
 
   list(): ProjectSummary[] {
     const projects: ProjectSummary[] = [];
-    for (const id of this.listProjectIds()) {
+    for (const { id, folder } of this.known()) {
       try {
-        projects.push(this.read(join(this.root, id), id));
+        projects.push(this.read(folder, id));
       } catch (error) {
         console.warn("无法读取项目", id, error);
       }

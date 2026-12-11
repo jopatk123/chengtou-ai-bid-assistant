@@ -5,8 +5,10 @@ import { EmptyState } from "../../components/EmptyState";
 import { SearchInput } from "../../components/Input";
 import { Logo } from "../../components/Logo";
 import { Segmented } from "../../components/Tabs";
-import { useProjects } from "../../queries/projects";
+import { isDemoMode } from "../../queries/dataSource";
+import { queryClient, useProjects } from "../../queries/projects";
 import type { ProjectSummary } from "../../queries/viewModels";
+import { useNavigation } from "../../stores/navigation";
 import { NOT_AVAILABLE } from "../shared/labels";
 import { PageHeader } from "../shared/PageHeader";
 import { NewProjectDialog } from "./NewProjectDialog";
@@ -35,6 +37,9 @@ export function ProjectListPage() {
   const [filter, setFilter] = useState<Filter>("active");
   const [keyword, setKeyword] = useState("");
   const [creating, setCreating] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [message, setMessage] = useState("");
+  const navigate = useNavigation((state) => state.navigate);
 
   const visible = useMemo(
     () =>
@@ -42,6 +47,25 @@ export function ProjectListPage() {
     [projects, filter, keyword],
   );
   const activeCount = projects.filter((project) => !project.archived).length;
+
+  async function openFolder() {
+    setOpening(true);
+    setMessage("");
+    try {
+      const project = await window.projects.openProjectFolder();
+      if (!project) return;
+      await queryClient.invalidateQueries({ queryKey: ["projects"] });
+      navigate({
+        name: "workbench",
+        projectId: project.id,
+        step: project.lastStep,
+      });
+    } catch {
+      setMessage("无法打开所选文件夹，请确认其中有本程序创建的项目。");
+    } finally {
+      setOpening(false);
+    }
+  }
 
   const newProject = (
     <Button variant="primary" icon={Plus} onClick={() => setCreating(true)}>
@@ -66,13 +90,23 @@ export function ProjectListPage() {
         }
         actions={
           <>
-            <Button icon={FolderOpen} unavailable={NOT_AVAILABLE}>
+            <Button
+              icon={FolderOpen}
+              disabled={opening}
+              unavailable={isDemoMode ? NOT_AVAILABLE : undefined}
+              onClick={() => void openFolder()}
+            >
               打开项目文件夹
             </Button>
             {newProject}
           </>
         }
       />
+      {message && (
+        <p role="alert" className="px-6 pt-3 text-sm text-failed-fg">
+          {message}
+        </p>
+      )}
 
       {isError ? (
         <EmptyState

@@ -135,7 +135,10 @@ const projects: ProjectBridge = {
   importDocx: (id) => ipcRenderer.invoke("source.importDocx", id),
   list: () => ipcRenderer.invoke("project.list"),
   open: (id) => ipcRenderer.invoke("project.open", id),
-  create: (name) => ipcRenderer.invoke("project.create", name),
+  create: (name, location) =>
+    ipcRenderer.invoke("project.create", name, location),
+  chooseProjectLocation: () => ipcRenderer.invoke("project.chooseLocation"),
+  openProjectFolder: () => ipcRenderer.invoke("project.openFolder"),
 };
 contextBridge.exposeInMainWorld("projects", projects);
 

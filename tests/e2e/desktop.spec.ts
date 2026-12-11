@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { mkdirSync, readFileSync, renameSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
 import mammoth from "mammoth";
 import {
@@ -10,7 +11,7 @@ import {
   type Page,
 } from "@playwright/test";
 import type {} from "../../apps/desktop/src/renderer/projects";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 
 async function launch(): Promise<ElectronApplication> {
   return electron.launch({
@@ -1554,5 +1555,78 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(candidates).toHaveCount(0);
   } finally {
     await draftApp.close();
+  }
+});
+
+test("自选保存位置新建项目，搬走后仍能从文件夹打开", async () => {
+  const name = "自选位置测试";
+  const location = test.info().outputPath("custom-location");
+  const registryFile = join(
+    test.info().outputPath("profile"),
+    "config",
+    "project-folders.json",
+  );
+  mkdirSync(location, { recursive: true });
+  const readRegistry = () =>
+    JSON.parse(readFileSync(registryFile, "utf8")) as {
+      id: string;
+      folder: string;
+    }[];
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [folder],
+      });
+    }, location);
+
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "新建投标项目" });
+    await dialog.getByRole("textbox", { name: "项目名称" }).fill(name);
+    await expect(dialog.getByLabel("保存位置")).toHaveValue(
+      "应用数据目录 / projects",
+    );
+    await dialog.getByRole("button", { name: "选择…" }).click();
+    await expect(dialog.getByLabel("保存位置")).toHaveValue(location);
+    await dialog.getByRole("button", { name: "创建项目" }).click();
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+
+    const [registered] = readRegistry();
+    expect(registered.folder).toBe(join(location, registered.id));
+
+    const moved = join(location, "搬走后的项目");
+    renameSync(registered.folder, moved);
+    await app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [folder],
+      });
+    }, moved);
+
+    await openProjectList(page);
+    await page.getByRole("button", { name: "打开项目文件夹" }).click();
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+    expect(readRegistry()[0].folder).toBe(moved);
+
+    await openProjectList(page);
+    await app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [folder],
+      });
+    }, location);
+    await page.getByRole("button", { name: "打开项目文件夹" }).click();
+    await expect(
+      page.getByText("无法打开所选文件夹，请确认其中有本程序创建的项目。"),
+    ).toBeVisible();
+    expect(readRegistry()[0].folder).toBe(moved);
+  } finally {
+    await app.close();
   }
 });

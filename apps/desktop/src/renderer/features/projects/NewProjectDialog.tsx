@@ -34,14 +34,27 @@ export function NewProjectDialog({
 }: NewProjectDialogProps) {
   const [mode, setMode] = useState<WorkMode>("technical");
   const [name, setName] = useState("");
+  const [location, setLocation] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const navigate = useNavigation((state) => state.navigate);
+  async function chooseLocation() {
+    setError("");
+    try {
+      const chosen = await window.projects.chooseProjectLocation();
+      if (chosen) setLocation(chosen);
+    } catch {
+      setError("无法选择保存位置，请重试。");
+    }
+  }
   async function create() {
     setSaving(true);
     setError("");
     try {
-      const project = await window.projects.create(name.trim());
+      const project = await window.projects.create(
+        name.trim(),
+        location || undefined,
+      );
       void queryClient.invalidateQueries({ queryKey: ["projects"] });
       onOpenChange(false);
       navigate({
@@ -146,10 +159,26 @@ export function NewProjectDialog({
           <div className="flex gap-2">
             <Input
               readOnly
-              value="应用数据目录 / projects"
+              aria-label="保存位置"
+              value={location || "应用数据目录 / projects"}
               className="text-fg-muted"
             />
-            <Button unavailable="选择文件夹尚未开放">选择…</Button>
+            <Button
+              disabled={saving}
+              unavailable={isDemoMode ? "演示模式仅供预览" : undefined}
+              onClick={chooseLocation}
+            >
+              选择…
+            </Button>
+            {location && (
+              <Button
+                variant="ghost"
+                disabled={saving}
+                onClick={() => setLocation("")}
+              >
+                恢复默认
+              </Button>
+            )}
           </div>
         </Field>
       </div>

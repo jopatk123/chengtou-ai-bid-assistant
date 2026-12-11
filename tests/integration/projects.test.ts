@@ -1,14 +1,29 @@
-import { mkdtempSync, readdirSync, writeFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  renameSync,
+  writeFileSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 
 let root: string;
+let elsewhere: string;
+let registry: string;
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "bid-projects-"));
+  elsewhere = mkdtempSync(join(tmpdir(), "bid-elsewhere-"));
+  registry = join(root, "config", "project-folders.json");
 });
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+  rmSync(elsewhere, { recursive: true, force: true });
+});
 
 test("同名项目独立保存，重新读取以数据库为准", () => {
   const store = new ProjectStore(root);
@@ -27,4 +42,63 @@ test("空白名称不产生目录，打开入口拒绝路径", () => {
   expect(() => store.create("  ")).toThrow("项目名称");
   expect(readdirSync(root)).toEqual([]);
   expect(store.open("../")).toBeNull();
+});
+test("自选保存位置的项目记在注册表里，重启后仍能列出和打开", () => {
+  const store = new ProjectStore(root, registry);
+  const project = store.create("外置项目", elsewhere);
+  expect(existsSync(join(elsewhere, project.id, "project.db"))).toBe(true);
+  expect(readdirSync(root)).toEqual(["config"]);
+  expect(store.projectFolder(project.id)).toBe(join(elsewhere, project.id));
+
+  const reopened = new ProjectStore(root, registry);
+  expect(reopened.list().map((item) => item.id)).toEqual([project.id]);
+  expect(reopened.open(project.id)).toEqual(project);
+});
+test("没有注册表时拒绝自选保存位置", () => {
+  const store = new ProjectStore(root);
+  expect(() => store.create("外置项目", elsewhere)).toThrow(
+    "当前不支持自定义保存位置",
+  );
+  expect(readdirSync(elsewhere)).toEqual([]);
+});
+test("保存位置不存在或不是文件夹时报错且不留残留", () => {
+  const store = new ProjectStore(root, registry);
+  expect(() => store.create("外置项目", join(elsewhere, "缺失"))).toThrow(
+    "保存位置不存在或不是文件夹",
+  );
+  writeFileSync(join(elsewhere, "文件.txt"), "");
+  expect(() => store.create("外置项目", join(elsewhere, "文件.txt"))).toThrow(
+    "保存位置不存在或不是文件夹",
+  );
+  expect(readdirSync(elsewhere)).toEqual(["文件.txt"]);
+});
+test("从文件夹打开搬走的项目并记住新位置", () => {
+  const store = new ProjectStore(root, registry);
+  const created = store.create("搬走项目");
+  const moved = join(elsewhere, "renamed");
+  renameSync(join(root, created.id), moved);
+  expect(() => store.projectFolder(created.id)).toThrow("项目目录不存在");
+
+  const opened = store.openFromFolder(moved);
+  expect(opened).toEqual(created);
+  expect(store.projectFolder(created.id)).toBe(moved);
+  expect(new ProjectStore(root, registry).list()).toEqual([created]);
+});
+test("所选文件夹不是项目目录时拒绝打开", () => {
+  const store = new ProjectStore(root, registry);
+  expect(() => store.openFromFolder(elsewhere)).toThrow(
+    "所选文件夹不是项目目录",
+  );
+  mkdirSync(join(elsewhere, "project.db"));
+  expect(() => store.openFromFolder(elsewhere)).toThrow(
+    "所选文件夹不是项目目录",
+  );
+  expect(existsSync(registry)).toBe(false);
+});
+test("注册表损坏时仍能列出默认目录里的项目", () => {
+  const store = new ProjectStore(root, registry);
+  const project = store.create("默认项目");
+  mkdirSync(join(root, "config"), { recursive: true });
+  writeFileSync(registry, "{ 不是数组");
+  expect(store.list().map((item) => item.id)).toEqual([project.id]);
 });

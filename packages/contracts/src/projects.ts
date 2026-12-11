@@ -319,5 +319,10 @@ export interface ProjectBridge {
   importDocx(id: string): Promise<ImportResult>;
   list(): Promise<ProjectSummary[]>;
   open(id: string): Promise<ProjectSummary | null>;
-  create(name: string): Promise<ProjectSummary>;
+  /** 自选保存位置时传入文件夹路径；省略时使用默认项目目录。 */
+  create(name: string, location?: string): Promise<ProjectSummary>;
+  /** 由主进程弹出文件夹选择框，返回用户选定的保存位置；取消时为空。 */
+  chooseProjectLocation(): Promise<string | null>;
+  /** 由主进程弹出文件夹选择框并打开其中的项目；取消时为空。 */
+  openProjectFolder(): Promise<ProjectSummary | null>;
 }

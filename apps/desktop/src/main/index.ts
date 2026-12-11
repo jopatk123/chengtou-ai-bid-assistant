@@ -151,7 +151,10 @@ async function openWindow() {
 
 app.whenReady().then(async () => {
   const userData = app.getPath("userData");
-  const projects = new ProjectStore(join(userData, "projects"));
+  const projects = new ProjectStore(
+    join(userData, "projects"),
+    join(userData, "config", "project-folders.json"),
+  );
   const textModelSettings = new TextModelSettingsStore(
     join(userData, "config"),
   );
@@ -444,7 +447,28 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle("project.list", () => projects.list());
   ipcMain.handle("project.open", (_, id: string) => projects.open(id));
-  ipcMain.handle("project.create", (_, name: string) => projects.create(name));
+  ipcMain.handle("project.create", (_, name: string, location?: string) =>
+    projects.create(name, location),
+  );
+  ipcMain.handle("project.chooseLocation", async (event) => {
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    if (!owner) throw new Error("项目窗口已关闭");
+    const { canceled, filePaths } = await dialog.showOpenDialog(owner, {
+      title: "选择项目保存位置",
+      properties: ["openDirectory", "createDirectory"],
+    });
+    return canceled || !filePaths.length ? null : filePaths[0];
+  });
+  ipcMain.handle("project.openFolder", async (event) => {
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    if (!owner) throw new Error("项目窗口已关闭");
+    const { canceled, filePaths } = await dialog.showOpenDialog(owner, {
+      title: "打开项目文件夹",
+      properties: ["openDirectory"],
+    });
+    if (canceled || !filePaths.length) return null;
+    return projects.openFromFolder(filePaths[0]);
+  });
   ipcMain.handle("scope.previewRange", (_, id: string) =>
     previewRange(projects.projectFolder(id)),
   );
