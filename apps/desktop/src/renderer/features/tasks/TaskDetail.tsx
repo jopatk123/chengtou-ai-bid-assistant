@@ -45,6 +45,7 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
       name: "workbench",
       projectId: task.projectId,
       step: model ? "writing" : undefined,
+      chapterId: model?.chapterId,
     });
   return (
     <aside className="flex w-96 shrink-0 flex-col overflow-hidden rounded-lg border border-line bg-surface">

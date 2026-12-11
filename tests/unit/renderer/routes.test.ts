@@ -25,6 +25,21 @@ describe("渲染层路由", () => {
     });
   });
 
+  it("任务链接保留写作小节编号，支持从地址重开", () => {
+    const route = {
+      name: "workbench",
+      projectId: "p-1",
+      step: "writing",
+      chapterId: "章/2",
+    } as const;
+    expect(parseRoute(formatRoute(route))).toEqual(route);
+    expect(parseRoute("#/workbench/p-1/writing")).toEqual({
+      name: "workbench",
+      projectId: "p-1",
+      step: "writing",
+    });
+  });
+
   it("格式化与解析互逆，项目 ID 会编码", () => {
     const route = {
       name: "workbench",

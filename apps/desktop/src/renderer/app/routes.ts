@@ -2,7 +2,7 @@ import { STEP_KEYS, type StepKey } from "@chengtou/contracts";
 
 export type Route =
   | { name: "projects" }
-  | { name: "workbench"; projectId: string; step?: StepKey }
+  | { name: "workbench"; projectId: string; step?: StepKey; chapterId?: string }
   | { name: "library" }
   | { name: "tasks" }
   | { name: "settings" }
@@ -21,10 +21,17 @@ function isStepKey(value: string | undefined): value is StepKey {
 }
 
 export function parseRoute(hash: string): Route {
-  const [head, id, step] = hash.replace(/^#\/?/, "").split("/");
+  const [head, id, step, chapter] = hash.replace(/^#\/?/, "").split("/");
   if (head === "workbench" && id) {
     try {
       const projectId = decodeURIComponent(id);
+      if (step === "writing" && chapter)
+        return {
+          name: "workbench",
+          projectId,
+          step,
+          chapterId: decodeURIComponent(chapter),
+        };
       return isStepKey(step)
         ? { name: "workbench", projectId, step }
         : { name: "workbench", projectId };
@@ -39,5 +46,7 @@ export function parseRoute(hash: string): Route {
 export function formatRoute(route: Route): string {
   if (route.name !== "workbench") return `#/${route.name}`;
   const base = `#/workbench/${encodeURIComponent(route.projectId)}`;
+  if (route.step === "writing" && route.chapterId)
+    return `${base}/writing/${encodeURIComponent(route.chapterId)}`;
   return route.step ? `${base}/${route.step}` : base;
 }

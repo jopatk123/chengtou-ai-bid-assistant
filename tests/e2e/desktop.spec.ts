@@ -904,6 +904,13 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(taskDetail).toContainText("输入 17，输出 29 tokens");
     await expect(taskDetail).not.toContainText("model-fixture-key");
     await taskDetail.getByRole("button", { name }).click();
+    const writingChapter = page.getByLabel("写作章节");
+    await expect(writingChapter.locator("option:checked")).toHaveText(
+      "应急修复方案",
+    );
+    expect(new URL(page.url()).hash.split("/").at(-1)).toBe(
+      encodeURIComponent(await writingChapter.inputValue()),
+    );
     await page.getByRole("tab", { name: /AI 调用/ }).click();
     const aiCalls = page.getByRole("tabpanel", { name: /AI 调用/ });
     await expect(aiCalls).toContainText("synthetic-section");
@@ -1397,6 +1404,10 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     );
     await expect(reviewEvidence).not.toContainText("本次范围不含该项服务。");
     await page.getByLabel("写作章节").selectOption({ label: "应急修复方案" });
+    await page.reload();
+    await expect(
+      page.getByLabel("写作章节").locator("option:checked"),
+    ).toHaveText("应急修复方案");
     await showMaterials();
     await expect(reopenedMaterials).toContainText(
       "先按新依据复核并保存写作计划。",

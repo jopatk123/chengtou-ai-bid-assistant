@@ -14,6 +14,7 @@ import { Section } from "../../../../components/Panel";
 import { formatDateTime } from "../../../../lib/format";
 import { sectionPlanOptions } from "../../../../queries/sectionPlan";
 import { useOutlineSelection } from "../../../../queries/outlineSelection";
+import { useNavigation } from "../../../../stores/navigation";
 import { SourceRef } from "../../SourceRef";
 import { StepFrame } from "../StepFrame";
 import { OfflineRehearsalPanel } from "./OfflineRehearsalPanel";
@@ -76,7 +77,11 @@ export function LocalSectionStep({
   status: StepStatus;
 }) {
   const outline = useOutlineSelection(projectId, true, analysisRevision);
-  const [selectedId, setSelectedId] = useState("");
+  const { route, navigate } = useNavigation();
+  const selectedId =
+    route.name === "workbench" && route.step === "writing"
+      ? route.chapterId
+      : undefined;
   const tree = useQuery({
     queryKey: ["writing-outline", projectId, outline.data?.confirmation?.id],
     queryFn: () => window.projects.readWritingOutline(projectId),
@@ -114,6 +119,11 @@ export function LocalSectionStep({
           </Notice>
         ) : (
           <>
+            {selectedId && selectedId !== id && (
+              <p role="status">
+                原小节已移出当前写作目录，现显示「{chapters[0]?.title}」。
+              </p>
+            )}
             {(outline.data?.needsReview ||
               chapters.find((chapter) => chapter.id === id)?.needsReview) && (
               <Notice
@@ -130,7 +140,14 @@ export function LocalSectionStep({
                 <select
                   className="max-w-full rounded-md border border-line-strong bg-surface px-2 py-1.5 text-fg"
                   value={id}
-                  onChange={(event) => setSelectedId(event.currentTarget.value)}
+                  onChange={(event) =>
+                    navigate({
+                      name: "workbench",
+                      projectId,
+                      step: "writing",
+                      chapterId: event.currentTarget.value,
+                    })
+                  }
                 >
                   {chapters.map((chapter) => (
                     <option key={chapter.id} value={chapter.id}>
