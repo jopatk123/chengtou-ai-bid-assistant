@@ -24,6 +24,11 @@ import type {
 } from "./task-records";
 import type { SourceRole } from "./source-role";
 import type {
+  AddendumConflict,
+  AddendumDecisionKind,
+  AddendumDecisionRecord,
+} from "./addendum";
+import type {
   SaveSectionPlanRequest,
   SavedSectionPlan,
   SectionWritingPlanState,
@@ -127,13 +132,15 @@ export interface WorkingCopy {
     generation: number;
     blocks: SourceBlock[];
   }[];
-  addendumDecisions: [];
+  addendumDecisions: AddendumDecisionRecord[];
 }
 
 export interface RangePreview {
   copy: WorkingCopy;
   token: string;
   version: number | null;
+  /** 尚未确认的补遗条款数；大于 0 时不能锁定工作范围。 */
+  pendingAddenda: number;
 }
 
 export interface ProjectBridge {
@@ -302,6 +309,12 @@ export interface ProjectBridge {
   confirmScope(id: string, revision: string, scopeId: string): Promise<void>;
   sources(id: string): Promise<ImportedDocx[]>;
   setSourceRole(id: string, sourceId: string, role: SourceRole): Promise<void>;
+  listAddenda(id: string): Promise<AddendumConflict[]>;
+  decideAddendum(
+    id: string,
+    key: string,
+    decision: AddendumDecisionKind,
+  ): Promise<void>;
   convertDocx(id: string, sourceId: string): Promise<void>;
   importDocx(id: string): Promise<ImportResult>;
   list(): Promise<ProjectSummary[]>;

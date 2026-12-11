@@ -76,7 +76,7 @@ export function ConfirmRange({
             {preview && !preview.version && (
               <Button
                 variant="primary"
-                disabled={busy || Boolean(error)}
+                disabled={busy || Boolean(error) || preview.pendingAddenda > 0}
                 onClick={confirm}
               >
                 锁定范围并完成导入
@@ -87,6 +87,12 @@ export function ConfirmRange({
       >
         {error && <p role="alert">{error}</p>}
         {busy && !preview && <p role="status">正在读取工作副本…</p>}
+        {preview && preview.pendingAddenda > 0 && (
+          <p role="alert">
+            还有 {preview.pendingAddenda}{" "}
+            条补遗条款待确认，确认后工作副本才会按决议生成。
+          </p>
+        )}
         {preview && (
           <div className="space-y-4">
             <h3 className="font-semibold">{preview.copy.name}</h3>

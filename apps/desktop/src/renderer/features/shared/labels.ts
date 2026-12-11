@@ -19,6 +19,7 @@ import type {
   MissingStrategy,
 } from "../../queries/facts";
 import type {
+  AddendumChangeKind,
   AddendumDecision,
   AnalysisGroup,
   AnalysisState,
@@ -116,6 +117,12 @@ export const ADDENDUM_DECISION_META: Record<
   adopt_revised: { label: "以补遗为准", tone: "done" },
   keep_original: { label: "保留原文", tone: "neutral" },
   pending: { label: "待确认", tone: "pending" },
+};
+
+export const ADDENDUM_KIND_LABEL: Record<AddendumChangeKind, string> = {
+  modify: "修改",
+  add: "补充",
+  repeal: "废止",
 };
 
 export const TASK_STATUS_META: Record<

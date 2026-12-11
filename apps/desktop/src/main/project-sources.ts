@@ -16,6 +16,7 @@ import {
   type SourceBlock,
   type SourceRole,
 } from "@chengtou/contracts";
+import { hasTable } from "./infra/db/table-columns";
 
 const originals = "sources/originals";
 const stagingName = ".importing-docx";
@@ -65,6 +66,11 @@ export function setSourceRole(
       .prepare("UPDATE source_file SET role=? WHERE id=? AND role<>?")
       .run(role, sourceId, role);
     if (Number(changed.changes)) {
+      // 角色变化后该文件的条款不再按原含义成立，旧决议一并作废。
+      if (hasTable(db, "addendum_decision"))
+        db.prepare(
+          "DELETE FROM addendum_decision WHERE substr(conflict_key,1,?)=?",
+        ).run(sourceId.length + 1, sourceId + ":");
       const now = new Date().toISOString();
       db.exec(
         "UPDATE step_state SET status=CASE WHEN status IN ('completed','stale') THEN 'stale' ELSE 'in_progress' END WHERE step_key='import'",

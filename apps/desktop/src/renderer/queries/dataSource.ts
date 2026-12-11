@@ -46,6 +46,7 @@ const localSource: UiDataSource = {
       responseRequirements,
       projectOverview,
       modelTasks,
+      addenda,
     ] = await Promise.all([
       window.projects.projectInfo(id),
       window.projects.technicalScores(id),
@@ -54,6 +55,7 @@ const localSource: UiDataSource = {
       window.projects.responseRequirements(id),
       window.projects.projectOverview(id),
       window.projects.listModelTasks(id),
+      window.projects.listAddenda(id),
     ]);
     const scores = technical.result;
     const items =
@@ -82,7 +84,7 @@ const localSource: UiDataSource = {
       })),
       scopeOptions: await window.projects.scopes(id),
       bidScopes: [],
-      addenda: [],
+      addenda,
       projectInfo: info,
       technicalScores: technical,
       delivery,

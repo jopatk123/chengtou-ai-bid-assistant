@@ -10,15 +10,35 @@ import {
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { RangePreview, WorkingCopy } from "@chengtou/contracts";
+import { addendumConflicts } from "./addendum-conflicts";
 import { scopeOptions } from "./bid-scopes";
 import { listSources } from "./project-sources";
 import { normalizedMarkdown } from "./normalized-markdown";
 
-function draft(db: DatabaseSync): WorkingCopy {
+function draft(db: DatabaseSync): { copy: WorkingCopy; pending: number } {
   const options = scopeOptions(db);
   const chosen = options.candidates.find((c) => c.id === options.confirmedId);
   if (!options.ready || !chosen)
     throw new Error("请先转换全部源文件并确认所选标段");
+  const conflicts = addendumConflicts(db);
+  const decided = conflicts.flatMap((conflict) =>
+    conflict.decision === "pending"
+      ? []
+      : [{ key: conflict.key, decision: conflict.decision }],
+  );
+  // 落选的一方不再进入工作副本：以补遗为准时去掉原文条款，保留原文时去掉补遗条款。
+  const dropped = new Set(
+    conflicts.flatMap((conflict) => {
+      if (conflict.decision === "pending") return [];
+      const losing =
+        conflict.decision === "adopt_revised"
+          ? conflict.original
+          : conflict.revised;
+      return losing
+        ? [`${losing.fileId}:${losing.generation}:${losing.ordinal}`]
+        : [];
+    }),
+  );
   const files = listSources(db).map((file) => {
     const candidates = options.candidates.filter(
       (candidate) => candidate.source.fileId === file.id,
@@ -30,6 +50,8 @@ function draft(db: DatabaseSync): WorkingCopy {
       throw new Error("多个标段共用同一原文块，暂不能按标题区分");
     const stack: { level: number; scopeId: string }[] = [];
     const blocks = file.blocks.filter((block) => {
+      if (dropped.has(`${file.id}:${file.generation}:${block.ordinal}`))
+        return false;
       if (block.kind === "heading") {
         const level = block.level ?? 1;
         while (stack.length && stack[stack.length - 1].level >= level)
@@ -51,15 +73,21 @@ function draft(db: DatabaseSync): WorkingCopy {
     };
   });
   return {
-    revision: options.revision,
-    scopeId: chosen.id,
-    name: chosen.name,
-    files,
-    addendumDecisions: [],
+    copy: {
+      revision: options.revision,
+      scopeId: chosen.id,
+      name: chosen.name,
+      files,
+      addendumDecisions: decided,
+    },
+    pending: conflicts.length - decided.length,
   };
 }
 
 function preview(db: DatabaseSync): RangePreview {
+  const pendingAddenda = addendumConflicts(db).filter(
+    (conflict) => conflict.decision === "pending",
+  ).length;
   if (
     db.prepare("SELECT status FROM step_state WHERE step_key='import'").get()
       ?.status === "completed"
@@ -72,13 +100,15 @@ function preview(db: DatabaseSync): RangePreview {
       version: Number(row.version),
       token: String(row.token),
       copy: JSON.parse(String(row.payload_json)) as WorkingCopy,
+      pendingAddenda,
     };
   }
-  const copy = draft(db);
+  const { copy, pending } = draft(db);
   return {
     copy,
     token: createHash("sha256").update(JSON.stringify(copy)).digest("hex"),
     version: null,
+    pendingAddenda: pending,
   };
 }
 
@@ -115,6 +145,8 @@ export function confirmRange(folder: string, token: string): number {
     const current = preview(db);
     if (current.token !== token) throw new Error("工作范围已变化，请重新核对");
     if (current.version !== null) return current.version;
+    if (current.pendingAddenda)
+      throw new Error(`还有 ${current.pendingAddenda} 条补遗条款待确认`);
     const now = new Date().toISOString();
     const row = db
       .prepare(

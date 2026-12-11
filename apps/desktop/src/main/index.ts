@@ -10,6 +10,7 @@ import { SectionModelRunner } from "./modules/writing/section-model-runner";
 import { TextModelSettingsStore } from "./infra/config/text-model-settings";
 import type {
   AdoptModelSectionRequest,
+  AddendumDecisionKind,
   ConfirmSuboutlineRequest,
   DismissFinishedTasksResult,
   ExportTaskLogsResult,
@@ -87,6 +88,10 @@ import type {
 } from "@chengtou/contracts";
 import { ProjectStore } from "./projects";
 import { setSourceRole } from "./project-sources";
+import {
+  decideAddendumConflict,
+  listAddendumConflicts,
+} from "./addendum-conflicts";
 import {
   app,
   BrowserWindow,
@@ -527,6 +532,14 @@ app.whenReady().then(async () => {
     "source.setRole",
     (_, id: string, sourceId: string, role: SourceRole) =>
       setSourceRole(projects.projectFolder(id), sourceId, role),
+  );
+  ipcMain.handle("source.listAddenda", (_, id: string) =>
+    listAddendumConflicts(projects.projectFolder(id)),
+  );
+  ipcMain.handle(
+    "source.decideAddendum",
+    (_, id: string, key: string, decision: AddendumDecisionKind) =>
+      decideAddendumConflict(projects.projectFolder(id), key, decision),
   );
   ipcMain.handle("source.convertDocx", (_, id: string, sourceId: string) =>
     runSourceWorker({

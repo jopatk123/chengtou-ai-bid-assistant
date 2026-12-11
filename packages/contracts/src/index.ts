@@ -22,5 +22,6 @@ export * from "./section-model-run";
 export * from "./section-batch";
 export * from "./task-records";
 export * from "./source-role";
+export * from "./addendum";
 export * from "./section-body-blocks";
 export * from "./suboutline";

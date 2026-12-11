@@ -127,6 +127,9 @@ const projects: ProjectBridge = {
   sources: (id) => ipcRenderer.invoke("source.list", id),
   setSourceRole: (id, sourceId, role) =>
     ipcRenderer.invoke("source.setRole", id, sourceId, role),
+  listAddenda: (id) => ipcRenderer.invoke("source.listAddenda", id),
+  decideAddendum: (id, key, decision) =>
+    ipcRenderer.invoke("source.decideAddendum", id, key, decision),
   convertDocx: (id, sourceId) =>
     ipcRenderer.invoke("source.convertDocx", id, sourceId),
   importDocx: (id) => ipcRenderer.invoke("source.importDocx", id),

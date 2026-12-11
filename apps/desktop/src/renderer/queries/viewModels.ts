@@ -1,5 +1,13 @@
-import type { ProjectSummary, SourceBlock, StepKey } from "@chengtou/contracts";
+import type {
+  AddendumConflict,
+  ProjectSummary,
+  SourceBlock,
+  StepKey,
+} from "@chengtou/contracts";
 export type {
+  AddendumChangeKind,
+  AddendumConflict,
+  AddendumDecisionKind,
   ProjectSummary,
   SourceBlock,
   StepStates,
@@ -75,16 +83,8 @@ export type BidScope = {
   source: SourceTarget;
 };
 
-export type AddendumDecision = "adopt_revised" | "keep_original" | "pending";
-
-export type AddendumItem = {
-  id: string;
-  clause: string;
-  change: string;
-  original: SourceTarget;
-  revised: SourceTarget;
-  decision: AddendumDecision;
-};
+export type AddendumItem = AddendumConflict;
+export type AddendumDecision = AddendumItem["decision"];
 
 export type AnalysisGroup =
   "project" | "time" | "qualification" | "scoring" | "delivery" | "contract";

@@ -14,6 +14,13 @@ export const ref = (fileId: string, ordinal: number, label: string) => ({
   label,
 });
 
+const addendumRef = (fileId: string, ordinal: number, label: string) => ({
+  fileId,
+  generation: 1,
+  ordinal,
+  label,
+});
+
 export const sources: SourceFile[] = [
   {
     id: TENDER,
@@ -216,28 +223,31 @@ export const bidScopeProvenance: Provenance = {
 
 export const addenda: AddendumItem[] = [
   {
-    id: "ad-1",
+    key: "ad-1",
+    kind: "modify",
     clause: "4.2.2 故障响应",
     change:
       "响应 30 分钟 → 20 分钟；到场 2 小时 → 1.5 小时；修复 24 小时 → 12 小时",
-    original: ref(TENDER, 139, "招标文件 · 块 139"),
-    revised: ref(ADDENDUM, 9, "补遗 1 · 块 9"),
+    original: addendumRef(TENDER, 139, "招标文件 · 块 139"),
+    revised: addendumRef(ADDENDUM, 9, "补遗 1 · 块 9"),
     decision: "adopt_revised",
   },
   {
-    id: "ad-2",
+    key: "ad-2",
+    kind: "modify",
     clause: "投标截止时间",
     change: "12 月 21 日 9:30 → 12 月 28 日 9:30",
-    original: ref(TENDER, 13, "招标文件 · 块 13"),
-    revised: ref(ADDENDUM, 10, "补遗 1 · 块 10"),
+    original: addendumRef(TENDER, 13, "招标文件 · 块 13"),
+    revised: addendumRef(ADDENDUM, 10, "补遗 1 · 块 10"),
     decision: "adopt_revised",
   },
   {
-    id: "ad-3",
+    key: "ad-3",
+    kind: "repeal",
     clause: "4.2.4 车辆配置",
     change: "删除「抢修车辆不少于 2 辆」",
-    original: ref(TENDER, 141, "招标文件 · 块 141"),
-    revised: ref(ADDENDUM, 11, "补遗 1 · 块 11"),
+    original: addendumRef(TENDER, 141, "招标文件 · 块 141"),
+    revised: addendumRef(ADDENDUM, 11, "补遗 1 · 块 11"),
     decision: "pending",
   },
 ];

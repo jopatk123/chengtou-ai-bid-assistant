@@ -3,8 +3,12 @@ import { ScopeSelection } from "./ScopeSelection";
 import { useState } from "react";
 import { isDemoMode } from "../../../../queries/dataSource";
 import { queryClient } from "../../../../queries/projects";
-import type { SourceRole, StepStatus } from "@chengtou/contracts";
-import { SOURCE_ROLES } from "@chengtou/contracts";
+import type {
+  AddendumDecisionKind,
+  SourceRole,
+  StepStatus,
+} from "@chengtou/contracts";
+import { ADDENDUM_DECISIONS, SOURCE_ROLES } from "@chengtou/contracts";
 import {
   AlertCircle,
   FilePlus2,
@@ -24,7 +28,11 @@ import {
   formatNumber,
 } from "../../../../lib/format";
 import type { WorkbenchSnapshot } from "../../../../queries/viewModels";
-import { ADDENDUM_DECISION_META, NOT_AVAILABLE } from "../../../shared/labels";
+import {
+  ADDENDUM_DECISION_META,
+  ADDENDUM_KIND_LABEL,
+  NOT_AVAILABLE,
+} from "../../../shared/labels";
 import { AiMark } from "../../AiMark";
 import { SourceRef } from "../../SourceRef";
 import { Metric, StepFrame } from "../StepFrame";
@@ -102,6 +110,20 @@ export function ImportStep({
       setBusy(false);
     }
   }
+  async function decide(key: string, decision: AddendumDecisionKind) {
+    setBusy(true);
+    setMessage("");
+    try {
+      await window.projects.decideAddendum(data.project.id, key, decision);
+      await refreshSources();
+      setMessage("补遗决议已保存。");
+    } catch {
+      await refreshSources();
+      setMessage("补遗决议未保存，请刷新后重试。");
+    } finally {
+      setBusy(false);
+    }
+  }
   const failed = data.sources.filter((file) => file.status === "failed").length;
   const pending = data.addenda.filter(
     (item) => item.decision === "pending",
@@ -147,7 +169,9 @@ export function ImportStep({
                     !data.scopeOptions?.confirmedId ||
                     !data.scopeOptions.ready
                   ? "请先完成文件转换并确认标段"
-                  : undefined
+                  : pending
+                    ? `还有 ${pending} 条补遗条款待确认`
+                    : undefined
             }
           />
         </>
@@ -333,32 +357,63 @@ export function ImportStep({
             description="补遗修改、补充或废止的条款，需逐条确认以哪份为准"
             flush
           >
-            <ul className="divide-y divide-line">
-              {data.addenda.map((item) => {
-                const meta = ADDENDUM_DECISION_META[item.decision];
-                return (
-                  <li key={item.id} className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      {item.decision === "pending" && (
-                        <AlertCircle className="size-3.5 text-pending-fg" />
-                      )}
-                      <span className="text-base font-medium text-fg">
-                        {item.clause}
-                      </span>
-                      <Badge tone={meta.tone} className="ml-auto">
-                        {meta.label}
-                      </Badge>
-                    </div>
-                    <p className="mt-1 text-sm text-fg-muted">{item.change}</p>
-                    <div className="mt-1.5 flex items-center gap-1.5 text-2xs text-fg-subtle">
-                      原文 <SourceRef target={item.original} />
-                      <span className="mx-1">→</span>
-                      补遗 <SourceRef target={item.revised} />
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+            {data.addenda.length === 0 ? (
+              <p className="px-4 py-3 text-sm text-fg-muted">
+                当前没有需要确认的补遗或澄清条款。
+              </p>
+            ) : (
+              <ul className="divide-y divide-line">
+                {data.addenda.map((item) => {
+                  const meta = ADDENDUM_DECISION_META[item.decision];
+                  return (
+                    <li key={item.key} className="px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        {item.decision === "pending" && (
+                          <AlertCircle className="size-3.5 text-pending-fg" />
+                        )}
+                        <Badge outline>{ADDENDUM_KIND_LABEL[item.kind]}</Badge>
+                        <span className="text-base font-medium text-fg">
+                          {item.clause ? `条款 ${item.clause}` : "未引用条款号"}
+                        </span>
+                        <Badge tone={meta.tone} className="ml-auto">
+                          {meta.label}
+                        </Badge>
+                      </div>
+                      <p className="mt-1 text-sm text-fg-muted">
+                        {item.change}
+                      </p>
+                      <div className="mt-1.5 flex items-center gap-1.5 text-2xs text-fg-subtle">
+                        {item.original && (
+                          <>
+                            原文 <SourceRef target={item.original} />
+                            <span className="mx-1">→</span>
+                          </>
+                        )}
+                        补遗 <SourceRef target={item.revised} />
+                      </div>
+                      <div className="mt-2 flex items-center gap-2">
+                        {ADDENDUM_DECISIONS.map((decision) => (
+                          <Button
+                            key={decision}
+                            size="sm"
+                            variant={
+                              item.decision === decision
+                                ? "primary"
+                                : "secondary"
+                            }
+                            disabled={busy}
+                            unavailable={isDemoMode ? NOT_AVAILABLE : undefined}
+                            onClick={() => void decide(item.key, decision)}
+                          >
+                            {ADDENDUM_DECISION_META[decision].label}
+                          </Button>
+                        ))}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </Section>
         </div>
       </div>
