@@ -1,7 +1,8 @@
-import type {
-  AdoptedSectionDraft,
-  SectionDraftCandidate,
-  StepStatus,
+import {
+  countSectionText,
+  type AdoptedSectionDraft,
+  type SectionDraftCandidate,
+  type StepStatus,
 } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, FileText, Pencil, TriangleAlert } from "lucide-react";
@@ -11,6 +12,7 @@ import { Button } from "../../../../components/Button";
 import { Notice } from "../../../../components/Notice";
 import { Section } from "../../../../components/Panel";
 import { formatDateTime } from "../../../../lib/format";
+import { sectionPlanOptions } from "../../../../queries/sectionPlan";
 import { useOutlineSelection } from "../../../../queries/outlineSelection";
 import { SourceRef } from "../../SourceRef";
 import { StepFrame } from "../StepFrame";
@@ -139,6 +141,7 @@ export function LocalSectionStep({
               key={"draft:" + id}
               projectId={projectId}
               chapterId={id}
+              outlineConfirmationId={outline.data?.confirmation?.id}
               refreshingOutline={outline.isFetching}
             />
           </>
@@ -151,10 +154,12 @@ export function LocalSectionStep({
 function SectionDraftPanel({
   projectId,
   chapterId,
+  outlineConfirmationId,
   refreshingOutline,
 }: {
   projectId: string;
   chapterId: string;
+  outlineConfirmationId?: string;
   refreshingOutline: boolean;
 }) {
   const client = useQueryClient();
@@ -165,6 +170,16 @@ function SectionDraftPanel({
     queryFn: () => window.projects.readSectionDraft(projectId, chapterId),
     refetchOnMount: "always",
   });
+  const plan = useQuery(
+    sectionPlanOptions(projectId, chapterId, outlineConfirmationId),
+  );
+  const targetWords =
+    !plan.isFetching &&
+    !plan.isError &&
+    plan.data?.review.status === "ready" &&
+    !plan.data.needsReview
+      ? plan.data.saved?.plan.targetWords
+      : undefined;
   const refresh = () =>
     Promise.all([
       client.invalidateQueries({ queryKey }),
@@ -312,6 +327,25 @@ function SectionDraftPanel({
                   : "已采用草稿"}
             </Badge>
             <DraftText draft={adopted.candidate} body={adopted.body} />
+            {!busy && !adoptedNeedsReview && (
+              <div
+                role="group"
+                aria-label="正文字数"
+                className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md border border-line bg-subtle px-3 py-2"
+              >
+                <span className="text-sm font-medium tabular-nums text-fg">
+                  正文 {countSectionText(adopted.body.paragraphs)} 字
+                </span>
+                {targetWords !== undefined && (
+                  <span className="text-sm tabular-nums text-fg-muted">
+                    计划 {targetWords} 字
+                  </span>
+                )}
+                <span className="text-xs text-fg-muted">
+                  汉字按个计，其他连续字母和数字按组计。
+                </span>
+              </div>
+            )}
             <p className="text-xs text-fg-muted">
               {adopted.body.origin === "manual"
                 ? `${formatDateTime(adopted.body.savedAt)} 修订`

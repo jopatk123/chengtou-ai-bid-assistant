@@ -732,6 +732,8 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(candidate.getByText("候选尚未采用")).toBeVisible();
     await expect(candidate.getByText("本地规则 · 未调用模型")).toBeVisible();
     await expect(adopted.getByText("本节尚无已采用正文。")).toBeVisible();
+    const bodyLength = adopted.getByRole("group", { name: "正文字数" });
+    await expect(bodyLength).toHaveCount(0);
     await candidate.getByRole("button", { name: /块 6 · 行 2/ }).click();
     await expect(
       page.locator('[data-ordinal="6"] tr[aria-current="true"]'),
@@ -750,6 +752,8 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       adopted.getByText("本项目服务期限：自开工通知之日起十二个月"),
     ).toBeVisible();
+    await expect(bodyLength).toContainText("正文 19 字");
+    await expect(bodyLength).toContainText("计划 880 字");
     await expect(
       flow.getByRole("button", { name: /写作与回填/ }),
     ).toContainText("进行中");
@@ -803,6 +807,8 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(adopted.getByText("人工修订", { exact: true })).toBeVisible();
     await expect(adopted.getByText("原草稿依据")).toBeVisible();
     await expect(adopted.getByText("按月检查执行记录。")).toBeVisible();
+    await expect(bodyLength).toContainText("正文 29 字");
+    await expect(bodyLength).toContainText("计划 880 字");
     await expect(
       candidate.getByText("本项目服务期限：自开工通知之日起十二个月"),
     ).toBeVisible();
@@ -1030,6 +1036,9 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       .getByRole("button", { name: "取消", exact: true })
       .click();
     await expect(page.getByText("人工修订", { exact: true })).toBeVisible();
+    const reopenedLength = page.getByRole("group", { name: "正文字数" });
+    await expect(reopenedLength).toContainText("正文 29 字");
+    await expect(reopenedLength).toContainText("计划 880 字");
     await expect(page.getByText("按月检查执行记录。")).toBeVisible();
     const exportPage = factFlow.getByRole("button", { name: /复核与导出/ });
     await exportPage.click();
@@ -1059,6 +1068,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(writing).toContainText("待复核");
     await writing.click();
     await expect(page.getByText("已采用正文待复核")).toBeVisible();
+    await expect(reopenedLength).toHaveCount(0);
     await expect(reopenedPlan).toContainText("旧计划待复核");
     await showMaterials();
     await expect(reopenedMaterials).toContainText(

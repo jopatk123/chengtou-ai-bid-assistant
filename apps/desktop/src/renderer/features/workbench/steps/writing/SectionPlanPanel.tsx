@@ -12,6 +12,7 @@ import { Dialog } from "../../../../components/Dialog";
 import { Section } from "../../../../components/Panel";
 import { formatDateTime } from "../../../../lib/format";
 import { offlineRehearsalKey } from "../../../../queries/offlineRehearsal";
+import { sectionPlanOptions } from "../../../../queries/sectionPlan";
 import { sectionModelMaterialKey } from "../../../../queries/sectionModelMaterial";
 
 type Ready = Extract<SectionWritingPlanState["review"], { status: "ready" }>;
@@ -47,18 +48,13 @@ export function SectionPlanPanel({
 }) {
   const client = useQueryClient();
   const [session, setSession] = useState<Session>();
-  const queryKey = [
-    "sectionDraft",
+  const options = sectionPlanOptions(
     projectId,
     chapterId,
-    "plan",
     outlineConfirmationId,
-  ] as const;
-  const query = useQuery({
-    queryKey,
-    queryFn: () => window.projects.readSectionPlan(projectId, chapterId),
-    refetchOnMount: "always",
-  });
+  );
+  const query = useQuery(options);
+  const { queryKey } = options;
   const data = query.data;
   const saved = data?.saved;
   const pending = refreshingOutline || query.isFetching || query.isPending;
