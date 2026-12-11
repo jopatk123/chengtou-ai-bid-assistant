@@ -258,6 +258,20 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       status: "ready",
       inputKey: expect.stringMatching(/^[a-f0-9]{64}$/),
       evidence: first,
+      excerpts: [
+        {
+          kind: "service_period",
+          source: first.servicePeriod.source,
+          text: fact.fact.value,
+          truncated: false,
+        },
+        {
+          kind: "technical_criterion",
+          source: first.scores[0].source,
+          text: "覆盖巡检和应急修复得 12.5 分。",
+          truncated: false,
+        },
+      ],
       plan: { id: savedInitial.id, fields: savedInitial.plan },
     });
     expect(readInput(b.id)).toEqual({ status: "plan_required" });
@@ -287,6 +301,14 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       status: "ready",
       inputKey: expect.stringMatching(/^[a-f0-9]{64}$/),
       evidence: first,
+      excerpts: expect.arrayContaining([
+        {
+          kind: "technical_criterion",
+          source: first.scores[0].source,
+          text: "覆盖巡检和应急修复得 12.5 分。",
+          truncated: false,
+        },
+      ]),
       plan: { id: savedSecond.id, fields: savedSecond.plan },
     });
     if (inputInitial.status !== "ready" || inputSecond.status !== "ready")
@@ -360,6 +382,9 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     expect(reviewedInput).toMatchObject({
       status: "ready",
       evidence: revisedA,
+      excerpts: [
+        { kind: "service_period", text: fact.fact.value, truncated: false },
+      ],
       plan: { id: newPlan.id, fields: newPlan.plan },
     });
     if (reviewedInput.status !== "ready")
