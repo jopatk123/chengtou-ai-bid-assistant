@@ -7,6 +7,7 @@ import { Button } from "../../../../components/Button";
 import { Section } from "../../../../components/Panel";
 import { sectionModelMaterialKey } from "../../../../queries/sectionModelMaterial";
 import { SourceRef } from "../../SourceRef";
+import { SectionModelRunPanel } from "./SectionModelRunPanel";
 
 type Ready = Extract<SectionModelMaterialReview, { status: "ready" }>;
 type Reason = Extract<
@@ -91,6 +92,22 @@ export function SectionModelMaterialPanel({
           ) : result ? (
             <MaterialDetails result={result} />
           ) : null)}
+        {open && (
+          <SectionModelRunPanel
+            key={projectId + ":" + chapterId}
+            projectId={projectId}
+            chapterId={chapterId}
+            reviewKey={
+              !refreshingOutline &&
+              !query.isFetching &&
+              !query.isError &&
+              result?.status === "ready"
+                ? result.reviewKey
+                : undefined
+            }
+            reloadMaterial={() => void query.refetch()}
+          />
+        )}
       </div>
       {!open && (
         <p className="text-xs text-fg-muted">
@@ -174,18 +191,7 @@ function MaterialDetails({ result }: { result: Ready }) {
               >
                 <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-fg-muted">
                   {kind === "service_period" ? "服务期限原文" : "评分标准原文"}
-                  {source && (
-                    <SourceRef
-                      target={{
-                        ...source,
-                        label:
-                          source.row === undefined ||
-                          /· 行 [0-9]+$/u.test(source.label)
-                            ? source.label
-                            : source.label + " · 行 " + source.row,
-                      }}
-                    />
-                  )}
+                  {source && <SourceRef target={source} />}
                   {truncated && <Badge tone="stale">摘录已截断</Badge>}
                 </div>
                 <p className="selectable whitespace-pre-wrap break-words text-sm text-fg">

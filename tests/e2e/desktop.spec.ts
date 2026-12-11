@@ -230,6 +230,7 @@ test("创建技术标、导入 DOCX 并去重，重启后从同一工作台读�
 });
 
 test("多标段解析和选章可追溯，旧草稿不会套到新解析或新标段", async () => {
+  test.setTimeout(60_000);
   test.setTimeout(60000);
   const name = "标段选择测试";
   const app = await launch();
@@ -782,8 +783,86 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       ],
     });
     expect(JSON.stringify(proposed)).not.toMatch(
-      /由评委分别打分|wantsTable|materialJson|requestJson|system|reviewKey/,
+      /由评委分别打分|wantsImage|materialJson|requestJson|system/,
     );
+    const received: string[] = [];
+    const provider = createServer(async (request, response) => {
+      const parts: Buffer[] = [];
+      for await (const part of request) parts.push(Buffer.from(part));
+      received.push(Buffer.concat(parts).toString("utf8"));
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({
+          choices: [
+            {
+              finish_reason: "stop",
+              message: {
+                content: JSON.stringify({
+                  format: "markdown",
+                  body: "模型候选：核对巡检记录，并将异常处置纳入复盘。",
+                  citationIds: ["source-2"],
+                }),
+              },
+            },
+          ],
+        }),
+      );
+    });
+    provider.listen({ host: "127.0.0.1", port: 0 });
+    await once(provider, "listening");
+    try {
+      const address = provider.address();
+      if (!address || typeof address === "string")
+        throw new Error("模型测试服务未启动");
+      const baseUrl = `http://127.0.0.1:${address.port}/v1`;
+      const saved = await page.evaluate(async (baseUrl) => {
+        const config = await window.settings.readTextModel();
+        if (config.status !== "empty") throw new Error("模型配置应为空");
+        return window.settings.saveTextModel({
+          expectedRevision: config.revision,
+          model: {
+            baseUrl,
+            model: "synthetic-section",
+            jsonMode: true,
+            timeoutMs: 5_000,
+          },
+          apiKey: "model-fixture-key",
+        });
+      }, baseUrl);
+      expect(saved.status).toBe("saved");
+      await materialPanel.getByRole("button", { name: "查看材料" }).click();
+      const generate = materialPanel.getByRole("button", {
+        name: "生成模型候选",
+      });
+      await generate.click();
+      const consent = page.getByRole("dialog", {
+        name: "发送本章材料并生成候选",
+      });
+      await expect(consent).toContainText(baseUrl);
+      expect(received).toHaveLength(0);
+      await consent.getByRole("button", { name: "返回核对" }).click();
+      expect(received).toHaveLength(0);
+      await generate.click();
+      await consent.getByRole("button", { name: "发送并生成" }).click();
+      await expect(materialPanel).toContainText("模型候选：核对巡检记录");
+      expect(received).toHaveLength(1);
+      const payload = JSON.parse(received[0]);
+      expect(JSON.parse(payload.messages[1].content)).toEqual(
+        proposed.status === "ready" && proposed.data,
+      );
+      expect(received[0]).not.toMatch(/reviewKey|model-fixture-key|fileId/);
+      await materialPanel
+        .getByRole("group", { name: "模型候选出处" })
+        .getByRole("button", { name: /块 5 · 行 2/ })
+        .click();
+      await expect(
+        page.locator('[data-ordinal="5"] tr[aria-current="true"]'),
+      ).toContainText("覆盖巡检和应急修复得 12.5 分。");
+      await materialPanel.getByRole("button", { name: "收起材料" }).click();
+    } finally {
+      provider.closeAllConnections();
+      provider.close();
+    }
     await rehearsal.getByRole("button", { name: "运行离线演练" }).click();
     await expect(rehearsal).toContainText("离线候选已保存");
     await expect(rehearsal.getByLabel("离线候选预览")).toContainText(

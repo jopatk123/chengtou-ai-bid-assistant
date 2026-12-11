@@ -8,7 +8,10 @@ import { type FormEvent, useState } from "react";
 import { Button } from "../../components/Button";
 import { Field, Input } from "../../components/Input";
 
-const queryKey = ["text-model-settings"];
+import {
+  modelTransportMessages,
+  textModelSettingsKey,
+} from "../../queries/textModel";
 const defaults: TextModelPreferences = {
   baseUrl: "",
   model: "",
@@ -21,32 +24,20 @@ const saveErrors = {
   unreadable: "本机配置无法读取，请检查配置文件及备份。",
   write_failed: "保存失败，请检查本机配置目录的访问权限。",
 };
-const testErrors: Record<
-  Extract<TextModelTestResult, { status: "failed" }>["reason"],
-  string
-> = {
-  invalid_configuration: "当前模型配置无效。",
-  cancelled: "连接测试已取消。",
-  timeout: "模型响应超时。",
-  network: "无法连接模型网关，请检查地址和网络。",
-  http: "模型网关拒绝了请求。",
-  response_limit: "模型响应超过大小上限。",
-  invalid_response: "模型返回的格式与当前设置不符。",
-  incomplete: "模型未完整返回测试结果。",
-};
 
 function testMessage(result: TextModelTestResult): string {
   if (result.status === "ready")
     return `连接正常（${result.elapsedMs} 毫秒）。`;
   if (result.status !== "failed") return "请重新读取已保存的模型配置。";
   const status = result.httpStatus ? ` HTTP ${result.httpStatus}。` : "";
-  return testErrors[result.reason] + status;
+  return modelTransportMessages[result.reason] + status;
 }
 
 export function LocalTextModelSettings() {
   const settings = useQuery({
-    queryKey,
+    queryKey: textModelSettingsKey,
     queryFn: () => window.settings.readTextModel(),
+    refetchOnMount: "always",
   });
   if (settings.isPending)
     return <p className="px-4 py-3 text-sm text-fg-muted">正在读取模型配置…</p>;
@@ -80,7 +71,7 @@ function TextModelForm({
     onSuccess(result) {
       if (result.status !== "saved") return;
       setApiKey("");
-      client.setQueryData(queryKey, result.settings);
+      client.setQueryData(textModelSettingsKey, result.settings);
     },
   });
   const test = useMutation({
@@ -191,7 +182,11 @@ function TextModelForm({
           {test.isPending ? "正在测试…" : "测试连接"}
         </Button>
         {save.data?.status === "changed" && (
-          <Button onClick={() => void client.invalidateQueries({ queryKey })}>
+          <Button
+            onClick={() =>
+              void client.invalidateQueries({ queryKey: textModelSettingsKey })
+            }
+          >
             重新读取
           </Button>
         )}

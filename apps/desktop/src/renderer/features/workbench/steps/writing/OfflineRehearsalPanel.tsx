@@ -173,16 +173,7 @@ export function OfflineRehearsalPanel({
                         <span>
                           {kind === "service_period" ? "服务期限" : "技术评分"}
                         </span>
-                        <SourceRef
-                          target={{
-                            ...source,
-                            label:
-                              source.row === undefined ||
-                              /· 行 [0-9]+$/u.test(source.label)
-                                ? source.label
-                                : source.label + " · 行 " + source.row,
-                          }}
-                        />
+                        <SourceRef target={source} />
                       </li>
                     ))}
                   </ul>

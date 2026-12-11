@@ -1,0 +1,250 @@
+import type {
+  GenerateSectionModelRequest,
+  GenerateSectionModelResult,
+  SectionModelRunSummary,
+} from "@chengtou/contracts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { Button } from "../../../../components/Button";
+import { Dialog } from "../../../../components/Dialog";
+import {
+  modelTransportMessages,
+  sectionModelRunKey,
+  textModelSettingsKey,
+} from "../../../../queries/textModel";
+import { SourceRef } from "../../SourceRef";
+
+const problems: Record<
+  Exclude<GenerateSectionModelResult, { status: "stored" }>["status"],
+  string
+> = {
+  input_changed: "本章材料已有变化，请重新核对后再发送。",
+  settings_changed: "模型配置已有变化，请核对最新配置后再发送。",
+  model_unavailable: "请先在设置中保存文本模型。",
+  already_running: "本章已有模型请求正在运行。",
+  invalid_request: "本次请求无效，请刷新材料后重试。",
+  request_limit: "本章请求超出文本模型调用上限。",
+  sensitive_material: "本章材料包含与当前凭据匹配的内容，请核对后重新生成。",
+};
+
+function runMessage(run: SectionModelRunSummary): string {
+  switch (run.status) {
+    case "running":
+      return "正在生成候选正文…";
+    case "completed":
+      return "候选已保存。";
+    case "cancelled":
+      return "本次生成已取消。";
+    case "interrupted":
+      return "上一次生成已中断。可再次核对材料后重试。";
+    case "input_changed":
+      return "生成过程中依据有变化。请重新核对材料。";
+    case "failed": {
+      const failure = run.failure;
+      if (failure?.phase === "transport")
+        return (
+          modelTransportMessages[failure.reason] +
+          (failure.httpStatus ? ` HTTP ${failure.httpStatus}。` : "")
+        );
+      if (failure?.reason === "markup")
+        return `候选第 ${failure.line} 行格式无效。可重新生成。`;
+      if (failure?.reason === "citation")
+        return "候选引用了无效出处。可重新生成。";
+      if (failure?.reason === "unexpected_table")
+        return "候选表格与本章计划不一致。可重新生成。";
+      if (failure?.reason === "credential_echo")
+        return "模型返回了凭据内容，本次候选已丢弃。";
+      return "候选未通过格式校验。可重新生成。";
+    }
+  }
+}
+
+export function SectionModelRunPanel({
+  projectId,
+  chapterId,
+  reviewKey,
+  reloadMaterial,
+}: {
+  projectId: string;
+  chapterId: string;
+  reviewKey?: string;
+  reloadMaterial: () => void;
+}) {
+  const client = useQueryClient();
+  const key = [...sectionModelRunKey(projectId, chapterId), reviewKey];
+  const [confirmation, setConfirmation] = useState<{
+    request: GenerateSectionModelRequest;
+    model: string;
+    baseUrl: string;
+  } | null>(null);
+  const settings = useQuery({
+    queryKey: textModelSettingsKey,
+    queryFn: () => window.settings.readTextModel(),
+    refetchOnMount: "always",
+  });
+  const generate = useMutation({
+    mutationFn: (request: GenerateSectionModelRequest) =>
+      window.projects.generateSectionModel(projectId, chapterId, request),
+    onSuccess(result) {
+      if (result.status === "input_changed") reloadMaterial();
+      if (result.status === "settings_changed")
+        void client.invalidateQueries({ queryKey: textModelSettingsKey });
+    },
+    onSettled: () =>
+      client.invalidateQueries({
+        queryKey: sectionModelRunKey(projectId, chapterId),
+      }),
+  });
+  const state = useQuery({
+    queryKey: key,
+    queryFn: () => window.projects.readSectionModelRun(projectId, chapterId),
+    refetchOnMount: "always",
+    refetchInterval: (query) =>
+      generate.isPending || query.state.data?.latest?.status === "running"
+        ? 500
+        : false,
+  });
+  const cancel = useMutation({
+    mutationFn: (id: string) =>
+      window.projects.cancelSectionModel(projectId, chapterId, id),
+    onSettled: () =>
+      client.invalidateQueries({
+        queryKey: sectionModelRunKey(projectId, chapterId),
+      }),
+  });
+
+  const config = settings.data?.status === "ready" ? settings.data : undefined;
+  const latest = state.data?.latest;
+  const candidate = state.data?.candidate;
+  const runningId = generate.isPending
+    ? generate.variables?.runId
+    : latest?.status === "running"
+      ? latest.id
+      : undefined;
+  const requestProblem =
+    generate.data && generate.data.status !== "stored"
+      ? problems[generate.data.status]
+      : undefined;
+
+  function openConfirmation() {
+    if (!config || !reviewKey) return;
+    setConfirmation({
+      request: {
+        runId: crypto.randomUUID(),
+        reviewKey,
+        settingsRevision: config.revision,
+      },
+      model: config.model.model,
+      baseUrl: config.model.baseUrl,
+    });
+  }
+
+  return (
+    <div className="mt-4 space-y-3 border-t border-line pt-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="primary"
+          disabled={
+            !reviewKey ||
+            !config ||
+            settings.isFetching ||
+            !!runningId ||
+            state.isPending
+          }
+          onClick={openConfirmation}
+        >
+          {candidate ? "重新生成模型候选" : "生成模型候选"}
+        </Button>
+        {runningId && (
+          <Button
+            disabled={cancel.isPending}
+            onClick={() => cancel.mutate(runningId)}
+          >
+            取消生成
+          </Button>
+        )}
+      </div>
+      {!config && !settings.isPending && (
+        <p className="text-sm text-fg-muted">请先在设置中保存文本模型。</p>
+      )}
+      {(generate.isError || state.isError || requestProblem) && (
+        <p role="alert" className="text-sm text-failed-fg">
+          {requestProblem ?? "暂时无法读取或执行单节模型请求，请重试。"}
+        </p>
+      )}
+      {cancel.data === false && runningId && (
+        <p role="status" className="text-sm text-fg-muted">
+          请求状态已变化，正在核对。
+        </p>
+      )}
+      {(runningId || latest) && (
+        <p role="status" className="text-sm text-fg-muted">
+          {runningId ? "正在生成候选正文…" : latest && runMessage(latest)}
+        </p>
+      )}
+      {candidate && (
+        <div className="space-y-2 rounded-lg border border-line bg-subtle p-3">
+          <h4 className="text-sm font-semibold text-fg">模型候选正文</h4>
+          {candidate.needsReview && (
+            <p className="text-sm text-stale-fg">依据已变化，候选待复核。</p>
+          )}
+          <div className="selectable whitespace-pre-wrap break-words text-sm text-fg">
+            {candidate.markdown}
+          </div>
+          <div
+            className="flex flex-wrap gap-2"
+            role="group"
+            aria-label="模型候选出处"
+          >
+            {candidate.citations.map(({ id, source }) => (
+              <SourceRef key={id} target={source} />
+            ))}
+          </div>
+        </div>
+      )}
+      <Dialog
+        open={confirmation !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmation(null);
+        }}
+        title="发送本章材料并生成候选"
+        description="将上方核对的写作计划、确认值与原文摘录发送到已配置的模型服务。"
+        footer={
+          <>
+            <Button onClick={() => setConfirmation(null)}>返回核对</Button>
+            <Button
+              variant="primary"
+              disabled={
+                !confirmation ||
+                confirmation.request.reviewKey !== reviewKey ||
+                confirmation.request.settingsRevision !== config?.revision
+              }
+              onClick={() => {
+                if (!confirmation) return;
+                generate.mutate(confirmation.request);
+                setConfirmation(null);
+              }}
+            >
+              发送并生成
+            </Button>
+          </>
+        }
+      >
+        {confirmation && (
+          <dl className="space-y-2 text-sm">
+            <div>
+              <dt className="font-medium">服务地址</dt>
+              <dd className="break-all text-fg-muted">
+                {confirmation.baseUrl}
+              </dd>
+            </div>
+            <div>
+              <dt className="font-medium">模型</dt>
+              <dd className="break-all text-fg-muted">{confirmation.model}</dd>
+            </div>
+          </dl>
+        )}
+      </Dialog>
+    </div>
+  );
+}
