@@ -26,3 +26,20 @@
 WPS Office 12.1.26046 在 macOS arm64 打开该 DOCX，进入正文编辑界面且未出现文档修复提示。标题、正文、表题和两列三行的表格均可见。WPS 同时显示应用上次退出的数据恢复提示，未指向本样稿。
 
 真实模型的结构、出处、受限正文及本地 Word 写入链路已经验证。Open XML 助手尚无源码基线，图像嵌入待单独记录。V0-3 的完整通过标准见[实施路线图](../03-实施路线图.md#35-v0-3-模型输出)。
+
+## V0-1 页码域预检 · 2026-12-11
+
+使用下列命令生成原版和改版样稿。样稿含一页不编号的前置页、从 1 开始编号的正文、三章、重复表头的跨页表格、TOC 域，以及章节和表格起止位置的 PAGEREF 域。改版在第二章之前增补 45 个段落。
+
+```sh
+node --input-type=module -e 'const { runnerImport } = await import("vite"); const { resolve } = await import("node:path"); await runnerImport(resolve("scripts/phase-0-pages.ts"), { configFile: false });'
+```
+
+样稿分别保存在 `test-results/phase-0/v0-1-original.docx` 和 `test-results/phase-0/v0-1-revised.docx`。使用 LibreOffice 26.8.2.2 无界面导出 PDF，按正文页脚与书签文字所在页面核对。
+
+| 样稿 | 物理页数 | 章节正文页 | 「现场巡检」引用 | 「表格范围」引用 |
+| --- | --- | --- | --- | --- |
+| 原版 | 5 | 1、2、4 | 第 2 页 | 第 2–3 页 |
+| 改版 | 6 | 1、3、5 | 第 3 页 | 第 3–4 页 |
+
+PDF 预检确认两份样稿都从正文第 1 页起编号，表头在跨页后重复，三处 PAGEREF 编号随分页变化。LibreOffice 的无界面导出保留了目录域的「未更新目录」缓存，PDF 图像中的中文字体存在缺字。WPS 的域更新、目录正确率和版式验收仍待桌面验证。
