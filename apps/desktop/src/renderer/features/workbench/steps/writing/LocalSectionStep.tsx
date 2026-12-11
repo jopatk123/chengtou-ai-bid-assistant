@@ -18,6 +18,7 @@ import { useNavigation } from "../../../../stores/navigation";
 import { SourceRef } from "../../SourceRef";
 import { StepFrame } from "../StepFrame";
 import { OfflineRehearsalPanel } from "./OfflineRehearsalPanel";
+import { SectionBatchPanel } from "./SectionBatchPanel";
 import { SectionBodyEditor } from "./SectionBodyEditor";
 import { SectionEvidence } from "./SectionEvidence";
 import { SectionModelMaterialPanel } from "./SectionModelMaterialPanel";
@@ -134,6 +135,10 @@ export function LocalSectionStep({
                 可核对已保存的正文，但不能生成或采用新的候选。
               </Notice>
             )}
+            <SectionBatchPanel
+              projectId={projectId}
+              enabled={!!outline.data?.confirmation}
+            />
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface p-3">
               <label className="flex flex-wrap items-center gap-2 text-sm">
                 写作章节

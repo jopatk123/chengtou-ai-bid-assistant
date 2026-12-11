@@ -7,29 +7,10 @@ import { Button } from "../../../../components/Button";
 import { Section } from "../../../../components/Panel";
 import { sectionModelMaterialKey } from "../../../../queries/sectionModelMaterial";
 import { SourceRef } from "../../SourceRef";
+import { sectionBlockerMessages } from "./blockers";
 import { SectionModelRunPanel } from "./SectionModelRunPanel";
 
 type Ready = Extract<SectionModelMaterialReview, { status: "ready" }>;
-type Reason = Extract<
-  SectionModelMaterialReview,
-  { status: "blocked" }
->["reason"];
-
-const blockers: Record<Reason, string> = {
-  outline_required: "请先确认一级目录。",
-  outline_stale: "目录或评分映射已变化，旧材料已隐藏。",
-  chapter_excluded: "此章不在当前确认的目录中。",
-  fact_required: "请先确认服务期限。",
-  fact_stale: "请先重新确认服务期限。",
-  evidence_unavailable: "本章依据不可用，请核对评分和原文。",
-  plan_required: "先保存本章写作计划，再查看拟发送材料。",
-  plan_stale: "先按新依据复核并保存写作计划。",
-  source_excerpt_unavailable: "无法唯一定位摘录，请核对评分与期限出处。",
-  source_excerpt_limit: "本章原文摘录超出上限，未准备材料。",
-  material_limit: "本章拟发送材料超出上限，未准备不完整的材料。",
-  sensitive_material:
-    "本章材料含明确标注的敏感信息，未准备材料。请检查写作重点及所用依据中的证件号、联系方式或财务信息。",
-};
 
 export function SectionModelMaterialPanel({
   projectId,
@@ -87,7 +68,7 @@ export function SectionModelMaterialPanel({
             </div>
           ) : result?.status === "blocked" ? (
             <p role="status" className="text-sm text-fg-muted">
-              {blockers[result.reason]}
+              {sectionBlockerMessages[result.reason]}
             </p>
           ) : result ? (
             <MaterialDetails result={result} />

@@ -1,4 +1,5 @@
 import type {
+  SectionModelRunFailure,
   SectionModelRunSummary,
   TextModelFailure,
 } from "@chengtou/contracts";
@@ -20,6 +21,24 @@ export const modelTransportMessages: Record<TextModelFailure, string> = {
   incomplete: "模型未完整返回测试结果。",
 };
 
+export function modelFailureMessage(failure: SectionModelRunFailure): string {
+  if (failure.phase === "transport")
+    return (
+      modelTransportMessages[failure.reason] +
+      (failure.httpStatus ? ` HTTP ${failure.httpStatus}。` : "")
+    );
+  if (failure.reason === "markup")
+    return `候选第 ${failure.line} 行格式无效。可重新生成。`;
+  if (failure.reason === "citation") return "候选引用了无效出处。可重新生成。";
+  if (failure.reason === "missing_table")
+    return "候选缺少本章计划要求的表格。可重新生成。";
+  if (failure.reason === "unexpected_table")
+    return "候选表格与本章计划不一致。可重新生成。";
+  if (failure.reason === "credential_echo")
+    return "模型返回了凭据内容，本次候选已丢弃。";
+  return "候选未通过格式校验。可重新生成。";
+}
+
 export function sectionModelRunMessage(run: SectionModelRunSummary): string {
   switch (run.status) {
     case "running":
@@ -32,24 +51,9 @@ export function sectionModelRunMessage(run: SectionModelRunSummary): string {
       return "上一次生成已中断。可再次核对材料后重试。";
     case "input_changed":
       return "生成过程中依据有变化。请重新核对材料。";
-    case "failed": {
-      const failure = run.failure;
-      if (failure?.phase === "transport")
-        return (
-          modelTransportMessages[failure.reason] +
-          (failure.httpStatus ? ` HTTP ${failure.httpStatus}。` : "")
-        );
-      if (failure?.reason === "markup")
-        return `候选第 ${failure.line} 行格式无效。可重新生成。`;
-      if (failure?.reason === "citation")
-        return "候选引用了无效出处。可重新生成。";
-      if (failure?.reason === "missing_table")
-        return "候选缺少本章计划要求的表格。可重新生成。";
-      if (failure?.reason === "unexpected_table")
-        return "候选表格与本章计划不一致。可重新生成。";
-      if (failure?.reason === "credential_echo")
-        return "模型返回了凭据内容，本次候选已丢弃。";
-      return "候选未通过格式校验。可重新生成。";
-    }
+    case "failed":
+      return run.failure
+        ? modelFailureMessage(run.failure)
+        : "候选未通过格式校验。可重新生成。";
   }
 }
