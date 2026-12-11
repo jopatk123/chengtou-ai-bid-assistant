@@ -731,6 +731,32 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await openFacts();
     await factPanel.getByRole("button", { name: "确认服务期限" }).click();
     await expect(factPanel.getByText("服务期限已确认")).toBeVisible();
+
+    const factSheet = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "事实表", exact: true }),
+    });
+    await expect(
+      factSheet.getByRole("button", { name: "确认事实" }),
+    ).toBeDisabled();
+    await factSheet.getByRole("button", { name: "新增分组" }).click();
+    await factSheet.getByLabel("分组标题").fill("公司信息");
+    await factSheet.getByRole("button", { name: "新增条目" }).click();
+    await factSheet.getByLabel("事实名").fill("投标人名称");
+    await factSheet.getByLabel("统一口径").fill("福建省二建建设集团有限公司");
+    await factSheet.getByLabel("来源说明").fill("资信库 · 企业基本信息");
+    await factSheet.getByRole("button", { name: "保存事实表" }).click();
+    await expect(factSheet.getByText("待确认")).toBeVisible();
+    await factSheet.getByRole("button", { name: "确认事实" }).click();
+    await expect(factSheet.getByText("V1 已确认")).toBeVisible();
+    await factSheet
+      .getByLabel("统一口径")
+      .fill("福建省二建建设集团有限公司（联合体）");
+    await factSheet.getByRole("button", { name: "保存事实表" }).click();
+    await expect(factSheet.getByText("V2 待重新确认")).toBeVisible();
+    await expect(factSheet.getByText("事实表需重新确认")).toBeVisible();
+    await factSheet.getByRole("button", { name: "确认事实" }).click();
+    await expect(factSheet.getByText("V2 已确认")).toBeVisible();
+
     await expect(flow.getByRole("button", { name: /项目事实/ })).toContainText(
       "已完成",
     );

@@ -1,0 +1,492 @@
+import type {
+  FactMissingStrategy,
+  FactSheet,
+  FactSourceKind,
+  FactSourceRef,
+  FactValueStrategy,
+  SaveFactSheetRequest,
+} from "@chengtou/contracts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { TriangleAlert } from "lucide-react";
+import { useState } from "react";
+import { Badge } from "../../../../components/Badge";
+import { Button } from "../../../../components/Button";
+import { Field, Input } from "../../../../components/Input";
+import { Notice } from "../../../../components/Notice";
+import { Section } from "../../../../components/Panel";
+import { formatDateTime } from "../../../../lib/format";
+import { factSheetOptions } from "../../../../queries/factSheet";
+import {
+  FACT_SOURCE_META,
+  MISSING_STRATEGY_META,
+} from "../../../shared/labels";
+
+const TEXTAREA =
+  "w-full rounded-md border border-line-strong bg-surface px-2 py-1.5 text-sm text-fg";
+const SELECT =
+  "w-full rounded-md border border-line-strong bg-surface px-2 py-1.5 text-sm text-fg";
+
+const SOURCE_KINDS = Object.keys(FACT_SOURCE_META) as FactSourceKind[];
+const MISSING_STRATEGIES = Object.keys(
+  MISSING_STRATEGY_META,
+) as FactMissingStrategy[];
+const VALUE_STRATEGIES: { value: FactValueStrategy; label: string }[] = [
+  { value: "inherit", label: "沿用项目默认" },
+  ...MISSING_STRATEGIES.map((value) => ({
+    value,
+    label: MISSING_STRATEGY_META[value].label,
+  })),
+];
+
+const STATUS_META = {
+  draft: { label: "待确认", tone: "pending" },
+  confirmed: { label: "已确认", tone: "done" },
+  stale: { label: "待复核", tone: "stale" },
+} as const;
+
+type DraftItem = {
+  id: string;
+  groupId: string;
+  label: string;
+  value: string;
+  valueStrategy: FactValueStrategy;
+  sourceKind: FactSourceKind;
+  sourceNote: string;
+  sourceBlock?: FactSourceRef["block"];
+};
+
+type DraftGroup = { id: string; title: string };
+
+type Draft = {
+  defaultStrategy: FactMissingStrategy;
+  groups: DraftGroup[];
+  items: DraftItem[];
+};
+
+function toDraft(sheet: FactSheet): Draft {
+  return {
+    defaultStrategy: sheet.defaultStrategy,
+    groups: sheet.groups.map(({ id, title }) => ({ id, title })),
+    items: sheet.items.map((item) => ({
+      id: item.id,
+      groupId: item.groupId,
+      label: item.label,
+      value: item.value ?? "",
+      valueStrategy: item.valueStrategy,
+      sourceKind: item.sourceKind,
+      sourceNote: item.sourceRef.note ?? "",
+      sourceBlock: item.sourceRef.block,
+    })),
+  };
+}
+
+function toRequest(
+  draft: Draft,
+  expectedVersion: number,
+): SaveFactSheetRequest {
+  return {
+    expectedVersion,
+    defaultStrategy: draft.defaultStrategy,
+    groups: draft.groups.map(({ id, title }) => ({ id, title })),
+    items: draft.items.map((item) => ({
+      id: item.id,
+      groupId: item.groupId,
+      label: item.label,
+      value: item.value,
+      valueStrategy: item.valueStrategy,
+      sourceKind: item.sourceKind,
+      sourceRef: {
+        ...(item.sourceNote.trim() && { note: item.sourceNote.trim() }),
+        ...(item.sourceBlock && { block: item.sourceBlock }),
+      },
+    })),
+  };
+}
+
+/** 事实表（M1-04-05）：分组、条目、来源和确认；起草与 AI 补全核实待 M1-04-02。 */
+export function FactSheetPanel({ projectId }: { projectId: string }) {
+  const client = useQueryClient();
+  const options = factSheetOptions(projectId);
+  const query = useQuery(options);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const sheet = query.data;
+  const current = draft ?? (sheet ? toDraft(sheet) : null);
+  const dirty = draft !== null;
+  const statuses = new Map(
+    (sheet?.items ?? []).map((item) => [item.id, item.status] as const),
+  );
+
+  const save = useMutation({
+    mutationFn: (request: SaveFactSheetRequest) =>
+      window.projects.saveFactSheet(projectId, request),
+    onSuccess: (result) => {
+      client.setQueryData(options.queryKey, result.sheet);
+      if (result.status === "saved") setDraft(null);
+    },
+  });
+  const confirm = useMutation({
+    mutationFn: (expectedVersion: number) =>
+      window.projects.confirmFactSheet(projectId, { expectedVersion }),
+    onSuccess: (result) => client.setQueryData(options.queryKey, result.sheet),
+  });
+
+  const update = (next: Draft) => setDraft(next);
+  const confirmed =
+    !!sheet && sheet.version > 0 && sheet.confirmedVersion === sheet.version;
+
+  return (
+    <Section
+      title="事实表"
+      description="全文统一口径；每条须标明来源，修改后须重新确认才用于写作。"
+      actions={
+        <div className="flex items-center gap-2">
+          {sheet && !dirty && confirmed && (
+            <Badge tone="done">V{sheet.version} 已确认</Badge>
+          )}
+          {sheet && !dirty && sheet.needsReview && (
+            <Badge tone="stale">V{sheet.version} 待重新确认</Badge>
+          )}
+          <Button
+            size="sm"
+            disabled={!dirty || !sheet || save.isPending}
+            onClick={() => {
+              if (current && sheet)
+                save.mutate(toRequest(current, sheet.version));
+            }}
+          >
+            {save.isPending ? "正在保存…" : "保存事实表"}
+          </Button>
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={
+              dirty ||
+              !sheet ||
+              sheet.items.length === 0 ||
+              confirmed ||
+              confirm.isPending
+            }
+            onClick={() => {
+              if (sheet) confirm.mutate(sheet.version);
+            }}
+          >
+            {confirm.isPending ? "正在确认…" : "确认事实"}
+          </Button>
+        </div>
+      }
+    >
+      {query.isError ? (
+        <p role="alert">无法读取事实表，请重试。</p>
+      ) : !current || !sheet ? (
+        <p role="status">正在读取事实表…</p>
+      ) : (
+        <div className="space-y-4">
+          {sheet.needsReview && !dirty && (
+            <Notice tone="stale" icon={TriangleAlert} title="事实表需重新确认">
+              <p>
+                上次确认的是 V{sheet.confirmedVersion}
+                {sheet.confirmedAt
+                  ? `（${formatDateTime(sheet.confirmedAt)}）`
+                  : ""}
+                ，当前为 V{sheet.version}。重新确认前，写作不引用本次修改。
+              </p>
+            </Notice>
+          )}
+          {save.data?.status === "conflict" && (
+            <Notice tone="stale" icon={TriangleAlert} title="事实表已被更新">
+              <p className="mb-2">
+                当前版本为 V{sheet.version}
+                ，本页修改仍保留。可核对后重新保存，或放弃修改重新读取。
+              </p>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setDraft(null);
+                  void query.refetch();
+                }}
+              >
+                放弃修改并重新读取
+              </Button>
+            </Notice>
+          )}
+          <Field label="缺值方式（项目默认）">
+            <select
+              className={SELECT}
+              value={current.defaultStrategy}
+              onChange={(event) =>
+                update({
+                  ...current,
+                  defaultStrategy: event.target.value as FactMissingStrategy,
+                })
+              }
+            >
+              {MISSING_STRATEGIES.map((value) => (
+                <option key={value} value={value}>
+                  {MISSING_STRATEGY_META[value].label}
+                </option>
+              ))}
+            </select>
+          </Field>
+
+          {current.groups.map((group) => (
+            <section
+              key={group.id}
+              aria-label={group.title || "未命名分组"}
+              className="rounded-md border border-line"
+            >
+              <header className="flex items-end gap-2 border-b border-line bg-subtle p-3">
+                <div className="min-w-0 flex-1">
+                  <Field label="分组标题">
+                    <Input
+                      value={group.title}
+                      onChange={(event) =>
+                        update({
+                          ...current,
+                          groups: current.groups.map((candidate) =>
+                            candidate.id === group.id
+                              ? { ...candidate, title: event.target.value }
+                              : candidate,
+                          ),
+                        })
+                      }
+                    />
+                  </Field>
+                </div>
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    update({
+                      ...current,
+                      items: [
+                        ...current.items,
+                        {
+                          id: crypto.randomUUID(),
+                          groupId: group.id,
+                          label: "",
+                          value: "",
+                          valueStrategy: "inherit",
+                          sourceKind: "user",
+                          sourceNote: "",
+                        },
+                      ],
+                    })
+                  }
+                >
+                  新增条目
+                </Button>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  onClick={() =>
+                    update({
+                      ...current,
+                      groups: current.groups.filter(
+                        (candidate) => candidate.id !== group.id,
+                      ),
+                      items: current.items.filter(
+                        (item) => item.groupId !== group.id,
+                      ),
+                    })
+                  }
+                >
+                  删除分组
+                </Button>
+              </header>
+              <ul>
+                {current.items
+                  .filter((item) => item.groupId === group.id)
+                  .map((item) => {
+                    const status = statuses.get(item.id);
+                    return (
+                      <li
+                        key={item.id}
+                        className="space-y-2 border-t border-line p-3 first:border-t-0"
+                      >
+                        <div className="grid gap-2 md:grid-cols-2">
+                          <Field label="事实名">
+                            <Input
+                              value={item.label}
+                              onChange={(event) =>
+                                update({
+                                  ...current,
+                                  items: current.items.map((candidate) =>
+                                    candidate.id === item.id
+                                      ? {
+                                          ...candidate,
+                                          label: event.target.value,
+                                        }
+                                      : candidate,
+                                  ),
+                                })
+                              }
+                            />
+                          </Field>
+                          <Field label="缺值方式">
+                            <select
+                              className={SELECT}
+                              value={item.valueStrategy}
+                              onChange={(event) =>
+                                update({
+                                  ...current,
+                                  items: current.items.map((candidate) =>
+                                    candidate.id === item.id
+                                      ? {
+                                          ...candidate,
+                                          valueStrategy: event.target
+                                            .value as FactValueStrategy,
+                                        }
+                                      : candidate,
+                                  ),
+                                })
+                              }
+                            >
+                              {VALUE_STRATEGIES.map(({ value, label }) => (
+                                <option key={value} value={value}>
+                                  {label}
+                                </option>
+                              ))}
+                            </select>
+                          </Field>
+                        </div>
+                        <Field
+                          label="统一口径"
+                          hint={item.value.trim() ? undefined : "当前缺值"}
+                        >
+                          <textarea
+                            className={TEXTAREA}
+                            rows={2}
+                            value={item.value}
+                            onChange={(event) =>
+                              update({
+                                ...current,
+                                items: current.items.map((candidate) =>
+                                  candidate.id === item.id
+                                    ? {
+                                        ...candidate,
+                                        value: event.target.value,
+                                      }
+                                    : candidate,
+                                ),
+                              })
+                            }
+                          />
+                        </Field>
+                        <div className="grid gap-2 md:grid-cols-2">
+                          <Field label="来源类型">
+                            <select
+                              className={SELECT}
+                              value={item.sourceKind}
+                              onChange={(event) =>
+                                update({
+                                  ...current,
+                                  items: current.items.map((candidate) =>
+                                    candidate.id === item.id
+                                      ? {
+                                          ...candidate,
+                                          sourceKind: event.target
+                                            .value as FactSourceKind,
+                                        }
+                                      : candidate,
+                                  ),
+                                })
+                              }
+                            >
+                              {SOURCE_KINDS.map((value) => (
+                                <option key={value} value={value}>
+                                  {FACT_SOURCE_META[value].label}
+                                </option>
+                              ))}
+                            </select>
+                          </Field>
+                          <Field
+                            label="来源说明"
+                            hint={
+                              item.sourceBlock
+                                ? "保留原文定位，保存时一并保留"
+                                : undefined
+                            }
+                          >
+                            <Input
+                              value={item.sourceNote}
+                              onChange={(event) =>
+                                update({
+                                  ...current,
+                                  items: current.items.map((candidate) =>
+                                    candidate.id === item.id
+                                      ? {
+                                          ...candidate,
+                                          sourceNote: event.target.value,
+                                        }
+                                      : candidate,
+                                  ),
+                                })
+                              }
+                            />
+                          </Field>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {!dirty && status && (
+                            <Badge tone={STATUS_META[status].tone}>
+                              {STATUS_META[status].label}
+                            </Badge>
+                          )}
+                          {item.sourceKind === "ai" && (
+                            <Badge tone="stale">AI 补全，待核实</Badge>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="ml-auto"
+                            onClick={() =>
+                              update({
+                                ...current,
+                                items: current.items.filter(
+                                  (candidate) => candidate.id !== item.id,
+                                ),
+                              })
+                            }
+                          >
+                            删除条目
+                          </Button>
+                        </div>
+                      </li>
+                    );
+                  })}
+              </ul>
+            </section>
+          ))}
+
+          <Button
+            size="sm"
+            onClick={() =>
+              update({
+                ...current,
+                groups: [
+                  ...current.groups,
+                  { id: crypto.randomUUID(), title: "" },
+                ],
+              })
+            }
+          >
+            新增分组
+          </Button>
+
+          {save.isError && (
+            <p role="alert" className="text-stale-fg">
+              {save.error instanceof Error
+                ? save.error.message
+                : "事实表未保存，请重试。"}
+            </p>
+          )}
+          {confirm.isError && (
+            <p role="alert" className="text-stale-fg">
+              {confirm.error instanceof Error
+                ? confirm.error.message
+                : "事实表未确认，请重试。"}
+            </p>
+          )}
+        </div>
+      )}
+    </Section>
+  );
+}

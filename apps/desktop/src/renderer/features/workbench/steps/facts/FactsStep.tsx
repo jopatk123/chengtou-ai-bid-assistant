@@ -20,7 +20,8 @@ import { AiMark } from "../../AiMark";
 import { numberedTitles } from "../../outline";
 import { Metric, StepFrame } from "../StepFrame";
 import { FactTable } from "./FactTable";
-import { ServicePeriodStep } from "./ServicePeriodStep";
+import { FactSheetPanel } from "./FactSheetPanel";
+import { ServicePeriodSection } from "./ServicePeriodSection";
 
 export function FactsStep({
   data,
@@ -30,9 +31,30 @@ export function FactsStep({
   status: StepStatus;
 }) {
   return data.technicalScores ? (
-    <ServicePeriodStep projectId={data.project.id} status={status} />
+    <RealFactsStep data={data} status={status} />
   ) : (
     <DemoFactsStep data={data} status={status} />
+  );
+}
+
+function RealFactsStep({
+  data,
+  status,
+}: {
+  data: WorkbenchSnapshot;
+  status: StepStatus;
+}) {
+  return (
+    <StepFrame
+      step="facts"
+      status={status}
+      description="先核对服务期限及原文出处，再维护全文统一口径的事实表。"
+    >
+      <div className="space-y-4 p-5">
+        <ServicePeriodSection projectId={data.project.id} />
+        <FactSheetPanel projectId={data.project.id} />
+      </div>
+    </StepFrame>
   );
 }
 
