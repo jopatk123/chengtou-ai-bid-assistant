@@ -1,8 +1,8 @@
 /**
  * 投标模版（功能需求 §4.3 第 4 步，架构 §7.3.5）。
  *
- * 已落地「导入 DOCX 底稿 → 定章节块范围 → 边车文件 → 扫字段候选 → AI 判定填法」；
- * 字段合并拆分、人工确认、商务回填与整本导出随后续工作包补齐。
+ * 已落地「导入 DOCX 底稿 → 定章节块范围 → 边车文件 → 扫字段候选 → AI 判定填法
+ * → 人工核对字段清单并确认」；商务回填、规则表与整本导出随后续工作包补齐。
  */
 
 export type TemplateSourceKind = "tender" | "imported";
@@ -45,6 +45,12 @@ export interface TemplateField {
   required: boolean;
   instruction?: string;
   context?: string;
+  /** 同名同义字段共用一个值；合并后指向保留字段的编号。 */
+  sharedGroupKey?: string;
+  /** 标记不适用的理由。 */
+  naReason?: string;
+  /** 无法确定的原因。 */
+  unresolvedReason?: string;
   status: TemplateFieldStatus;
   version: number;
 }
@@ -140,4 +146,34 @@ export type RunTemplateClassifyResult =
         | "request_limit"
         | "model_unavailable"
         | "settings_changed";
+    };
+
+/** 字段清单编辑（M2-01-05）：人只做判断题，AI 给候选，改完即可确认。 */
+export type TemplateFieldPatch = {
+  name?: string;
+  chapterId?: string;
+  fillBy?: TemplateFillBy;
+  kind?: TemplateFieldKind;
+  required?: boolean;
+  signature?: boolean;
+  instruction?: string | null;
+};
+
+export interface TemplateChapterPreviewLine {
+  fieldId: string;
+  name: string;
+  fillBy: TemplateFillBy;
+  kind: TemplateFieldKind;
+  status: TemplateFieldStatus;
+  /** 该字段导出后的样子：占位、签章留白或不适用说明，不伪造值。 */
+  text: string;
+}
+
+export type TemplateChapterPreview =
+  | { status: "template_required" | "chapter_required" }
+  | {
+      status: "ready";
+      chapterId: string;
+      title: string;
+      lines: TemplateChapterPreviewLine[];
     };

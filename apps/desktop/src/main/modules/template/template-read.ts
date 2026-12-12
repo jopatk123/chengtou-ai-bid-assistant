@@ -50,8 +50,8 @@ export function readTemplateSummaryFromDatabase(
   }[];
   const fields = db
     .prepare(
-      `SELECT id,chapter_id,name,subject,fill_by,kind,signature,required,
-              instruction,context,status,version
+      `SELECT id,chapter_id,name,subject,shared_group_key,fill_by,kind,signature,
+              required,instruction,context,status,na_reason,unresolved_reason,version
        FROM template_field WHERE template_id=? ORDER BY rowid`,
     )
     .all(row.id) as {
@@ -59,6 +59,7 @@ export function readTemplateSummaryFromDatabase(
     chapter_id: string;
     name: string;
     subject: string;
+    shared_group_key: string | null;
     fill_by: string;
     kind: string;
     signature: number;
@@ -66,6 +67,8 @@ export function readTemplateSummaryFromDatabase(
     instruction: string | null;
     context: string | null;
     status: string;
+    na_reason: string | null;
+    unresolved_reason: string | null;
     version: number;
   }[];
 
@@ -108,6 +111,13 @@ export function readTemplateSummaryFromDatabase(
       required: field.required === 1,
       ...(field.instruction ? { instruction: field.instruction } : {}),
       ...(field.context ? { context: field.context } : {}),
+      ...(field.shared_group_key
+        ? { sharedGroupKey: field.shared_group_key }
+        : {}),
+      ...(field.na_reason ? { naReason: field.na_reason } : {}),
+      ...(field.unresolved_reason
+        ? { unresolvedReason: field.unresolved_reason }
+        : {}),
       status: field.status as TemplateFieldStatus,
       version: Number(field.version),
     })),

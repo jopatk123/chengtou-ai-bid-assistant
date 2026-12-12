@@ -250,6 +250,18 @@ const projects: ProjectBridge = {
     ipcRenderer.invoke("template.runClassify", id, request),
   cancelTemplateClassify: (id, runId) =>
     ipcRenderer.invoke("template.cancelClassify", id, runId),
+  updateTemplateField: (id, fieldId, patch) =>
+    ipcRenderer.invoke("template.updateField", id, fieldId, patch),
+  mergeTemplateFields: (id, fieldIds, name) =>
+    ipcRenderer.invoke("template.mergeFields", id, fieldIds, name),
+  splitTemplateField: (id, fieldId, parts) =>
+    ipcRenderer.invoke("template.splitField", id, fieldId, parts),
+  setTemplateFieldNa: (id, fieldId, reason) =>
+    ipcRenderer.invoke("template.setFieldNa", id, fieldId, reason),
+  confirmTemplate: (id) => ipcRenderer.invoke("template.confirm", id),
+  reopenTemplate: (id) => ipcRenderer.invoke("template.reopen", id),
+  previewTemplateChapter: (id, chapterId) =>
+    ipcRenderer.invoke("template.previewChapter", id, chapterId),
   chooseProjectLocation: () => ipcRenderer.invoke("project.chooseLocation"),
   openProjectFolder: () => ipcRenderer.invoke("project.openFolder"),
   openProjectFolderAsCopy: (folder) =>

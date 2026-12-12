@@ -161,6 +161,15 @@ import {
 } from "./draft-export-file";
 import { readOutlineDraft, saveOutlineDraft } from "./outline-draft";
 import { importTemplateDraft } from "./modules/template/template-import";
+import {
+  confirmTemplate,
+  mergeTemplateFields,
+  previewTemplateChapter,
+  reopenTemplate,
+  setTemplateFieldNa,
+  splitTemplateField,
+  updateTemplateField,
+} from "./modules/template/template-field-edit";
 import { rescanTemplateFields } from "./modules/template/template-field-store";
 import { TemplateClassifyRunner } from "./modules/template/template-classify-runner";
 import { readTemplateSummary } from "./modules/template/template-read";
@@ -192,6 +201,7 @@ import type {
   AnalysisRunVersion,
   WorkMode,
   RunTemplateClassifyRequest,
+  TemplateFieldPatch,
 } from "@chengtou/contracts";
 import { purchaser, runPurchaser } from "./purchaser";
 import { delivery, runDelivery } from "./delivery";
@@ -1074,6 +1084,37 @@ app.whenReady().then(async () => {
   });
   ipcMain.handle("template.scanFields", (_, id: string) =>
     rescanTemplateFields(projects.projectFolder(id)),
+  );
+  ipcMain.handle(
+    "template.updateField",
+    (_, id: string, fieldId: string, patch: TemplateFieldPatch) =>
+      updateTemplateField(projects.projectFolder(id), fieldId, patch),
+  );
+  ipcMain.handle(
+    "template.mergeFields",
+    (_, id: string, fieldIds: string[], name: string) =>
+      mergeTemplateFields(projects.projectFolder(id), fieldIds, name),
+  );
+  ipcMain.handle(
+    "template.splitField",
+    (_, id: string, fieldId: string, parts: string[]) =>
+      splitTemplateField(projects.projectFolder(id), fieldId, parts),
+  );
+  ipcMain.handle(
+    "template.setFieldNa",
+    (_, id: string, fieldId: string, reason: string | null) =>
+      setTemplateFieldNa(projects.projectFolder(id), fieldId, reason),
+  );
+  ipcMain.handle("template.confirm", (_, id: string) =>
+    confirmTemplate(projects.projectFolder(id)),
+  );
+  ipcMain.handle("template.reopen", (_, id: string) =>
+    reopenTemplate(projects.projectFolder(id)),
+  );
+  ipcMain.handle(
+    "template.previewChapter",
+    (_, id: string, chapterId: string) =>
+      previewTemplateChapter(projects.projectFolder(id), chapterId),
   );
   ipcMain.handle("template.readClassify", (_, id: string) =>
     templateClassify.read(projects.projectFolder(id)),

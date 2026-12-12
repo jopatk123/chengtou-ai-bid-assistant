@@ -9,7 +9,10 @@ function paragraph(text: string, heading = false): string {
 }
 
 /** 造一份含标题、空字段行和表格的商务底稿。 */
-export async function writeTemplateDraft(path: string): Promise<void> {
+export async function writeTemplateDraft(
+  path: string,
+  labels: string[] = ["项目名称"],
+): Promise<void> {
   const zip = new JSZip();
   zip.file(
     "[Content_Types].xml",
@@ -46,7 +49,7 @@ export async function writeTemplateDraft(path: string): Promise<void> {
     "word/document.xml",
     `<w:document xmlns:w="${W}"><w:body>
 ${paragraph("投标文件")}
-${paragraph("项目名称：")}
+${labels.map((label) => paragraph(`${label}：`)).join("\n")}
 ${paragraph("投标函", true)}
 ${paragraph("致：采购人")}
 ${paragraph("法定代表人身份证明", true)}

@@ -151,8 +151,10 @@ import type {
   ImportTemplateResult,
   RunTemplateClassifyRequest,
   RunTemplateClassifyResult,
+  TemplateChapterPreview,
   TemplateClassifyMaterialReview,
   TemplateClassifyState,
+  TemplateFieldPatch,
   TemplateSummary,
 } from "./template";
 
@@ -640,6 +642,39 @@ export interface ProjectBridge {
   readTemplateClassifyMaterial(
     id: string,
   ): Promise<TemplateClassifyMaterialReview>;
+  /** 改名称、归属、填写方式、类型、必填与签章位。 */
+  updateTemplateField(
+    id: string,
+    fieldId: string,
+    patch: TemplateFieldPatch,
+  ): Promise<TemplateSummary>;
+  /** 合并同名同义字段，合并后共用一个值。 */
+  mergeTemplateFields(
+    id: string,
+    fieldIds: string[],
+    name: string,
+  ): Promise<TemplateSummary>;
+  /** 把一个字段拆成多个不同含义的字段。 */
+  splitTemplateField(
+    id: string,
+    fieldId: string,
+    parts: string[],
+  ): Promise<TemplateSummary>;
+  /** 标记不适用并记理由；传 null 撤销不适用。 */
+  setTemplateFieldNa(
+    id: string,
+    fieldId: string,
+    reason: string | null,
+  ): Promise<TemplateSummary>;
+  /** 确认字段清单并完成投标模版步骤；未确认不能回填。 */
+  confirmTemplate(id: string): Promise<TemplateSummary>;
+  /** 撤销确认，回到可编辑状态。 */
+  reopenTemplate(id: string): Promise<TemplateSummary>;
+  /** 预览每章字段导出后的样子，只读。 */
+  previewTemplateChapter(
+    id: string,
+    chapterId: string,
+  ): Promise<TemplateChapterPreview>;
   /** 运行字段分类；建议通过校验后才写回字段定义。 */
   runTemplateClassify(
     id: string,

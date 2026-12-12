@@ -1,19 +1,33 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { SourceBlock, TemplateSummary } from "@chengtou/contracts";
 import { extractBlocks } from "../../infra/content/docx-blocks";
-import { scanTemplateFields } from "./template-scan";
+import { readFieldRows, writeFieldsSidecar } from "./template-field-sidecar";
+import {
+  scanTemplateFields,
+  type TemplateFieldCandidate,
+} from "./template-scan";
 import {
   readTemplateSummaryFromDatabase,
   templateDraftPath,
 } from "./template-read";
 
 /**
- * 用本地规则重新生成字段清单（M2-01-02）：先清掉旧候选，再按当前底稿与章节写回。
- * 已人工编辑过的字段会在 M2-01-05 的编辑入口落地后改为按定义迁移，这里尚不存在人工值。
+ * 位置指纹：章节与原句决定「底稿里的哪个空位」，字段名是人工可改的，不参与对位。
+ * 同一原句在一章里重复出现时按出现次序区分。
  */
+function positionKey(value: {
+  chapter_id?: string | number | null;
+  context?: string | number | null;
+}): string {
+  return [String(value.chapter_id ?? ""), String(value.context ?? "")].join(
+    "\n",
+  );
+}
+
+/** 导入底稿时首次生成字段清单；此时库里还没有人工编辑过的定义。 */
 export function writeScannedFields(
   db: DatabaseSync,
   folder: string,
@@ -22,8 +36,17 @@ export function writeScannedFields(
   chapters: { id: string; startBlock: number; endBlock: number }[],
 ): number {
   const candidates = scanTemplateFields(blocks, chapters);
+  insertCandidates(db, templateId, candidates);
+  writeFieldsSidecar(db, folder, templateId);
+  return candidates.length;
+}
+
+function insertCandidates(
+  db: DatabaseSync,
+  templateId: string,
+  candidates: TemplateFieldCandidate[],
+): void {
   const now = new Date().toISOString();
-  db.prepare("DELETE FROM template_field WHERE template_id=?").run(templateId);
   const insert = db.prepare(
     `INSERT INTO template_field
       (id,template_id,chapter_id,name,subject,fill_by,kind,signature,required,
@@ -48,15 +71,57 @@ export function writeScannedFields(
       1,
       now,
     );
+}
 
-  const row = db
-    .prepare("SELECT fields_json_path FROM template WHERE id=?")
-    .get(templateId) as { fields_json_path: string } | undefined;
-  if (row?.fields_json_path)
-    writeFileSync(
-      join(folder, row.fields_json_path),
-      JSON.stringify({ fields: candidates }, null, 2),
+/**
+ * 重扫当前版本：按位置对位迁移，不清空人工编辑过的字段。
+ *
+ * 命中现有定义的候选保持不变（名称、填法、必填、说明与值都留着）；
+ * 新出现的空位补成待处理候选；底稿里消失的定义不删，标 `stale` 待复核，
+ * 避免「重扫一次把人的判断和值全抹掉」（功能需求 §5.2 修改影响）。
+ */
+export function reconcileScannedFields(
+  db: DatabaseSync,
+  folder: string,
+  templateId: string,
+  blocks: SourceBlock[],
+  chapters: { id: string; startBlock: number; endBlock: number }[],
+): number {
+  const candidates = scanTemplateFields(blocks, chapters);
+  // 按位置分组，组内按出现次序一一对应；名称、填法、必填、说明与值都不参与对位。
+  const wanted = new Map<string, TemplateFieldCandidate[]>();
+  for (const candidate of candidates) {
+    const key = positionKey({
+      chapter_id: candidate.chapterId,
+      context: candidate.context,
+    });
+    wanted.set(key, [...(wanted.get(key) ?? []), candidate]);
+  }
+  const existing = new Map<string, ReturnType<typeof readFieldRows>>();
+  for (const row of readFieldRows(db, templateId)) {
+    const key = positionKey(row);
+    existing.set(key, [...(existing.get(key) ?? []), row]);
+  }
+  const now = new Date().toISOString();
+  const fresh: TemplateFieldCandidate[] = [];
+  const gone: string[] = [];
+  for (const [key, group] of wanted) {
+    const present = existing.get(key) ?? [];
+    fresh.push(...group.slice(present.length));
+  }
+  for (const [key, group] of existing)
+    gone.push(
+      ...group.slice(wanted.get(key)?.length ?? 0).map((row) => String(row.id)),
     );
+
+  insertCandidates(db, templateId, fresh);
+  // 底稿里消失的定义不删，标待复核，避免重扫一次把人的判断和值全抹掉。
+  const stale = db.prepare(
+    `UPDATE template_field SET status='stale',version=version+1,updated_at=?
+     WHERE id=? AND status!='stale'`,
+  );
+  for (const id of gone) stale.run(now, id);
+  writeFieldsSidecar(db, folder, templateId);
   return candidates.length;
 }
 
@@ -68,12 +133,14 @@ export async function rescanTemplateFields(
   try {
     const before = readTemplateSummaryFromDatabase(db);
     if (!before) throw new Error("还没有投标模版，请先导入商务底稿。");
+    if (before.status === "confirmed")
+      throw new Error("字段清单已确认，请先点「重新编辑」。");
     const blocks = await extractBlocks(
       readFileSync(templateDraftPath(folder, before.version)),
     );
     db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
     try {
-      writeScannedFields(db, folder, before.id, blocks, before.chapters);
+      reconcileScannedFields(db, folder, before.id, blocks, before.chapters);
       db.exec("COMMIT");
     } catch (error) {
       db.exec("ROLLBACK");

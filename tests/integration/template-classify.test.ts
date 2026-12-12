@@ -6,6 +6,7 @@ import { expect, test, vi } from "vitest";
 import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
 import { TextModelSettingsStore } from "../../apps/desktop/src/main/infra/config/text-model-settings";
 import { TemplateClassifyRunner } from "../../apps/desktop/src/main/modules/template/template-classify-runner";
+import { updateTemplateField } from "../../apps/desktop/src/main/modules/template/template-field-edit";
 import { rescanTemplateFields } from "../../apps/desktop/src/main/modules/template/template-field-store";
 import { importTemplateDraft } from "../../apps/desktop/src/main/modules/template/template-import";
 import { readTemplateSummary } from "../../apps/desktop/src/main/modules/template/template-read";
@@ -183,7 +184,7 @@ test("签章位即使被模型标成 AI 也按人工写回", async () => {
   }
 });
 
-test("字段重扫后依据变化，旧请求被拒且建议标记为过期", async () => {
+test("重扫保留人工定义；改名后依据变化，旧请求被拒且建议标记为过期", async () => {
   const project = await makeProject();
   try {
     const send = vi
@@ -197,7 +198,16 @@ test("字段重扫后依据变化，旧请求被拒且建议标记为过期", as
     );
     expect(classify.read(project.folder).suggestions).toBe("current");
 
-    await rescanTemplateFields(project.folder);
+    // 重扫按位置对位，不把分类写回的填法与说明抹掉。
+    const rescanned = await rescanTemplateFields(project.folder);
+    expect(rescanned.fields[0]).toMatchObject({
+      fillBy: "rule",
+      instruction: "填招标公告上的项目名称",
+    });
+    expect(classify.read(project.folder).reviewKey).toBe(first.reviewKey);
+
+    const [field] = readTemplateSummary(project.folder)!.fields;
+    updateTemplateField(project.folder, field.id, { name: "招标项目名称" });
     const stale = classify.read(project.folder);
     expect(stale.reviewKey).not.toBe(first.reviewKey);
     expect(stale.suggestions).toBe("stale");
