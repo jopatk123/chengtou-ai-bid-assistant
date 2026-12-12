@@ -365,7 +365,7 @@ test("创建技术标、导入 DOCX 并去重，重启后从同一工作台读�
     const source = page.getByRole("row").filter({ hasText: "tender.docx" });
     await expect(source.getByText("已转换")).toBeVisible();
     await add.click();
-    await expect(page.getByText("项目中已有相同内容的文件。")).toBeVisible();
+    await expect(page.getByText("1 份内容重复，未重复保存")).toBeVisible();
     await expect(source).toHaveCount(1);
     await expect(
       page.getByRole("navigation", { name: "主流程步骤" }).getByRole("button"),
@@ -2166,6 +2166,10 @@ test("自选保存位置新建项目，搬走后仍能从文件夹打开", async
     );
     await dialog.getByRole("button", { name: "选择…" }).click();
     await expect(dialog.getByLabel("保存位置")).toHaveValue(location);
+    // 名称是受控输入，先确认已落到输入框再提交，避免运行慢时丢最后一个字符。
+    await expect(dialog.getByRole("textbox", { name: "项目名称" })).toHaveValue(
+      name,
+    );
     await dialog.getByRole("button", { name: "创建项目" }).click();
     await expect(
       page.getByRole("heading", { name, exact: true }),
@@ -3277,8 +3281,11 @@ test("项目事实按资格要求从资信库选人，写入人员事实并在�
     expect(await fieldValues(factSheet, "统一口径")).toContain(
       "一级建造师（机电）",
     );
-    await expect(todos).toContainText("0");
-    await expect(page.getByText("没有待办事项")).toBeVisible();
+    // 人员待办消失；事实表已有条目但尚未确认，因此面板还留一条「待确认」（FR-PRJ-06）。
+    await expect(page.getByText("项目负责人：尚未选定人员")).toHaveCount(0);
+    await expect(
+      page.getByTestId("bottom").getByText("项目事实待确认", { exact: true }),
+    ).toBeVisible();
 
     // 员工从资信库删除后，角色不再有可用的真人，进入待办。
     await nav.getByRole("button", { name: "资料库" }).click();

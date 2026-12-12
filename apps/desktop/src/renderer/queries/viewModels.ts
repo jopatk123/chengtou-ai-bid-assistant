@@ -149,6 +149,8 @@ export type TaskItem = {
   progress?: number;
   detail: string;
   startedAt: string;
+  /** 任务归属的步骤；待办按它决定跳转目标。 */
+  step?: StepKey;
 };
 
 export type TodoKind = "confirm" | "stale" | "missing" | "uncertain" | "failed";
