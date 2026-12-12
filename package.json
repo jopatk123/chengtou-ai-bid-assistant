@@ -25,7 +25,10 @@
     "test:integration": "vitest run --project integration --passWithNoTests",
     "test:e2e": "npm run build && playwright test --project=production",
     "test:e2e:demo": "npm run build:demo -w @chengtou/desktop && playwright test --project=demo",
-    "ui:capture": "npm run build:demo -w @chengtou/desktop && node scripts/capture-ui.ts"
+    "ui:capture": "npm run build:demo -w @chengtou/desktop && node scripts/capture-ui.ts",
+    "package": "npm run package -w @chengtou/desktop",
+    "package:mac": "npm run package:mac -w @chengtou/desktop",
+    "package:win": "npm run package:win -w @chengtou/desktop"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
