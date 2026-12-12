@@ -45,6 +45,8 @@ export interface TechnicalDraftSnapshot {
    * 该字段加入前的快照没有这份清单，重导时其中的配图按占位处理。
    */
   assets?: DraftExportAsset[];
+  /** 带图草稿的 Word 版式版本，进入预检指纹。 */
+  imageLayout?: "inline-v1";
 }
 
 export interface FigurePlaceholderWarning {

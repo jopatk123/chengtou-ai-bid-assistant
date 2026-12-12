@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import type {
-  DraftExportAsset,
-  TechnicalDraftSnapshot,
+import { readFileSync, statSync } from "node:fs";
+import {
+  MAX_ASSET_BYTES,
+  type DraftExportAsset,
+  type TechnicalDraftSnapshot,
 } from "@chengtou/contracts";
 import type { DatabaseSync } from "node:sqlite";
 import { draftEmbeddableImage } from "../../draft-docx";
@@ -20,6 +21,7 @@ export function readExportAsset(
   if (!path) return null;
   let bytes: Buffer;
   try {
+    if (statSync(path).size > MAX_ASSET_BYTES) return null;
     bytes = readFileSync(path);
   } catch {
     return null;
@@ -59,10 +61,15 @@ export function lockExportAssets(
 export function snapshotImageReader(
   folder: string,
   snapshot: TechnicalDraftSnapshot,
+  publishing = false,
 ): (assetId: string) => Uint8Array | null {
   const locked = new Map(snapshot.assets?.map((asset) => [asset.id, asset]));
   return (assetId) => {
     const asset = locked.get(assetId);
-    return asset ? readExportAsset(folder, asset) : null;
+    if (!asset) return null;
+    const bytes = readExportAsset(folder, asset);
+    if (!bytes && publishing)
+      throw new Error("已锁定的图片发生变化，请重新预检后保存。");
+    return bytes;
   };
 }

@@ -1,4 +1,10 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
@@ -15,6 +21,11 @@ import {
   projectAssetPath,
   replaceProjectAsset,
 } from "../../apps/desktop/src/main/modules/writing/assets";
+import {
+  publishDraftExport,
+  readDraftExportPage,
+  verifiedDraftExportPath,
+} from "../../apps/desktop/src/main/draft-export-file";
 import { saveSectionBodyEdit } from "../../apps/desktop/src/main/section-draft";
 import {
   prepareWritingProject,
@@ -281,6 +292,9 @@ test("文件内容被改动后，重导和预检都按缺图处理", async () =>
       projectAssetPath(project.folder, first.id) as string,
       png(10, 10),
     );
+    await expect(
+      renderFrozenDraftExport(project.folder, frozen.id, { publishing: true }),
+    ).rejects.toThrow("已锁定的图片发生变化");
     const docx = await openDocx(
       await renderFrozenDraftExport(project.folder, frozen.id),
     );
@@ -293,6 +307,35 @@ test("文件内容被改动后，重导和预检都按缺图处理", async () =>
     expect(review.warnings).toEqual([
       { kind: "figure_unavailable", chapterId, title, figures: 2 },
     ]);
+  } finally {
+    sample.cleanup();
+  }
+});
+
+test("桌面保存的 Word 与快照重导逐字节一致，只有缺图写占位", async () => {
+  const sample = await projectWithFigures();
+  try {
+    const {
+      project: { folder },
+      first,
+    } = sample;
+    const image = png(640, 480);
+    replaceFirst(sample, image);
+    const { reviewKey } = readyReview(folder);
+    await publishDraftExport(folder, reviewKey);
+    const { latest } = await readDraftExportPage(folder);
+    expect(latest).toMatchObject({ isCurrent: true, fileStatus: "verified" });
+    const path = await verifiedDraftExportPath(folder, latest!.id);
+    const saved = readFileSync(path);
+    const docx = await openDocx(saved);
+    expect(await docx.media(first.id)).toEqual(image);
+    expect(docx.document.match(new RegExp(PLACEHOLDER, "g"))).toHaveLength(1);
+    expect(
+      saved.equals(await renderFrozenDraftExport(folder, latest!.id)),
+    ).toBe(true);
+    rmSync(path);
+    await publishDraftExport(folder, reviewKey);
+    expect(readFileSync(path).equals(saved)).toBe(true);
   } finally {
     sample.cleanup();
   }

@@ -32,6 +32,8 @@ export function draftEmbeddableImage(bytes: Uint8Array) {
   return info && imageParts[info.format] ? info : null;
 }
 
+export const MAX_DRAFT_BYTES = 64 * 1024 * 1024;
+
 const EMU_PER_PIXEL = 9525;
 const EMU_PER_TWIP = 635;
 const PAGE_WIDTH = 11906;
@@ -128,6 +130,7 @@ export async function buildTechnicalDraftDocx(
   const props = { date: new Date(Date.UTC(2000, 0, 1)), createFolders: false };
   const embedded = new Map<string, EmbeddedImage>();
   let drawings = 0;
+  let mediaBytes = 0;
   const resolveImage = readImage
     ? (assetId: string): SectionImage | null => {
         let entry = embedded.get(assetId);
@@ -135,6 +138,10 @@ export async function buildTechnicalDraftDocx(
           const bytes = readImage(assetId);
           const info = bytes ? draftEmbeddableImage(bytes) : null;
           if (!bytes || !info) return null;
+          // STORE 不压缩图片，超出导出上限时无需再读后续图片或组装整包。
+          mediaBytes += bytes.byteLength;
+          if (mediaBytes > MAX_DRAFT_BYTES)
+            throw new Error("草稿超过当前导出大小限制。");
           const part = imageParts[info.format];
           entry = {
             relationshipId: "rId" + (embedded.size + 2),

@@ -135,6 +135,8 @@ function preflight(db: DatabaseSync, folder: string): DraftExportReview {
     factConfirmationId: period.confirmation.id,
     chapters,
     assets: locked.assets,
+    // 旧版桌面保存遗漏了媒体部件，带图草稿重新预检时须分配新快照，保留旧文件。
+    ...(locked.assets.length && { imageLayout: "inline-v1" as const }),
   };
   // Validate paragraph text and cross-section block ids before offering a lockable preview.
   assertUniqueBlockIds(
@@ -265,11 +267,12 @@ export function readFrozenDraftExport(
 export function renderFrozenDraftExport(
   folder: string,
   id: string,
+  options?: { publishing: boolean },
 ): Promise<Buffer> {
   const locked = readFrozenDraftExport(folder, id);
   if (!locked) throw new Error("未找到锁定的导出快照。");
   return buildTechnicalDraftDocx(
     locked.snapshot,
-    snapshotImageReader(folder, locked.snapshot),
+    snapshotImageReader(folder, locked.snapshot, options?.publishing),
   );
 }
