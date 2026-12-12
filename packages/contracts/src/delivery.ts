@@ -3,12 +3,17 @@ import type { InfoField } from "./project-info";
 export const deliveryLabels = [
   "服务期限",
   "服务期",
+  "服务时间",
+  "运维服务期",
   "交货期限",
   "交货期",
+  "交货时间",
   "交付期限",
   "交付时间",
   "交付要求",
   "交货要求",
+  "服务要求",
+  "工期",
 ] as const;
 export interface DeliveryField {
   label: (typeof deliveryLabels)[number];

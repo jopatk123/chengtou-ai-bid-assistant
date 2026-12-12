@@ -12,9 +12,11 @@ const knownHeaders = new Set<string>([
   "备注",
   "单位",
 ]);
+/** 去掉「1.」「（一）」「一、」这类编号和结尾冒号，真实标书里标签常带编号。 */
 function cleanLabel(cell: string) {
   return cell
     .trim()
+    .replace(/^[（(]?[一二三四五六七八九十\d]+[)）]?\s*[、.．:：]?\s*/u, "")
     .replace(/[:：]$/u, "")
     .trim();
 }

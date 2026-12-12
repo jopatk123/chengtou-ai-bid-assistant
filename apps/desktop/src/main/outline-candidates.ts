@@ -6,6 +6,8 @@ import { confirmedAnalysis, lockedVersion } from "./analysis-results";
 const formatHeading =
   /^(?:第[零〇一二三四五六七八九十百\d]+[章节]\s*[、：:.．]?\s*)?(?:投标|响应)文件格式$/u;
 const chapterLine = /^第[零〇一二三四五六七八九十百\d]+章[\s、：:．.]+\S/u;
+/** 「索引」后面的一级条目，如「一、投标函」；真实标书的格式章多用这种写法。 */
+const indexItem = /^[一二三四五六七八九十]+、\S{1,40}$/u;
 
 export function extractOutlineCandidates(
   copy: WorkingCopy,
@@ -14,6 +16,7 @@ export function extractOutlineCandidates(
   for (const file of copy.files) {
     let section: number | undefined;
     let inChild = false;
+    let inIndex = false;
     let previous = -1;
     for (const block of file.blocks) {
       if (block.ordinal !== previous + 1) section = undefined;
@@ -55,6 +58,19 @@ export function extractOutlineCandidates(
         continue;
       }
       if (section === undefined || inChild) continue;
+      const text = block.text.trim();
+      // 「索引」是一级章节清单：资格及资信、报价、技术商务三部分各有一份。
+      if (text === "索引") {
+        inIndex = true;
+        continue;
+      }
+      if (inIndex) {
+        if (indexItem.test(text)) {
+          add(text, "index");
+          continue;
+        }
+        inIndex = false;
+      }
       if (block.kind === "table") {
         const rows = block.rows ?? [];
         const column =
@@ -72,6 +88,7 @@ export function extractOutlineCandidates(
       }
     }
   }
+  // 同名章节保留独立出处：真实标书里「技术部分」可能在不同分册里各出现一次。
   return candidates;
 }
 

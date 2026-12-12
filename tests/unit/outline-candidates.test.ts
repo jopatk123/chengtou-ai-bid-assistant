@@ -59,3 +59,49 @@ test("一级候选依原文排序，同名章节保留独立出处，子标题�
   expect(new Set(result.map((c) => c.id)).size).toBe(result.length);
   expect(result.map((c) => c.source.ordinal)).toEqual([3, 3, 4, 7, 16]);
 });
+
+test("投标文件格式章的索引条目作为一级候选，子项和后续正文不串入", () => {
+  const h = (ordinal: number, level: number, text: string): SourceBlock => ({
+    ordinal,
+    level,
+    text,
+    kind: "heading",
+  });
+  const p = (ordinal: number, text: string): SourceBlock => ({
+    ordinal,
+    text,
+    kind: "paragraph",
+  });
+  const copy: WorkingCopy = {
+    revision: "1",
+    scopeId: "whole",
+    name: "真实写法",
+    addendumDecisions: [],
+    files: [
+      {
+        id: "f",
+        name: "招标文件.docx",
+        generation: 1,
+        blocks: [
+          h(0, 1, "第七章 投标文件格式"),
+          p(1, "编制说明"),
+          p(2, "索引"),
+          p(3, "一、投标函"),
+          p(4, "二、投标人的资格及资信证明文件"),
+          p(5, "三、投标保证金"),
+          p(6, "※注意：资格部分不得出现报价"),
+          p(7, "一、投标函"),
+          p(8, "致：（采购人）"),
+        ],
+      },
+    ],
+  };
+  const candidates = extractOutlineCandidates(copy);
+  expect(candidates.map(({ title }) => title)).toEqual([
+    "一、投标函",
+    "二、投标人的资格及资信证明文件",
+    "三、投标保证金",
+  ]);
+  // 出处指向索引条目本身，不在后面的正文重复条目上。
+  expect(candidates.map(({ source }) => source.ordinal)).toEqual([3, 4, 5]);
+});
