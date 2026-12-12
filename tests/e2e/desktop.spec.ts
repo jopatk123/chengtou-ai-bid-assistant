@@ -1475,9 +1475,21 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     expect(extracted).toContain("应急修复方案");
     expect(extracted).toContain("自开工通知之日起十二个月");
     expect(extracted).toContain("不可作为定稿");
+    // 导出件写入目录域、章节书签和页码引用域；页码由 WPS 更新域得到。
+    const exported = await JSZip.loadAsync(buffer);
+    const exportedXml = await exported
+      .file("word/document.xml")!
+      .async("string");
+    expect(exportedXml).toContain(" TOC ");
+    expect(exportedXml).toContain(" PAGEREF ");
+    expect(exportedXml).toContain("<w:bookmarkStart ");
 
-    // 导出结果：字数与待填写数量取自导出件，并可用系统默认程序打开。
-    await expect(history).toContainText(/字 · 待填写 \d+ 处 · 页数未核实/);
+    // 导出结果：字数与待填写数量取自导出件，页码待更新域并给出实测的更新步骤。
+    await expect(history).toContainText(/字 · 待填写 \d+ 处 · 页码待更新域/);
+    await expect(history).toContainText("需在 WPS 更新域并核对");
+    await expect(history).toContainText("「编辑 → 全选」后按 F9");
+
+    // 导出件可用系统默认程序打开。
     const exportedPath = resolve(
       profile,
       "projects",

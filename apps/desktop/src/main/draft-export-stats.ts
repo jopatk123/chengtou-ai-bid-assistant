@@ -1,6 +1,10 @@
 import { countSectionText } from "@chengtou/contracts";
 import JSZip from "jszip";
-import { descendants, parseXml } from "./infra/openxml/xml-node";
+import {
+  descendants,
+  parseXml,
+  wordParagraphText,
+} from "./infra/openxml/xml-node";
 
 const TO_FILL = "【待填写】";
 
@@ -14,6 +18,7 @@ export interface DraftExportStats {
 /**
  * 从导出件读出字数和待填写数量（FR-EXP-07）。按段落统计，
  * 同一段落拆成多个文字块时先拼回再计数；页眉页脚不在正文部件里，不计入。
+ * 域（目录、页码引用）的缓存值由办公软件更新域后重算，不计入。
  */
 export async function measureDraftExport(
   contents: Buffer,
@@ -24,11 +29,7 @@ export async function measureDraftExport(
   const paragraphs = descendants(
     parseXml(await document.async("string")),
     "w:p",
-  ).map((paragraph) =>
-    descendants(paragraph, "w:t")
-      .map((node) => node.text)
-      .join(""),
-  );
+  ).map((paragraph) => wordParagraphText(paragraph).text);
   return {
     words: countSectionText(paragraphs),
     placeholders: paragraphs.reduce(

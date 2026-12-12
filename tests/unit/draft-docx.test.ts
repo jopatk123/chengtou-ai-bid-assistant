@@ -339,3 +339,130 @@ test("没有样式的历史快照仍按内置版式渲染", async () => {
   expect(document).not.toContain("footerReference");
   expect(Object.keys(zip.files)).not.toContain("word/footer1.xml");
 });
+
+const withToc = (snapshot: TechnicalDraftSnapshot): TechnicalDraftSnapshot => ({
+  ...snapshot,
+  toc: "front-matter-v1",
+});
+
+test("写目录页的草稿：前置页另起一节，写入目录域、章节书签和正文起始页的页码引用", async () => {
+  const snapshot = withToc(styled());
+  const buffer = await buildTechnicalDraftDocx(snapshot);
+  expect(await buildTechnicalDraftDocx(snapshot)).toEqual(buffer);
+  const zip = await JSZip.loadAsync(buffer, { checkCRC32: true });
+  const document = await zip.file("word/document.xml")!.async("string");
+
+  // 目录标题不带大纲级别，目录域和页码引用域的开始标记都带更新标记。
+  expect(document).toContain('<w:pStyle w:val="TocTitle"/>');
+  expect(document).toContain(
+    '<w:instrText xml:space="preserve"> TOC \\o "1-3" \\h \\z \\u </w:instrText>',
+  );
+  expect(document).toContain(
+    '<w:instrText xml:space="preserve"> PAGEREF ch_1_chapter_1 </w:instrText>',
+  );
+  expect(
+    document.match(/<w:fldChar w:fldCharType="begin" w:dirty="true"\/>/g),
+  ).toHaveLength(2);
+  // 每个章节标题一个书签，起止标记按编号配对。
+  expect(document).toContain(
+    '<w:bookmarkStart w:id="1" w:name="ch_1_chapter_1"/><w:r><w:t xml:space="preserve">1. 拟响应章节</w:t></w:r><w:bookmarkEnd w:id="1"/>',
+  );
+  expect(document).toContain(
+    '<w:bookmarkStart w:id="2" w:name="ch_2_chapter_2"/><w:r><w:t xml:space="preserve">2. 尚未修改</w:t></w:r><w:bookmarkEnd w:id="2"/>',
+  );
+  // 前置节收在分节段落里，不带页脚也不编号；正文节带页脚并从起始页码起编。
+  const front = document.slice(
+    document.indexOf("<w:sectPr>"),
+    document.indexOf("</w:sectPr>"),
+  );
+  expect(front).toContain('<w:type w:val="nextPage"/>');
+  expect(front).not.toContain("footerReference");
+  expect(front).not.toContain("pgNumType");
+  const body = document.slice(document.lastIndexOf("<w:sectPr>"));
+  expect(body).toContain('<w:footerReference w:type="default" r:id="rId2"/>');
+  expect(body).toContain('<w:pgNumType w:fmt="decimal" w:start="1"/>');
+  expect(body).not.toContain('<w:type w:val="nextPage"/>');
+  expect(document).toContain("目录与页码是域，需在 WPS 更新域后核对");
+  expect(document).not.toContain("本文未生成目录页码");
+
+  const styles = await zip.file("word/styles.xml")!.async("string");
+  const tocTitle = styles.slice(styles.indexOf('w:styleId="TocTitle"'));
+  expect(tocTitle.slice(0, tocTitle.indexOf("</w:style>"))).not.toContain(
+    "outlineLvl",
+  );
+  expect((await mammoth.extractRawText({ buffer })).value).toContain(
+    "技术标草稿",
+  );
+});
+
+test("前置页编号时与正文共用页脚并从 1 起编；不编号时前置页只留页脚文字", async () => {
+  const footer = { text: "城投技术标", align: "center" as const };
+  const numbered = withToc(
+    styled({
+      ...official.config,
+      footer,
+      pageNumber: { ...official.config.pageNumber, frontMatterNumbered: true },
+    }),
+  );
+  const numberedZip = await JSZip.loadAsync(
+    await buildTechnicalDraftDocx(numbered),
+  );
+  expect(Object.keys(numberedZip.files)).not.toContain("word/footer2.xml");
+  const numberedDocument = await numberedZip
+    .file("word/document.xml")!
+    .async("string");
+  const numberedFront = numberedDocument.slice(
+    0,
+    numberedDocument.indexOf("</w:sectPr>"),
+  );
+  expect(numberedFront).toContain(
+    '<w:footerReference w:type="default" r:id="rId2"/>',
+  );
+  expect(numberedFront).toContain('<w:pgNumType w:fmt="decimal" w:start="1"/>');
+
+  const unnumbered = withToc(styled({ ...official.config, footer }));
+  const zip = await JSZip.loadAsync(await buildTechnicalDraftDocx(unnumbered));
+  const document = await zip.file("word/document.xml")!.async("string");
+  const front = document.slice(0, document.indexOf("</w:sectPr>"));
+  // 前置页脚是单独的部件：只有页脚文字，没有页码域。
+  expect(front).toContain('<w:footerReference w:type="default" r:id="rId3"/>');
+  expect(front).not.toContain("pgNumType");
+  const frontFooter = await zip.file("word/footer2.xml")!.async("string");
+  expect(frontFooter).toContain("城投技术标");
+  expect(frontFooter).not.toContain("PAGE");
+  expect(await zip.file("word/footer1.xml")!.async("string")).toContain("PAGE");
+  const relations = await zip
+    .file("word/_rels/document.xml.rels")!
+    .async("string");
+  expect(relations).toContain('Id="rId3"');
+  expect(relations).toContain('Target="footer2.xml"');
+  expect(await zip.file("[Content_Types].xml")!.async("string")).toContain(
+    '<Override PartName="/word/footer2.xml"',
+  );
+});
+
+test("没有样式的快照写目录页时沿用内置版式，并补上目录标题样式", async () => {
+  const zip = await JSZip.loadAsync(
+    await buildTechnicalDraftDocx(withToc({ ...fixture, style: undefined })),
+  );
+  const document = await zip.file("word/document.xml")!.async("string");
+  expect(document).toContain(
+    '<w:p><w:pPr><w:sectPr><w:type w:val="nextPage"/><w:pgSz w:w="11906" w:h="16838"/>',
+  );
+  expect(document).toContain(
+    '<w:bookmarkStart w:id="1" w:name="ch_1_chapter_1"/>',
+  );
+  expect(await zip.file("word/styles.xml")!.async("string")).toContain(
+    'w:styleId="TocTitle"',
+  );
+});
+
+test("没有章节时只写目录域，不写正文起始页的页码引用", async () => {
+  const zip = await JSZip.loadAsync(
+    await buildTechnicalDraftDocx(withToc({ ...fixture, chapters: [] })),
+  );
+  const document = await zip.file("word/document.xml")!.async("string");
+  expect(document).toContain(" TOC ");
+  expect(document).not.toContain("PAGEREF");
+  expect(document).not.toContain("bookmarkStart");
+});

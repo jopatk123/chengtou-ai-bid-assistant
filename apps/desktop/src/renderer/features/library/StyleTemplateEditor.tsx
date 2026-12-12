@@ -721,7 +721,8 @@ function StyleTemplateForm({
           />
         </div>
         <p className="text-xs text-fg-subtle">
-          前置页指目录等正文之前的页面；不编号时正文从起始页码起编。
+          前置页指目录等正文之前的页面；编号时前置页从 1
+          起编，正文始终从起始页码起编。
         </p>
       </Section>
 

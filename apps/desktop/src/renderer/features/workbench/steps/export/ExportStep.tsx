@@ -26,8 +26,6 @@ const KIND_HINT: Record<ExportKind, string> = {
 const ROUTE_HINT: Record<TocRoute, string> = {
   field_update: "生成目录与页码域，需在 WPS 中更新域并核对页数。",
   backfill: "导出时回填页码，按验证过的字体与分页环境计算。",
-  undecided:
-    "页码路线待阶段 0（V0-1）定论；在此之前导出件的页数一律标注待核实。",
 };
 
 export function ExportStep({

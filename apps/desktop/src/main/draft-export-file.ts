@@ -88,7 +88,7 @@ async function verifyFile(
 function getFileRow(folder: string, id?: string) {
   const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
   const columns =
-    "SELECT f.snapshot_id, f.sha256, f.published_at, f.words, f.placeholders, s.review_key FROM draft_export_file f JOIN draft_export_snapshot s ON s.id=f.snapshot_id";
+    "SELECT f.snapshot_id, f.sha256, f.published_at, f.words, f.placeholders, s.review_key, json_extract(s.snapshot_json, '$.toc') AS toc FROM draft_export_file f JOIN draft_export_snapshot s ON s.id=f.snapshot_id";
   try {
     return id === undefined
       ? db.prepare(columns + " ORDER BY f.sequence DESC LIMIT 1").get()
@@ -120,6 +120,8 @@ export async function readDraftExportPage(
       words: last.words === null ? null : Number(last.words),
       placeholders:
         last.placeholders === null ? null : Number(last.placeholders),
+      // 目录页加入之前的快照没有页码域，旧导出件不提示更新域。
+      pageStatus: last.toc === null ? "not_generated" : "pending_update",
       isCurrent:
         review.status === "ready" && review.reviewKey === last.review_key,
       fileStatus: await verifyFile(folder, id, String(last.sha256)),

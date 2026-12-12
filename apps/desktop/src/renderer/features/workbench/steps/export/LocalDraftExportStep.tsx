@@ -11,6 +11,7 @@ import {
   Eye,
   FileOutput,
   FolderOpen,
+  RefreshCw,
   TriangleAlert,
 } from "lucide-react";
 import { useState } from "react";
@@ -94,7 +95,7 @@ export function LocalDraftExportStep({
     <StepFrame
       step="export"
       status={verifiedCurrent ? "completed" : latest ? "stale" : status}
-      description="只导出可编辑的技术标草稿。保留缺项标记，不生成定稿或目录页码。"
+      description="只导出可编辑的技术标草稿。保留缺项标记，不生成定稿；目录与页码须在 WPS 更新域后核对。"
     >
       <div className="space-y-4 p-5">
         <Section
@@ -296,7 +297,9 @@ export function LocalDraftExportStep({
                     ` · ${formatNumber(latest.words)} 字`}
                   {latest.placeholders !== null &&
                     ` · 待填写 ${latest.placeholders} 处`}
-                  {" · 页数未核实"}
+                  {latest.pageStatus === "pending_update"
+                    ? " · 页码待更新域"
+                    : " · 页数未核实"}
                 </p>
               </div>
               {latest.fileStatus === "verified" ? (
@@ -341,6 +344,29 @@ export function LocalDraftExportStep({
                   系统默认程序无法打开该文件，请到项目导出目录手动打开。
                 </p>
               )}
+            {latest.pageStatus === "pending_update" && (
+              <Notice
+                tone="info"
+                icon={RefreshCw}
+                title="页码待更新域：需在 WPS 更新域并核对"
+                className="mt-3"
+              >
+                <ol className="mt-1 list-decimal space-y-0.5 pl-4">
+                  <li>
+                    打开导出件，菜单「编辑 → 全选」后按 F9（Mac 上 F9
+                    若被系统占用， 请按 fn+F9）。
+                  </li>
+                  <li>
+                    弹出「更新目录」对话框时选「更新整个目录」；不弹出即已更新完成。
+                  </li>
+                  <li>
+                    目录也可单独用「引用 →
+                    更新目录」更新；正文起始页的页码引用要按 F9 才会更新。
+                  </li>
+                  <li>核对目录页码与正文页脚一致后再交付。</li>
+                </ol>
+              </Notice>
+            )}
           </Section>
         )}
       </div>

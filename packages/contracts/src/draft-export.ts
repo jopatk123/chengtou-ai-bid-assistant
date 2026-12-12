@@ -64,6 +64,11 @@ export interface TechnicalDraftSnapshot {
   assets?: DraftExportAsset[];
   /** 带图草稿的 Word 版式版本，进入预检指纹。 */
   imageLayout?: "inline-v1";
+  /**
+   * 本次导出写入目录页、章节书签和页码引用域，页码由目标办公软件更新域得到。
+   * 该字段加入前的快照没有目录页，重导时保持当时的渲染结果。
+   */
+  toc?: "front-matter-v1";
 }
 
 export interface FigurePlaceholderWarning {
@@ -121,6 +126,11 @@ export interface DraftExportFileSummary {
   words: number | null;
   /** 导出件里「【待填写】」标记的出现次数；统计加入前的记录为 `null`。 */
   placeholders: number | null;
+  /**
+   * 页码状态：`pending_update` 表示导出件写入了目录与页码域，须在目标办公软件更新域后核对；
+   * `not_generated` 表示导出件没有页码（目录页加入之前的快照）。
+   */
+  pageStatus: "pending_update" | "not_generated";
   isCurrent: boolean;
   fileStatus: "verified" | "missing" | "changed";
 }

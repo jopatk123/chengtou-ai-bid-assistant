@@ -143,10 +143,15 @@ export function styleStylesXml(
   );
 }
 
-/** 分节属性：纸张、页边距、页眉页脚引用与页码编号；元素顺序按 sectPr 规定。 */
+/**
+ * 分节属性：纸张、页边距、页眉页脚引用与页码编号；元素顺序按 sectPr 规定。
+ * 前置节（目录等正文之前的页面）另起一页，页码只在样式要求前置页编号时从 1 起编；
+ * 正文节始终从样式配置的起始页码起编。
+ */
 export function styleSectionProperties(
   config: StyleTemplateConfig,
   references: { header?: string; footer?: string } = {},
+  options: { frontMatter?: boolean } = {},
 ): string {
   const page = stylePageTwips(config);
   const header = references.header
@@ -158,11 +163,16 @@ export function styleSectionProperties(
   const orientation =
     config.page.orientation === "landscape" ? ' w:orient="landscape"' : "";
   const edge = Math.min(HEADER_FOOTER_TWIPS, Math.floor(page.top / 2));
-  const numbering = config.pageNumber.enabled
-    ? `<w:pgNumType w:fmt="${PAGE_NUMBER_FORMAT[config.pageNumber.format]}" w:start="${config.pageNumber.startAt}"/>`
+  const frontMatter = options.frontMatter === true;
+  const numbered =
+    config.pageNumber.enabled &&
+    (!frontMatter || config.pageNumber.frontMatterNumbered);
+  const start = frontMatter ? 1 : config.pageNumber.startAt;
+  const numbering = numbered
+    ? `<w:pgNumType w:fmt="${PAGE_NUMBER_FORMAT[config.pageNumber.format]}" w:start="${start}"/>`
     : "";
   return (
-    `<w:sectPr>${header}${footer}` +
+    `<w:sectPr>${header}${footer}${frontMatter ? '<w:type w:val="nextPage"/>' : ""}` +
     `<w:pgSz w:w="${page.width}" w:h="${page.height}"${orientation}/>` +
     `<w:pgMar w:top="${page.top}" w:right="${page.right}" w:bottom="${page.bottom}" w:left="${page.left}" w:header="${edge}" w:footer="${edge}" w:gutter="0"/>` +
     `${numbering}</w:sectPr>`
