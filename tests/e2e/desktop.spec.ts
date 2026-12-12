@@ -448,6 +448,92 @@ test("多选导入遇到扫描件时可取消移除或确认移除，再确认�
   }
 });
 
+test("没有目录候选时手工建章，映射评分后从多处服务时间中确认一处", async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const file = test.info().outputPath("多处期限.docx");
+    const zip = await JSZip.loadAsync(
+      await readFile(resolve("resources/fixtures/lot-scores.docx")),
+    );
+    const xml = await zip.file("word/document.xml")!.async("string");
+    zip.file(
+      "word/document.xml",
+      xml.replace(
+        "<w:tbl>",
+        "<w:p><w:r><w:t>服务时间：自验收之日起三年</w:t></w:r></w:p><w:tbl>",
+      ),
+    );
+    await writeFile(file, await zip.generateAsync({ type: "nodebuffer" }));
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [path],
+      });
+    }, file);
+    await page.evaluate(async () => {
+      const api = window.projects;
+      const { id } = await api.create("手工建章测试");
+      await api.importSource(id);
+      const scope = await api.scopes(id);
+      await api.confirmScope(id, scope.revision, scope.candidates[0].id);
+      const scopeVersion = await api.confirmRange(
+        id,
+        (await api.previewRange(id)).token,
+      );
+      await api.runProjectInfo(id, scopeVersion);
+      await api.runProjectOverview(id, scopeVersion);
+      await api.runPurchaser(id, scopeVersion);
+      await api.runDelivery(id, scopeVersion);
+      await api.runResponseRequirements(id, scopeVersion);
+      await api.runTechnicalScores(id, scopeVersion);
+      await api.confirmAnalysis(id, {
+        scopeVersion,
+        versions: {
+          projectInfo: 1,
+          projectOverview: 1,
+          partAInfo: 1,
+          techRequirements: 1,
+          deliveryAndServiceRequirements: 1,
+          responseFileRequirements: 1,
+        },
+      });
+    });
+    await page.reload();
+    await openProjectList(page);
+    await page.getByRole("row").filter({ hasText: "手工建章测试" }).click();
+    const flow = page.getByRole("navigation", { name: "主流程步骤" });
+    await flow.getByRole("button", { name: /目录/ }).click();
+    await expect(page.getByText(/未识别出一级章节/)).toBeVisible();
+    await page.getByRole("button", { name: "新增章节" }).click();
+    await page.getByLabel("第 1 章标题").fill("人工补入的方案");
+    await page.getByLabel("第 1 章写作要求").fill("突出巡检频次");
+    await page
+      .getByLabel("设备巡检方案的主响应章节")
+      .selectOption({ label: "人工补入的方案" });
+    await page.getByRole("button", { name: "保存映射" }).click();
+    await page
+      .getByRole("button", { name: "确认一级目录", exact: true })
+      .click();
+    await page.getByRole("button", { name: "确认并锁定" }).click();
+    await expect(
+      page.getByRole("button", { name: "一级目录已确认" }),
+    ).toBeDisabled();
+    await flow.getByRole("button", { name: /项目事实/ }).click();
+    const confirm = page.getByRole("button", { name: "确认服务期限" });
+    await expect(confirm).toBeDisabled();
+    await page.getByRole("radio", { name: "采用第 2 处服务期限" }).check();
+    await confirm.click();
+    await expect(page.getByText("服务期限已确认")).toBeVisible();
+    await page.reload();
+    await expect(
+      page.getByText("自验收之日起三年", { exact: true }),
+    ).toBeVisible();
+  } finally {
+    await app.close();
+  }
+});
+
 test("多标段解析和选章可追溯，旧草稿不会套到新解析或新标段", async () => {
   test.setTimeout(60_000);
   const name = "标段选择测试";
