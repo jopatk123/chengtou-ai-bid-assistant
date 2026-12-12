@@ -18,11 +18,11 @@ import { TextModelSettingsStore } from "../../apps/desktop/src/main/infra/config
 import { ConflictModelRunner } from "../../apps/desktop/src/main/modules/ingest/conflict-model-runner";
 import { dismissFinishedTasks } from "../../apps/desktop/src/main/modules/writing/dismiss-finished-tasks";
 import {
-  importDocx,
+  importSource,
   setSourceRole,
 } from "../../apps/desktop/src/main/project-sources";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
-import { convertDocx } from "../../apps/desktop/src/main/source-conversion";
+import { convertSource } from "../../apps/desktop/src/main/source-conversion";
 import {
   confirmRange,
   previewRange,
@@ -38,16 +38,16 @@ async function prepareImportProject() {
   const store = new ProjectStore(root);
   const { id } = store.create("补遗识别");
   const folder = store.projectFolder(id);
-  const tender = await importDocx(
+  const tender = await importSource(
     folder,
     resolve("resources/fixtures/tender.docx"),
   );
-  await convertDocx(folder, tender.sourceId);
-  const addendum = await importDocx(
+  await convertSource(folder, tender.sourceId);
+  const addendum = await importSource(
     folder,
     resolve("resources/fixtures/lots.docx"),
   );
-  await convertDocx(folder, addendum.sourceId);
+  await convertSource(folder, addendum.sourceId);
   setSourceRole(folder, addendum.sourceId, "addendum");
 
   const db = new DatabaseSync(join(folder, "project.db"));

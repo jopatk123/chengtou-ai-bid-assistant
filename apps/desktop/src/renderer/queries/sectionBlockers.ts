@@ -8,6 +8,7 @@ export const sectionBlockerMessages: Record<SectionBatchBlocker, string> = {
   fact_required: "请先确认服务期限。",
   fact_stale: "请先重新确认服务期限。",
   evidence_unavailable: "本章依据不可用，请核对评分和原文。",
+  non_ai_chapter: "本章未选择 AI 写作，请在一级目录中核对内容模式。",
   plan_required: "先保存本章写作计划，再查看拟发送材料。",
   plan_stale: "先按新依据复核并保存写作计划。",
   source_excerpt_unavailable: "无法唯一定位摘录，请核对评分与期限出处。",

@@ -3,7 +3,7 @@ import {
   readSuboutline,
 } from "../../apps/desktop/src/main/modules/outline/suboutline";
 import { readWritingOutline } from "../../apps/desktop/src/main/modules/outline/writing-outline";
-import { extractBlocks } from "../../apps/desktop/src/main/docx-blocks";
+import { extractBlocks } from "../../apps/desktop/src/main/infra/content/docx-blocks";
 import {
   freezeDraftExport,
   previewDraftExport,
@@ -72,7 +72,7 @@ import {
 } from "../../apps/desktop/src/main/project-facts";
 import { runProjectInfo } from "../../apps/desktop/src/main/project-info";
 import { runProjectOverview } from "../../apps/desktop/src/main/project-overview";
-import { importDocx } from "../../apps/desktop/src/main/project-sources";
+import { importSource } from "../../apps/desktop/src/main/project-sources";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { runPurchaser } from "../../apps/desktop/src/main/purchaser";
 import { runResponseRequirements } from "../../apps/desktop/src/main/response-requirements";
@@ -83,7 +83,8 @@ import {
   readSectionDraft,
   saveSectionBodyEdit,
 } from "../../apps/desktop/src/main/section-draft";
-import { convertDocx } from "../../apps/desktop/src/main/source-conversion";
+import { convertSource } from "../../apps/desktop/src/main/source-conversion";
+import { draftChapters } from "./support/outline";
 import {
   extractTechnicalScores,
   technicalScores,
@@ -99,11 +100,11 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     const store = new ProjectStore(root);
     const { id } = store.create("章节上下文测试");
     const folder = store.projectFolder(id);
-    const { sourceId } = await importDocx(
+    const { sourceId } = await importSource(
       folder,
       resolve("resources/fixtures/lot-scores.docx"),
     );
-    await convertDocx(folder, sourceId);
+    await convertSource(folder, sourceId);
     const scope = projectScopes(folder);
     confirmScope(folder, scope.revision, scope.candidates[1].id);
     const scopeVersion = confirmRange(folder, previewRange(folder).token);
@@ -169,7 +170,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       analysisConfirmedAt: confirmedAt!,
       analysisRevision: analysisRevision!,
       expectedVersion: 0,
-      candidateIds: [a.id, b.id],
+      chapters: draftChapters([a, b]),
     });
     const { basisKey } = readOutlineScoreMappings(folder)!;
     for (const [scoreId, chapterId] of [
@@ -218,7 +219,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     expect(first).toEqual({
       status: "ready",
       basisKey: expect.stringMatching(/^[a-f0-9]{64}$/),
-      chapter: { id: a.id, title: a.title },
+      chapter: { id: a.id, title: a.title, contentMode: "ai" },
       versions: {
         scope: scopeVersion,
         analysis: analysisRevision,

@@ -195,11 +195,19 @@ import { projectScopes, confirmScope } from "./bid-scopes";
 import createSourceWorker from "./source-worker?nodeWorker";
 import type {
   ImportResult,
+  SourceImportItem,
   SaveOutlineDraftRequest,
   SaveOutlineScoreMappingRequest,
 } from "@chengtou/contracts";
 import { ProjectStore } from "./projects";
+import { removeSource } from "./source-removal";
 import { setSourceRole } from "./project-sources";
+import { SOURCE_EXTENSIONS } from "./source-format";
+import {
+  activateOpenXmlProject,
+  closeOpenXml,
+  openXmlService,
+} from "./infra/openxml/session";
 import {
   decideAddendumConflict,
   listAddendumConflicts,
@@ -213,7 +221,7 @@ import {
   nativeTheme,
   shell,
 } from "electron";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 const WINDOW_BACKGROUND = { light: "#f2f4f5", dark: "#0f1417" } as const;
 
@@ -1037,7 +1045,18 @@ app.whenReady().then(async () => {
       outlineCandidates(projects.projectFolder(id), scopeVersion, confirmedAt),
   );
   ipcMain.handle("project.list", () => projects.list());
-  ipcMain.handle("project.open", (_, id: string) => projects.open(id));
+  ipcMain.handle("project.open", (_, id: string) => {
+    const project = projects.open(id);
+    // 单活动项目：切项目即换助手工作区，旧进程随下一次任务前关闭。
+    if (project) activateOpenXmlProject(projects.projectFolder(id));
+    return project;
+  });
+  ipcMain.handle("project.pingOpenXml", async (_, id: string) => {
+    const helper = openXmlService();
+    if (!helper || helper.folder !== projects.projectFolder(id))
+      throw new Error("请先打开当前项目。");
+    return helper.ping();
+  });
   ipcMain.handle("project.rename", (_, id: string, name: string) =>
     projects.rename(id, name),
   );
@@ -1163,6 +1182,29 @@ app.whenReady().then(async () => {
     (_, id: string, sourceId: string, role: SourceRole) =>
       setSourceRole(projects.projectFolder(id), sourceId, role),
   );
+  ipcMain.handle(
+    "source.remove",
+    async (event, id: string, sourceId: string) => {
+      const owner = BrowserWindow.fromWebContents(event.sender);
+      const file = projects
+        .sources(id)
+        .find((source) => source.id === sourceId);
+      if (!owner || !file) throw new Error("窗口已关闭或文件不存在");
+      const { response } = await dialog.showMessageBox(owner, {
+        type: "question",
+        message: `从本次投标中移除「${file.name}」？`,
+        detail: file.generation
+          ? "保留原件和历史出处。请重新核对范围和补遗，已有解析及下游结果需复核。"
+          : "保留原件，移除后可用其余已转换的文件确认范围。",
+        buttons: ["取消", "移除"],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      if (response !== 1) return false;
+      removeSource(projects.projectFolder(id), sourceId, true);
+      return true;
+    },
+  );
   ipcMain.handle("source.listAddenda", (_, id: string) =>
     listAddendumConflicts(projects.projectFolder(id)),
   );
@@ -1203,24 +1245,44 @@ app.whenReady().then(async () => {
       })
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   });
-  ipcMain.handle("source.convertDocx", (_, id: string, sourceId: string) =>
+  ipcMain.handle("source.convertSource", (_, id: string, sourceId: string) =>
     runSourceWorker({
       action: "convert",
       folder: projects.projectFolder(id),
       sourceId,
     }),
   );
-  ipcMain.handle("source.importDocx", async (event, id: string) => {
+  ipcMain.handle("source.importSource", async (event, id: string) => {
     const folder = projects.projectFolder(id);
     const owner = BrowserWindow.fromWebContents(event.sender);
     if (!owner) throw new Error("工作台窗口已关闭");
     const { canceled, filePaths } = await dialog.showOpenDialog(owner, {
       title: "导入招标文件",
-      properties: ["openFile"],
-      filters: [{ name: "Word 文档", extensions: ["docx"] }],
+      properties: ["openFile", "multiSelections"],
+      filters: [
+        { name: "招标文件（DOCX、PDF、XLSX）", extensions: SOURCE_EXTENSIONS },
+      ],
     });
-    if (canceled || !filePaths.length) return "cancelled";
-    return runSourceWorker({ folder, file: filePaths[0] });
+    const files: SourceImportItem[] = [];
+    if (canceled || !filePaths.length) return { files };
+    for (const file of filePaths) {
+      const name = basename(file);
+      try {
+        const result = await runSourceWorker({ folder, file });
+        files.push({
+          name,
+          result: result === "imported" ? "imported" : "duplicate",
+        });
+      } catch (error) {
+        // 未登记就失败的情况（格式、大小、占用）没有文件行可挂提示，随结果返回。
+        files.push({
+          name,
+          result: "rejected",
+          message: (error as Error).message,
+        });
+      }
+    }
+    return { files };
   });
   await openWindow();
   app.on("activate", () => {
@@ -1229,4 +1291,7 @@ app.whenReady().then(async () => {
 });
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
+});
+app.on("before-quit", () => {
+  void closeOpenXml();
 });

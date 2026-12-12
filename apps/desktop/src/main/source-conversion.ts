@@ -3,38 +3,66 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { normalizedMarkdown } from "./normalized-markdown";
-import { extractBlocks } from "./docx-blocks";
+import { extractSourceBlocks } from "./infra/content/source-blocks";
+import {
+  SOURCE_ERROR,
+  copyErrorMessage,
+  conversionErrorMessage,
+  emptySourceMessage,
+  sourceKindOf,
+} from "./source-format";
 
-export async function convertDocx(folder: string, id: string) {
+export async function convertSource(folder: string, id: string) {
   const db = new DatabaseSync(join(folder, "project.db"));
   try {
     db.exec("PRAGMA busy_timeout=5000");
     const row = db
-      .prepare("SELECT generation FROM source_file WHERE id=?")
+      .prepare(
+        "SELECT stored_path, generation FROM source_file WHERE id=? AND removed_at IS NULL",
+      )
       .get(id);
     if (!row || !/^[a-f0-9-]{36}$/.test(id))
       throw new Error("源文件记录不存在");
     if (row.generation) return;
+    const stored = String(row.stored_path);
+    const kind = sourceKindOf(stored);
     let blocks;
-    try {
-      blocks = await extractBlocks(
-        readFileSync(join(folder, "sources/originals", id + ".docx")),
-      );
-      if (!blocks.length) throw new Error("没有可读取的正文");
-    } catch {
+    let failure: string | undefined;
+    if (!kind) failure = SOURCE_ERROR.unsupported;
+    else {
+      let bytes: Buffer | undefined;
+      try {
+        bytes = readFileSync(join(folder, stored));
+      } catch (error) {
+        failure = copyErrorMessage(error);
+      }
+      if (bytes) {
+        try {
+          blocks = await extractSourceBlocks(kind, bytes);
+          if (!blocks.length) {
+            failure = emptySourceMessage(kind);
+            blocks = undefined;
+          }
+        } catch (error) {
+          // PDF 的 PasswordException 也带数字 code，不能据此判断为文件丢失。
+          failure = conversionErrorMessage(kind, error);
+        }
+      }
+    }
+    if (!blocks) {
       db.prepare(
-        "UPDATE source_file SET conversion_error=? WHERE id=? AND generation=0",
-      ).run(
-        "无法读取正文。请确认原件含文字且可用 Word 或 WPS 打开；加密文档请解密后重新导入。",
-        id,
-      );
+        "UPDATE source_file SET conversion_error=? WHERE id=? AND generation=0 AND removed_at IS NULL",
+      ).run(failure ?? SOURCE_ERROR.unsupported, id);
       return;
     }
     db.exec("BEGIN IMMEDIATE");
     try {
       if (
-        !db.prepare("SELECT generation FROM source_file WHERE id=?").get(id)
-          ?.generation
+        db
+          .prepare(
+            "SELECT generation FROM source_file WHERE id=? AND removed_at IS NULL",
+          )
+          .get(id)?.generation === 0
       ) {
         const dir = join(folder, "sources/normalized", id);
         mkdirSync(dir, { recursive: true });

@@ -206,7 +206,10 @@ const projects: ProjectBridge = {
   scopes: (id) => ipcRenderer.invoke("scope.list", id),
   confirmScope: (id, revision, scopeId) =>
     ipcRenderer.invoke("scope.confirm", id, revision, scopeId),
+  pingOpenXml: (id) => ipcRenderer.invoke("project.pingOpenXml", id),
   sources: (id) => ipcRenderer.invoke("source.list", id),
+  removeSource: (id, sourceId) =>
+    ipcRenderer.invoke("source.remove", id, sourceId),
   setSourceRole: (id, sourceId, role) =>
     ipcRenderer.invoke("source.setRole", id, sourceId, role),
   listAddenda: (id) => ipcRenderer.invoke("source.listAddenda", id),
@@ -220,9 +223,9 @@ const projects: ProjectBridge = {
   cancelConflictDetection: (id, runId) =>
     ipcRenderer.invoke("source.cancelConflictDetection", id, runId),
   listConflictTasks: (id) => ipcRenderer.invoke("source.listConflictTasks", id),
-  convertDocx: (id, sourceId) =>
-    ipcRenderer.invoke("source.convertDocx", id, sourceId),
-  importDocx: (id) => ipcRenderer.invoke("source.importDocx", id),
+  convertSource: (id, sourceId) =>
+    ipcRenderer.invoke("source.convertSource", id, sourceId),
+  importSource: (id) => ipcRenderer.invoke("source.importSource", id),
   list: () => ipcRenderer.invoke("project.list"),
   open: (id) => ipcRenderer.invoke("project.open", id),
   create: (name, location) =>

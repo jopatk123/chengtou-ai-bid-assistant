@@ -1,3 +1,4 @@
+import { STEP_LABELS } from "@chengtou/contracts";
 import type {
   FigureFit,
   FigureGeneration,
@@ -48,13 +49,13 @@ export const STEP_META: Record<
   StepKey,
   { label: string; short: string; icon: LucideIcon }
 > = {
-  import: { label: "导入招标文件", short: "导入", icon: FileInput },
-  analysis: { label: "招标解析", short: "解析", icon: ScanSearch },
-  outline: { label: "目录", short: "目录", icon: ListTree },
-  template: { label: "投标模版", short: "模版", icon: FileStack },
-  facts: { label: "项目事实", short: "事实", icon: BookOpenCheck },
-  writing: { label: "写作与回填", short: "写作", icon: PenLine },
-  export: { label: "复核与导出", short: "导出", icon: FileOutput },
+  import: { label: STEP_LABELS.import, short: "导入", icon: FileInput },
+  analysis: { label: STEP_LABELS.analysis, short: "解析", icon: ScanSearch },
+  outline: { label: STEP_LABELS.outline, short: "目录", icon: ListTree },
+  template: { label: STEP_LABELS.template, short: "模版", icon: FileStack },
+  facts: { label: STEP_LABELS.facts, short: "事实", icon: BookOpenCheck },
+  writing: { label: STEP_LABELS.writing, short: "写作", icon: PenLine },
+  export: { label: STEP_LABELS.export, short: "导出", icon: FileOutput },
 };
 
 export const STEP_STATUS_META: Record<

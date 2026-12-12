@@ -40,8 +40,9 @@ import {
   saveOutlineDraft,
 } from "../../apps/desktop/src/main/outline-draft";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
-import { importDocx } from "../../apps/desktop/src/main/project-sources";
-import { convertDocx } from "../../apps/desktop/src/main/source-conversion";
+import { importSource } from "../../apps/desktop/src/main/project-sources";
+import { draftChapters } from "./support/outline";
+import { convertSource } from "../../apps/desktop/src/main/source-conversion";
 import {
   projectScopes,
   confirmScope,
@@ -88,11 +89,11 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const expected = { scopeVersion: 1, versions };
     const confirm = () => confirmAnalysis(folder, expected);
     expect(confirm).toThrow("范围");
-    const { sourceId } = await importDocx(
+    const { sourceId } = await importSource(
       folder,
       resolve("resources/fixtures/lot-scores.docx"),
     );
-    await convertDocx(folder, sourceId);
+    await convertSource(folder, sourceId);
     const scope = projectScopes(folder);
     confirmScope(folder, scope.revision, scope.candidates[1].id);
     const version = confirmRange(folder, previewRange(folder).token);
@@ -135,16 +136,16 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
       analysisConfirmedAt: confirmedAt,
       analysisRevision: technicalScores(folder).analysisRevision!,
       expectedVersion: 0,
-      candidateIds: [candidates[1].id, candidates[0].id],
+      chapters: draftChapters([candidates[1], candidates[0]]),
     };
     expect(() =>
       saveOutlineDraft(folder, {
         ...draftRequest,
-        candidateIds: [candidates[0].id, candidates[0].id],
+        chapters: draftChapters([candidates[0], candidates[0]]),
       }),
-    ).toThrow("无效");
+    ).toThrow("两次");
     expect(
-      saveOutlineDraft(folder, { ...draftRequest, candidateIds: [] }),
+      saveOutlineDraft(folder, { ...draftRequest, chapters: [] }),
     ).toMatchObject({ status: "saved", draft: { version: 1, chapters: [] } });
     const emptyReview = readOutlineSelection(folder).review!;
     expect(() =>
@@ -161,7 +162,8 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
       saveOutlineDraft(folder, { ...draftRequest, expectedVersion: 1 }),
     ).toMatchObject({
       status: "saved",
-      draft: { version: 2, chapters: candidates },
+      // 保存按提交顺序落库：顺序由用户在目录里决定，不按原文候选顺序重排。
+      draft: { version: 2, chapters: [candidates[1], candidates[0]] },
     });
     expect(
       saveOutlineDraft(folder, { ...draftRequest, expectedVersion: 1 }),
@@ -195,13 +197,23 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
       analysisConfirmedAt: confirmedAt,
       analysisRevision: draftRequest.analysisRevision,
       version: 1,
-      chapters: candidates,
+      chapters: [candidates[1], candidates[0]],
       needsReview: false,
     });
     saveOutlineDraft(folder, draftRequest);
     expect(readOutlineDraft(folder)).toEqual(savedDraft);
     expect(() =>
-      saveOutlineDraft(folder, { ...draftRequest, candidateIds: ["未知章节"] }),
+      saveOutlineDraft(folder, {
+        ...draftRequest,
+        chapters: [
+          {
+            id: "未知章节",
+            title: "未知",
+            contentMode: "ai",
+            attribute: "general",
+          },
+        ],
+      }),
     ).toThrow("候选");
     expect(readOutlineDraft(folder)).toEqual(savedDraft);
     const mappings = readOutlineScoreMappings(folder)!;
@@ -236,7 +248,20 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const reviewed = readOutlineSelection(folder).review!;
     expect(reviewed.blockingScoreIds).toEqual([]);
     const firstSelection = confirmOutlineSelection(folder, reviewed.reviewKey);
-    expect(firstSelection.snapshot.chapters).toEqual(candidates);
+    expect(firstSelection.snapshot.chapters).toMatchObject([
+      {
+        id: candidates[1].id,
+        title: "应急修复方案",
+        attribute: "general",
+        contentMode: "ai",
+      },
+      {
+        id: candidates[0].id,
+        title: "巡检实施方案",
+        attribute: "general",
+        contentMode: "ai",
+      },
+    ]);
     const v13 = new DatabaseSync(join(folder, "project.db"));
     try {
       v13.exec(
@@ -344,13 +369,14 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     reopened.open(id);
     const exportPreview = previewDraftExport(folder);
     if (exportPreview.status !== "ready") throw new Error("预期有可导出的正文");
+    // 导出快照按目录顺序排列（草稿里第一章是应急修复方案）。
     expect(exportPreview.snapshot.chapters).toMatchObject([
-      { title: "巡检实施方案", status: "missing" },
       {
         title: "应急修复方案",
         status: "ready",
         adoptedId: originalAdoption.id,
       },
+      { title: "巡检实施方案", status: "missing" },
     ]);
     const lockedDraft = freezeDraftExport(folder, exportPreview.reviewKey);
     expect(freezeDraftExport(folder, exportPreview.reviewKey)).toEqual(
@@ -471,7 +497,8 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const editedExport = previewDraftExport(folder);
     if (editedExport.status !== "ready") throw new Error("预期导出修订正文");
     expect(editedExport.reviewKey).not.toBe(exportPreview.reviewKey);
-    expect(editedExport.snapshot.chapters[1]).toMatchObject({
+    // 应急修复方案现在是第一章（目录顺序）。
+    expect(editedExport.snapshot.chapters[0]).toMatchObject({
       adoptedId: originalAdoption.id,
       bodyVersionId: editedAdoption.body.id,
       paragraphs: editedAdoption.body.paragraphs,
@@ -489,8 +516,9 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     ).toContain("原草稿依据");
     expect(await renderFrozenDraftExport(folder, lockedDraft.id)).toEqual(docx);
 
-    expect(extracted.indexOf("巡检实施方案")).toBeLessThan(
-      extracted.indexOf("应急修复方案"),
+    // 导出按目录顺序写章节标题。
+    expect(extracted.indexOf("应急修复方案")).toBeLessThan(
+      extracted.indexOf("巡检实施方案"),
     );
 
     expect(
@@ -527,7 +555,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     saveOutlineDraft(folder, {
       ...draftRequest,
       expectedVersion: savedDraft!.version,
-      candidateIds: [candidates[1].id],
+      chapters: draftChapters([candidates[1]]),
     });
     const narrowed = readOutlineScoreMappings(folder)!;
     expect(narrowed.items[0]).toMatchObject({
@@ -755,7 +783,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
       ...draftRequest,
       expectedVersion: beforeRevision!.version,
       analysisRevision: nextConfirmation.analysisRevision!,
-      candidateIds: [candidates[0].id],
+      chapters: draftChapters([candidates[0]]),
     });
     expect(readOutlineDraft(folder)).toMatchObject({
       chapters: [candidates[0]],
@@ -852,11 +880,11 @@ test.each([
       const store = new ProjectStore(root);
       const { id } = store.create("事实核对");
       const folder = store.projectFolder(id);
-      const { sourceId } = await importDocx(
+      const { sourceId } = await importSource(
         folder,
         resolve("resources/fixtures/lot-scores.docx"),
       );
-      await convertDocx(folder, sourceId);
+      await convertSource(folder, sourceId);
       const scope = projectScopes(folder);
       confirmScope(folder, scope.revision, scope.candidates[1].id);
       const scopeVersion = confirmRange(folder, previewRange(folder).token);
@@ -873,7 +901,7 @@ test.each([
       const [original] = sourceFields;
       const multiple: DeliveryField[] = [
         original,
-        { ...original, label: "服务期", value: "自验收之日起六个月" },
+        { ...original, label: "运维服务期", value: "自验收之日起六个月" },
       ];
       runAnalysis(folder, "deliveryAndServiceRequirements", scopeVersion, () =>
         count === 0 ? sourceFields.slice(1) : multiple,
@@ -897,7 +925,7 @@ test.each([
         analysisConfirmedAt: confirmedAt!,
         analysisRevision: analysisRevision!,
         expectedVersion: 0,
-        candidateIds: [chapter.id],
+        chapters: draftChapters([chapter]),
       });
       const mappings = readOutlineScoreMappings(folder)!;
       for (const item of mappings.items)
@@ -920,6 +948,18 @@ test.each([
       expect(() => confirmServicePeriod(folder, "a".repeat(64))).toThrow(
         "唯一",
       );
+      if (state.review.status === "ambiguous") {
+        const second = state.review.candidates[1];
+        const saved = confirmServicePeriod(folder, second.reviewKey);
+        expect(saved.fact.value).toBe(second.value);
+        expect(readServicePeriod(folder)).toMatchObject({
+          confirmation: saved,
+          needsReview: false,
+        });
+        expect(confirmServicePeriod(folder, second.reviewKey).id).toBe(
+          saved.id,
+        );
+      }
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

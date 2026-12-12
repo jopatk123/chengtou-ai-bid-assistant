@@ -4,8 +4,8 @@ import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
 import { editAnalysisFields } from "../../apps/desktop/src/main/analysis-results";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
-import { importDocx } from "../../apps/desktop/src/main/project-sources";
-import { convertDocx } from "../../apps/desktop/src/main/source-conversion";
+import { importSource } from "../../apps/desktop/src/main/project-sources";
+import { convertSource } from "../../apps/desktop/src/main/source-conversion";
 import {
   projectScopes,
   confirmScope,
@@ -23,11 +23,11 @@ test("交付要求只读取当前锁定标段，保留期限起算条件与表�
       p = store.create("交付"),
       folder = store.projectFolder(p.id);
     expect(() => runDelivery(folder, 1)).toThrow();
-    const { sourceId } = await importDocx(
+    const { sourceId } = await importSource(
       folder,
       resolve("resources/fixtures/lot-scores.docx"),
     );
-    await convertDocx(folder, sourceId);
+    await convertSource(folder, sourceId);
     const options = projectScopes(folder);
     confirmScope(folder, options.revision, options.candidates[1].id);
     const v1 = confirmRange(folder, previewRange(folder).token);

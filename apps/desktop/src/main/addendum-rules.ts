@@ -1,7 +1,7 @@
 import type {
   AddendumChangeKind,
   AddendumSourceRef,
-  ImportedDocx,
+  ImportedSource,
   SourceBlock,
 } from "@chengtou/contracts";
 
@@ -35,7 +35,7 @@ export function changeKind(text: string): AddendumChangeKind | undefined {
 }
 
 export function sourceRef(
-  file: ImportedDocx,
+  file: ImportedSource,
   ordinal: number,
 ): AddendumSourceRef {
   return {
@@ -49,7 +49,7 @@ export function sourceRef(
 /** 补遗块引用的第一个能在招标原文里定位的条款号及其出处。 */
 export function locateOriginal(
   block: SourceBlock,
-  originals: ImportedDocx[],
+  originals: ImportedSource[],
 ): { clause?: string; original?: AddendumSourceRef } {
   for (const clause of clauseReferences(block.text)) {
     for (const file of originals) {
@@ -64,7 +64,7 @@ export function locateOriginal(
 
 /** 条款编号「文件:代次:块号」；文件代次或角色变化后旧编号不再适用。 */
 export function addendumBlockKey(
-  file: ImportedDocx,
+  file: ImportedSource,
   block: SourceBlock,
 ): string {
   return `${file.id}:${file.generation}:${block.ordinal}`;
@@ -82,7 +82,7 @@ export type AddendumBlockRule =
 /** 本地规则对一个补遗块的判定；模型补充识别只处理规则没覆盖到的部分。 */
 export function classifyAddendumBlock(
   block: SourceBlock,
-  originals: ImportedDocx[],
+  originals: ImportedSource[],
 ): AddendumBlockRule {
   const { clause, original } = locateOriginal(block, originals);
   const kind = changeKind(block.text);

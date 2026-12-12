@@ -58,7 +58,7 @@ function scoreUncovered(input: OutlineReviewInput): Finding[] {
         message:
           item.status === "unmapped"
             ? "技术评分「" + name + "」尚未映射到拟导出的章节。"
-            : "技术评分「" + name + "」映射的章节已不在本次拟导出范围内。",
+            : "技术评分「" + name + "」原映射章节已移出或属性不接受技术评分。",
         proposal: "在「目录评分依据」中映射到章节，或填写不适用理由。",
         detail: item.scoreId + ":" + item.status,
       } satisfies Finding,

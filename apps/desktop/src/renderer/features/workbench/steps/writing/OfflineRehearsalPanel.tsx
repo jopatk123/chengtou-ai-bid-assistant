@@ -19,6 +19,7 @@ const blockers: Record<OfflineRehearsalBlocker, string> = {
   fact_required: "确认本章采用的服务期限后可演练。",
   fact_stale: "请先重新确认服务期限。",
   evidence_unavailable: "本章依据不可用，请核对评分和原文。",
+  non_ai_chapter: "本章未选择 AI 写作，请在一级目录中核对内容模式。",
   plan_required: "先保存本章写作计划，再进行离线演练。",
   plan_stale: "先按新依据复核并保存写作计划。",
   source_excerpt_unavailable: "无法定位本章原文，请核对评分与期限的出处。",

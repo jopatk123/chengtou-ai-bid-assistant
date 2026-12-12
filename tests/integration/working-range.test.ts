@@ -14,8 +14,8 @@ import {
   projectScopes,
 } from "../../apps/desktop/src/main/bid-scopes";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
-import { importDocx } from "../../apps/desktop/src/main/project-sources";
-import { convertDocx } from "../../apps/desktop/src/main/source-conversion";
+import { importSource } from "../../apps/desktop/src/main/project-sources";
+import { convertSource } from "../../apps/desktop/src/main/source-conversion";
 import {
   confirmRange,
   previewRange,
@@ -28,11 +28,11 @@ test("锁定所选标段及公共条款，过期预览不能提交，历史副�
     const store = new ProjectStore(root),
       project = store.create("工作副本");
     const folder = store.projectFolder(project.id);
-    const { sourceId } = await importDocx(
+    const { sourceId } = await importSource(
       folder,
       resolve("resources/fixtures/lots.docx"),
     );
-    await convertDocx(folder, sourceId);
+    await convertSource(folder, sourceId);
     const db = new DatabaseSync(join(folder, "project.db"));
     try {
       const add = (block: SourceBlock) =>
@@ -92,13 +92,13 @@ test("锁定所选标段及公共条款，过期预览不能提交，历史副�
     store.open(project.id);
     expect(readdirSync(dir).sort()).toEqual(["scope-1.md", "scope-2.md"]);
     expect(readFileSync(file, "utf8")).toBe(md);
-    const extra = await importDocx(
+    const extra = await importSource(
       folder,
       resolve("resources/fixtures/tender.docx"),
     );
     expect(store.open(project.id)?.steps.import).toBe("stale");
     expect(() => confirmRange(folder, alternative.token)).toThrow();
-    await convertDocx(folder, extra.sourceId);
+    await convertSource(folder, extra.sourceId);
     choose(0);
     const more = previewRange(folder);
     expect(

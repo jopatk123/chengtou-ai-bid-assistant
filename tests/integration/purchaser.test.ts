@@ -4,8 +4,8 @@ import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
 import { editAnalysisFields } from "../../apps/desktop/src/main/analysis-results";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
-import { importDocx } from "../../apps/desktop/src/main/project-sources";
-import { convertDocx } from "../../apps/desktop/src/main/source-conversion";
+import { importSource } from "../../apps/desktop/src/main/project-sources";
+import { convertSource } from "../../apps/desktop/src/main/source-conversion";
 import {
   projectScopes,
   confirmScope,
@@ -23,11 +23,11 @@ test("甲方结果随锁定标段独立发布，重跑幂等，过期版本不�
       p = store.create("采购人核对"),
       folder = store.projectFolder(p.id);
     expect(() => runPurchaser(folder, 1)).toThrow();
-    const { sourceId } = await importDocx(
+    const { sourceId } = await importSource(
       folder,
       resolve("resources/fixtures/lot-scores.docx"),
     );
-    await convertDocx(folder, sourceId);
+    await convertSource(folder, sourceId);
     const options = projectScopes(folder);
     const lock = (index: number) => {
       confirmScope(folder, options.revision, options.candidates[index].id);

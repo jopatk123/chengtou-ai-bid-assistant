@@ -12,6 +12,17 @@ export const STEP_KEYS = [
 ] as const;
 export type StepKey = (typeof STEP_KEYS)[number];
 
+/** 步骤的展示名。界面图标和待办文案都从这里取，避免两处各写一套。 */
+export const STEP_LABELS: Record<StepKey, string> = {
+  import: "导入招标文件",
+  analysis: "招标解析",
+  outline: "目录",
+  template: "投标模版",
+  facts: "项目事实",
+  writing: "写作与回填",
+  export: "复核与导出",
+};
+
 export const STEP_STATUSES = [
   "not_started",
   "in_progress",

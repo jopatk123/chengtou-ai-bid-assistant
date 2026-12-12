@@ -3,7 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type {
   AddendumChangeKind,
   AddendumSourceRef,
-  ImportedDocx,
+  ImportedSource,
   SourceBlock,
 } from "@chengtou/contracts";
 import { promptId } from "../../../../../../packages/prompts/src/source.conflictDetect/v1";
@@ -36,14 +36,14 @@ export type ConflictModelBasis =
       excludedSensitive: number;
     };
 
-function converted(files: ImportedDocx[]): ImportedDocx[] {
+function converted(files: ImportedSource[]): ImportedSource[] {
   return files.filter((file) => file.generation > 0);
 }
 
 function reviewBlock(
-  file: ImportedDocx,
+  file: ImportedSource,
   block: SourceBlock,
-  originals: ImportedDocx[],
+  originals: ImportedSource[],
 ): ConflictReviewBlock | null {
   const rule = classifyAddendumBlock(block, originals);
   // 补遗自身的章节标题不送模型判断，避免把「一、修改内容」当成改动。
@@ -66,7 +66,7 @@ function reviewBlock(
  */
 export function readConflictModelBasis(
   db: DatabaseSync,
-  allFiles: ImportedDocx[] = listSources(db),
+  allFiles: ImportedSource[] = listSources(db),
 ): ConflictModelBasis {
   const files = converted(allFiles);
   if (!files.length) return { status: "sources_required" };

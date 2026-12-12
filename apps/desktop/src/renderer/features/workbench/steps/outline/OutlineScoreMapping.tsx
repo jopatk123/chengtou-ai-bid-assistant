@@ -8,6 +8,7 @@ import { Badge } from "../../../../components/Badge";
 import { Button } from "../../../../components/Button";
 import { refreshOutlineSelection } from "../../../../queries/outlineSelection";
 import type { ScoreItem } from "../../../../queries/viewModels";
+import { participatesInScores } from "./outline-chapters";
 import { ScoreList } from "../../ScoreList";
 
 export function OutlineScoreMapping({
@@ -141,6 +142,11 @@ function MappingRow({
   onEdit: () => void;
   onSave: (decision: OutlineScoreDecision | null) => void;
 }) {
+  const mappedId =
+    entry.decision?.kind === "chapter" ? entry.decision.chapterId : null;
+  const excludedLabel = chapters.some((chapter) => chapter.id === mappedId)
+    ? "原章节属性不接受技术评分"
+    : statusLabels.chapter_excluded;
   const base =
     entry.status === "chapter_excluded"
       ? "excluded"
@@ -189,12 +195,18 @@ function MappingRow({
             <option value="">未映射</option>
             {base === "excluded" && (
               <option value="excluded" disabled>
-                原章节已移出选章
+                {excludedLabel}
               </option>
             )}
             {chapters.map((chapter) => (
-              <option key={chapter.id} value={`chapter:${chapter.id}`}>
+              <option
+                key={chapter.id}
+                value={`chapter:${chapter.id}`}
+                disabled={!participatesInScores(chapter.attribute)}
+              >
                 {chapter.title}
+                {!participatesInScores(chapter.attribute) &&
+                  "（不接受技术评分）"}
               </option>
             ))}
             <option value="not_applicable">不适用</option>
@@ -207,7 +219,9 @@ function MappingRow({
               : "stale"
           }
         >
-          {statusLabels[entry.status]}
+          {entry.status === "chapter_excluded"
+            ? excludedLabel
+            : statusLabels[entry.status]}
         </Badge>
         <Button
           type="submit"

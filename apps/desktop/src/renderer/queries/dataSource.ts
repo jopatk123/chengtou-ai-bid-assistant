@@ -10,7 +10,7 @@ import { toImageAiCall, toImageTaskRecord } from "./imageTasks";
 import { toLengthAiCall, toLengthTaskRecord } from "./lengthTasks";
 import { toAiCall, toTaskRecord } from "./modelTasks";
 import { toReviewAiCall, toReviewTaskRecord } from "./outlineReviewAi";
-import { toPersonTodos } from "./personSelection";
+import { buildTodos, toTodoTask } from "./todos";
 import { toConflictAiCall, toConflictTaskRecord } from "./sourceConflictModel";
 import {
   toConsistencyAiCall,
@@ -57,6 +57,7 @@ const localSource: UiDataSource = {
       projectOverview,
       modelTasks,
       lengthTasks,
+      batchTasks,
       reviewTasks,
       draftTasks,
       consistencyTasks,
@@ -64,6 +65,7 @@ const localSource: UiDataSource = {
       imageTasks,
       addenda,
       personSelection,
+      facts,
     ] = await Promise.all([
       window.projects.projectInfo(id),
       window.projects.technicalScores(id),
@@ -73,6 +75,7 @@ const localSource: UiDataSource = {
       window.projects.projectOverview(id),
       window.projects.listModelTasks(id),
       window.projects.listLengthTasks(id),
+      window.projects.listBatchTasks(id),
       window.projects.listOutlineReviewAiTasks(id),
       window.projects.listFactDraftTasks(id),
       window.projects.listConsistencyModelTasks(id),
@@ -80,6 +83,7 @@ const localSource: UiDataSource = {
       window.projects.listAssetImageTasks(id),
       window.projects.listAddenda(id),
       window.projects.readPersonSelection(id),
+      window.projects.readFactSheet(id),
     ]);
     const scores = technical.result;
     const items =
@@ -97,15 +101,62 @@ const localSource: UiDataSource = {
       })) ?? [];
 
     const result = info.result;
+    const sources = (await window.projects.sources(id)).map((file) => ({
+      ...file,
+      blockCount: file.blocks.length,
+    }));
+    const tasks = [
+      ...modelTasks
+        .filter((task) => !task.dismissedAt)
+        .map((task) => ({ ...toTaskRecord(task), step: "writing" as const })),
+      ...lengthTasks
+        .filter((task) => !task.dismissedAt)
+        .map((task) => ({
+          ...toLengthTaskRecord(task),
+          step: "writing" as const,
+        })),
+      ...batchTasks
+        .filter((task) => !task.dismissedAt)
+        .map((task) => ({
+          ...toBatchTaskRecord(task),
+          step: "writing" as const,
+        })),
+      ...reviewTasks
+        .filter((task) => !task.dismissedAt)
+        .map((task) => ({
+          ...toReviewTaskRecord(task),
+          step: "outline" as const,
+        })),
+      ...draftTasks
+        .filter((task) => !task.dismissedAt)
+        .map((task) => ({
+          ...toDraftTaskRecord(task),
+          step: "facts" as const,
+        })),
+      ...consistencyTasks
+        .filter((task) => !task.dismissedAt)
+        .map((task) => ({
+          ...toConsistencyTaskRecord(task),
+          step: "writing" as const,
+        })),
+      ...conflictTasks
+        .filter((task) => !task.dismissedAt)
+        .map((task) => ({
+          ...toConflictTaskRecord(task),
+          step: "import" as const,
+        })),
+      ...imageTasks
+        .filter((task) => !task.dismissedAt)
+        .map((task) => ({
+          ...toImageTaskRecord(task),
+          step: "writing" as const,
+        })),
+    ].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
     return {
       project,
       savedAt: project.updatedAt,
       outline: [],
-      sources: (await window.projects.sources(id)).map((file) => ({
-        ...file,
-        kind: "docx",
-        blockCount: file.blocks.length,
-      })),
+      sources,
       scopeOptions: await window.projects.scopes(id),
       bidScopes: [],
       addenda,
@@ -242,28 +293,17 @@ const localSource: UiDataSource = {
       ],
       scoreItems:
         scores && technical.lockedVersion === scores.scopeVersion ? items : [],
-      tasks: [
-        ...modelTasks.filter((task) => !task.dismissedAt).map(toTaskRecord),
-        ...lengthTasks
-          .filter((task) => !task.dismissedAt)
-          .map(toLengthTaskRecord),
-        ...reviewTasks
-          .filter((task) => !task.dismissedAt)
-          .map(toReviewTaskRecord),
-        ...draftTasks
-          .filter((task) => !task.dismissedAt)
-          .map(toDraftTaskRecord),
-        ...consistencyTasks
-          .filter((task) => !task.dismissedAt)
-          .map(toConsistencyTaskRecord),
-        ...conflictTasks
-          .filter((task) => !task.dismissedAt)
-          .map(toConflictTaskRecord),
-        ...imageTasks
-          .filter((task) => !task.dismissedAt)
-          .map(toImageTaskRecord),
-      ],
-      todos: toPersonTodos(personSelection),
+      tasks,
+      // 待办把步骤门禁、转换失败、补遗、失败任务、事实缺值和人员缺口汇总到一处（FR-PRJ-06）。
+      todos: buildTodos({
+        steps: project.steps,
+        blockingScoreCount: project.blockingScoreCount,
+        sources,
+        addenda,
+        tasks: tasks.map(toTodoTask),
+        personSelection,
+        facts,
+      }),
       // 调用追溯不随任务列表清理，章节仍能查到生成时的调用。
       aiCalls: [
         ...modelTasks.flatMap(toAiCall),
@@ -307,6 +347,12 @@ const localSource: UiDataSource = {
         .filter((task) => !task.dismissedAt)
         .map(toLengthTaskRecord),
       ...batchTasks.filter((task) => !task.dismissedAt).map(toBatchTaskRecord),
+      ...batchTasks
+        .filter((task) => !task.dismissedAt)
+        .map((task) => ({
+          ...toBatchTaskRecord(task),
+          step: "writing" as const,
+        })),
       ...reviewTasks
         .filter((task) => !task.dismissedAt)
         .map(toReviewTaskRecord),

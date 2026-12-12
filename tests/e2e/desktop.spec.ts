@@ -365,7 +365,7 @@ test("创建技术标、导入 DOCX 并去重，重启后从同一工作台读�
     const source = page.getByRole("row").filter({ hasText: "tender.docx" });
     await expect(source.getByText("已转换")).toBeVisible();
     await add.click();
-    await expect(page.getByText("项目中已有相同内容的文件。")).toBeVisible();
+    await expect(page.getByText("1 份内容重复，未重复保存")).toBeVisible();
     await expect(source).toHaveCount(1);
     await expect(
       page.getByRole("navigation", { name: "主流程步骤" }).getByRole("button"),
@@ -404,6 +404,133 @@ test("创建技术标、导入 DOCX 并去重，重启后从同一工作台读�
     ).toBeVisible();
   } finally {
     await reopened.close();
+  }
+});
+
+test("多选导入遇到扫描件时可取消移除或确认移除，再确认其余文件", async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    const create = page.getByRole("dialog");
+    await create
+      .getByRole("textbox", { name: "项目名称" })
+      .fill("移除失败文件");
+    await create.getByRole("button", { name: "创建项目" }).click();
+    await app.evaluate(
+      ({ dialog }, filePaths) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths });
+        let response = 0;
+        dialog.showMessageBox = async () => ({
+          response: response++,
+          checkboxChecked: false,
+        });
+      },
+      ["scanned.pdf", "tender.xlsx"].map((file) =>
+        resolve("resources/fixtures", file),
+      ),
+    );
+    await page.getByRole("button", { name: "添加文件" }).click();
+    const remove = page.getByRole("button", { name: "移除scanned.pdf" });
+    await expect(
+      page.getByRole("row").filter({ hasText: "tender.xlsx" }),
+    ).toContainText("已转换");
+    await remove.click();
+    await expect(remove).toBeVisible();
+    await remove.click();
+    await expect(remove).toHaveCount(0);
+    await page.getByRole("button", { name: "确认整份文件" }).click();
+    await expect(
+      page.getByRole("button", { name: "范围已确认" }),
+    ).toBeVisible();
+  } finally {
+    await app.close();
+  }
+});
+
+test("没有目录候选时手工建章，映射评分后从多处服务时间中确认一处", async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const file = test.info().outputPath("多处期限.docx");
+    const zip = await JSZip.loadAsync(
+      await readFile(resolve("resources/fixtures/lot-scores.docx")),
+    );
+    const xml = await zip.file("word/document.xml")!.async("string");
+    zip.file(
+      "word/document.xml",
+      xml.replace(
+        "<w:tbl>",
+        "<w:p><w:r><w:t>服务时间：自验收之日起三年</w:t></w:r></w:p><w:tbl>",
+      ),
+    );
+    await writeFile(file, await zip.generateAsync({ type: "nodebuffer" }));
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [path],
+      });
+    }, file);
+    await page.evaluate(async () => {
+      const api = window.projects;
+      const { id } = await api.create("手工建章测试");
+      await api.importSource(id);
+      const scope = await api.scopes(id);
+      await api.confirmScope(id, scope.revision, scope.candidates[0].id);
+      const scopeVersion = await api.confirmRange(
+        id,
+        (await api.previewRange(id)).token,
+      );
+      await api.runProjectInfo(id, scopeVersion);
+      await api.runProjectOverview(id, scopeVersion);
+      await api.runPurchaser(id, scopeVersion);
+      await api.runDelivery(id, scopeVersion);
+      await api.runResponseRequirements(id, scopeVersion);
+      await api.runTechnicalScores(id, scopeVersion);
+      await api.confirmAnalysis(id, {
+        scopeVersion,
+        versions: {
+          projectInfo: 1,
+          projectOverview: 1,
+          partAInfo: 1,
+          techRequirements: 1,
+          deliveryAndServiceRequirements: 1,
+          responseFileRequirements: 1,
+        },
+      });
+    });
+    await page.reload();
+    await openProjectList(page);
+    await page.getByRole("row").filter({ hasText: "手工建章测试" }).click();
+    const flow = page.getByRole("navigation", { name: "主流程步骤" });
+    await flow.getByRole("button", { name: /目录/ }).click();
+    await expect(page.getByText(/未识别出一级章节/)).toBeVisible();
+    await page.getByRole("button", { name: "新增章节" }).click();
+    await page.getByLabel("第 1 章标题").fill("人工补入的方案");
+    await page.getByLabel("第 1 章写作要求").fill("突出巡检频次");
+    await page
+      .getByLabel("设备巡检方案的主响应章节")
+      .selectOption({ label: "人工补入的方案" });
+    await page.getByRole("button", { name: "保存映射" }).click();
+    await page
+      .getByRole("button", { name: "确认一级目录", exact: true })
+      .click();
+    await page.getByRole("button", { name: "确认并锁定" }).click();
+    await expect(
+      page.getByRole("button", { name: "一级目录已确认" }),
+    ).toBeDisabled();
+    await flow.getByRole("button", { name: /项目事实/ }).click();
+    const confirm = page.getByRole("button", { name: "确认服务期限" });
+    await expect(confirm).toBeDisabled();
+    await page.getByRole("radio", { name: "采用第 2 处服务期限" }).check();
+    await confirm.click();
+    await expect(page.getByText("服务期限已确认")).toBeVisible();
+    await page.reload();
+    await expect(
+      page.getByText("自验收之日起三年", { exact: true }),
+    ).toBeVisible();
+  } finally {
+    await app.close();
   }
 });
 
@@ -2166,6 +2293,10 @@ test("自选保存位置新建项目，搬走后仍能从文件夹打开", async
     );
     await dialog.getByRole("button", { name: "选择…" }).click();
     await expect(dialog.getByLabel("保存位置")).toHaveValue(location);
+    // 名称是受控输入，先确认已落到输入框再提交，避免运行慢时丢最后一个字符。
+    await expect(dialog.getByRole("textbox", { name: "项目名称" })).toHaveValue(
+      name,
+    );
     await dialog.getByRole("button", { name: "创建项目" }).click();
     await expect(
       page.getByRole("heading", { name, exact: true }),
@@ -3277,8 +3408,11 @@ test("项目事实按资格要求从资信库选人，写入人员事实并在�
     expect(await fieldValues(factSheet, "统一口径")).toContain(
       "一级建造师（机电）",
     );
-    await expect(todos).toContainText("0");
-    await expect(page.getByText("没有待办事项")).toBeVisible();
+    // 人员待办消失；事实表已有条目但尚未确认，因此面板还留一条「待确认」（FR-PRJ-06）。
+    await expect(page.getByText("项目负责人：尚未选定人员")).toHaveCount(0);
+    await expect(
+      page.getByTestId("bottom").getByText("项目事实待确认", { exact: true }),
+    ).toBeVisible();
 
     // 员工从资信库删除后，角色不再有可用的真人，进入待办。
     await nav.getByRole("button", { name: "资料库" }).click();
@@ -3350,10 +3484,12 @@ async function prepareFigureProject(
       if (saved.status !== "saved") throw new Error("模型配置保存失败");
       const project = await window.projects.create("配图渲染测试");
       const id = project.id;
-      if ((await window.projects.importDocx(id)) !== "imported")
+      if (
+        (await window.projects.importSource(id)).files[0]?.result !== "imported"
+      )
         throw new Error("样本应导入成功");
       const [source] = await window.projects.sources(id);
-      await window.projects.convertDocx(id, source.id);
+      await window.projects.convertSource(id, source.id);
       const scope = await window.projects.scopes(id);
       await window.projects.confirmScope(
         id,
@@ -3392,7 +3528,12 @@ async function prepareFigureProject(
         analysisConfirmedAt: scores.confirmedAt!,
         analysisRevision: scores.analysisRevision!,
         expectedVersion: 0,
-        candidateIds: [first.id, second.id],
+        chapters: [first, second].map(({ id, title }) => ({
+          id,
+          title,
+          contentMode: "ai",
+          attribute: "general",
+        })),
       });
       const mappings = (await window.projects.readOutlineScoreMappings(id))!;
       for (const item of mappings.items)
@@ -3987,10 +4128,12 @@ test("写作计划可引用资料库知识，材料列出将发送的知识片�
       if (!document) throw new Error("样本知识应可读取");
       const project = await window.projects.create("知识引用测试");
       const id = project.id;
-      if ((await window.projects.importDocx(id)) !== "imported")
+      if (
+        (await window.projects.importSource(id)).files[0]?.result !== "imported"
+      )
         throw new Error("样本应导入成功");
       const [sourceFile] = await window.projects.sources(id);
-      await window.projects.convertDocx(id, sourceFile.id);
+      await window.projects.convertSource(id, sourceFile.id);
       const scope = await window.projects.scopes(id);
       await window.projects.confirmScope(
         id,
@@ -4029,7 +4172,12 @@ test("写作计划可引用资料库知识，材料列出将发送的知识片�
         analysisConfirmedAt: scores.confirmedAt!,
         analysisRevision: scores.analysisRevision!,
         expectedVersion: 0,
-        candidateIds: [first.id, second.id],
+        chapters: [first, second].map(({ id, title }) => ({
+          id,
+          title,
+          contentMode: "ai",
+          attribute: "general",
+        })),
       });
       const mappings = (await window.projects.readOutlineScoreMappings(id))!;
       for (const item of mappings.items)

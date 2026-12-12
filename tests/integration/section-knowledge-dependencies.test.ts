@@ -1,4 +1,4 @@
-import { extractBlocks } from "../../apps/desktop/src/main/docx-blocks";
+import { extractBlocks } from "../../apps/desktop/src/main/infra/content/docx-blocks";
 import {
   freezeDraftExport,
   previewDraftExport,

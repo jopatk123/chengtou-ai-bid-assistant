@@ -150,3 +150,30 @@ test("单条在字符边界截断，累计上限不输出部分材料", () => {
     status: "source_excerpt_limit",
   });
 });
+
+test("真实表头、合并标题行和带编号服务时间可沿原出处摘录", () => {
+  const doc = copy();
+  doc.files[0].blocks[0].rows = [
+    ["技术评分表"],
+    ["评标项目", "评标分值", "评标方法描述"],
+    ["方案", "5", "得分细则"],
+  ];
+  doc.files[0].blocks[1] = {
+    ordinal: 6,
+    kind: "paragraph",
+    text: "1.服务时间：验收后3年",
+  };
+  expect(
+    collectSectionSourceExcerpts(doc, {
+      ...evidence,
+      servicePeriod: {
+        value: "验收后3年",
+        source: { ...factRef, row: undefined },
+      },
+      scores: [{ ...score, source: { ...ref, row: 3 } }],
+    }),
+  ).toMatchObject({
+    status: "ready",
+    excerpts: [{ text: "验收后3年" }, { text: "得分细则" }],
+  });
+});

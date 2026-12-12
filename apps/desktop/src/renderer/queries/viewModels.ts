@@ -1,13 +1,18 @@
 import type {
   AddendumConflict,
+  ChapterAttribute,
+  ContentMode,
   ProjectSummary,
   SourceBlock,
+  SourceKind,
   StepKey,
 } from "@chengtou/contracts";
 export type {
   AddendumChangeKind,
   AddendumConflict,
   AddendumDecisionKind,
+  ChapterAttribute,
+  ContentMode,
   ProjectSummary,
   SourceBlock,
   StepStates,
@@ -29,21 +34,8 @@ export type Provenance = {
   materials: string[];
 };
 
-export type ContentMode =
-  "ai" | "template" | "rule" | "toc" | "manual" | "other";
-
 export type OutlineNodeStatus =
   "not_started" | "draft" | "edited" | "stale" | "failed";
-
-/** 一级章节属性，约束可用的内容模式（功能需求 FR-OUT-02）。 */
-export type ChapterAttribute =
-  | "general"
-  | "business"
-  | "technical"
-  | "pricing"
-  | "performance"
-  | "toc"
-  | "other";
 
 export type OutlineNode = {
   id: string;
@@ -64,7 +56,7 @@ export type SourceFile = {
   generation?: number;
   id: string;
   name: string;
-  kind: "docx" | "pdf" | "xlsx";
+  kind: SourceKind;
   role: "tender" | "addendum" | "clarification";
   sizeBytes: number;
   blockCount: number;
@@ -148,6 +140,8 @@ export type TaskItem = {
   progress?: number;
   detail: string;
   startedAt: string;
+  /** 任务归属的步骤；待办按它决定跳转目标。 */
+  step?: StepKey;
 };
 
 export type TodoKind = "confirm" | "stale" | "missing" | "uncertain" | "failed";

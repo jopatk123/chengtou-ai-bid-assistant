@@ -1,0 +1,59 @@
+# electron-builder 配置（架构 §15.2）
+#
+# electron-builder 自动带入生产依赖，PDF 导入运行时需要 pdfjs-dist 包内的 worker。
+# 助手二进制放 extraResources，落在 app 的 resources/openxml-tools/ 下，
+# 由主进程按平台目录定位（infra/openxml/helper-binary.ts）。
+appId: cn.chengtou.bidassistant
+productName: 城投 AI 投标助理
+copyright: 城投 AI 投标助理
+
+directories:
+  output: ../../release
+  buildResources: ../../resources/brand
+
+# 复用已安装的 Electron 发行包，不在构建时从 GitHub 重新下载（内网或限速环境必须这样）。
+electronDist: ../../node_modules/electron/dist
+
+files:
+  - out/**
+  - package.json
+
+# 当前应用无需重建原生模块。
+npmRebuild: false
+
+extraResources:
+  - from: ../../vendor/openxml-tools
+    to: openxml-tools
+
+mac:
+  category: public.app-category.productivity
+  icon: ../../resources/brand/icon.png
+  target:
+    - target: dmg
+      arch:
+        - arm64
+  # 本地构建不做签名与公证；分发前按发布检查补。
+  identity: null
+
+dmg:
+  title: 城投 AI 投标助理
+  contents:
+    - x: 160
+      y: 200
+      type: file
+    - x: 400
+      y: 200
+      type: link
+      path: /Applications
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: ../../resources/brand/icon.png
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true

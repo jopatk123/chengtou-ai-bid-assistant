@@ -40,6 +40,7 @@ function suggestion(context: ReadyContext): SectionPlanInput {
     : "本章暂无适用评分映射。按已确认的章节范围组织内容，不补写未经核实的要求。";
   return {
     focus:
+      (context.chapter.note ? `本章写作要求：${context.chapter.note}\n` : "") +
       scoring +
       "\n核对已确认的服务期限，说明起算依据和安排，不增添未经确认的承诺。",
     targetWords: 500 + 150 * Math.min(count, 6),
