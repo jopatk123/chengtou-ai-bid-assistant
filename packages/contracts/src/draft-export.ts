@@ -19,6 +19,7 @@ export type DraftExportChapter = DraftChapterHeading &
         contentHtml?: string;
         source: SectionDraftCandidate["source"];
         sourceLabels?: string[];
+        responseProblem?: string;
       }
     | { status: "missing" | "stale" | "container" }
   );
@@ -30,7 +31,8 @@ export function draftChapterNeedsAttention(chapter: DraftExportChapter) {
     draftChapterPending(chapter) ||
     pendingMarker.test(chapter.title) ||
     (chapter.status === "ready" &&
-      chapter.paragraphs.some((text) => pendingMarker.test(text)))
+      (!!chapter.responseProblem ||
+        chapter.paragraphs.some((text) => pendingMarker.test(text))))
   );
 }
 
@@ -65,7 +67,7 @@ export interface TechnicalDraftSnapshot {
    */
   style?: DraftExportStyle;
   /** 旧模板快照沿用原渲染方式，避免重导时改变文件。 */
-  styleLayout?: "template-v2" | "template-v3";
+  styleLayout?: "template-v2" | "template-v3" | "template-v4";
   projectName: string;
   scopeVersion: number;
   outlineConfirmationId: string;
@@ -203,6 +205,8 @@ export function finalExportBlockers(review: DraftExportReview): string[] {
       blockers.push(
         `「${chapter.title}」${chapter.status === "stale" ? "待复核" : "待填写"}`,
       );
+    if (chapter.status === "ready" && chapter.responseProblem)
+      blockers.push(`「${chapter.title}」${chapter.responseProblem}`);
     if (chapter.status === "ready")
       checkText(`「${chapter.title}」正文`, chapter.paragraphs.join("\n"));
   }

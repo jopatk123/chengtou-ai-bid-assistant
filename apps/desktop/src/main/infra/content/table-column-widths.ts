@@ -65,3 +65,21 @@ export function tableColumnWidths(
   result[count - 1] += textWidth - used;
   return result;
 }
+
+/** 逐项响应表的要求列常有整段文字，按最大长度分配会把投标响应挤成每行几个字。 */
+export function responseColumnWidths(
+  headings: string[],
+  width: number,
+): number[] | undefined {
+  const label = headings.join("|");
+  const shares =
+    label === "采购包|品目号|技术和服务要求|投标响应|是否偏离及说明"
+      ? [10, 11, 42, 22, 15]
+      : label === "技术和服务要求|投标响应|是否偏离及说明"
+        ? [50, 30, 20]
+        : null;
+  if (!shares) return;
+  const result = shares.map((n) => Math.floor((width * n) / 100));
+  result[result.length - 1] += width - result.reduce((a, b) => a + b, 0);
+  return result;
+}

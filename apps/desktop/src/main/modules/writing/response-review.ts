@@ -1,0 +1,45 @@
+import type { SectionBodyBlock } from "@chengtou/contracts";
+import { sectionPreviewBlocks } from "../../infra/content/section-html-blocks";
+
+/** 手工校订可修改响应和偏离结论。核对采用时的条款，避免删行后反而通过定稿。 */
+export function responseReviewProblem(
+  originalHtml: string,
+  blocks: SectionBodyBlock[],
+) {
+  if (
+    !originalHtml.includes("技术和服务要求") ||
+    !originalHtml.includes("评审项")
+  )
+    return;
+  const original = sectionPreviewBlocks(originalHtml).find(
+    (block) =>
+      block.kind === "table" &&
+      block.headings.includes("技术和服务要求") &&
+      block.headings.includes("投标响应"),
+  );
+  if (original?.kind !== "table") return;
+  const index = original.headings.indexOf("技术和服务要求");
+  if (
+    !original.rows.every((row) =>
+      /^【[★▲]?评审项\d+】/u.test(row[index].replace(/\s+/gu, "")),
+    )
+  )
+    return;
+  const tables = blocks.filter(
+    (block) =>
+      block.kind === "table" &&
+      JSON.stringify(block.headings) === JSON.stringify(original.headings),
+  );
+  if (tables.length !== 1 || tables[0].kind !== "table")
+    return "请保留逐项响应表和原表头。";
+  const rows = tables[0].rows;
+  if (rows.length !== original.rows.length)
+    return `应有 ${original.rows.length} 项技术要求，当前有 ${rows.length} 项。`;
+  for (const [i, row] of rows.entries()) {
+    if (row[index] !== original.rows[i][index])
+      return `响应表第 ${i + 1} 项与采用时的原文或顺序不符。`;
+    const blank = row.findIndex((value) => !value.trim());
+    if (blank !== -1)
+      return `响应表第 ${i + 1} 项的「${original.headings[blank]}」为空。`;
+  }
+}

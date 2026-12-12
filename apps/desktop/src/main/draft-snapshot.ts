@@ -10,6 +10,7 @@ import { validateSectionHtml } from "./infra/content/section-html";
 import { lockExportAssets } from "./modules/writing/export-assets";
 import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
 import { readServicePeriodFromDatabase } from "./project-facts";
+import { responseReviewProblem } from "./modules/writing/response-review";
 import { readSectionDraftFromDatabase } from "./section-draft";
 
 /** 正文里已绑定资源的配图引用的资源编号，按配图出现顺序。 */
@@ -47,11 +48,16 @@ export function readDraftChapters(
       if (!section.adopted) return { ...heading, status: "missing" };
       if (section.adoptedNeedsReview) return { ...heading, status: "stale" };
       const { body, candidate } = section.adopted;
+      const responseProblem =
+        body.origin === "manual" && candidate.origin === "text_model"
+          ? responseReviewProblem(candidate.contentHtml, body.blocks ?? [])
+          : undefined;
       return {
         ...heading,
         status: "ready",
         adoptedId: section.adopted.id,
         ...(body.origin === "manual" ? { bodyVersionId: body.id } : {}),
+        ...(responseProblem && { responseProblem }),
         paragraphs: body.paragraphs,
         source: candidate.source,
         ...(body.contentHtml !== undefined && {
@@ -108,7 +114,7 @@ export function assembleDraftSnapshot(
     format: "technical-draft-v1",
     headingLayout: "single-number-v2",
     // 样式连同配置一起进入快照和预检指纹：换样式或改模板都要求重新确认导出依据。
-    ...(style && { style, styleLayout: "template-v3" as const }),
+    ...(style && { style, styleLayout: "template-v4" as const }),
     projectName: String(
       db.prepare("SELECT name FROM project").get()?.name ?? "",
     ),

@@ -56,8 +56,9 @@ export function wordParagraph(
   runs: string,
   style: Style = "Normal",
   keepNext = false,
+  align?: "left",
 ): string {
-  return `<w:p><w:pPr><w:pStyle w:val="${style}"/>${keepNext ? "<w:keepNext/>" : ""}</w:pPr>${runs}</w:p>`;
+  return `<w:p><w:pPr><w:pStyle w:val="${style}"/>${keepNext ? "<w:keepNext/>" : ""}${align ? '<w:jc w:val="left"/>' : ""}</w:pPr>${runs}</w:p>`;
 }
 
 export function draftParagraph(value: string, style?: Style): string {

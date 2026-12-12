@@ -8,7 +8,7 @@ import {
   elementText,
   parseSectionBlocks,
 } from "./section-html-blocks";
-import { tableColumnWidths } from "./table-column-widths";
+import { responseColumnWidths, tableColumnWidths } from "./table-column-widths";
 
 type Node = DefaultTreeAdapterTypes.ChildNode;
 type Element = DefaultTreeAdapterTypes.Element;
@@ -77,8 +77,16 @@ function tableXml(
   const [caption, header, body] = childElements(table);
   const width = Math.floor(textWidth / columns);
   const tableRows = [childElements(header)[0], ...childElements(body)];
+  const responseWidths =
+    layout === "template-v4"
+      ? responseColumnWidths(
+          childElements(tableRows[0]).map(elementText),
+          textWidth,
+        )
+      : undefined;
   const widths =
-    layout === "template-v3"
+    responseWidths ??
+    (layout === "template-v3" || layout === "template-v4"
       ? tableColumnWidths(
           Array.from({ length: columns }, (_, column) =>
             tableRows.map((row) =>
@@ -91,7 +99,7 @@ function tableXml(
           styled && i === columns - 1
             ? textWidth - width * (columns - 1)
             : width,
-        );
+        ));
   const grid = widths.map((w) => `<w:gridCol w:w="${w}"/>`).join("");
   function rowXml(row: Element, heading: boolean) {
     const cells = childElements(row)
@@ -101,7 +109,7 @@ function tableXml(
           cell.childNodes,
           heading ? { bold: true } : undefined,
         );
-        return `<w:tc><w:tcPr><w:tcW w:w="${widths[index]}" w:type="dxa"/>${color}</w:tcPr>${wordParagraph(text, styled ? "TableText" : "Normal")}</w:tc>`;
+        return `<w:tc><w:tcPr><w:tcW w:w="${widths[index]}" w:type="dxa"/>${color}</w:tcPr>${wordParagraph(text, styled ? "TableText" : "Normal", false, responseWidths ? "left" : undefined)}</w:tc>`;
       })
       .join("");
     const properties = heading ? "<w:trPr><w:tblHeader/></w:trPr>" : "";
