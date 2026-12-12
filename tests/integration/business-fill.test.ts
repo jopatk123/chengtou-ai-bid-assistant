@@ -1,3 +1,11 @@
+import {
+  technicalAnalysisKeys,
+  type AnalysisConfirmation,
+} from "@chengtou/contracts";
+import {
+  confirmAnalysis,
+  editProjectInfo,
+} from "../../apps/desktop/src/main/analysis-results";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -57,19 +65,21 @@ async function setup(
   db.prepare(
     "INSERT INTO scope_version(version,token,payload_json,confirmed_at) VALUES(1,?,?,?)",
   ).run("test-token", "{}", now);
-  db.prepare(
-    `INSERT INTO analysis_result(item_key,version,scope_version,payload_json,error,created_at)
-     VALUES('projectInfo',1,1,?,NULL,?)`,
-  ).run(
-    JSON.stringify({
-      version: 1,
-      scopeVersion: 1,
-      fields: [{ label: "项目编号", value: "CT-2026-001" }],
-    }),
-    now,
-  );
+  db.exec("UPDATE step_state SET status='completed' WHERE step_key='import'");
+  const versions = {} as AnalysisConfirmation["versions"];
+  for (const key of technicalAnalysisKeys) {
+    versions[key] = 1;
+    const payload =
+      key === "projectInfo"
+        ? [{ label: "项目编号", value: "CT-2026-001" }]
+        : { manual: { state: "not_applicable", reason: "测试无需此项" } };
+    db.prepare(
+      `INSERT INTO analysis_result(item_key,version,scope_version,payload_json,error,created_at) VALUES(?,1,1,?,NULL,?)`,
+    ).run(key, JSON.stringify(payload), now);
+  }
   db.exec("COMMIT");
   db.close();
+  confirmAnalysis(folder, { scopeVersion: 1, versions });
 
   const config = new TextModelSettingsStore(join(root, "test-config"));
   const empty = config.read();
@@ -213,8 +223,11 @@ test("AI 只给材料内字段的候选值，无法确定时写入原因并进�
           ok([{ id: target.id, value: null, reason: "招标文件未写明" }]),
         ),
     );
-    reopenTemplate(project.folder);
     setBusinessFieldValue(project.folder, target.id, null);
+    reopenTemplate(project.folder);
+    expect(() =>
+      setBusinessFieldValue(project.folder, target.id, "越过确认"),
+    ).toThrow(/确认/);
     updateTemplateField(project.folder, target.id, { name: "收件单位" });
     confirmTemplate(project.folder);
     const next = again.material(project.folder);
@@ -484,6 +497,89 @@ test("字段清单未确认时拒绝生成回填底稿", async () => {
     await expect(buildBusinessFilledDraft(project.folder)).rejects.toThrow(
       /字段清单尚未确认/,
     );
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("项目编号只取当前已确认版本，支持人工编辑后的解析结果", async () => {
+  const project = await setup();
+  try {
+    const { folder } = project;
+    confirmTemplate(folder);
+    const fill = runner(project, vi.fn<typeof completeText>());
+    editProjectInfo(folder, {
+      scopeVersion: 1,
+      resultVersion: 1,
+      values: ["CT-002"],
+    });
+    const waiting = fill.material(folder);
+    if (waiting.status !== "ready") throw new Error("材料应就绪");
+    expect(waiting.data.authorities.some((a) => a.label === "项目编号")).toBe(
+      false,
+    );
+    const versions = Object.fromEntries(
+      technicalAnalysisKeys.map((key) => [key, key === "projectInfo" ? 2 : 1]),
+    ) as AnalysisConfirmation["versions"];
+    confirmAnalysis(folder, { scopeVersion: 1, versions });
+    const fresh = fill.material(folder);
+    if (fresh.status !== "ready") throw new Error("材料应就绪");
+    expect(fresh.data.authorities).toContainEqual(
+      expect.objectContaining({ label: "项目编号", value: "CT-002" }),
+    );
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("重放已完成请求及补填未决项都保留已有候选，签章和人工字段跳过直取", async () => {
+  const project = await setup([
+    "投标人（盖章）",
+    "项目编号",
+    "致函单位",
+    "备注",
+  ]);
+  try {
+    const { folder } = project;
+    updateTemplateField(folder, field(folder, "项目编号").id, {
+      fillBy: "manual",
+    });
+    confirmTemplate(folder);
+    const first = field(folder, "致函单位").id,
+      second = field(folder, "备注").id;
+    const send = vi
+      .fn<typeof completeText>()
+      .mockResolvedValueOnce(
+        ok([
+          { id: first, value: "甲方" },
+          { id: second, value: null, reason: "不详" },
+        ]),
+      )
+      .mockResolvedValueOnce(ok([{ id: second, value: "补充" }]));
+    const fill = runner(project, send);
+    const req = request(project, fill.read(folder).reviewKey!);
+    expect(await fill.run(folder, req)).toMatchObject({
+      run: { status: "completed" },
+    });
+    await fill.run(folder, req);
+    expect(fill.read(folder).values.map((v) => v.value)).toEqual([
+      undefined,
+      undefined,
+      "甲方",
+      undefined,
+    ]);
+    reopenTemplate(folder);
+    confirmTemplate(folder);
+    expect(
+      await fill.run(folder, request(project, fill.read(folder).reviewKey!)),
+    ).toMatchObject({ run: { status: "completed" } });
+    expect(fill.read(folder).values.map((v) => v.value)).toEqual([
+      undefined,
+      undefined,
+      "甲方",
+      "补充",
+    ]);
+    expect(send).toHaveBeenCalledTimes(2);
   } finally {
     project.cleanup();
   }

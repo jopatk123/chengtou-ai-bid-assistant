@@ -219,7 +219,7 @@ function setValue(
 }
 
 /**
- * 幂等取值：先清掉非人工写入的值，再按 user > credential > tender > fact 逐字段对位。
+ * 幂等取值：只清掉上次直取的值，再按 user > credential > tender > fact 逐字段对位。
  * 人工字段、签章位、附件与规则字段分别留待办或交 AI；`na` 字段不动。
  */
 export function resolveBusinessAuthorities(
@@ -232,37 +232,26 @@ export function resolveBusinessAuthorities(
     throw new Error("字段清单尚未确认，请先确认字段清单。");
   const stamp = new Date().toISOString();
   const rows = readFieldRows(db, summary.id);
-  // 人工输入的值优先级最高，重跑时保留；其余全部清空再重算，保证不残留旧值。
+  // 刷新权威来源时保留已有 AI 候选和无法确定的原因，避免补填一项清空其他项。
   db.prepare(
     `UPDATE template_field
      SET value_json=NULL,value_source=NULL,image_ids_json=NULL,unresolved_reason=NULL,
          status='pending',version=version+1,updated_at=?
-     WHERE template_id=? AND status!='na' AND (value_source IS NULL OR value_source!='user')`,
+     WHERE template_id=? AND status NOT IN ('na','stale') AND value_source IN ('credential','tender','fact','rule')`,
   ).run(stamp, summary.id);
-  const kept = new Map(
-    rows
-      .filter((row) => row.value_source === "user" && row.status !== "na")
-      .map((row) => [String(row.id), row]),
-  );
   const entries = readAuthorities(db, libraryPath());
   let resolved = 0;
   for (const row of rows) {
     const id = String(row.id);
     if (row.status === "na") continue;
-    if (kept.has(id)) continue;
-    const name = String(row.name);
-    const found = authorityFor(name, entries);
-    if (found) {
-      setValue(
-        db,
-        id,
-        { value: found.value, source: found.source, status: "filled" },
-        stamp,
-      );
-      resolved++;
+    if (
+      row.status === "stale" ||
+      row.value_source === "user" ||
+      row.signature === 1 ||
+      row.fill_by === "manual"
+    )
       continue;
-    }
-    if (row.signature === 1 || row.fill_by === "manual") continue;
+    const name = String(row.name);
     if (row.kind === "attachment") {
       const ids = attachmentImages(name);
       if (ids.length)
@@ -284,6 +273,17 @@ export function resolveBusinessAuthorities(
           { status: "unresolved", reason: "资信库里没有对应图片" },
           stamp,
         );
+      continue;
+    }
+    const found = authorityFor(name, entries);
+    if (found) {
+      setValue(
+        db,
+        id,
+        { value: found.value, source: found.source, status: "filled" },
+        stamp,
+      );
+      resolved++;
       continue;
     }
     if (row.fill_by === "rule")
@@ -308,7 +308,12 @@ export function propagateSharedGroups(
   const rows = readFieldRows(db, templateId);
   const groups = new Map<string, FieldRow[]>();
   for (const row of rows)
-    if (row.shared_group_key)
+    if (
+      row.shared_group_key &&
+      row.signature !== 1 &&
+      row.fill_by !== "manual" &&
+      row.status !== "stale"
+    )
       groups.set(String(row.shared_group_key), [
         ...(groups.get(String(row.shared_group_key)) ?? []),
         row,
@@ -374,6 +379,8 @@ export function setBusinessFieldValue(
   withProject(folder, (db) => {
     const summary = readTemplateSummaryFromDatabase(db);
     if (!summary) throw new Error("还没有投标模版。");
+    if (summary.status !== "confirmed")
+      throw new Error("字段清单尚未确认，请先确认字段清单。");
     const row = db
       .prepare(
         "SELECT id,status FROM template_field WHERE id=? AND template_id=?",

@@ -4,6 +4,12 @@ import type {
   BusinessFillMaterial,
   BusinessValueSource,
 } from "@chengtou/contracts";
+import {
+  confirmedAnalysis,
+  lockedVersion,
+  readAnalysisFromDatabase,
+} from "../../analysis-results";
+import type { InfoField } from "@chengtou/contracts";
 import { hasTable } from "../../infra/db/table-columns";
 
 /** 一条权威数据：标签、值和来源，取值优先级由来源决定。 */
@@ -11,6 +17,7 @@ export interface AuthorityEntry {
   label: string;
   value: string;
   source: BusinessValueSource;
+  localOnly?: boolean;
 }
 
 export const SOURCE_PRIORITY: readonly BusinessValueSource[] = [
@@ -52,7 +59,6 @@ const ALIASES: Record<string, string> = {
   开户名称: "公司名称",
   招标编号: "项目编号",
   采购编号: "项目编号",
-  标段编号: "项目编号",
   招标项目名称: "项目名称",
   采购人名称: "采购人",
   招标人名称: "采购人",
@@ -68,7 +74,7 @@ function canonical(label: string): string {
   return ALIASES[flat] ?? flat;
 }
 
-/** 归一化后用于匹配：别名归一 + 去后缀，忽略大小写。 */
+/** 归一化后用于匹配：别名归一，保留后缀，忽略大小写。 */
 export function matchKey(label: string): string {
   return normalizeLabel(canonical(label));
 }
@@ -82,9 +88,11 @@ function push(
   label: string,
   value: unknown,
   source: BusinessValueSource,
+  localOnly = false,
 ): void {
   const found = text(value);
-  if (found) entries.push({ label: canonical(label), value: found, source });
+  if (found)
+    entries.push({ label: canonical(label), value: found, source, localOnly });
 }
 
 /** 资信库：企业信息、证书、员工与业绩；不存在或版本过旧时按「没有资信库」。 */
@@ -125,7 +133,7 @@ export function readLibraryAuthorities(
       for (const row of rows) {
         const name = text(row.name);
         if (!name) continue;
-        push(entries, name, row.certificate_no, "credential");
+        push(entries, name, row.certificate_no, "credential", true);
         push(entries, `${name}发证机关`, row.issuer, "credential");
       }
     }
@@ -138,26 +146,18 @@ export function readLibraryAuthorities(
 /** 招标固定信息取已确认解析结果的 projectInfo 字段。 */
 export function readTenderAuthorities(db: DatabaseSync): AuthorityEntry[] {
   const entries: AuthorityEntry[] = [];
-  if (!hasTable(db, "analysis_result")) return entries;
-  const row = db
-    .prepare(
-      "SELECT payload_json,error FROM analysis_result WHERE item_key='projectInfo' ORDER BY version DESC LIMIT 1",
-    )
-    .get() as { payload_json: string | null; error: string | null } | undefined;
-  if (!row || row.error || !row.payload_json) return entries;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(row.payload_json);
-  } catch {
+  const scope = lockedVersion(db);
+  if (!scope || !confirmedAnalysis(db, scope)) return entries;
+  const { result } = readAnalysisFromDatabase<InfoField[]>(db, "projectInfo");
+  if (
+    !result ||
+    result.error ||
+    result.scopeVersion !== scope ||
+    !Array.isArray(result.payload)
+  )
     return entries;
-  }
-  const fields = (parsed as { fields?: unknown })?.fields;
-  if (!Array.isArray(fields)) return entries;
-  for (const field of fields) {
-    if (typeof field !== "object" || field === null) continue;
-    const { label, value } = field as Record<string, unknown>;
-    if (typeof label === "string") push(entries, label, value, "tender");
-  }
+  for (const field of result.payload)
+    push(entries, field.label, field.value, "tender");
   return entries;
 }
 
@@ -167,7 +167,7 @@ export function readFactAuthorities(db: DatabaseSync): AuthorityEntry[] {
   if (!hasTable(db, "fact_item")) return entries;
   const rows = db
     .prepare(
-      "SELECT label,value_text,source_kind FROM fact_item WHERE status='confirmed'",
+      "SELECT label,value_text,source_kind FROM fact_item WHERE status='confirmed' AND value_strategy='inherit'",
     )
     .all() as Record<string, unknown>[];
   for (const row of rows) {
@@ -204,7 +204,7 @@ export function authorityMaterial(
 ): BusinessFillMaterial["authorities"] {
   const sensitive = /电话|邮箱|账号|证件号|身份证|信用代码/i;
   return entries
-    .filter((entry) => !sensitive.test(entry.label))
+    .filter((entry) => !entry.localOnly && !sensitive.test(entry.label))
     .slice(0, 80)
     .map((entry) => ({
       label: entry.label,

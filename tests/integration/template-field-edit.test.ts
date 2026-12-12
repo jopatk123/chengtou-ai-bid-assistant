@@ -175,7 +175,7 @@ test("确认后步骤完成且编辑被拦住；撤销确认可继续编辑", as
   }
 });
 
-test("全部字段不适用或有无法确定的字段时拒绝确认", async () => {
+test("全部字段不适用时拒绝确认", async () => {
   const { folder, cleanup } = await setup();
   try {
     for (const field of fields(folder))

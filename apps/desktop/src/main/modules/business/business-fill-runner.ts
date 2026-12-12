@@ -98,20 +98,9 @@ export class BusinessFillRunner {
       return { status: "invalid_request" };
     const { runId, reviewKey, settingsRevision } = request;
 
-    // 权威取值独立成一个事务：之后准备 AI 材料时能读到已提交的值。
-    const gated = withProject(folder, (db) => {
-      interruptAbandonedBusinessFillRuns(db, this.workerId, Date.now());
-      const summary = readTemplateSummaryFromDatabase(db);
-      if (!summary) return { status: "template_required" } as const;
-      if (summary.status !== "confirmed")
-        return { status: "template_unconfirmed" } as const;
-      resolveBusinessAuthorities(folder, db);
-      return null;
-    });
-    if (gated) return gated;
-
     const prepared = withProject(folder, (db) => {
       const now = Date.now();
+      interruptAbandonedBusinessFillRuns(db, this.workerId, now);
       const existing = readBusinessFillRun(db, runId);
       if (existing) return { status: "stored", run: existing } as const;
       const summary = readTemplateSummaryFromDatabase(db);
@@ -140,6 +129,8 @@ export class BusinessFillRunner {
         requestJson: material.materialJson,
       });
       if (!started) return { status: "already_running" } as const;
+      // 通过预览、配置和运行去重检查后再写值，重放请求只返回原记录。
+      resolveBusinessAuthorities(folder, db);
       return { status: "ready", model: selected.model, material } as const;
     });
     if (prepared.status !== "ready") return prepared;

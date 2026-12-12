@@ -216,13 +216,18 @@ export function BusinessFillPanel({ projectId, demo, onChanged }: Props) {
                 run.isPending ||
                 !config ||
                 material.data?.status !== "ready" ||
-                !data?.reviewKey
+                material.isFetching
               }
               onClick={() => {
-                if (!config || !data?.reviewKey) return;
+                if (
+                  !config ||
+                  material.data?.status !== "ready" ||
+                  material.isFetching
+                )
+                  return;
                 run.mutate({
                   runId: crypto.randomUUID(),
-                  reviewKey: data.reviewKey,
+                  reviewKey: material.data.reviewKey,
                   settingsRevision: config.revision,
                 });
                 setConfirming(false);

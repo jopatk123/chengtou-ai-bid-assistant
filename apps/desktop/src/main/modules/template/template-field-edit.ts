@@ -233,7 +233,7 @@ export function setTemplateFieldNa(
     editable(db, templateId, fieldId);
     const stamp = now();
     db.prepare(
-      `UPDATE template_field SET status=?,na_reason=?,version=version+1,updated_at=?
+      `UPDATE template_field SET status=?,na_reason=?,value_json=NULL,value_source=NULL,image_ids_json=NULL,unresolved_reason=NULL,version=version+1,updated_at=?
        WHERE id=?`,
     ).run(
       reason === null ? "pending" : "na",
@@ -260,8 +260,6 @@ export function confirmTemplate(folder: string): TemplateSummary {
     if (!fields.length) fail("还没有字段候选，请先扫描字段。");
     if (!fields.some((row) => row.status !== "na"))
       fail("所有字段都标成了不适用，请至少保留一个字段。");
-    if (fields.some((row) => row.status === "unresolved"))
-      fail("还有无法确定的字段，请先处理或标记不适用。");
     const stamp = now();
     db.prepare("UPDATE template SET status='confirmed' WHERE id=?").run(
       templateId,

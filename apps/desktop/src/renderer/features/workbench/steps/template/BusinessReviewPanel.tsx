@@ -144,7 +144,7 @@ export function BusinessReviewPanel({ projectId, demo, onChanged }: Props) {
         <div className="flex gap-1">
           <Button
             size="sm"
-            disabled={busy || demo}
+            disabled={busy || demo || field.status === "na"}
             unavailable={demo ? "演示模式仅供预览" : undefined}
             onClick={() =>
               setEditing({

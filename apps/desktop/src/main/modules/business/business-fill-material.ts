@@ -74,11 +74,15 @@ export function prepareBusinessFillMaterial(
     const targets = rows.filter(
       (row) =>
         row.status !== "na" &&
+        row.status !== "stale" &&
         row.fill_by === "ai" &&
         row.signature !== 1 &&
         row.kind !== "attachment" &&
         chapterIds.has(String(row.chapter_id)) &&
-        !row.value_json,
+        (!row.value_json ||
+          ["credential", "tender", "fact", "rule"].includes(
+            String(row.value_source),
+          )),
     );
     if (!targets.length) return { status: "blocked", reason: "field_required" };
 
