@@ -1,3 +1,5 @@
+import { responseIdentifiers } from "./response-identifiers";
+import { Input } from "../../../../components/Input";
 import type {
   AdoptedSectionDraft,
   SectionBodyEditRequest,
@@ -23,6 +25,10 @@ export function SectionBodyEditor({
   const rich = initial.markdown !== undefined;
   const original = initial.markdown ?? initial.paragraphs.join("\n\n");
   const [text, setText] = useState(original);
+  const [beforeFill, setBeforeFill] = useState<string[]>([]);
+  const [identifier, setIdentifier] = useState("");
+  const batch = rich ? responseIdentifiers(text) : undefined;
+  const filled = batch?.fill(identifier);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const mutation = useMutation({
     mutationFn: save,
@@ -98,6 +104,60 @@ export function SectionBodyEditor({
         )
       }
     >
+      {batch && (
+        <div className="mb-3 space-y-2 rounded-md bg-subtle p-3 text-sm">
+          <p>
+            仅在全部 {batch.count} 行共用同一{batch.label}
+            时统一填写。分项不同请逐行编辑。
+          </p>
+          <div className="flex items-center gap-2">
+            <Input
+              aria-label={"统一" + batch.label}
+              placeholder={"输入已核对的" + batch.label}
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              maxLength={60}
+              disabled={mutation.isPending || outdated}
+            />
+            <Button
+              disabled={!filled || mutation.isPending || outdated}
+              onClick={() => {
+                if (!filled) return;
+                setBeforeFill([...beforeFill, text]);
+                setText(filled);
+                setIdentifier("");
+                setConfirmDiscard(false);
+                mutation.reset();
+              }}
+            >
+              填入 {batch.count} 行{batch.label}
+            </Button>
+          </div>
+          {!!identifier.trim() && !filled && (
+            <p role="alert">
+              请使用文字、数字、空格或常用编号符号（短横线、点、括号、顿号、斜线）。
+            </p>
+          )}
+        </div>
+      )}
+      {beforeFill.length > 0 && (
+        <div className="mb-2 flex items-center gap-2 text-sm">
+          已统一填写，保存正文后生效。
+          <Button
+            size="sm"
+            disabled={mutation.isPending}
+            onClick={() => {
+              setText(beforeFill[beforeFill.length - 1]);
+              setBeforeFill(beforeFill.slice(0, -1));
+              setIdentifier("");
+              setConfirmDiscard(false);
+              mutation.reset();
+            }}
+          >
+            撤销上次填入
+          </Button>
+        </div>
+      )}
       <label className="block space-y-2 text-sm">
         <span>{rich ? "章节正文（Markdown）" : "章节正文"}</span>
         <textarea
