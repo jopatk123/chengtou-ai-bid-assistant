@@ -8,11 +8,10 @@ import { useState } from "react";
 import { Badge } from "../../../../components/Badge";
 import { Button } from "../../../../components/Button";
 import { EmptyState } from "../../../../components/EmptyState";
-import { Notice } from "../../../../components/Notice";
 import { isDemoMode } from "../../../../queries/dataSource";
 import { queryClient } from "../../../../queries/projects";
 import { Metric, StepFrame } from "../StepFrame";
-import { Info } from "lucide-react";
+import { TemplateClassifyPanel } from "./TemplateClassifyPanel";
 
 type TemplateStepProps = {
   projectId: string;
@@ -23,8 +22,8 @@ type TemplateStepProps = {
 /**
  * 投标模版步骤（功能需求 §4.3 第 4 步）。
  *
- * 当前开放：导入 DOCX 底稿、按标题切出章节范围、查看章节与目录的对应关系。
- * 字段扫描与分类随后续工作包开放，界面这里只说明，不放走不通的按钮。
+ * 当前开放：导入 DOCX 底稿、按标题切出章节范围、查看章节与目录的对应关系、
+ * 本地规则扫出字段候选、AI 判定字段填法。字段编辑与回填随后续工作包开放。
  */
 export function TemplateStep({
   projectId,
@@ -68,6 +67,10 @@ export function TemplateStep({
     } finally {
       setBusy(false);
     }
+  }
+
+  async function refreshWorkbench() {
+    await queryClient.invalidateQueries({ queryKey: ["workbench", projectId] });
   }
 
   const action = (
@@ -148,10 +151,17 @@ export function TemplateStep({
             {error}
           </div>
         )}
-        <Notice tone="info" icon={Info}>
-          字段候选按本地规则生成（标签冒号后留空、表格空单元格、勾选项）。AI
-          分类与字段编辑尚未开放。
-        </Notice>
+        <div className="flex items-center justify-between gap-3 rounded-md border border-line bg-subtle px-4 py-2">
+          <p className="text-xs text-fg-subtle">
+            字段候选按本地规则生成（标签冒号后留空、表格空单元格、勾选项）；AI
+            分类只判定填法与必填，人来核对。字段合并拆分与回填尚未开放。
+          </p>
+          <TemplateClassifyPanel
+            projectId={projectId}
+            demo={isDemoMode}
+            onApplied={refreshWorkbench}
+          />
+        </div>
         <div className="overflow-hidden rounded-md border border-line bg-surface">
           <table className="w-full border-collapse text-sm">
             <thead className="bg-subtle text-xs text-fg-muted">
@@ -198,7 +208,7 @@ export function TemplateStep({
               字段候选 {template.fields.length}
             </span>
             <span className="text-2xs text-fg-subtle">
-              待 AI 分类与人工核对
+              由 AI 分类，人工核对
             </span>
           </div>
           {template.fields.length === 0 ? (
@@ -213,7 +223,8 @@ export function TemplateStep({
                   <th className="px-4 font-medium">字段</th>
                   <th className="w-20 px-2 font-medium">类型</th>
                   <th className="w-20 px-2 font-medium">谁填</th>
-                  <th className="px-2 font-medium">原句</th>
+                  <th className="w-16 px-2 font-medium">必填</th>
+                  <th className="px-2 font-medium">原句 / 填写说明</th>
                 </tr>
               </thead>
               <tbody>
@@ -256,8 +267,11 @@ function FieldRow({ field }: { field: TemplateField }) {
       <td className="px-2 text-xs text-fg-subtle">
         {FILL_LABEL[field.fillBy]}
       </td>
+      <td className="px-2 text-xs text-fg-subtle">
+        {field.required ? "是" : "否"}
+      </td>
       <td className="max-w-0 truncate px-2 text-xs text-fg-subtle">
-        {field.context}
+        {field.instruction ?? field.context}
       </td>
     </tr>
   );

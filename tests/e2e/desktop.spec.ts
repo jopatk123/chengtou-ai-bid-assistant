@@ -4734,3 +4734,110 @@ test("完整投标可导入商务底稿并按标题切出章节范围", async ()
     await app.close();
   }
 });
+
+test("完整投标用 AI 判定字段填法，建议写回后人工只需核对", async () => {
+  const requests: string[] = [];
+  const server = createServer(async (request, response) => {
+    const parts: Buffer[] = [];
+    for await (const part of request) parts.push(Buffer.from(part));
+    const body = Buffer.concat(parts).toString("utf8");
+    requests.push(body);
+    const material = JSON.parse(JSON.parse(body).messages[1].content) as {
+      fields: { id: string; name: string }[];
+    };
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(
+      JSON.stringify({
+        choices: [
+          {
+            finish_reason: "stop",
+            message: {
+              content: JSON.stringify({
+                fields: material.fields.map((field) => ({
+                  id: field.id,
+                  fillBy: "rule",
+                  kind: "text",
+                  required: true,
+                  signature: false,
+                  instruction: `填招标公告上的${field.name}`,
+                })),
+              }),
+            },
+          },
+        ],
+      }),
+    );
+  });
+  server.listen({ host: "127.0.0.1", port: 0 });
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string")
+    throw new Error("模拟模型服务未启动");
+
+  const name = "AI 字段分类测试";
+  const draft = test.info().outputPath("分类底稿.docx");
+  await writeTemplateDraft(draft);
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    // 先把文本模型指向本机模拟网关，再走真实分类链路。
+    await page.getByRole("button", { name: "设置" }).click();
+    const textModel = page.getByRole("region", { name: "文本模型" });
+    await textModel
+      .getByLabel("Base URL")
+      .fill(`http://127.0.0.1:${address.port}/v1`);
+    await textModel.getByLabel("模型名").fill("test-model");
+    await textModel.getByLabel("API Key").fill("e2e-key");
+    await textModel.getByRole("button", { name: "保存配置" }).click();
+    await expect(textModel.getByLabel("API Key")).toHaveValue("");
+    await page
+      .getByRole("navigation", { name: "主导航" })
+      .getByRole("button", { name: "投标项目" })
+      .click();
+
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    const create = page.getByRole("dialog", { name: "新建投标项目" });
+    await create.getByRole("textbox", { name: "项目名称" }).fill(name);
+    await create.getByRole("radio", { name: /完整投标/ }).click();
+    await create.getByRole("button", { name: "创建项目" }).click();
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+
+    const steps = page.getByRole("navigation", { name: "主流程步骤" });
+    await steps.getByRole("button", { name: /投标模版/ }).click();
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [file],
+      });
+    }, draft);
+    await page.getByRole("button", { name: "导入商务底稿" }).click();
+    await expect(page.getByText("字段候选 1")).toBeVisible();
+    await expect(page.getByText("未分类")).toBeVisible();
+
+    await page.getByRole("button", { name: "AI 分类" }).click();
+    const confirm = page.getByRole("dialog", { name: "AI 判定字段填法" });
+    await expect(confirm.getByText("将发送 1 个字段")).toBeVisible();
+    await confirm.getByRole("button", { name: "发送给模型" }).click();
+
+    await expect(page.getByText("AI 已分类")).toBeVisible();
+    await expect(page.getByText("写回 1 个字段")).toBeVisible();
+    await expect(page.getByText("填招标公告上的项目名称")).toBeVisible();
+    const row = page.getByRole("row").filter({ hasText: "项目名称" });
+    await expect(row.getByRole("cell", { name: "规则" })).toBeVisible();
+    await expect(
+      row.getByRole("cell", { name: "是", exact: true }),
+    ).toBeVisible();
+
+    // 请求里只有字段名、原句与章节标题，没有密钥或本机路径。
+    expect(requests).toHaveLength(1);
+    const sent = JSON.parse(requests[0]);
+    expect(sent.messages[1].content).toContain("项目名称");
+    expect(sent.messages[1].content).not.toContain("e2e-key");
+    expect(sent.messages[1].content).not.toContain("/Users/");
+  } finally {
+    await app.close();
+    server.close();
+  }
+});
