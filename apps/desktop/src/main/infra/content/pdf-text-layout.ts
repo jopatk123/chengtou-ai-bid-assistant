@@ -44,7 +44,8 @@ const latin = /[A-Za-z0-9()[\]{}<>=/\\"',.;:%$#@!?&*+-]/;
  * ——只管这两段，避免全角标点被顺手改成半角。
  */
 export function canonicalIdeographs(text: string): string {
-  if (!/[\u2e80-\u2fdf\uf900-\ufaff]|[\ud840-\ud87f]/u.test(text)) return text;
+  if (!/[\u2e80-\u2fdf\uf900-\ufaff]|[\u{2f800}-\u{2fa1f}]/u.test(text))
+    return text;
   let result = "";
   for (const char of text) {
     const code = char.codePointAt(0) ?? 0;
@@ -54,7 +55,9 @@ export function canonicalIdeographs(text: string): string {
       continue;
     }
     const compatibility =
-      (code >= 0x2e80 && code <= 0x2fdf) || (code >= 0xf900 && code <= 0xfaff);
+      (code >= 0x2e80 && code <= 0x2fdf) ||
+      (code >= 0xf900 && code <= 0xfaff) ||
+      (code >= 0x2f800 && code <= 0x2fa1f);
     result += compatibility ? char.normalize("NFKC") : char;
   }
   return result;
@@ -70,7 +73,8 @@ const chapterHead = /^第[零〇一二三四五六七八九十百千两\d]+章/u
 const sectionHead = /^第[零〇一二三四五六七八九十百千两\d]+节/u;
 const clauseHead = /^第[零〇一二三四五六七八九十百千两\d]+条/u;
 // 标段标题要是标题块，导入步骤才能从原文产生标段候选（`bid-scopes`）。
-const lotHead = /^第[零〇一二三四五六七八九十百千两\d]+(?:标段|标包|分包)/u;
+const lotHead =
+  /^(?:第[零〇一二三四五六七八九十百千两\d]+(?:标段|标包|分包)|标段[零〇一二三四五六七八九十百千两\d]+)/u;
 const chineseNumbered = /^[一二三四五六七八九十]+[、.．]/u;
 const chineseParen = /^[（(][一二三四五六七八九十]+[）)]/u;
 const numericHead = /^(\d+(?:\.\d+){0,3})[、.．\s]/u;
@@ -123,9 +127,7 @@ function joinFragments(items: PdfTextItem[]): string {
 /** 按基线把片段分行；同一行内按横坐标排序。 */
 export function groupLines(items: PdfTextItem[]): PdfLine[] {
   const visible = items.filter((item) => item.text.trim());
-  const sorted = [...visible].sort((a, b) =>
-    Math.abs(a.y - b.y) > baselineTolerance ? b.y - a.y : a.x - b.x,
-  );
+  const sorted = [...visible].sort((a, b) => b.y - a.y || a.x - b.x);
   const lines: PdfLine[] = [];
   let current: PdfTextItem[] = [];
   let baseline = Number.NaN;
@@ -167,9 +169,14 @@ function joinParagraphLines(parts: string[]): string {
 }
 
 /** 行 → 块。页脚页码丢弃，独占一行的编号或章名作为标题。 */
-export function layoutBlocks(lines: PdfLine[]): SourceBlock[] {
+export function layoutBlocks(lines: PdfLine[], footerTop = 72): SourceBlock[] {
   const content = lines.filter(
-    (line) => line.text.trim() && !isPageNumberLine(line.text),
+    (line, index) =>
+      line.text.trim() &&
+      (!isPageNumberLine(line.text) ||
+        // 正文中单独成行的金额、分值、年份不能当作页脚丢弃。
+        ((index < lines.length - 1 || line.y > footerTop) &&
+          /^\d{1,4}$/u.test(line.text.trim()))),
   );
   if (!content.length) return [];
   const bodyLeft = Math.min(...content.map((line) => line.x));

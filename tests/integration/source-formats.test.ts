@@ -1,6 +1,14 @@
 import { mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import ExcelJS from "exceljs";
+import { SINGLE_SCOPE_ID } from "@chengtou/contracts";
+import {
+  projectScopes,
+  confirmScope,
+} from "../../apps/desktop/src/main/bid-scopes";
+import { previewRange } from "../../apps/desktop/src/main/working-range";
+import { extractTechnicalScores } from "../../apps/desktop/src/main/technical-scores";
 import { expect, test } from "vitest";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { importSource } from "../../apps/desktop/src/main/project-sources";
@@ -67,6 +75,13 @@ test("XLSX 每个工作表先出标题再出表格，合并单元格只在左上
       ["heading", "项目信息"],
       ["table", expect.stringContaining("项目名称 | 示例市政照明运维服务项目")],
     ]);
+    confirmScope(folder, projectScopes(folder).revision, SINGLE_SCOPE_ID);
+    expect(
+      extractTechnicalScores(previewRange(folder).copy).items,
+    ).toMatchObject([
+      { name: "巡检方案", points: 30, row: 3 },
+      { name: "应急响应", points: 20, row: 4 },
+    ]);
     expect(source.blocks[1].rows).toEqual([
       ["技术评分表"],
       ["评分项", "分值", "评分标准"],
@@ -125,6 +140,33 @@ test("超过上限的文件在登记之前就被拒绝", async () => {
     await expect(importSource(folder, huge)).rejects.toThrow(/256 MB/u);
     store.open(id);
     expect(store.sources(id)).toEqual([]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Excel 截止时间不随时区偏移，空行不改变出处，超宽表格提示拆分", async () => {
+  const root = mkdtempSync(join(tmpdir(), "bid-sheet-"));
+  try {
+    const store = new ProjectStore(root);
+    const { id } = store.create("截止时间");
+    const folder = store.projectFolder(id);
+    const file = join(root, "时间.xlsx");
+    await expect(importSource(folder, file)).rejects.toThrow("找不到源文件");
+    const book = new ExcelJS.Workbook();
+    const sheet = book.addWorksheet("投标要求");
+    sheet.getCell("A2").value = new Date("2026-12-31T17:30:00Z");
+    sheet.getCell("B2").value = { formula: "1+1" };
+    await book.xlsx.writeFile(file);
+    await convertSource(folder, (await importSource(folder, file)).sourceId);
+    expect(store.sources(id)[0].blocks[1].rows).toEqual([
+      [],
+      ["2026-12-31 17:30", "【公式无缓存值】"],
+    ]);
+    sheet.getCell(1, 101).value = "超出列数";
+    await book.xlsx.writeFile(file);
+    await convertSource(folder, (await importSource(folder, file)).sourceId);
+    expect(store.sources(id)[1].error).toContain("拆分工作表");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

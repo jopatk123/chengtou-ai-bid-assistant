@@ -6,18 +6,11 @@ import { normalizedMarkdown } from "./normalized-markdown";
 import { extractSourceBlocks } from "./infra/content/source-blocks";
 import {
   SOURCE_ERROR,
+  copyErrorMessage,
   conversionErrorMessage,
   emptySourceMessage,
   sourceKindOf,
 } from "./source-format";
-
-/** 读不到原件（被移走、权限、介质不可见）时的提示，和格式错误分开说。 */
-function readFailureMessage(error: unknown): string {
-  const code = (error as { code?: string })?.code ?? "";
-  if (code === "ENOENT") return SOURCE_ERROR.missing;
-  if (code === "EACCES" || code === "EPERM") return SOURCE_ERROR.unreadable;
-  return SOURCE_ERROR.missing;
-}
 
 export async function convertSource(folder: string, id: string) {
   const db = new DatabaseSync(join(folder, "project.db"));
@@ -35,21 +28,23 @@ export async function convertSource(folder: string, id: string) {
     let failure: string | undefined;
     if (!kind) failure = SOURCE_ERROR.unsupported;
     else {
+      let bytes: Buffer | undefined;
       try {
-        blocks = await extractSourceBlocks(
-          kind,
-          readFileSync(join(folder, stored)),
-        );
-        if (!blocks.length) {
-          failure = emptySourceMessage(kind);
-          blocks = undefined;
-        }
+        bytes = readFileSync(join(folder, stored));
       } catch (error) {
-        // 读文件失败带 fs 错误码；解析库的异常没有，按格式翻成对应提示。
-        failure = (error as { code?: string })?.code
-          ? readFailureMessage(error)
-          : conversionErrorMessage(kind, error);
-        blocks = undefined;
+        failure = copyErrorMessage(error);
+      }
+      if (bytes) {
+        try {
+          blocks = await extractSourceBlocks(kind, bytes);
+          if (!blocks.length) {
+            failure = emptySourceMessage(kind);
+            blocks = undefined;
+          }
+        } catch (error) {
+          // PDF 的 PasswordException 也带数字 code，不能据此判断为文件丢失。
+          failure = conversionErrorMessage(kind, error);
+        }
       }
     }
     if (!blocks) {

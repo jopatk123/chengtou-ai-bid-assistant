@@ -76,6 +76,17 @@ function tableColumns(header: string[]): TableColumns {
   };
 }
 
+/** 合并的表名和空行可出现在列名之前，行号仍按原表计算。 */
+function scoreHeader(rows: string[][]) {
+  for (const [index, row] of rows.entries()) {
+    const cells = row.map((cell) => cell.trim());
+    const columns = tableColumns(cells);
+    if (columns.nameCol >= 0) return { ...columns, index };
+    if (cells.filter(Boolean).length > 1) break;
+  }
+  return null;
+}
+
 export function extractTechnicalScores(copy: WorkingCopy): TechnicalScores {
   const result = emptyScores();
   // 先按严格口径找「技术评分」表；一个都没有时退回宽松口径（评标项目表）。
@@ -100,14 +111,11 @@ export function extractTechnicalScores(copy: WorkingCopy): TechnicalScores {
             : undefined;
       }
       if (block.kind !== "table" || !block.rows?.length) continue;
-      const [rawHeader, ...rows] = block.rows,
-        header = rawHeader.map((cell) => cell.trim());
-      const { nameCol, pointsCol, criterionCol, category, explicit } =
-        tableColumns(header);
-      const strictAccepted =
-        nameCol >= 0 && (explicit || category >= 0 || underTechnicalHeading);
+      const header = scoreHeader(block.rows);
+      if (!header) continue;
+      const { nameCol, pointsCol, criterionCol, category, explicit } = header;
+      const strictAccepted = explicit || category >= 0 || underTechnicalHeading;
       if (!strictAccepted && !lenient) continue;
-      if (!strictAccepted && nameCol < 0) continue;
       // 宽松口径仍要避开商务、资格、符合性这类明显不属于技术评分的表。
       if (!strictAccepted && nonTechnicalHeading) continue;
       if (pointsCol < 0 || criterionCol < 0) {
@@ -118,7 +126,8 @@ export function extractTechnicalScores(copy: WorkingCopy): TechnicalScores {
         continue;
       }
       const sourceKey = `${file.id}:${file.generation}:${block.ordinal}`;
-      for (const [index, row] of rows.entries()) {
+      for (let index = header.index + 1; index < block.rows.length; index++) {
+        const row = block.rows[index];
         const name = row[nameCol]?.trim(),
           criterion = row[criterionCol]?.trim();
         const categoryValue = category >= 0 ? row[category]?.trim() : "";
@@ -130,7 +139,7 @@ export function extractTechnicalScores(copy: WorkingCopy): TechnicalScores {
           !["技术", "技术部分", "技术评分"].includes(categoryValue ?? "")
         )
           continue;
-        const rowNumber = index + 2;
+        const rowNumber = index + 1;
         if (!name) {
           if (criterion || row[pointsCol]?.trim())
             throw new Error(
@@ -203,10 +212,9 @@ function hasTechnicalTable(copy: WorkingCopy): boolean {
         underTechnicalHeading = technicalHeading.test(block.text.trim());
       }
       if (block.kind !== "table" || !block.rows?.length) continue;
-      const header = (block.rows[0] ?? []).map((cell) => cell.trim());
-      const columns = tableColumns(header);
+      const columns = scoreHeader(block.rows);
       if (
-        columns.nameCol >= 0 &&
+        columns &&
         (columns.explicit || columns.category >= 0 || underTechnicalHeading)
       )
         return true;

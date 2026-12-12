@@ -134,6 +134,24 @@ describe("PDF 行拼段落", () => {
     ]);
   });
 
+  test("正文数字不能被当作页脚，标段前缀也能成为标题", () => {
+    const blocks = layoutBlocks([
+      line("标段一：服务", 40, 720, 160),
+      line("最高限价（万元）", 40, 680, 180),
+      line("1200", 40, 630, 100),
+      line("其他要求见附件。", 40, 570, 180),
+      line("2", 300, 40, 310),
+    ]);
+    expect(layoutBlocks([line("1200", 40, 600, 100)])[0].text).toBe("1200");
+    expect(blocks[0]).toMatchObject({ kind: "heading", level: 2 });
+    expect(blocks.map((block) => block.text)).toEqual([
+      "标段一：服务",
+      "最高限价（万元）",
+      "1200",
+      "其他要求见附件。",
+    ]);
+  });
+
   test("没有内容时不产生块", () => {
     expect(layoutBlocks([line("第 1 页", 300, 40, 340)])).toEqual([]);
   });

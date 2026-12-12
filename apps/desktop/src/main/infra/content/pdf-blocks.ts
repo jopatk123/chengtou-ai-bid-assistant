@@ -38,12 +38,7 @@ async function loadPdfjs(): Promise<PdfjsModule> {
   return cached;
 }
 
-interface PdfPageText {
-  page: number;
-  items: PdfTextItem[];
-}
-
-function itemsOfPage(content: { items: unknown[] }, page: number): PdfPageText {
+function itemsOfPage(content: { items: unknown[] }): PdfTextItem[] {
   const items: PdfTextItem[] = [];
   for (const raw of content.items) {
     const item = raw as {
@@ -62,7 +57,7 @@ function itemsOfPage(content: { items: unknown[] }, page: number): PdfPageText {
       height: Math.abs(d) || item.height || 0,
     });
   }
-  return { page, items };
+  return items;
 }
 
 export async function extractPdfBlocks(buffer: Buffer): Promise<SourceBlock[]> {
@@ -82,17 +77,14 @@ export async function extractPdfBlocks(buffer: Buffer): Promise<SourceBlock[]> {
     throw error;
   }
   try {
-    const pages: PdfPageText[] = [];
+    const blocks: SourceBlock[] = [];
     for (let page = 1; page <= document.numPages; page += 1) {
       const proxy = await document.getPage(page);
       const content = await proxy.getTextContent();
-      pages.push(itemsOfPage(content, page));
+      const lines = groupLines(itemsOfPage(content));
       proxy.cleanup();
-    }
-    const blocks: SourceBlock[] = [];
-    for (const { page, items } of pages) {
-      const lines = groupLines(items);
-      for (const block of layoutBlocks(lines))
+      const footerTop = proxy.view[1] + (proxy.view[3] - proxy.view[1]) * 0.1;
+      for (const block of layoutBlocks(lines, footerTop))
         blocks.push({ ...block, ordinal: blocks.length, page });
     }
     if (!blocks.length) throw new SourceReadError("NoTextError");

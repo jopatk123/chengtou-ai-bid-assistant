@@ -18,9 +18,10 @@ function pad(value: number): string {
   return String(value).padStart(2, "0");
 }
 
+// ExcelJS 用 UTC 存储无时区的表格时间，按本地时区读取会把截止时间推迟八小时。
 function dateText(value: Date): string {
-  const time = `${pad(value.getHours())}:${pad(value.getMinutes())}`;
-  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}${
+  const time = `${pad(value.getUTCHours())}:${pad(value.getUTCMinutes())}`;
+  return `${value.getUTCFullYear()}-${pad(value.getUTCMonth() + 1)}-${pad(value.getUTCDate())}${
     time === "00:00" ? "" : " " + time
   }`;
 }
@@ -38,7 +39,8 @@ function cellText(value: ExcelJS.CellValue): string {
         .join("")
         .trim();
     if ("text" in value) return String(value.text).trim();
-    if ("result" in value) return cellText(value.result as ExcelJS.CellValue);
+    if ("formula" in value || "sharedFormula" in value)
+      return value.result == null ? "【公式无缓存值】" : cellText(value.result);
     if ("error" in value) return String(value.error);
   }
   return String(value).trim();
@@ -68,8 +70,10 @@ function sheetRows(worksheet: ExcelJS.Worksheet): string[][] {
       cells.push(mergedAway(cell) ? "" : cellText(cell.value));
     }
     while (cells.length && !cells.at(-1)) cells.pop();
-    if (cells.some((cell) => cell)) rows.push(cells);
+    rows.push(cells);
   }
+  // 保留表内空行，出处行号与原工作表对齐。
+  while (rows.length && !rows.at(-1)?.length) rows.pop();
   return rows;
 }
 

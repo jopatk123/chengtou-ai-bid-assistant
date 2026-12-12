@@ -142,8 +142,13 @@ export async function importSource(
 ): Promise<{ result: "imported" | "duplicate"; sourceId: string }> {
   const kind = sourceKindOf(file);
   if (!kind) throw new Error(SOURCE_ERROR.unsupported);
-  if (statSync(file).size > MAX_SOURCE_BYTES)
-    throw new Error(SOURCE_ERROR.tooLarge);
+  let sizeBytes: number;
+  try {
+    sizeBytes = statSync(file).size;
+  } catch (error) {
+    throw new Error(copyErrorMessage(error), { cause: error });
+  }
+  if (sizeBytes > MAX_SOURCE_BYTES) throw new Error(SOURCE_ERROR.tooLarge);
   const db = new DatabaseSync(join(folder, "project.db"));
   const staging = join(folder, originals, SOURCE_STAGING_NAME);
   let published: string | undefined;

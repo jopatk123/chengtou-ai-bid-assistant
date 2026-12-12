@@ -52,6 +52,7 @@ export const SOURCE_ERROR = {
   pdfEmpty: "PDF 里没有可读取的页面内容。",
   xlsxUnreadable:
     "无法读取表格。请确认文件未加密、可用 Excel 或 WPS 打开，并且是 .xlsx 格式。",
+  xlsxTooLarge: "工作表超过 5000 行或 100 列。请拆分工作表后重新导入。",
   xlsxEmpty: "表格里没有可读取的内容。请确认工作表不是空白或只有格式。",
 } as const;
 
@@ -62,7 +63,8 @@ export function emptySourceMessage(kind: SourceKind): string {
   return SOURCE_ERROR.docxEmpty;
 }
 
-/** 按错误名或错误码把解析库的异常翻成用户能处理的提示。 */ export function conversionErrorMessage(
+/** 按错误名把解析库的异常翻成用户能处理的提示。 */
+export function conversionErrorMessage(
   kind: SourceKind,
   error: unknown,
 ): string {
@@ -75,6 +77,7 @@ export function emptySourceMessage(kind: SourceKind): string {
     return SOURCE_ERROR.pdfDamaged;
   }
   if (kind === "xlsx") {
+    if (name === "XlsxTooLargeError") return SOURCE_ERROR.xlsxTooLarge;
     if (name === "EmptyWorkbookError") return SOURCE_ERROR.xlsxEmpty;
     return SOURCE_ERROR.xlsxUnreadable;
   }
@@ -88,7 +91,7 @@ export function copyErrorMessage(error: unknown): string {
   if (code === "EACCES" || code === "EPERM") return SOURCE_ERROR.unreadable;
   if (code === "ENOENT") return SOURCE_ERROR.missing;
   if (code === "ENOSPC") return "磁盘空间不足，无法保存原件。";
-  return SOURCE_ERROR.missing;
+  return "复制原件失败，请检查文件和项目目录后重试。";
 }
 
 /** 转换器用的显式错误类型：让上层按名字映射提示，而不是靠字符串内容匹配。 */
