@@ -57,7 +57,7 @@ export function readOfflineSectionCandidate(
   try {
     db.exec("BEGIN");
     const input = readSectionGenerationInputFromDatabase(db, chapterId, {
-      includeKnowledge: false,
+      includeContextMaterials: false,
     });
     const current = latest(db, chapterId);
     const row =
@@ -108,7 +108,7 @@ export async function generateAndSaveOfflineSectionCandidate(
       "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE",
     );
     const input = readSectionGenerationInputFromDatabase(db, chapterId, {
-      includeKnowledge: false,
+      includeContextMaterials: false,
     });
     if (
       input.status !== "ready" ||

@@ -86,7 +86,7 @@ function finishResponse(
       failure: { phase: "output", reason: "credential_echo" },
     };
   const input = readSectionGenerationInputFromDatabase(db, chapterId, {
-    includeKnowledge: false,
+    includeContextMaterials: false,
   });
   if (input.status !== "ready" || input.inputKey !== inputKey)
     return { ...timing, status: "input_changed", responseText: reply.content };
@@ -138,7 +138,7 @@ export class SectionModelRunner {
       const stored = latestModelCandidate(db, chapterId);
       if (!stored) return { latest, candidate: null };
       const input = readSectionGenerationInputFromDatabase(db, chapterId, {
-        includeKnowledge: false,
+        includeContextMaterials: false,
       });
       return {
         latest,

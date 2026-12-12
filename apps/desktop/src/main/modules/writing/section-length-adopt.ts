@@ -29,7 +29,7 @@ export function adoptSectionLength(
   return withProject(folder, (db) => {
     const stored = latestLengthCandidate(db, chapterId);
     const input = readSectionGenerationInputFromDatabase(db, chapterId, {
-      includeKnowledge: false,
+      includeContextMaterials: false,
     });
     const length = readSectionLengthInputFromDatabase(db, chapterId, input);
     if (

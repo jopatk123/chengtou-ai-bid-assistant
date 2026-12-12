@@ -5,8 +5,7 @@ const recipe = "local_service_period:v1";
 
 /**
  * 单章本地正文的依据指纹：只由目录确认、服务期限确认和章节身份决定。
- * 相邻章节提要判断「这一节的正文是否还对应当前依据」时也用同一算法，
- * 避免同一个口径在两处各写一遍。
+ * 子目录节点的路径变化时，nodeKey 会同步变化。
  */
 export function readSectionBasisKey({
   outlineConfirmationId,

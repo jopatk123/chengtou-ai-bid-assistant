@@ -148,7 +148,7 @@ export function readSectionLengthMaterialFromDatabase(
   direction: SectionLengthDirection,
 ): SectionLengthMaterial {
   const generation = readSectionGenerationInputFromDatabase(db, chapterId, {
-    includeKnowledge: false,
+    includeContextMaterials: false,
   });
   if (generation.status !== "ready")
     return { status: "blocked", reason: generation.status };

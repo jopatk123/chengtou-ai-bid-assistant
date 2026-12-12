@@ -16,7 +16,11 @@ import {
   generateSectionCandidate,
   readSectionDraft,
 } from "../../apps/desktop/src/main/section-draft";
-import { prepareWritingProject } from "./support/writing-project";
+import {
+  prepareWritingProject,
+  runModelBody,
+  saveFigurePlan,
+} from "./support/writing-project";
 
 /** 给新出现的写作小节起草并保存计划；材料要以已保存计划为前提。 */
 function savePlan(folder: string, chapterId: string) {
@@ -199,6 +203,39 @@ test("写作目录里的叶节点顺序与相邻提要一致", async () => {
       { number: "1.2.1", title: "现场巡检" },
     ]);
     expect(leaves[1].id).toBe(parts.inspection);
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("相邻模型正文按当前计划核对，改计划后不再外发旧首段", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const { folder, chapters } = project;
+    const { preparation, inspection } = splitChapter(folder, chapters[0]);
+    savePlan(folder, preparation);
+    savePlan(folder, inspection);
+    const run = await runModelBody(
+      project,
+      preparation,
+      "- 准备材料\n\n每月组织一次现场交底。",
+    );
+    run.adopt();
+    const material = () => {
+      const result = readSectionModelMaterial(folder, inspection);
+      if (result.status !== "ready") throw new Error(result.status);
+      return result;
+    };
+    const before = material();
+    expect(before.data.neighbors?.[0].excerpt).toBe("每月组织一次现场交底。");
+    saveFigurePlan(project, preparation);
+    expect(readSectionDraft(folder, preparation).adoptedNeedsReview).toBe(true);
+    const after = material();
+    expect(after.data.neighbors).toEqual([
+      { position: "previous", number: "1.1", title: "服务准备" },
+    ]);
+    expect(after.inputKey).toBe(before.inputKey);
+    expect(after.reviewKey).not.toBe(before.reviewKey);
   } finally {
     project.cleanup();
   }

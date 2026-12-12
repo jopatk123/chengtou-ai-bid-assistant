@@ -266,7 +266,7 @@ function MaterialDetails({ result }: { result: Ready }) {
                   <p className="flex flex-wrap items-center gap-2 break-words text-xs font-medium text-fg-muted">
                     {position === "previous" ? "前一节" : "后一节"} · {number}{" "}
                     {title}
-                    {truncated && <Badge tone="stale">只带首段</Badge>}
+                    {truncated && <Badge tone="stale">首段已截断</Badge>}
                   </p>
                   {excerpt ? (
                     <p className="selectable whitespace-pre-wrap break-words text-sm text-fg">
@@ -274,7 +274,7 @@ function MaterialDetails({ result }: { result: Ready }) {
                     </p>
                   ) : (
                     <p className="text-sm text-fg-muted">
-                      该节尚未采用正文或正文待复核，只发送标题。
+                      没有可发送的正文首段，仅发送编号和标题。
                     </p>
                   )}
                 </li>
