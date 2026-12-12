@@ -101,7 +101,8 @@ export function SectionModelMaterialPanel({
 }
 
 function MaterialDetails({ result }: { result: Ready }) {
-  const { chapterTitle, plan, servicePeriod, criteria, excerpts } = result.data;
+  const { chapterTitle, plan, servicePeriod, criteria, excerpts, knowledge } =
+    result.data;
   const locators = new Map(
     result.sources.map(({ id, source }) => [id, source]),
   );
@@ -171,6 +172,27 @@ function MaterialDetails({ result }: { result: Ready }) {
           <p className="text-sm text-fg-muted">本章没有适用的技术评分项。</p>
         )}
       </div>
+      {knowledge?.length ? (
+        <div className="space-y-2">
+          <h4 className="text-sm font-semibold text-fg">引用的知识片段</h4>
+          <ul aria-label="拟发送知识片段" className="space-y-2">
+            {knowledge.map(({ id, documentTitle, heading, text }) => (
+              <li
+                key={id}
+                className="space-y-1.5 rounded-md border border-line px-3 py-2"
+              >
+                <p className="break-words text-xs font-medium text-fg-muted">
+                  {documentTitle}
+                  {heading ? " · " + heading : ""}
+                </p>
+                <p className="selectable whitespace-pre-wrap break-words text-sm text-fg">
+                  {text}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <div className="space-y-2">
         <h4 className="text-sm font-semibold text-fg">原文摘录</h4>
         <ul aria-label="拟发送原文摘录" className="space-y-2">
