@@ -28,6 +28,24 @@ const source: FactDraftSource = {
     { number: "1", title: "项目理解", depth: 1 },
     { number: "1.1", title: "联系方式：13800138000", depth: 2 },
   ],
+  knowledge: [
+    {
+      documentId: "local-document-id",
+      documentVersion: 3,
+      documentTitle: "巡检作业指导书",
+      heading: "巡检频次",
+      text: "每日巡检一次，每周汇总巡检记录。",
+      location: "第 2 段",
+    },
+    {
+      documentId: "local-document-id",
+      documentVersion: 3,
+      documentTitle: "通讯录",
+      heading: null,
+      text: "联系电话：13900139000",
+      location: "第 4 段",
+    },
+  ],
   library: {
     company: { name: "杭州城市照明工程有限公司" },
     certificates: [
@@ -44,7 +62,7 @@ const source: FactDraftSource = {
 test("起草材料剔除标注了证件号、联系方式和财务值的条目并计数", () => {
   const { materialJson, excludedSensitive } = buildFactDraftMaterial(source);
   const material = JSON.parse(materialJson);
-  expect(excludedSensitive).toBe(5);
+  expect(excludedSensitive).toBe(6);
   expect(material.strategy).toBe("placeholder");
   expect(material.project).toEqual([
     { label: "项目名称", value: "智慧照明改造" },
@@ -61,6 +79,16 @@ test("起草材料剔除标注了证件号、联系方式和财务值的条目�
   expect(material.outline).toEqual([
     { number: "1", title: "项目理解", depth: 1 },
   ]);
+  expect(material.knowledge).toEqual([
+    {
+      id: "knowledge-1",
+      documentTitle: "巡检作业指导书",
+      heading: "巡检频次",
+      text: "每日巡检一次，每周汇总巡检记录。",
+    },
+  ]);
+  expect(materialJson).not.toContain("local-document-id");
+  expect(materialJson).not.toContain("第 2 段");
   expect(material.library).toEqual({
     company: { name: "杭州城市照明工程有限公司" },
     certificates: [

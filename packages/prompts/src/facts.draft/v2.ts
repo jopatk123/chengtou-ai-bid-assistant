@@ -29,9 +29,10 @@ export const system = [
   "事实是全文统一口径的最小可引用项：一条只讲一件事，分组标题用简短中文。",
   "每条事实给出 label、category、value、sourceKind、sourceNote 和 hardRequirement。",
   "category 取 " + factDraftCategories.join("、") + " 之一。",
-  "sourceKind 只能是 tender、credential 或 ai：取值或依据能在招标原文中查到时写 tender，取自材料 library 的资信摘要时写 credential，其余写 ai。",
+  "sourceKind 只能是 tender、credential、knowledge 或 ai：取值或依据能在招标原文中查到时写 tender，取自材料 library 的资信摘要时写 credential，取自材料 knowledge 的资料库片段时写 knowledge，其余写 ai。",
   "材料 library 是投标人自己的资信摘要：company 为企业名称，certificates 为已有资质名称与类别，performances 为已完成项目的名称与完工年月。引用它们时取值照抄材料，不改写、不补充编号和金额。",
   "材料不含人员：人员事实由人工在人员选择里按资格要求选人，不要起草人员姓名或把资信摘要里的资质挂到某个人身上。",
+  "材料 knowledge 是项目已引用的资料库片段，每条有 id、documentTitle、heading 和 text：引用时 sourceKind 写 knowledge，取值照抄片段原文，不改写、不补充编号和金额。",
   "sourceNote 用一句话说明依据来自哪条材料；材料未给出取值时说明缺什么。",
   "hardRequirement 表示该条对应招标的硬性要求；材料明确要求投标人作出承诺时为 true。",
   "材料未给出取值时按材料 strategy 处理：placeholder 时 value 写 null；omit 时写不含量体人名、时间和证书编号的笼统承诺；fabricate 时写待核实的示例值。",
@@ -72,7 +73,7 @@ export const outputSchema = {
                 value: { type: ["string", "null"] },
                 sourceKind: {
                   type: "string",
-                  enum: ["tender", "credential", "ai"],
+                  enum: ["tender", "credential", "knowledge", "ai"],
                 },
                 sourceNote: { type: "string" },
                 hardRequirement: { type: "boolean" },
@@ -97,7 +98,7 @@ export type FactDraftReplyItem = {
   label: string;
   category: FactDraftCategory;
   value: string | null;
-  sourceKind: "tender" | "credential" | "ai";
+  sourceKind: "tender" | "credential" | "knowledge" | "ai";
   sourceNote: string;
   hardRequirement: boolean;
 };
@@ -142,6 +143,7 @@ function checkItem(value: unknown): FactDraftReplyItem | "schema" | "size" {
   if (
     sourceKind !== "tender" &&
     sourceKind !== "credential" &&
+    sourceKind !== "knowledge" &&
     sourceKind !== "ai"
   )
     return "schema";

@@ -1,10 +1,12 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { saveLibraryCertificate } from "../../apps/desktop/src/main/modules/library/certificates";
 import { saveLibraryProfile } from "../../apps/desktop/src/main/modules/library/company-profile";
+import { importKnowledgeDocuments } from "../../apps/desktop/src/main/modules/library/knowledge";
+import { addProjectKnowledgeReference } from "../../apps/desktop/src/main/modules/library/knowledge-references";
 import { configureLibraryPath } from "../../apps/desktop/src/main/modules/library/library-location";
 import { saveLibraryPerformance } from "../../apps/desktop/src/main/modules/library/performances";
 import { readFactDraftBasis } from "../../apps/desktop/src/main/modules/facts/fact-draft-basis";
@@ -94,6 +96,51 @@ test("资信库摘要进入事实起草材料，编号、联系方式与财务�
       certificates: 1,
       performances: 1,
     });
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("项目引用的知识片段进入起草材料，文档改版后退出材料", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const path = join(root, "巡检作业指导书.md");
+    writeFileSync(path, "# 巡检频次\n\n每日巡检一次，每周汇总巡检记录。\n");
+    const imported = await importKnowledgeDocuments(
+      libraryFile,
+      { category: "技术方案" },
+      [path],
+    );
+    if (imported.status !== "imported" || !imported.documents.length)
+      throw new Error("样本知识应导入成功");
+    const documentId = imported.documents[0].id;
+    configureLibraryPath(libraryFile);
+    addProjectKnowledgeReference(project.folder, libraryFile, documentId);
+
+    const basis = basisOf(project.folder);
+    if (basis.status !== "ready") throw new Error("引用知识后应可起草");
+    const material = JSON.parse(basis.materialJson);
+    expect(material.knowledge.length).toBeGreaterThan(0);
+    expect(material.knowledge[0]).toMatchObject({
+      id: "knowledge-1",
+      documentTitle: "巡检作业指导书",
+    });
+    expect(basis.materialJson).not.toContain(documentId);
+
+    const db = new DatabaseSync(libraryFile);
+    try {
+      db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
+      db.prepare(
+        "UPDATE knowledge_document SET version=version+1 WHERE id=?",
+      ).run(documentId);
+      db.exec("COMMIT");
+    } finally {
+      db.close();
+    }
+    const changed = basisOf(project.folder);
+    if (changed.status !== "ready") throw new Error("改版后仍可起草");
+    expect(JSON.parse(changed.materialJson).knowledge).toEqual([]);
+    expect(changed.basisKey).not.toBe(basis.basisKey);
   } finally {
     project.cleanup();
   }

@@ -11,7 +11,13 @@ import type {
 import { promptId } from "../../../../../../packages/prompts/src/facts.draft/v2";
 import { readAnalysisFromDatabase } from "../../analysis-results";
 import { containsLabeledSensitiveText } from "../../infra/privacy/labeled-sensitive";
+import { hasTable } from "../../infra/db/table-columns";
 import { libraryPath } from "../library/library-location";
+import {
+  readKnowledgePassages,
+  type KnowledgePassage,
+} from "../library/knowledge-material";
+import { planReferences } from "../writing/plan-knowledge";
 import { readOutlineSelectionFromDatabase } from "../../outline-confirmation";
 import { readWritingOutlineFromDatabase } from "../outline/writing-outline";
 import {
@@ -34,6 +40,8 @@ export type FactDraftSource = {
   outline: { number: string; title: string; depth: number }[];
   /** 资信库摘要：只有公司名、资质名称和业绩概要，见 `fact-draft-library.ts`。 */
   library: FactDraftLibrary;
+  /** 项目已引用的知识分块；文档改版或删除后不再进入材料。 */
+  knowledge: KnowledgePassage[];
 };
 
 export type FactDraftBasis =
@@ -100,6 +108,16 @@ export function buildFactDraftMaterial(source: FactDraftSource) {
       .filter(({ title }) => allowed(title))
       .map(({ number, title, depth }) => ({ number, title, depth })),
     library,
+    knowledge: source.knowledge
+      .filter(({ documentTitle, heading, text }) =>
+        allowed([documentTitle, heading ?? "", text].join("\n")),
+      )
+      .map(({ documentTitle, heading, text }, index) => ({
+        id: "knowledge-" + (index + 1),
+        documentTitle,
+        ...(heading ? { heading } : {}),
+        text,
+      })),
   });
   return { materialJson, excludedSensitive, library };
 }
@@ -124,6 +142,17 @@ function current<T>(
     payload: result.payload ?? null,
     analysisRevision: state.analysisRevision,
   };
+}
+
+/** 项目已引用的知识文档；按引用时间倒序，材料顺序随引用更新。 */
+function knowledgeIds(db: DatabaseSync): string[] {
+  if (!hasTable(db, "knowledge_reference")) return [];
+  return db
+    .prepare(
+      "SELECT document_id FROM knowledge_reference ORDER BY referenced_at DESC, document_id",
+    )
+    .all()
+    .map((row) => String(row.document_id));
 }
 
 /** 事实起草依据：已确认目录、当前解析结果和项目缺值方式。 */
@@ -168,6 +197,13 @@ export function readFactDraftBasis(db: DatabaseSync): FactDraftBasis {
     return { status: "stale" };
 
   const strategy = readFactSheetFromDatabase(db).defaultStrategy;
+  const projectName = (info.payload ?? []).find(
+    ({ label }) => label === "项目名称",
+  )?.value;
+  const queries = [
+    ...(projectName ? [projectName] : []),
+    ...nodes.filter(({ depth }) => depth <= 2).map(({ title }) => title),
+  ];
   const { materialJson, excludedSensitive, library } = buildFactDraftMaterial({
     strategy,
     project: (info.payload ?? [])
@@ -190,6 +226,11 @@ export function readFactDraftBasis(db: DatabaseSync): FactDraftBasis {
       depth,
     })),
     library: readFactDraftLibrary(libraryPath()),
+    knowledge: readKnowledgePassages(
+      libraryPath(),
+      planReferences(db, knowledgeIds(db)),
+      queries,
+    ).passages,
   });
   return {
     status: "ready",

@@ -39,8 +39,8 @@ export interface FactDraftCandidate {
   category: string;
   /** 程序按缺值方式处理后的取值；`null` 为缺值。 */
   value: string | null;
-  /** `credential` 表示取值来自资料库资信摘要，`tender` 来自招标原文，`ai` 为补全值。 */
-  sourceKind: "tender" | "credential" | "ai";
+  /** `credential` 来自资信摘要，`knowledge` 来自知识片段，`tender` 来自招标原文，`ai` 为补全值。 */
+  sourceKind: "tender" | "credential" | "knowledge" | "ai";
   sourceNote: string;
   hardRequirement: boolean;
   /** 起草时生效的缺值方式。 */
