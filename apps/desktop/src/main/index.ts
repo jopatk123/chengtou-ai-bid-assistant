@@ -115,6 +115,8 @@ import type {
   StartSectionBatchRequest,
   SaveOutlineReviewDispositionRequest,
   RunOutlineReviewAiRequest,
+  PricingDeclaredInput,
+  PricingItemInput,
 } from "@chengtou/contracts";
 import {
   confirmOutlineSelection,
@@ -175,6 +177,13 @@ import {
   setBusinessFieldNa,
   setBusinessFieldValue,
 } from "./modules/business/business-fill";
+import {
+  confirmPricing,
+  deletePricingItem,
+  readPricing,
+  savePricingItem,
+  setPricingDeclared,
+} from "./modules/business/business-pricing";
 import { BusinessFillRunner } from "./modules/business/business-fill-runner";
 import { buildBusinessFilledDraft } from "./modules/business/business-fill-docx";
 import { withProject } from "./infra/db/project-transaction";
@@ -1124,6 +1133,27 @@ app.whenReady().then(async () => {
     "business.setFieldNa",
     (_, id: string, fieldId: string, reason: string | null) =>
       setBusinessFieldNa(projects.projectFolder(id), fieldId, reason),
+  );
+  ipcMain.handle("business.readPricing", (_, id: string) =>
+    readPricing(projects.projectFolder(id)),
+  );
+  ipcMain.handle(
+    "business.savePricingItem",
+    (_, id: string, input: PricingItemInput) =>
+      savePricingItem(projects.projectFolder(id), input),
+  );
+  ipcMain.handle(
+    "business.deletePricingItem",
+    (_, id: string, itemId: string) =>
+      deletePricingItem(projects.projectFolder(id), itemId),
+  );
+  ipcMain.handle(
+    "business.setPricingDeclared",
+    (_, id: string, input: PricingDeclaredInput) =>
+      setPricingDeclared(projects.projectFolder(id), input),
+  );
+  ipcMain.handle("business.confirmPricing", (_, id: string) =>
+    confirmPricing(projects.projectFolder(id)),
   );
   ipcMain.handle("business.buildFilledDraft", (_, id: string) =>
     buildBusinessFilledDraft(projects.projectFolder(id)),

@@ -1,0 +1,204 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { expect, test } from "vitest";
+import { ProjectStore } from "../../apps/desktop/src/main/projects";
+import {
+  confirmPricing,
+  deletePricingItem,
+  readPricing,
+  savePricingItem,
+  setPricingDeclared,
+} from "../../apps/desktop/src/main/modules/business/business-pricing";
+
+function setup() {
+  const root = mkdtempSync(join(tmpdir(), "bid-pricing-"));
+  const store = new ProjectStore(root);
+  const { id } = store.create("报价测试", undefined, "business");
+  return {
+    folder: join(root, id),
+    cleanup: () => rmSync(root, { recursive: true, force: true }),
+  };
+}
+
+test("新项目库迁移到报价表，初始状态无分项且不可确认", () => {
+  const project = setup();
+  try {
+    const db = new DatabaseSync(join(project.folder, "project.db"), {
+      readOnly: true,
+    });
+    try {
+      expect(db.prepare("PRAGMA user_version").get()).toMatchObject({
+        user_version: 51,
+      });
+    } finally {
+      db.close();
+    }
+    const state = readPricing(project.folder);
+    expect(state.items).toEqual([]);
+    expect(state.summary).toMatchObject({
+      totalFen: 0,
+      totalCn: "零元整",
+      currency: "CNY",
+      declaredTotalFen: null,
+      declaredTotalCn: null,
+      confirmedByUser: false,
+    });
+    expect(state.issues.map((item) => item.kind)).toEqual(["empty_items"]);
+    expect(state.canConfirm).toBe(false);
+    expect(() => confirmPricing(project.folder)).toThrow(/还没有报价分项/);
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("分项金额由程序按十进制算，合计与大写同步重算", () => {
+  const project = setup();
+  try {
+    const first = savePricingItem(project.folder, {
+      name: "土石方",
+      spec: "一类",
+      unit: "立方米",
+      quantity: "12.5",
+      unitPrice: "8",
+    });
+    expect(first.items[0]).toMatchObject({
+      name: "土石方",
+      quantity: "12.5",
+      unitPrice: "8",
+      amountFen: 10000,
+      sortOrder: 1,
+      source: "user",
+    });
+    expect(first.summary.totalFen).toBe(10000);
+    expect(first.summary.totalCn).toBe("壹佰元整");
+
+    const second = savePricingItem(project.folder, {
+      name: "运输",
+      quantity: "3",
+      unitPrice: "1.005",
+    });
+    expect(second.items).toHaveLength(2);
+    expect(second.items[1].amountFen).toBe(302);
+    expect(second.summary.totalFen).toBe(10302);
+    expect(second.summary.totalCn).toBe("壹佰零叁元零贰分");
+
+    const edited = savePricingItem(project.folder, {
+      id: second.items[1].id,
+      name: "运输（含装卸）",
+      quantity: "2",
+      unitPrice: "1.005",
+    });
+    expect(edited.items).toHaveLength(2);
+    expect(edited.items[1]).toMatchObject({
+      name: "运输（含装卸）",
+      amountFen: 201,
+      sortOrder: 2,
+    });
+    expect(edited.summary.totalFen).toBe(10201);
+    expect(edited.summary.totalCn).toBe("壹佰零贰元零壹分");
+
+    const deleted = deletePricingItem(project.folder, edited.items[1].id);
+    expect(deleted.items).toHaveLength(1);
+    expect(deleted.summary.totalFen).toBe(10000);
+    expect(readPricing(project.folder).summary.totalFen).toBe(10000);
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("申报总价差额与大写不一致都阻止确认，一致后才可确认", () => {
+  const project = setup();
+  try {
+    savePricingItem(project.folder, {
+      name: "主材",
+      quantity: "2",
+      unitPrice: "50",
+    });
+    const mismatch = setPricingDeclared(project.folder, {
+      declaredTotal: "99",
+      declaredTotalCn: "贰佰元整",
+      taxNote: "含税",
+    });
+    expect(mismatch.summary).toMatchObject({
+      totalFen: 10000,
+      declaredTotalFen: 9900,
+      taxNote: "含税",
+    });
+    expect(mismatch.issues.map((item) => item.kind)).toEqual([
+      "declared_total_mismatch",
+      "declared_cn_mismatch",
+    ]);
+    expect(mismatch.issues[0].differenceFen).toBe(-100);
+    expect(() => confirmPricing(project.folder)).toThrow(/相差/);
+
+    const half = setPricingDeclared(project.folder, {
+      declaredTotal: "100",
+      declaredTotalCn: "贰佰元整",
+    });
+    expect(half.issues.map((item) => item.kind)).toEqual([
+      "declared_cn_mismatch",
+    ]);
+    expect(() => confirmPricing(project.folder)).toThrow(/大写金额/);
+
+    const ready = setPricingDeclared(project.folder, {
+      declaredTotalCn: "人民币壹佰圆正",
+    });
+    expect(ready.canConfirm).toBe(true);
+    expect(ready.issues).toEqual([]);
+    const confirmed = confirmPricing(project.folder);
+    expect(confirmed.summary.confirmedByUser).toBe(true);
+
+    // 任何分项改动都会撤销确认，不留下过期的已确认报价。
+    const changed = savePricingItem(project.folder, {
+      id: confirmed.items[0].id,
+      name: "主材",
+      quantity: "3",
+      unitPrice: "50",
+    });
+    expect(changed.summary.confirmedByUser).toBe(false);
+    expect(changed.summary.totalFen).toBe(15000);
+    expect(changed.issues.map((item) => item.kind)).toEqual([
+      "declared_total_mismatch",
+      "declared_cn_mismatch",
+    ]);
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("数量或单价非法、只填一半时给出可定位的问题", () => {
+  const project = setup();
+  try {
+    const state = savePricingItem(project.folder, {
+      name: "安装",
+      quantity: "abc",
+      unitPrice: "10",
+    });
+    expect(state.items[0].amountFen).toBeNull();
+    const kinds = state.issues.map((item) => item.kind);
+    expect(kinds).toContain("invalid_quantity");
+    expect(kinds).toContain("missing_amount");
+    expect(
+      state.issues.find((item) => item.kind === "invalid_quantity")?.fieldId,
+    ).toBe(state.items[0].id);
+
+    const partial = savePricingItem(project.folder, {
+      id: state.items[0].id,
+      name: "安装",
+      quantity: "2",
+    });
+    expect(partial.items[0].amountFen).toBeNull();
+    expect(partial.issues.map((item) => item.kind)).toEqual(["missing_amount"]);
+
+    expect(() =>
+      setPricingDeclared(project.folder, { declaredTotal: "不是金额" }),
+    ).toThrow(/申报总价/);
+    expect(() => savePricingItem(project.folder, { name: "  " })).toThrow(
+      /名称/,
+    );
+  } finally {
+    project.cleanup();
+  }
+});

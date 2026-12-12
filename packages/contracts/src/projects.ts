@@ -153,6 +153,11 @@ import type {
   RunBusinessFillRequest,
   RunBusinessFillResult,
 } from "./business";
+import type {
+  PricingDeclaredInput,
+  PricingItemInput,
+  PricingState,
+} from "./pricing";
 import type { StepKey, StepStatus, WorkMode } from "./workflow";
 import type {
   ImportTemplateResult,
@@ -665,6 +670,18 @@ export interface ProjectBridge {
   buildBusinessFilledDraft(id: string): Promise<BusinessFilledDraftResult>;
   /** 用系统默认程序打开最近生成的回填底稿。 */
   openBusinessFilledDraft(id: string): Promise<boolean>;
+  /** 报价分项、合计、大写与校验问题。 */
+  readPricing(id: string): Promise<PricingState>;
+  /** 新增或编辑一个报价分项；金额由程序算，任何改动都撤销报价确认。 */
+  savePricingItem(id: string, input: PricingItemInput): Promise<PricingState>;
+  deletePricingItem(id: string, itemId: string): Promise<PricingState>;
+  /** 填申报总价、样表大写金额与含税说明；空串表示清空。 */
+  setPricingDeclared(
+    id: string,
+    input: PricingDeclaredInput,
+  ): Promise<PricingState>;
+  /** 合计、差额与大小写一致后才确认；报价数字始终由人工给出。 */
+  confirmPricing(id: string): Promise<PricingState>;
 
   /** 当前项目的投标模版摘要；尚未导入底稿时为 `null`。 */
   readTemplate(id: string): Promise<TemplateSummary | null>;

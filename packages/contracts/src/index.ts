@@ -52,3 +52,4 @@ export * from "./suboutline";
 export * from "./openxml";
 export * from "./template";
 export * from "./business";
+export * from "./pricing";

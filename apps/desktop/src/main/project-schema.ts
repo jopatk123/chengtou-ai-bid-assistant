@@ -17,7 +17,10 @@ export const TEMPLATE_CLASSIFY_SCHEMA_VERSION = 49;
 /** 商务字段回填的运行记录从该版本起存在（M2-02）。 */
 export const BUSINESS_FILL_SCHEMA_VERSION = 50;
 
-export const PROJECT_SCHEMA_VERSION = BUSINESS_FILL_SCHEMA_VERSION;
+/** 报价分项与汇总从该版本起存在（M2-03）。 */
+export const PRICING_SCHEMA_VERSION = 51;
+
+export const PROJECT_SCHEMA_VERSION = PRICING_SCHEMA_VERSION;
 
 /** 批量写作表从该版本起存在，旧项目库没有这两张表。 */
 export const SECTION_BATCH_SCHEMA_VERSION = 26;
@@ -1038,6 +1041,40 @@ export function migrateProject(db: DatabaseSync) {
       CREATE UNIQUE INDEX IF NOT EXISTS business_fill_run_active
         ON business_fill_run (status) WHERE status='running';
       PRAGMA user_version=${BUSINESS_FILL_SCHEMA_VERSION};`);
+    }
+    if (
+      typeof version === "number" &&
+      version >= 1 &&
+      version < PRICING_SCHEMA_VERSION
+    ) {
+      // 报价：数字由人工录入，程序负责十进制合计、中文大写与一致性校验。
+      db.exec(`CREATE TABLE IF NOT EXISTS pricing_item (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES project(id),
+        name TEXT NOT NULL,
+        spec TEXT,
+        unit TEXT,
+        quantity TEXT,
+        unit_price TEXT,
+        amount_fen INTEGER,
+        sort_order INTEGER NOT NULL,
+        source TEXT NOT NULL CHECK (source IN ('user','tender','ai')),
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS pricing_item_order
+        ON pricing_item (project_id, sort_order);
+      CREATE TABLE IF NOT EXISTS pricing_summary (
+        project_id TEXT PRIMARY KEY REFERENCES project(id),
+        total_amount_fen INTEGER NOT NULL DEFAULT 0,
+        total_amount_cn TEXT NOT NULL DEFAULT '零元整',
+        currency TEXT NOT NULL DEFAULT 'CNY',
+        tax_note TEXT,
+        declared_total_fen INTEGER,
+        declared_total_cn TEXT,
+        confirmed_by_user INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      );
+      PRAGMA user_version=${PRICING_SCHEMA_VERSION};`);
     }
     if (
       db.prepare("PRAGMA user_version").get()?.user_version !==
