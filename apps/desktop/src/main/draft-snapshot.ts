@@ -106,6 +106,7 @@ export function assembleDraftSnapshot(
   );
   const snapshot: TechnicalDraftSnapshot = {
     format: "technical-draft-v1",
+    headingLayout: "single-number-v2",
     // 样式连同配置一起进入快照和预检指纹：换样式或改模板都要求重新确认导出依据。
     ...(style && { style, styleLayout: "template-v3" as const }),
     projectName: String(

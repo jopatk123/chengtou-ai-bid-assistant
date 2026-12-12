@@ -525,3 +525,56 @@ test("新模板快照不会用固定行距裁图，表格与预览一样铺满�
   expect(legacy).not.toContain("TableText");
   expect(legacy).toContain('<w:tblW w:w="8844"');
 });
+
+test("新草稿封面按章统计正文占位并去除原章号，历史快照保持原样", async () => {
+  const first = fixture.chapters[0];
+  if (first.status !== "ready") throw new Error("缺少正文");
+  const sample = {
+    ...fixture,
+    chapters: [
+      {
+        ...first,
+        title: "一、技术响应表",
+        paragraphs: ["【待填写】和【待复核：人员】"],
+      },
+      fixture.chapters[1],
+    ],
+  };
+  async function xml(snapshot: TechnicalDraftSnapshot) {
+    const zip = await JSZip.loadAsync(await buildTechnicalDraftDocx(snapshot));
+    return zip.file("word/document.xml")!.async("string");
+  }
+  const current = await xml({ ...sample, headingLayout: "single-number-v2" });
+  expect(current).toContain("1. 技术响应表");
+  expect(current).toContain("待补齐或复核章节：2");
+  const old = await xml(sample);
+  expect(old).toContain("1. 一、技术响应表");
+  expect(old).toContain("待补齐或复核章节：1");
+});
+
+test("正文分节起始页缓存使用模板编号并保留动态页码引用", async () => {
+  const style = BUILTIN_STYLE_TEMPLATES[0];
+  const buffer = await buildTechnicalDraftDocx({
+    ...fixture,
+    headingLayout: "single-number-v2",
+    toc: "front-matter-v1",
+    styleLayout: "template-v3",
+    style: {
+      name: style.name,
+      templateId: style.id,
+      version: 1,
+      config: {
+        ...style.config,
+        pageNumber: { ...style.config.pageNumber, startAt: 7 },
+      },
+    },
+  });
+  const xml = await (
+    await JSZip.loadAsync(buffer)
+  )
+    .file("word/document.xml")!
+    .async("string");
+  expect(xml).toContain("PAGEREF");
+  expect(xml).toMatch(/PAGEREF[^]*?<w:t[^>]*>7<\/w:t>/u);
+  expect(xml).not.toContain("待按 F9 更新");
+});

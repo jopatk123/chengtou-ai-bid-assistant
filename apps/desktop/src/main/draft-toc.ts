@@ -37,7 +37,10 @@ export function draftTocAnchors(
 }
 
 /** 目录页：目录标题、目录域和正文起始页的页码引用；没有章节时不写页码引用。 */
-export function tocParagraphs(anchors: readonly DraftTocAnchor[]): string {
+export function tocParagraphs(
+  anchors: readonly DraftTocAnchor[],
+  startPage?: number,
+): string {
   const blocks = [
     wordParagraph(wordRun("目录"), "TocTitle"),
     wordParagraph(wordField(TOC_CODE, TOC_CACHED)),
@@ -47,7 +50,10 @@ export function tocParagraphs(anchors: readonly DraftTocAnchor[]): string {
     blocks.push(
       wordParagraph(
         wordRun("正文起始页：") +
-          wordField(`PAGEREF ${first.name}`, PAGE_REF_CACHED),
+          wordField(
+            `PAGEREF ${first.name}`,
+            startPage?.toString() ?? PAGE_REF_CACHED,
+          ),
       ),
     );
   }

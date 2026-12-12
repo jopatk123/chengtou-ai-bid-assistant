@@ -1,4 +1,7 @@
-import { draftChapterPending, finalExportBlockers } from "@chengtou/contracts";
+import {
+  draftChapterNeedsAttention,
+  finalExportBlockers,
+} from "@chengtou/contracts";
 import type {
   DraftExportMode,
   FigurePlaceholderWarning,
@@ -70,7 +73,7 @@ export function LocalDraftExportStep({
       : review?.status === "no_current_body"
         ? review.chapters
         : [];
-  const pending = chapters.filter(draftChapterPending).length;
+  const pending = chapters.filter(draftChapterNeedsAttention).length;
   const warnings = review?.status === "ready" ? review.warnings : [];
   const figureWarnings = warnings.filter(
     (warning): warning is FigurePlaceholderWarning =>

@@ -23,6 +23,17 @@ export type DraftExportChapter = DraftChapterHeading &
     | { status: "missing" | "stale" | "container" }
   );
 
+const pendingMarker = /【(待填写|待复核)(?:：[^【】]*)?】/u;
+
+export function draftChapterNeedsAttention(chapter: DraftExportChapter) {
+  return (
+    draftChapterPending(chapter) ||
+    pendingMarker.test(chapter.title) ||
+    (chapter.status === "ready" &&
+      chapter.paragraphs.some((text) => pendingMarker.test(text)))
+  );
+}
+
 export function draftChapterPending(chapter: DraftExportChapter) {
   return chapter.status === "missing" || chapter.status === "stale";
 }
@@ -47,6 +58,7 @@ export interface DraftExportStyle {
 
 export interface TechnicalDraftSnapshot {
   format: "technical-draft-v1";
+  headingLayout?: "single-number-v1" | "single-number-v2";
   /**
    * 套用的样式模板；样式加入快照之前的快照没有该字段，
    * 重导时沿用当时的内置版式，保证与历史导出件逐字节一致。
@@ -179,7 +191,7 @@ export function finalExportBlockers(review: DraftExportReview): string[] {
   const blockers: string[] = [];
   const { projectName, style, chapters } = review.snapshot;
   const checkText = (location: string, text: string | null | undefined) => {
-    const marker = text?.match(/【(待填写|待复核)(?:：[^【】]*)?】/u);
+    const marker = text?.match(pendingMarker);
     if (marker) blockers.push(`${location}仍含「${marker[1]}」标记`);
   };
   checkText("项目名称", projectName);

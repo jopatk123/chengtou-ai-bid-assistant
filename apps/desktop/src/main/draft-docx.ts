@@ -1,5 +1,6 @@
 import {
   draftChapterPending,
+  draftChapterNeedsAttention,
   type DraftExportMode,
   type StyleTemplateConfig,
   type TechnicalDraftSnapshot,
@@ -140,14 +141,24 @@ function frontMatter(
 ): string {
   if (snapshot.format !== "technical-draft-v1")
     throw new Error("不支持的技术草稿快照格式。");
+  // 正文独立分节且明确设置阿拉伯起始页时，首章页码由模板决定。
+  const numbering = snapshot.style?.config.pageNumber;
+  const startPage =
+    snapshot.headingLayout === "single-number-v2" &&
+    numbering?.enabled &&
+    numbering.format === "arabic"
+      ? numbering.startAt
+      : undefined;
   if (mode === "final") {
     return (
       paragraph("技术标", "DraftTitle") +
       paragraph(snapshot.projectName) +
-      (snapshot.toc ? tocParagraphs(anchors) : "")
+      (snapshot.toc ? tocParagraphs(anchors, startPage) : "")
     );
   }
-  const missing = snapshot.chapters.filter(draftChapterPending).length;
+  const missing = snapshot.chapters.filter(
+    snapshot.headingLayout ? draftChapterNeedsAttention : draftChapterPending,
+  ).length;
   const blocks = [
     paragraph("技术标草稿", "DraftTitle"),
     paragraph(snapshot.projectName),
@@ -162,7 +173,7 @@ function frontMatter(
       "DraftNote",
     ),
   ];
-  if (snapshot.toc) blocks.push(tocParagraphs(anchors));
+  if (snapshot.toc) blocks.push(tocParagraphs(anchors, startPage));
   return blocks.join("");
 }
 
@@ -182,7 +193,13 @@ function chapterParagraphs(
         : chapter.depth === 2
           ? "Heading2"
           : "Heading1";
-    const heading = wordRun(`${chapter.number ?? index + 1}. ${chapter.title}`);
+    const title = snapshot.headingLayout
+      ? chapter.title.replace(
+          /^(?:[一二三四五六七八九十百零〇]+、|第[一二三四五六七八九十百零〇0-9]+章[、：:]?|\d+、|\d+(?:\.\d+)*[.．](?!\d))\s*(?=\S)/u,
+          "",
+        )
+      : chapter.title;
+    const heading = wordRun(`${chapter.number ?? index + 1}. ${title}`);
     const anchor = anchors[index];
     blocks.push(
       wordParagraph(
