@@ -387,7 +387,7 @@ app.whenReady().then(async () => {
   ipcMain.handle("asset.open", async (_, id: string, assetId: unknown) => {
     const path = projectAssetPath(projects.projectFolder(id), assetId);
     if (!path) throw new Error("图片不存在");
-    await shell.openPath(path);
+    if (await shell.openPath(path)) throw new Error("无法打开图片。");
   });
   ipcMain.handle("outline.readScoreMappings", (_, id: string) =>
     readOutlineScoreMappings(projects.projectFolder(id)),

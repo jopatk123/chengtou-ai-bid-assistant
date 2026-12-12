@@ -19,6 +19,7 @@ import { SourceRef } from "../../SourceRef";
 import { StepFrame } from "../StepFrame";
 import { OfflineRehearsalPanel } from "./OfflineRehearsalPanel";
 import { SectionBatchPanel } from "./SectionBatchPanel";
+import { SectionAssets } from "./SectionAssets";
 import { SectionBodyEditor } from "./SectionBodyEditor";
 import { SectionEvidence } from "./SectionEvidence";
 import { SectionLengthAdjustPanel } from "./SectionLengthAdjustPanel";
@@ -433,6 +434,13 @@ function SectionDraftPanel({
           <p className="text-fg-muted">本节尚无已采用正文。</p>
         )}
       </Section>
+      <SectionAssets
+        key={adopted?.body.id ?? "empty"}
+        projectId={projectId}
+        chapterId={chapterId}
+        body={adopted?.body}
+        readOnly={busy || adoptedNeedsReview}
+      />
       {editing && (
         <SectionBodyEditor
           initial={editing}

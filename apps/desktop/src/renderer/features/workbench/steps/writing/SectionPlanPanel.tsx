@@ -393,12 +393,17 @@ function PlanEditor({
                 <label key={method} className="flex items-center gap-2">
                   <input
                     type="checkbox"
+                    disabled={
+                      method === "html_image" &&
+                      !fields.figureMethods.includes(method)
+                    }
                     checked={fields.figureMethods.includes(method)}
                     onChange={(event) =>
                       toggleMethod(method, event.currentTarget.checked)
                     }
                   />
                   {GENERATION_META[method].label}
+                  {method === "html_image" && "（尚未支持自动生成）"}
                 </label>
               ))}
             </fieldset>

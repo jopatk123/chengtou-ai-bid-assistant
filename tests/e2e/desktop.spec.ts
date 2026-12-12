@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
 import mammoth from "mammoth";
+import JSZip from "jszip";
 import {
   expect,
   test,
@@ -3331,6 +3332,17 @@ async function prepareFigureProject(
   );
 }
 
+async function openFigureWriting(page: Page) {
+  await page.reload();
+  await openProjectList(page);
+  await page.getByRole("row").filter({ hasText: "配图渲染测试" }).click();
+  await page
+    .getByRole("navigation", { name: "主流程步骤" })
+    .getByRole("button", { name: /写作与回填/ })
+    .click();
+  return page.getByRole("region", { name: "本节配图" });
+}
+
 test("Mermaid 配图在本地渲染成 PNG，源码有误时记下原因并保留源码", async () => {
   test.setTimeout(120_000);
   // 模型回复里带两块配图：一块源码正确，一块源码有误。
@@ -3394,59 +3406,112 @@ test("Mermaid 配图在本地渲染成 PNG，源码有误时记下原因并保�
     const [good, broken] = assets;
     expect(assets.map(({ status }) => status)).toEqual(["pending", "pending"]);
 
-    const generated = await page.evaluate(
-      ([id, assetId]) => window.projects.generateAsset(id, assetId),
-      [projectId, good.id],
+    const panel = await openFigureWriting(page);
+    const diagram = panel.getByRole("article", { name: "巡检路线示意" });
+    await diagram.getByRole("button", { name: "本地渲染" }).click();
+    await expect(diagram).toContainText("已就绪", { timeout: 30000 });
+    const [rendered] = await page.evaluate(
+      ([id, nodeId]) => window.projects.listAssets(id, { nodeId }),
+      [projectId, chapterId],
     );
-    expect(generated).toMatchObject({
-      status: "generated",
-      asset: {
-        id: good.id,
-        status: "ready",
-        format: "png",
-        generationMode: "mermaid-local",
-        failure: null,
-      },
+    expect(rendered).toMatchObject({
+      id: good.id,
+      status: "ready",
+      format: "png",
+      generationMode: "mermaid-local",
+      failure: null,
     });
-    if (generated.status !== "generated") throw new Error("配图应渲染成功");
     // 按 3 倍像素落盘：按设计尺寸截取只会得到三分之一宽的图片。
-    expect(generated.asset.width).toBeGreaterThan(400);
-    expect(generated.asset.height).toBeGreaterThan(150);
-    expect(generated.asset.sizeBytes).toBeGreaterThan(1_000);
+    expect(rendered.width).toBeGreaterThan(400);
+    expect(rendered.height).toBeGreaterThan(150);
+    expect(rendered.sizeBytes).toBeGreaterThan(1_000);
     const file = readFileSync(
       join(
         test.info().outputPath("profile"),
         "projects",
         projectId,
-        generated.asset.filePath!,
+        rendered.filePath!,
       ),
     );
     expect(file.subarray(0, 8)).toEqual(
       Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     );
-    expect(file.readUInt32BE(16)).toBe(generated.asset.width);
-    expect(file.readUInt32BE(20)).toBe(generated.asset.height);
+    expect(file.readUInt32BE(16)).toBe(rendered.width);
+    expect(file.readUInt32BE(20)).toBe(rendered.height);
 
-    const failed = await page.evaluate(
-      ([id, assetId]) => window.projects.generateAsset(id, assetId),
-      [projectId, broken.id],
+    const invalid = panel.getByRole("article", { name: "未写完的流程" });
+    await invalid.getByRole("button", { name: "本地渲染" }).click();
+    await expect(invalid).toContainText("生成失败", { timeout: 30000 });
+    const [, failed] = await page.evaluate(
+      ([id, nodeId]) => window.projects.listAssets(id, { nodeId }),
+      [projectId, chapterId],
     );
     expect(failed).toMatchObject({
+      id: broken.id,
       status: "failed",
-      asset: {
-        id: broken.id,
-        status: "failed",
-        filePath: null,
-        prompt: "graph TD; A-->",
-      },
+      filePath: null,
+      prompt: "graph TD; A-->",
     });
-    if (failed.status !== "failed") throw new Error("有误的源码应渲染失败");
-    // 失败原因是源码本身的错误，不是渲染页出了问题。
-    expect(failed.reason).not.toContain("渲染页");
-    expect(failed.reason.length).toBeGreaterThan(0);
-    expect(failed.asset.failure).toBe(failed.reason);
+    expect(failed.failure).not.toContain("渲染页");
+    expect(failed.failure!.length).toBeGreaterThan(0);
+    await expect(invalid).toContainText(failed.failure!);
 
-    // 源码有误不影响渲染窗口：已渲染的配图仍可重新生成。
+    await diagram.getByRole("button", { name: "删除图片" }).click();
+    await page.getByRole("button", { name: "确认删除" }).click();
+    await expect(diagram).toContainText("仍有 1 处引用");
+    // 核对真实保存的 DOCX 嵌入正确的图，坏图只占位。
+    await page
+      .getByRole("navigation", { name: "主流程步骤" })
+      .getByRole("button", { name: /复核与导出/ })
+      .click();
+    await expect(
+      page.getByText("部分配图无法导出，将按占位保留"),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "保留占位并导出草稿" }).click();
+    const name = await page.getByText(/^技术标草稿-.*[.]docx$/).textContent();
+    const zip = await JSZip.loadAsync(
+      await readFile(
+        join(
+          test.info().outputPath("profile"),
+          "projects",
+          projectId,
+          "exports",
+          name!,
+        ),
+      ),
+    );
+    expect(
+      (await zip.file(`word/media/${good.id}.png`)!.async("nodebuffer")).equals(
+        file,
+      ),
+    ).toBe(true);
+    const xml = await zip.file("word/document.xml")!.async("string");
+    expect(xml.match(/<w:drawing>/g)).toHaveLength(1);
+    expect(xml.match(/【待填写：图片无法导出】/g)).toHaveLength(1);
+    await page
+      .getByRole("navigation", { name: "主流程步骤" })
+      .getByRole("button", { name: /写作与回填/ })
+      .click();
+    await app.evaluate(
+      ({ dialog }, path) => {
+        dialog.showOpenDialog = async () => ({
+          canceled: false,
+          filePaths: [path],
+        });
+      },
+      join(
+        test.info().outputPath("profile"),
+        "projects",
+        projectId,
+        rendered.filePath!,
+      ),
+    );
+    await invalid.getByRole("button", { name: "替换图片" }).click();
+    await expect(invalid).toContainText("本地替换");
+    await expect(
+      invalid.getByRole("button", { name: "查看图片" }),
+    ).toBeEnabled();
+    // 源码有误不影响渲染窗口。
     expect(
       await page.evaluate(
         ([id, assetId]) => window.projects.generateAsset(id, assetId),
@@ -3539,7 +3604,7 @@ test("AI 图片经正式桌面入口落盘，并出现在任务中心且可清�
       figureMethods: ["ai_image"],
       figureQuota: 1,
     });
-    const settingsRevision = await page.evaluate(async (baseUrl) => {
+    await page.evaluate(async (baseUrl) => {
       const config = await window.settings.readImageModel();
       if (config.status === "unreadable")
         throw new Error("图像模型配置应可读取");
@@ -3567,31 +3632,29 @@ test("AI 图片经正式桌面入口落盘，并出现在任务中心且可清�
     ]);
     const [asset] = assets;
 
-    const generated = await page.evaluate(
-      ([id, assetId, runId, revision, expectedUpdatedAt]) =>
-        window.projects.regenerateAsset(id, assetId, {
-          expectedUpdatedAt,
-          expectedSize: "1080x1920",
-          runId,
-          settingsRevision: revision,
-        }),
-      [
-        projectId,
-        asset.id,
-        randomUUID(),
-        settingsRevision,
-        asset.updatedAt,
-      ] as const,
+    const panel = await openFigureWriting(page);
+    const generate = panel.getByRole("button", { name: "生成 AI 图片" });
+    await generate.click();
+    const dialog = page.getByRole("dialog", { name: "确认生成 AI 图片" });
+    await expect(dialog).toContainText(baseUrl);
+    await expect(dialog).toContainText("厂区鸟瞰，傍晚");
+    await expect(dialog).toContainText("synthetic-image · 1080x1920");
+    await expect(dialog).not.toContainText("image-fixture-key");
+    await dialog.getByRole("button", { name: "取消" }).click();
+    expect(imageRequests).toHaveLength(0);
+    await generate.click();
+    await dialog.getByRole("button", { name: "确认发送并生成" }).click();
+    await expect(panel).toContainText("已就绪");
+    const [generated] = await page.evaluate(
+      (id) => window.projects.listAssetImageTasks(id),
+      projectId,
     );
     expect(generated).toMatchObject({
-      status: "stored",
-      run: {
-        assetId: asset.id,
-        status: "completed",
-        model: "synthetic-image",
-        size: "1080x1920",
-        output: { format: "png", width: 1080, height: 1920, sizeBytes: 24 },
-      },
+      assetId: asset.id,
+      status: "completed",
+      model: "synthetic-image",
+      size: "1080x1920",
+      output: { format: "png", width: 1080, height: 1920, sizeBytes: 24 },
     });
     expect(imageRequests).toHaveLength(1);
     expect(imageRequests[0]).toMatchObject({

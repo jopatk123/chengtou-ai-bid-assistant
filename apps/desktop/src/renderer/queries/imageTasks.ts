@@ -1,12 +1,14 @@
 import {
   imageGenerationMessage,
   type AssetImageTask,
+  type AssetImageRunSummary,
+  type RegenerateAssetResult,
 } from "@chengtou/contracts";
 import { runStatusMap } from "./modelTasks";
 import type { TaskRecord } from "./tasks";
 import type { AiCallItem } from "./viewModels";
 
-function outcome(task: AssetImageTask): string {
+function outcome(task: AssetImageRunSummary): string {
   if (task.output) {
     const { width, height, format, sizeBytes } = task.output;
     return `已生成 ${width}×${height} 的 ${format.toUpperCase()}（${sizeBytes} 字节）。`;
@@ -74,4 +76,25 @@ export function toImageAiCall(task: AssetImageTask): AiCallItem[] {
             : undefined,
     },
   ];
+}
+
+const imageProblems: Record<
+  Exclude<RegenerateAssetResult, { status: "stored" }>["status"],
+  string
+> = {
+  already_running: "这张图正在排队或生成中。",
+  invalid_request: "请求无效，请刷新后重试。",
+  input_changed: "图片或尺寸已变化，请重新核对。",
+  model_unavailable: "请先在设置中保存图像模型。",
+  settings_changed: "模型配置已变化，请重新核对。",
+  sensitive_material: "提示词含敏感字段或当前凭据，请编辑正文后再生成。",
+  not_found: "资源已删除。",
+  unsupported: "当前配图不支持 AI 生成。",
+  cancelled: "已取消排队。",
+};
+
+export function imageResultMessage(result: RegenerateAssetResult) {
+  return result.status === "stored"
+    ? outcome(result.run)
+    : imageProblems[result.status];
 }

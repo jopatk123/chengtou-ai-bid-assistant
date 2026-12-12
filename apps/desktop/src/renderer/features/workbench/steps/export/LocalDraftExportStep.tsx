@@ -194,7 +194,9 @@ export function LocalDraftExportStep({
                     ? "正在保存…"
                     : verifiedCurrent
                       ? "当前草稿已保存"
-                      : pending
+                      : pending ||
+                          unavailableWarnings.length ||
+                          figureWarnings.length
                         ? "保留占位并导出草稿"
                         : "导出 Word 草稿"}
                 </Button>

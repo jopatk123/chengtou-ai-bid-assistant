@@ -67,7 +67,7 @@ export function SectionBodyEditor({
       title="编辑已采用正文"
       description={
         rich
-          ? "使用 Markdown 编辑段落、列表和表格。表格前单独写「表：题名」。"
+          ? "使用 Markdown 编辑段落、列表和表格。表格前单独写「表：题名」。修改配图提示词后需重新生成。复制配图另作新图时，请删除副本中的「资源：」行。"
           : "空行分段，段内换行会保留。保存后保留原草稿和之前的导出文件。"
       }
       footer={
