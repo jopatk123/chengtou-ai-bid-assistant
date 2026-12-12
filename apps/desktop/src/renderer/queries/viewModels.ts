@@ -1,5 +1,7 @@
 import type {
   AddendumConflict,
+  ChapterAttribute,
+  ContentMode,
   ProjectSummary,
   SourceBlock,
   SourceKind,
@@ -9,6 +11,8 @@ export type {
   AddendumChangeKind,
   AddendumConflict,
   AddendumDecisionKind,
+  ChapterAttribute,
+  ContentMode,
   ProjectSummary,
   SourceBlock,
   StepStates,
@@ -30,21 +34,8 @@ export type Provenance = {
   materials: string[];
 };
 
-export type ContentMode =
-  "ai" | "template" | "rule" | "toc" | "manual" | "other";
-
 export type OutlineNodeStatus =
   "not_started" | "draft" | "edited" | "stale" | "failed";
-
-/** 一级章节属性，约束可用的内容模式（功能需求 FR-OUT-02）。 */
-export type ChapterAttribute =
-  | "general"
-  | "business"
-  | "technical"
-  | "pricing"
-  | "performance"
-  | "toc"
-  | "other";
 
 export type OutlineNode = {
   id: string;

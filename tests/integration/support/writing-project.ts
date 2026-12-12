@@ -44,6 +44,7 @@ import { ProjectStore } from "../../../apps/desktop/src/main/projects";
 import { runPurchaser } from "../../../apps/desktop/src/main/purchaser";
 import { runResponseRequirements } from "../../../apps/desktop/src/main/response-requirements";
 import { convertSource } from "../../../apps/desktop/src/main/source-conversion";
+import { draftChapters } from "./outline";
 import {
   extractTechnicalScores,
   technicalScores,
@@ -166,7 +167,7 @@ export async function prepareWritingProject() {
     analysisConfirmedAt: confirmedAt!,
     analysisRevision: analysisRevision!,
     expectedVersion: 0,
-    candidateIds: [a.id, b.id],
+    chapters: draftChapters([a, b]),
   });
   const { basisKey } = readOutlineScoreMappings(folder)!;
   for (const [scoreId, chapterId] of [

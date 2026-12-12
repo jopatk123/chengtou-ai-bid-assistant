@@ -84,6 +84,7 @@ import {
   saveSectionBodyEdit,
 } from "../../apps/desktop/src/main/section-draft";
 import { convertSource } from "../../apps/desktop/src/main/source-conversion";
+import { draftChapters } from "./support/outline";
 import {
   extractTechnicalScores,
   technicalScores,
@@ -169,7 +170,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       analysisConfirmedAt: confirmedAt!,
       analysisRevision: analysisRevision!,
       expectedVersion: 0,
-      candidateIds: [a.id, b.id],
+      chapters: draftChapters([a, b]),
     });
     const { basisKey } = readOutlineScoreMappings(folder)!;
     for (const [scoreId, chapterId] of [

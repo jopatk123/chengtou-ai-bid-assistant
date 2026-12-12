@@ -3401,7 +3401,12 @@ async function prepareFigureProject(
         analysisConfirmedAt: scores.confirmedAt!,
         analysisRevision: scores.analysisRevision!,
         expectedVersion: 0,
-        candidateIds: [first.id, second.id],
+        chapters: [first, second].map(({ id, title }) => ({
+          id,
+          title,
+          contentMode: "ai",
+          attribute: "general",
+        })),
       });
       const mappings = (await window.projects.readOutlineScoreMappings(id))!;
       for (const item of mappings.items)
@@ -4040,7 +4045,12 @@ test("写作计划可引用资料库知识，材料列出将发送的知识片�
         analysisConfirmedAt: scores.confirmedAt!,
         analysisRevision: scores.analysisRevision!,
         expectedVersion: 0,
-        candidateIds: [first.id, second.id],
+        chapters: [first, second].map(({ id, title }) => ({
+          id,
+          title,
+          contentMode: "ai",
+          attribute: "general",
+        })),
       });
       const mappings = (await window.projects.readOutlineScoreMappings(id))!;
       for (const item of mappings.items)

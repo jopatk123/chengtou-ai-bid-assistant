@@ -1,10 +1,11 @@
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type {
-  OutlineScoreDecision,
-  OutlineScoreMappings,
-  SaveOutlineScoreMappingRequest,
-  TechnicalScores,
+import {
+  chapterTakesScore,
+  type OutlineScoreDecision,
+  type OutlineScoreMappings,
+  type SaveOutlineScoreMappingRequest,
+  type TechnicalScores,
 } from "@chengtou/contracts";
 import { readAnalysisFromDatabase } from "./analysis-results";
 import { readOutlineDraftFromDatabase } from "./outline-draft";
@@ -115,8 +116,15 @@ export function saveOutlineScoreMapping(
     let reason: string | null = null;
     const decision = request.decision;
     if (decision?.kind === "chapter") {
-      if (!basis.chapterIds.has(decision.chapterId))
-        throw new Error("只能映射到当前草稿已选章节。");
+      // 技术评分只能挂技术或通用属性的章节（功能需求 §5.4 规则 3）。
+      const chapter = basis.chapters.find(
+        ({ id }) => id === decision.chapterId,
+      );
+      if (!chapter) throw new Error("只能映射到当前草稿已选章节。");
+      if (!chapterTakesScore(chapter.attribute))
+        throw new Error(
+          `「${chapter.title}」的章节属性不接受技术评分，请改映射或调整章节属性。`,
+        );
       chapterId = decision.chapterId;
     } else if (decision?.kind === "not_applicable") {
       if (typeof decision.reason !== "string" || !decision.reason.trim())

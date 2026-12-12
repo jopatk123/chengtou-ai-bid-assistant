@@ -90,7 +90,7 @@ export function saveOutlineEdit(key: DraftKey, expectedVersion?: number) {
   );
 }
 
-export function changeOutlineSelection(
+export function changeOutlineDraft(
   key: DraftKey,
   request: SaveOutlineDraftRequest,
   changed: boolean,
