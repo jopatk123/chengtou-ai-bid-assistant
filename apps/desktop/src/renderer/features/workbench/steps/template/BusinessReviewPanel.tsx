@@ -130,11 +130,14 @@ export function BusinessReviewPanel({ projectId, demo, onChanged }: Props) {
       key: "status",
       header: "状态",
       width: "w-24",
-      render: (field) => (
-        <Badge tone={field.status === "filled" ? "done" : "neutral"}>
-          {STATUS_LABEL[field.status] ?? field.status}
-        </Badge>
-      ),
+      render: (field) =>
+        field.needsReview ? (
+          <Badge tone="stale">待复核</Badge>
+        ) : (
+          <Badge tone={field.status === "filled" ? "done" : "neutral"}>
+            {STATUS_LABEL[field.status] ?? field.status}
+          </Badge>
+        ),
     },
     {
       key: "actions",
@@ -142,6 +145,26 @@ export function BusinessReviewPanel({ projectId, demo, onChanged }: Props) {
       width: "w-48",
       render: (field) => (
         <div className="flex gap-1">
+          {field.needsReview && (
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={busy || demo}
+              unavailable={demo ? "演示模式仅供预览" : undefined}
+              onClick={() =>
+                void act(
+                  () =>
+                    window.projects.reviewBusinessField(
+                      projectId,
+                      field.fieldId,
+                    ),
+                  () => {},
+                )
+              }
+            >
+              已复核
+            </Button>
+          )}
           <Button
             size="sm"
             disabled={busy || demo || field.status === "na"}
@@ -210,6 +233,11 @@ export function BusinessReviewPanel({ projectId, demo, onChanged }: Props) {
         <Badge tone="neutral" dot>
           {chapters.length} 章 · 待处理 {pendingChapters.length} 章
         </Badge>
+        {Boolean(data?.reviewFieldIds?.length) && (
+          <Badge tone="stale" dot>
+            待复核 {data?.reviewFieldIds?.length} 项
+          </Badge>
+        )}
         <Button
           size="sm"
           icon={SkipForward}
