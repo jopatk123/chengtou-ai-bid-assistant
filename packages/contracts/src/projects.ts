@@ -63,7 +63,10 @@ import type {
   RunConsistencyModelRequest,
   RunConsistencyModelResult,
 } from "./writing-consistency-model";
-import type { DraftExportPageState } from "./draft-export";
+import type {
+  DraftExportPageState,
+  OpenDraftExportResult,
+} from "./draft-export";
 import type {
   AssetListFilter,
   DeleteAssetResult,
@@ -254,6 +257,11 @@ export interface ProjectBridge {
     styleId?: string,
   ): Promise<void>;
   revealDraftExport(id: string, snapshotId: string): Promise<void>;
+  /** 导出件缺失或已被改动时拒绝；系统默认程序打不开时返回 `open_failed`。 */
+  openDraftExport(
+    id: string,
+    snapshotId: string,
+  ): Promise<OpenDraftExportResult>;
   readSectionContext(
     id: string,
     chapterId: string,

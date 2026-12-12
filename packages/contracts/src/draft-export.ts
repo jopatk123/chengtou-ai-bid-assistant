@@ -117,10 +117,17 @@ export interface DraftExportFileSummary {
   id: string;
   fileName: string;
   publishedAt: string;
-  pendingCount: number;
+  /** 取自导出件正文的字数，口径同 `countSectionText`；统计加入前的记录为 `null`。 */
+  words: number | null;
+  /** 导出件里「【待填写】」标记的出现次数；统计加入前的记录为 `null`。 */
+  placeholders: number | null;
   isCurrent: boolean;
   fileStatus: "verified" | "missing" | "changed";
 }
+
+/** 导出件交给系统默认程序打开的结果。 */
+export type OpenDraftExportResult =
+  { status: "opened" } | { status: "open_failed" };
 
 export interface DraftExportPageState {
   review: DraftExportReview;

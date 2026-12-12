@@ -6,14 +6,20 @@ import type {
   UnverifiedFactWarning,
 } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Eye, FileOutput, FolderOpen, TriangleAlert } from "lucide-react";
+import {
+  ExternalLink,
+  Eye,
+  FileOutput,
+  FolderOpen,
+  TriangleAlert,
+} from "lucide-react";
 import { useState } from "react";
 import { Badge } from "../../../../components/Badge";
 import { Button } from "../../../../components/Button";
 import { Select } from "../../../../components/Input";
 import { Notice } from "../../../../components/Notice";
 import { Section } from "../../../../components/Panel";
-import { formatDateTime } from "../../../../lib/format";
+import { formatDateTime, formatNumber } from "../../../../lib/format";
 import { useLibrary } from "../../../../queries/library";
 import { StepFrame } from "../StepFrame";
 
@@ -50,6 +56,10 @@ export function LocalDraftExportStep({
   const reveal = useMutation({
     mutationFn: (id: string) =>
       window.projects.revealDraftExport(projectId, id),
+    onError: () => query.refetch(),
+  });
+  const open = useMutation({
+    mutationFn: (id: string) => window.projects.openDraftExport(projectId, id),
     onError: () => query.refetch(),
   });
   const preview = useMutation({
@@ -281,18 +291,31 @@ export function LocalDraftExportStep({
                   {latest.fileName}
                 </p>
                 <p className="mt-1 text-xs text-fg-muted">
-                  {formatDateTime(latest.publishedAt)} 保存 ·{" "}
-                  {latest.pendingCount} 处章节占位 · 页数未核实
+                  {formatDateTime(latest.publishedAt)} 保存
+                  {latest.words !== null &&
+                    ` · ${formatNumber(latest.words)} 字`}
+                  {latest.placeholders !== null &&
+                    ` · 待填写 ${latest.placeholders} 处`}
+                  {" · 页数未核实"}
                 </p>
               </div>
               {latest.fileStatus === "verified" ? (
-                <Button
-                  icon={FolderOpen}
-                  disabled={reveal.isPending}
-                  onClick={() => reveal.mutate(latest.id)}
-                >
-                  在文件夹中显示
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    icon={ExternalLink}
+                    disabled={open.isPending}
+                    onClick={() => open.mutate(latest.id)}
+                  >
+                    打开文件
+                  </Button>
+                  <Button
+                    icon={FolderOpen}
+                    disabled={reveal.isPending}
+                    onClick={() => reveal.mutate(latest.id)}
+                  >
+                    在文件夹中显示
+                  </Button>
+                </div>
               ) : (
                 <Notice
                   tone="stale"
@@ -307,11 +330,17 @@ export function LocalDraftExportStep({
                 </Notice>
               )}
             </div>
-            {reveal.isError && (
+            {(open.isError || reveal.isError) && (
               <p role="alert" className="mt-2 text-stale-fg">
                 无法定位原导出件，请重新预检。
               </p>
             )}
+            {open.data?.status === "open_failed" &&
+              open.variables === latest.id && (
+                <p role="alert" className="mt-2 text-stale-fg">
+                  系统默认程序无法打开该文件，请到项目导出目录手动打开。
+                </p>
+              )}
           </Section>
         )}
       </div>

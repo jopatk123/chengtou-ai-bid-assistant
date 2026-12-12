@@ -1476,6 +1476,37 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     expect(extracted).toContain("自开工通知之日起十二个月");
     expect(extracted).toContain("不可作为定稿");
 
+    // 导出结果：字数与待填写数量取自导出件，并可用系统默认程序打开。
+    await expect(history).toContainText(/字 · 待填写 \d+ 处 · 页数未核实/);
+    const exportedPath = resolve(
+      profile,
+      "projects",
+      directories[0],
+      "exports",
+      nameOnDisk!,
+    );
+    await finalApp.evaluate(({ shell }) => {
+      shell.openPath = async (path: string) => {
+        (process as unknown as { opened?: string }).opened = path;
+        return "";
+      };
+    });
+    await history.getByRole("button", { name: "打开文件" }).click();
+    expect(
+      await finalApp.evaluate(
+        () => (process as unknown as { opened?: string }).opened,
+      ),
+    ).toBe(exportedPath);
+    await finalApp.evaluate(({ shell }) => {
+      shell.openPath = async () => "没有关联的程序";
+    });
+    await history.getByRole("button", { name: "打开文件" }).click();
+    await expect(
+      history.getByText(
+        "系统默认程序无法打开该文件，请到项目导出目录手动打开。",
+      ),
+    ).toBeVisible();
+
     await openWriting();
     await materialPanel.getByRole("button", { name: "查看材料" }).click();
     await materialPanel
@@ -1794,6 +1825,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       page.getByRole("button", { name: "在文件夹中显示" }),
     ).toBeEnabled();
+    await expect(page.getByRole("button", { name: "打开文件" })).toBeEnabled();
 
     await writing.click();
     const reopenedAdopted = page.locator("section").filter({

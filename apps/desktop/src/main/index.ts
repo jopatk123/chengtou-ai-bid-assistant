@@ -458,6 +458,19 @@ app.whenReady().then(async () => {
     },
   );
   ipcMain.handle(
+    "export.openDraft",
+    async (_, id: string, snapshotId: string) => {
+      const path = await verifiedDraftExportPath(
+        projects.projectFolder(id),
+        snapshotId,
+      );
+      // 导出件交给系统默认的办公软件打开。
+      return (await shell.openPath(path)) === ""
+        ? { status: "opened" }
+        : { status: "open_failed" };
+    },
+  );
+  ipcMain.handle(
     "writing.readSectionContext",
     (_, id: string, chapterId: string) =>
       readSectionWritingContext(projects.projectFolder(id), chapterId),

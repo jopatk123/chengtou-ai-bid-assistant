@@ -1,4 +1,3 @@
-import { draftChapterPending } from "@chengtou/contracts";
 import { createHash } from "node:crypto";
 import {
   link,
@@ -21,6 +20,7 @@ import {
   previewDraftExport,
   renderFrozenDraftExport,
 } from "./draft-export";
+import { measureDraftExport } from "./draft-export-stats";
 import { readLibraryStyleTemplate } from "./modules/library/style-templates";
 
 /** 导出套用的样式模板来源；不传时按样式加入快照之前的内置版式。 */
@@ -88,7 +88,7 @@ async function verifyFile(
 function getFileRow(folder: string, id?: string) {
   const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
   const columns =
-    "SELECT f.snapshot_id, f.sha256, f.published_at, f.pending_count, s.review_key FROM draft_export_file f JOIN draft_export_snapshot s ON s.id=f.snapshot_id";
+    "SELECT f.snapshot_id, f.sha256, f.published_at, f.words, f.placeholders, s.review_key FROM draft_export_file f JOIN draft_export_snapshot s ON s.id=f.snapshot_id";
   try {
     return id === undefined
       ? db.prepare(columns + " ORDER BY f.sequence DESC LIMIT 1").get()
@@ -116,7 +116,10 @@ export async function readDraftExportPage(
       id,
       fileName: fileName(id),
       publishedAt: String(last.published_at),
-      pendingCount: Number(last.pending_count),
+      // 统计列加入前的记录没有这两个值，界面不显示统计。
+      words: last.words === null ? null : Number(last.words),
+      placeholders:
+        last.placeholders === null ? null : Number(last.placeholders),
       isCurrent:
         review.status === "ready" && review.reviewKey === last.review_key,
       fileStatus: await verifyFile(folder, id, String(last.sha256)),
@@ -131,7 +134,7 @@ export async function publishDraftExport(
 ): Promise<void> {
   const style = exportStyle(option);
   if (style === null) throw new Error("样式模板不存在，请重新选择。");
-  const { id, snapshot } = freezeDraftExport(folder, reviewKey, style ?? null);
+  const { id } = freezeDraftExport(folder, reviewKey, style ?? null);
   const directory = await exportFolder(folder);
   const path = join(directory, fileName(id));
   const contents = await renderFrozenDraftExport(folder, id, {
@@ -162,6 +165,8 @@ export async function publishDraftExport(
   }
   if ((await verifyFile(folder, id, sha)) !== "verified")
     throw new Error("保存后的文档未通过校验，未记录为成功。");
+  // 统计取自导出件本身，随记录保存，之后原文件被改动也不影响。
+  const stats = await measureDraftExport(contents);
 
   const db = new DatabaseSync(join(folder, "project.db"));
   try {
@@ -171,9 +176,9 @@ export async function publishDraftExport(
     const now = new Date().toISOString();
     const inserted = db
       .prepare(
-        "INSERT INTO draft_export_file (snapshot_id,sha256,published_at,pending_count) VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
+        "INSERT INTO draft_export_file (snapshot_id,sha256,published_at,words,placeholders) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING",
       )
-      .run(id, sha, now, snapshot.chapters.filter(draftChapterPending).length);
+      .run(id, sha, now, stats.words, stats.placeholders);
     if (inserted.changes)
       db.prepare("UPDATE project SET updated_at=?").run(now);
     db.exec("COMMIT");
