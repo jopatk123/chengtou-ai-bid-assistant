@@ -10,6 +10,7 @@ import { Metric, StepFrame } from "../StepFrame";
 import { TemplateClassifyPanel } from "./TemplateClassifyPanel";
 import { BusinessFillPanel } from "./BusinessFillPanel";
 import { BusinessReviewPanel } from "./BusinessReviewPanel";
+import { PricingPanel } from "./PricingPanel";
 import { TemplateFieldEditor } from "./TemplateFieldEditor";
 
 type TemplateStepProps = {
@@ -179,6 +180,11 @@ export function TemplateStep({
               onChanged={refreshWorkbench}
             />
             <BusinessReviewPanel
+              projectId={projectId}
+              demo={isDemoMode}
+              onChanged={refreshWorkbench}
+            />
+            <PricingPanel
               projectId={projectId}
               demo={isDemoMode}
               onChanged={refreshWorkbench}

@@ -5,6 +5,7 @@ import { isDemoMode } from "../../../../queries/dataSource";
 import { StepFrame } from "../StepFrame";
 import { BusinessReviewPanel } from "./BusinessReviewPanel";
 import { BusinessFillPanel } from "./BusinessFillPanel";
+import { PricingPanel } from "./PricingPanel";
 
 type Props = {
   projectId: string;
@@ -43,6 +44,7 @@ export function BusinessStep({
           <>
             <BusinessFillPanel {...panelProps} />
             <BusinessReviewPanel {...panelProps} />
+            <PricingPanel {...panelProps} />
           </>
         ) : (
           <p className="text-sm text-fg-subtle">

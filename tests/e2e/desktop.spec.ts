@@ -5282,3 +5282,88 @@ test("独立商务标从写作和导出进入商务审核，字段更新后提�
     await app.close();
   }
 });
+
+test("报价由人工录数字，程序算合计大写并在差额或大小写不符时阻止确认", async () => {
+  const draft = test.info().outputPath("报价底稿.docx");
+  await writeTemplateDraft(draft, ["备注"]);
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    const create = page.getByRole("dialog", { name: "新建投标项目" });
+    await create
+      .getByRole("textbox", { name: "项目名称" })
+      .fill("报价核对测试");
+    await create.getByRole("radio", { name: /独立商务标/ }).click();
+    await create.getByRole("button", { name: "创建项目" }).click();
+    const steps = page.getByRole("navigation", { name: "主流程步骤" });
+    await steps.getByRole("button", { name: /写作与回填/ }).click();
+    await page.getByRole("button", { name: "前往投标模版" }).click();
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [file],
+      });
+    }, draft);
+    await page.getByRole("button", { name: "导入商务底稿" }).click();
+    await page.getByRole("button", { name: "确认字段清单" }).click();
+    await steps.getByRole("button", { name: /写作与回填/ }).click();
+
+    const pricing = page.getByRole("region", { name: "报价" });
+    await expect(pricing).toBeVisible();
+    await expect(pricing.getByText(/还没有报价分项，请先录入/)).toBeVisible();
+    await expect(
+      pricing.getByRole("button", { name: "确认报价" }),
+    ).toBeDisabled();
+
+    async function addItem(name: string, quantity: string, unitPrice: string) {
+      await pricing.getByRole("button", { name: "新增分项" }).click();
+      const dialog = page.getByRole("dialog", { name: "新增报价分项" });
+      await dialog.getByLabel("分项名称").fill(name);
+      await dialog.getByLabel("数量").fill(quantity);
+      await dialog.getByLabel("单价").fill(unitPrice);
+      await dialog.getByRole("button", { name: "保存" }).click();
+      await expect(dialog).toHaveCount(0);
+    }
+
+    await addItem("土石方", "12.5", "8");
+    await expect(pricing.getByText("壹佰元整")).toBeVisible();
+    await addItem("运输", "3", "1.005");
+    await expect(pricing.getByText("¥ 103.02")).toBeVisible();
+    await expect(pricing.getByText("壹佰零叁元零贰分")).toBeVisible();
+
+    await pricing.getByRole("button", { name: "核对信息" }).click();
+    const check = page.getByRole("dialog", { name: "报价核对信息" });
+    await check.getByLabel("申报总价").fill("99");
+    await check.getByLabel("样表大写金额").fill("贰佰元整");
+    await check.getByRole("button", { name: "保存" }).click();
+    await expect(pricing.getByText(/相差/)).toBeVisible();
+    await expect(pricing.getByText(/大写金额与小写合计不一致/)).toBeVisible();
+    await expect(
+      pricing.getByRole("button", { name: "确认报价" }),
+    ).toBeDisabled();
+
+    await pricing.getByRole("button", { name: "核对信息" }).click();
+    await check.getByLabel("申报总价").fill("103.02");
+    await check.getByLabel("样表大写金额").fill("壹佰零叁元零贰分");
+    await check.getByRole("button", { name: "保存" }).click();
+    await expect(
+      pricing.getByRole("button", { name: "确认报价" }),
+    ).toBeEnabled();
+    await pricing.getByRole("button", { name: "确认报价" }).click();
+    await expect(pricing.getByText("已确认")).toBeVisible();
+
+    // 改一个分项后确认自动撤销，避免留下过期的已确认报价。
+    await pricing
+      .getByRole("button", { name: "改", exact: true })
+      .first()
+      .click();
+    const edit = page.getByRole("dialog", { name: "修改报价分项" });
+    await edit.getByLabel("数量").fill("13");
+    await edit.getByRole("button", { name: "保存" }).click();
+    await expect(pricing.getByText("待确认")).toBeVisible();
+    await expect(pricing.getByText("¥ 107.02")).toBeVisible();
+  } finally {
+    await app.close();
+  }
+});
