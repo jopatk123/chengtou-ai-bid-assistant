@@ -27,6 +27,7 @@ type Request = {
   requestJson: string;
   messages: ReturnType<typeof buildMessages>;
   response?: Material["data"];
+  simulatedFactIds: string[];
   wantsTable: boolean;
   /** 计划允许的配图方式和数量上限；没有配图计划时方法为空、上限为 0。 */
   figures: { methods: PlanFigureMethod[]; quota: number };
@@ -114,6 +115,9 @@ export function prepareSectionModelPreview(
     requestJson,
     messages,
     ...(response && { response }),
+    simulatedFactIds: material.data.facts
+      .filter((f) => f.value.includes("【待复核】（模拟）"))
+      .map((f) => f.id),
     wantsTable: material.data.plan.wantsTable,
     figures,
     sources: material.sources,
@@ -163,7 +167,17 @@ export function checkSectionModelReply(
   );
   if (!checked.ok) return { status: "invalid_output", reason: checked.reason };
 
-  const converted = convertModelSectionMarkdown(chapterId, checked.reply.body);
+  const note = "【待复核：本节引用模拟资料，请替换并核对原件】";
+  const body = checked.reply.body;
+  const markdown =
+    !request.response &&
+    checked.reply.factIds.some((id) => request.simulatedFactIds.includes(id)) &&
+    !body.includes(note)
+      ? note + "\n\n" + body
+      : body;
+  if (markdown.length > 100000)
+    return { status: "invalid_output", reason: "size" };
+  const converted = convertModelSectionMarkdown(chapterId, markdown);
   if (!converted.ok)
     return {
       status: "invalid_output",
@@ -197,7 +211,7 @@ export function checkSectionModelReply(
     status: "ready",
     requestKey: request.requestKey,
     html: converted.html,
-    markdown: checked.reply.body,
+    markdown,
     citations: checked.reply.citationIds.map((id) => sources.get(id)!),
     facts: checked.reply.factIds.map((id) => factRefs.get(id)!.ref),
     knowledge: checked.reply.knowledgeIds.map(

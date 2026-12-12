@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
   factNeedsVerification,
+  pendingMarker,
   finalExportBlockers,
   type DraftExportMode,
   type DraftExportChapter,
@@ -36,7 +37,7 @@ const digest = (text: string) =>
   createHash("sha256").update(text).digest("hex");
 
 /**
- * 正文引用了尚未核实的 AI 补全值时按事实列入问题清单（功能需求 §5.9）。
+ * 正文引用未核实的 AI 补全值或本身含待处理标记的事实时按事实列入问题清单（功能需求 §5.9）。
  * 只统计会进入本次导出的章节，待复核或未采用的章节按占位导出，不带事实取值。
  */
 function unverifiedFactWarnings(
@@ -51,7 +52,10 @@ function unverifiedFactWarnings(
   if (exported.size === 0) return [];
   const references = readFactReferencesFromDatabase(db);
   return readFactSheetFromDatabase(db)
-    .items.filter(factNeedsVerification)
+    .items.filter(
+      (item) =>
+        factNeedsVerification(item) || pendingMarker.test(item.value ?? ""),
+    )
     .map((item) => ({
       kind: "unverified_fact" as const,
       factId: item.id,

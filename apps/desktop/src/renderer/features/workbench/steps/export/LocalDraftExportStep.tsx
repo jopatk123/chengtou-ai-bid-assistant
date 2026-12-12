@@ -270,13 +270,13 @@ export function LocalDraftExportStep({
                 <Notice
                   tone="stale"
                   icon={TriangleAlert}
-                  title="正文引用了未核实的 AI 补全值"
+                  title="正文引用的事实仍需核实"
                 >
                   <ul className="mt-1 space-y-0.5">
                     {unverifiedWarnings.map((warning) => (
                       <li key={warning.factId}>
                         事实「{warning.label}」：{warning.chapters.join("、")}
-                        引用，请在事实表核实后再定稿
+                        引用，请在事实表核实补全值或替换待处理资料
                       </li>
                     ))}
                   </ul>

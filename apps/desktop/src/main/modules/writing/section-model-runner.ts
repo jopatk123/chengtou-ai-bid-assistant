@@ -265,7 +265,10 @@ export class SectionModelRunner {
       // 逐项匹配的工作量取决于条款和候选事实，不能用章节目标字数估算。
       const tokens = preview.response
         ? responseTokenBudget(preview.response)
-        : Math.max(4096, Math.min(16_000, words * 3 + 2048));
+        : Math.max(
+            4096,
+            Math.min(16_000, words * 3 + 2048 + preview.factRefs.length * 64),
+          );
       const received = await this.send(
         model,
         preview.messages,
