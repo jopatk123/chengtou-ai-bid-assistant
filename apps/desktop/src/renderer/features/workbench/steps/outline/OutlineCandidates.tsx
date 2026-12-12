@@ -115,7 +115,7 @@ export function OutlineCandidates({
               </p>
             ) : candidates.isPending ? (
               <p>正在读取投标文件格式…</p>
-            ) : candidates.data.length > 0 ? (
+            ) : (
               <ChapterEditor
                 projectId={projectId}
                 scopeVersion={scopeVersion}
@@ -125,10 +125,6 @@ export function OutlineCandidates({
                 draft={draft.data}
                 needsReview={!!oldDraft}
               />
-            ) : (
-              <p>
-                未从当前范围的投标文件格式中识别出一级章节，请核对原文后手工新增。
-              </p>
             )
           ) : null}
         </>
@@ -197,6 +193,7 @@ function ChapterEditor({
 
   return (
     <div className="space-y-4">
+      {!candidates.length && <p>未识别出一级章节，请核对原文后手工新增。</p>}
       <ol aria-label="一级目录候选" className="list-decimal space-y-1 pl-5">
         {candidates.map((candidate) => (
           <li key={candidate.id}>
@@ -252,6 +249,7 @@ function ChapterEditor({
                     <input
                       aria-label={`第 ${index + 1} 章标题`}
                       className="min-w-0 flex-1 rounded-md border border-line-strong bg-surface px-2 py-1 text-sm text-fg"
+                      maxLength={80}
                       value={chapter.title}
                       disabled={disabled}
                       onChange={(event) =>
@@ -335,6 +333,7 @@ function ChapterEditor({
                   </div>
                   <input
                     aria-label={`第 ${index + 1} 章写作要求`}
+                    maxLength={200}
                     placeholder="写作要求（可选）"
                     className="w-full rounded-md border border-line bg-subtle px-2 py-1 text-xs text-fg-muted"
                     value={chapter.note ?? ""}
@@ -363,7 +362,7 @@ function ChapterEditor({
               appendChapter(chapters, {
                 id: manualChapterId(),
                 title: `新增章节 ${chapters.length + 1}`,
-                contentMode: "manual",
+                contentMode: "ai",
                 attribute: "general",
               }),
             )

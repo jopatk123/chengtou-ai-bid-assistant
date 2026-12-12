@@ -39,7 +39,7 @@ function draftRow(db: DatabaseSync) {
 /**
  * 旧草稿的章节没有内容和属性字段：按标题补默认值，避免旧项目读出来是空白模式。
  */
-function normalizeChapter(raw: Partial<OutlineChapter>): OutlineChapter {
+export function normalizeChapter(raw: Partial<OutlineChapter>): OutlineChapter {
   const title = typeof raw.title === "string" ? raw.title : "";
   const attribute = CHAPTER_ATTRIBUTES.includes(
     raw.attribute as ChapterAttribute,

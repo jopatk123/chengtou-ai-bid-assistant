@@ -7,6 +7,7 @@ import type {
   OutlineSelectionReview,
   OutlineSelectionState,
 } from "@chengtou/contracts";
+import { normalizeChapter } from "./outline-draft";
 import { readOutlineScoreMappingsFromDatabase } from "./outline-score-mapping";
 
 function reviewSelection(db: DatabaseSync) {
@@ -44,6 +45,21 @@ function latestConfirmation(db: DatabaseSync) {
     confirmedAt: String(row.confirmed_at),
     snapshot: JSON.parse(String(row.snapshot_json)) as OutlineSelectionBasis,
   };
+  // 旧确认与旧草稿按同一规则补齐属性，避免仅升级应用就使正文和导出失效。
+  const { snapshot } = confirmation;
+  if (
+    snapshot.chapters.some(
+      (chapter) => !chapter.attribute || !chapter.contentMode,
+    )
+  ) {
+    snapshot.chapters = snapshot.chapters.map(normalizeChapter);
+    return {
+      reviewKey: createHash("sha256")
+        .update(JSON.stringify(snapshot))
+        .digest("hex"),
+      confirmation,
+    };
+  }
   return { reviewKey: row.review_key, confirmation };
 }
 

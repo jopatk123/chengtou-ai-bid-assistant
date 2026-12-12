@@ -20,11 +20,15 @@ function currentBasis(db: DatabaseSync) {
   if (!scores.analysisRevision || !scores.result || scores.result.error)
     return null;
 
-  const chapterIds = new Set(draft.chapters.map(({ id }) => id));
+  const chapterIds = new Set(
+    draft.chapters
+      .filter(({ attribute }) => chapterTakesScore(attribute))
+      .map(({ id }) => id),
+  );
   const basisKey = JSON.stringify([
     draft.scopeVersion,
     scores.analysisRevision,
-    [...chapterIds],
+    draft.chapters.map(({ id, attribute }) => [id, attribute]),
   ]);
   return {
     basisKey,

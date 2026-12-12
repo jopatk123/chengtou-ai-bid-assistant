@@ -40,6 +40,9 @@ export function readSectionGenerationBasis(
   );
   if (evidence.status !== "ready") return evidence;
 
+  if (evidence.chapter.contentMode && evidence.chapter.contentMode !== "ai")
+    return { status: "non_ai_chapter" };
+
   const saved = readLatestSectionPlanFromDatabase(db, chapterId);
   if (!saved) return { status: "plan_required" };
   if (saved.basisKey !== evidence.basisKey) return { status: "plan_stale" };

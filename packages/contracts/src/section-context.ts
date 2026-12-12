@@ -1,3 +1,4 @@
+import type { ContentMode } from "./outline";
 import type { ServicePeriodFact } from "./project-facts";
 
 export type SectionScoreEvidence = {
@@ -21,7 +22,12 @@ export type SectionWritingContext =
   | {
       status: "ready";
       basisKey: string;
-      chapter: { id: string; title: string };
+      chapter: {
+        id: string;
+        title: string;
+        note?: string;
+        contentMode?: ContentMode;
+      };
       versions: {
         scope: number;
         analysis: string;
@@ -37,6 +43,7 @@ export type SectionWritingContext =
 /** Shared prerequisites for preparing any model or simulated chapter input. */
 export type SectionGenerationBlocker =
   | Exclude<SectionWritingContext["status"], "ready">
+  | "non_ai_chapter"
   | "plan_required"
   | "plan_stale"
   | "source_excerpt_unavailable"

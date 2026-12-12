@@ -17,9 +17,13 @@ export function extractOutlineCandidates(
     let section: number | undefined;
     let inChild = false;
     let inIndex = false;
+    let hasIndexItem = false;
     let previous = -1;
     for (const block of file.blocks) {
-      if (block.ordinal !== previous + 1) section = undefined;
+      if (block.ordinal !== previous + 1) {
+        section = undefined;
+        inIndex = false;
+      }
       previous = block.ordinal;
       const add = (title: string, position: string, row?: number) => {
         if (!title.trim()) return;
@@ -47,6 +51,7 @@ export function extractOutlineCandidates(
         const level = block.level ?? 1;
         if (formatHeading.test(block.text.trim())) {
           section = level;
+          inIndex = false;
           inChild = false;
         } else if (section !== undefined) {
           if (level <= section) section = undefined;
@@ -62,10 +67,16 @@ export function extractOutlineCandidates(
       // 「索引」是一级章节清单：资格及资信、报价、技术商务三部分各有一份。
       if (text === "索引") {
         inIndex = true;
+        hasIndexItem = false;
         continue;
       }
       if (inIndex) {
-        if (indexItem.test(text)) {
+        // 清单后紧接正文「一、…」时，编号重新开始就是索引边界。
+        if (
+          indexItem.test(text) &&
+          !(hasIndexItem && text.startsWith("一、"))
+        ) {
+          hasIndexItem = true;
           add(text, "index");
           continue;
         }

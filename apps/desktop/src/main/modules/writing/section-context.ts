@@ -42,7 +42,13 @@ export function readSectionWritingContextFromDatabase(
   );
   if (!selected) return { status: "chapter_excluded" };
   if (selected.needsReview) return { status: "outline_stale" };
-  const chapter = { id: selected.id, title: selected.title };
+  const root = snapshot.chapters.find((item) => item.id === selected.rootId);
+  const chapter = {
+    id: selected.id,
+    title: selected.title,
+    ...(root?.note ? { note: root.note } : {}),
+    ...(root?.contentMode ? { contentMode: root.contentMode } : {}),
+  };
 
   const period = readServicePeriodFromDatabase(db, outline);
   if (!period.confirmation) return { status: "fact_required" };

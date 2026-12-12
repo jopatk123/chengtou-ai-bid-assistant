@@ -1,3 +1,15 @@
+import { DatabaseSync } from "node:sqlite";
+import { join } from "node:path";
+import {
+  readOutlineSelection,
+  confirmOutlineSelection,
+} from "../../apps/desktop/src/main/outline-confirmation";
+import {
+  confirmServicePeriod,
+  readServicePeriod,
+} from "../../apps/desktop/src/main/project-facts";
+import { readSectionWritingPlan } from "../../apps/desktop/src/main/modules/writing/section-plan";
+import { readSectionGenerationInput } from "../../apps/desktop/src/main/modules/writing/section-generation-input";
 import { expect, test } from "vitest";
 import {
   readOutlineDraft,
@@ -131,6 +143,119 @@ test("技术评分只能挂到技术或通用属性的章节", async () => {
       decision: { kind: "chapter", chapterId: second.id },
       status: "mapped",
     });
+  } finally {
+    basis.cleanup();
+  }
+});
+
+test("属性改变后保留原映射提示但不再视为覆盖，非 AI 模式不准备模型材料", async () => {
+  const basis = await prepareOutlineBasis();
+  try {
+    const {
+      folder,
+      candidates: [first],
+    } = basis;
+    const chapter = {
+      id: first.id,
+      title: first.title,
+      attribute: "technical" as const,
+      contentMode: "manual" as const,
+      note: "逐项列出检查频次",
+    };
+    const request = {
+      scopeVersion: basis.version,
+      analysisConfirmedAt: basis.confirmedAt,
+      analysisRevision: basis.analysisRevision,
+      expectedVersion: 0,
+      chapters: [chapter],
+    };
+    saveOutlineDraft(folder, request);
+    const mappings = readOutlineScoreMappings(folder)!;
+    const mapping = {
+      basisKey: mappings.basisKey,
+      scoreId: mappings.items[0].scoreId,
+      decision: { kind: "chapter" as const, chapterId: first.id },
+    };
+    saveOutlineScoreMapping(folder, mapping);
+    confirmOutlineSelection(
+      folder,
+      readOutlineSelection(folder).review!.reviewKey,
+    );
+    const period = readServicePeriod(folder).review;
+    if (period.status !== "ready") throw new Error("缺少期限");
+    confirmServicePeriod(folder, period.reviewKey);
+    const plan = readSectionWritingPlan(folder, first.id);
+    if (plan.review.status !== "ready") throw new Error("缺少计划");
+    expect(plan.review.suggestion.focus).toContain(chapter.note);
+    expect(readSectionGenerationInput(folder, first.id).status).toBe(
+      "non_ai_chapter",
+    );
+    saveOutlineDraft(folder, {
+      ...request,
+      expectedVersion: 1,
+      chapters: [{ ...chapter, attribute: "business" }],
+    });
+    const updated = readOutlineSelection(folder);
+    expect(updated.needsReview).toBe(true);
+    expect(updated.review?.blockingScoreIds).toEqual([mapping.scoreId]);
+    expect(() => saveOutlineScoreMapping(folder, mapping)).toThrow("已变化");
+    expect(() =>
+      confirmOutlineSelection(folder, updated.review!.reviewKey),
+    ).toThrow("未覆盖");
+  } finally {
+    basis.cleanup();
+  }
+});
+
+test("旧草稿和旧确认一起读取时不会仅因补齐默认属性导致待复核", async () => {
+  const basis = await prepareOutlineBasis();
+  try {
+    const {
+      folder,
+      candidates: [chapter],
+    } = basis;
+    saveOutlineDraft(folder, {
+      scopeVersion: basis.version,
+      analysisConfirmedAt: basis.confirmedAt,
+      analysisRevision: basis.analysisRevision,
+      expectedVersion: 0,
+      chapters: [
+        {
+          id: chapter.id,
+          title: chapter.title,
+          attribute: "technical",
+          contentMode: "ai",
+        },
+      ],
+    });
+    const mappings = readOutlineScoreMappings(folder)!;
+    saveOutlineScoreMapping(folder, {
+      basisKey: mappings.basisKey,
+      scoreId: mappings.items[0].scoreId,
+      decision: { kind: "chapter", chapterId: chapter.id },
+    });
+    const confirmation = confirmOutlineSelection(
+      folder,
+      readOutlineSelection(folder).review!.reviewKey,
+    );
+    const db = new DatabaseSync(join(folder, "project.db"));
+    try {
+      db.prepare("UPDATE outline_draft SET chapters_json=?").run(
+        JSON.stringify([chapter]),
+      );
+      db.prepare(
+        "UPDATE outline_confirmation SET snapshot_json=?,review_key='legacy'",
+      ).run(JSON.stringify({ ...confirmation.snapshot, chapters: [chapter] }));
+    } finally {
+      db.close();
+    }
+    expect(readOutlineSelection(folder).needsReview).toBe(false);
+    expect(
+      confirmOutlineSelection(
+        folder,
+        readOutlineSelection(folder).review!.reviewKey,
+      ).id,
+    ).toBe(confirmation.id);
   } finally {
     basis.cleanup();
   }

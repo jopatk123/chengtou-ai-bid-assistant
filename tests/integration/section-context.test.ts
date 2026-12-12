@@ -219,7 +219,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     expect(first).toEqual({
       status: "ready",
       basisKey: expect.stringMatching(/^[a-f0-9]{64}$/),
-      chapter: { id: a.id, title: a.title },
+      chapter: { id: a.id, title: a.title, contentMode: "ai" },
       versions: {
         scope: scopeVersion,
         analysis: analysisRevision,

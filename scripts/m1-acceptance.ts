@@ -26,9 +26,10 @@ import {
   runResponseRequirements,
 } from "../apps/desktop/src/main/response-requirements";
 import { convertSource } from "../apps/desktop/src/main/source-conversion";
-import type {
-  OutlineCandidate,
-  OutlineDraftChapter,
+import {
+  chapterDraftFromCandidate,
+  SINGLE_SCOPE_ID,
+  type OutlineCandidate,
 } from "@chengtou/contracts";
 import {
   runTechnicalScores,
@@ -49,7 +50,6 @@ import { readFactSheet } from "../apps/desktop/src/main/modules/facts/fact-sheet
  *
  * 用法：
  *   node --input-type=module -e 'const { runnerImport } = await import("vite"); …'
- *   或 `node scripts/run-m1-acceptance.mjs`（见该文件）
  */
 
 const sample =
@@ -121,7 +121,7 @@ say(
 );
 say(`- 单标段（整份文件）：${options.single}`);
 say(`- 范围就绪：${options.ready}`);
-const scopeId = options.single ? "whole" : options.candidates[0]?.id;
+const scopeId = options.single ? SINGLE_SCOPE_ID : options.candidates[0]?.id;
 if (!scopeId) {
   say("\n**没有可用标段候选，走查中止。**");
   writeFileSync(
@@ -223,12 +223,7 @@ if (candidates.length) {
     analysisConfirmedAt: confirmedAt!,
     analysisRevision: analysisRevision!,
     expectedVersion: 0,
-    chapters: candidates.map(({ id, title }): OutlineDraftChapter => ({
-      id,
-      title,
-      contentMode: "ai",
-      attribute: "general",
-    })),
+    chapters: candidates.map(chapterDraftFromCandidate),
   });
   say(
     `- 草稿保存：${saved.status}${saved.status === "saved" ? `，${saved.draft.chapters.length} 章` : ""}`,
