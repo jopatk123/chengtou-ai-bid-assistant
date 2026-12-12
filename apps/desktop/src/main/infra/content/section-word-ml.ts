@@ -4,8 +4,10 @@ import { wordNamespaces, wordParagraph, wordRun } from "../../draft-word-ml";
 import {
   attributeText,
   childElements,
+  elementText,
   parseSectionBlocks,
 } from "./section-html-blocks";
+import { tableColumnWidths } from "./table-column-widths";
 
 type Node = DefaultTreeAdapterTypes.ChildNode;
 type Element = DefaultTreeAdapterTypes.Element;
@@ -58,7 +60,11 @@ function runs(nodes: Node[], style: TextStyle = {}): string {
     .join("");
 }
 
-/** 表格按版心宽度等分各列；不传时沿用样式加入之前的 A4 版心。 */
+/**
+ * 表格按内容分配列宽：套用样式后按每列最长内容分配（见 `table-column-widths.ts`），
+ * 样式加入前的旧快照仍按版心等分，重导结果与当年一致。
+ * 不传版心宽度时沿用样式加入之前的 A4 版心。
+ */
 const LEGACY_TEXT_WIDTH = 9026;
 
 function tableXml(
@@ -69,9 +75,19 @@ function tableXml(
 ): string {
   const [caption, header, body] = childElements(table);
   const width = Math.floor(textWidth / columns);
-  const widths = Array.from({ length: columns }, (_, i) =>
-    styled && i === columns - 1 ? textWidth - width * (columns - 1) : width,
-  );
+  const tableRows = [childElements(header)[0], ...childElements(body)];
+  const widths = styled
+    ? tableColumnWidths(
+        Array.from({ length: columns }, (_, column) =>
+          tableRows.map((row) =>
+            elementText(childElements(row)[column] ?? row),
+          ),
+        ),
+        textWidth,
+      )
+    : Array.from({ length: columns }, (_, i) =>
+        i === columns - 1 ? textWidth - width * (columns - 1) : width,
+      );
   const grid = widths.map((w) => `<w:gridCol w:w="${w}"/>`).join("");
   function rowXml(row: Element, heading: boolean) {
     const cells = childElements(row)
