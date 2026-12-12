@@ -19,6 +19,11 @@ import {
 } from "../library/knowledge-material";
 import { libraryPath } from "../library/library-location";
 import { readSectionWritingContextFromDatabase } from "./section-context";
+import {
+  readSectionNeighborDigests,
+  type SectionNeighborDigest,
+} from "./section-neighbor-digests";
+import { readWritingOutlineFromDatabase } from "../outline/writing-outline";
 import { readLatestSectionPlanFromDatabase } from "./section-plan";
 import {
   collectSectionSourceExcerpts,
@@ -46,6 +51,11 @@ export type SectionGenerationInput =
       knowledge: KnowledgePassage[];
       /** 计划引用了但没进材料的文档：已删除、索引未完成或超出预算。 */
       knowledgeSkipped: { documentId: string; reason: KnowledgeSkipReason }[];
+      /**
+       * 同一章内紧邻的前后两节提要。相邻节的正文随时会被改写，
+       * 不进 `inputKey`，否则每写一节都会让其它节的候选失效。
+       */
+      neighbors: SectionNeighborDigest[];
       plan: { id: string; fields: SectionPlanInput };
     };
 
@@ -103,6 +113,11 @@ export function readSectionGenerationInputFromDatabase(
       ]),
     )
     .digest("hex");
+  const neighbors = readSectionNeighborDigests(db, chapterId, {
+    tree: tree ?? readWritingOutlineFromDatabase(db),
+    outlineConfirmationId: evidence.versions.outlineConfirmation,
+    periodConfirmationId: evidence.versions.servicePeriodConfirmation,
+  });
   const knowledge = includeKnowledge
     ? readKnowledgePassages(
         libraryPath(),
@@ -118,6 +133,7 @@ export function readSectionGenerationInputFromDatabase(
     facts: readQuotableFacts(db),
     knowledge: knowledge.passages,
     knowledgeSkipped: knowledge.skipped,
+    neighbors,
     plan: { id: saved.id, fields: saved.plan },
   };
 }

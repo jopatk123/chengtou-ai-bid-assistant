@@ -10,7 +10,7 @@ import {
 import { containsLabeledSensitiveValue } from "./section-material-privacy";
 import type { SectionSourceExcerpt } from "./section-source-excerpts";
 
-const materialVersion = "section-model-material:v4";
+const materialVersion = "section-model-material:v5";
 /** 单节写作与字数调整共用的材料上限。 */
 export const maxSectionMaterialBytes = 64 * 1024;
 
@@ -119,6 +119,17 @@ export function prepareSectionModelMaterial(
       label,
       value,
     })),
+    ...(input.neighbors.length > 0 && {
+      neighbors: input.neighbors.map(
+        ({ position, number, title, excerpt, truncated }) => ({
+          position,
+          number,
+          title,
+          ...(excerpt ? { excerpt } : {}),
+          ...(truncated ? { truncated } : {}),
+        }),
+      ),
+    }),
     excerpts: dataExcerpts,
     ...(knowledgeRefs.length > 0 && {
       knowledge: input.knowledge.map(({ documentTitle, heading, text }, i) => ({

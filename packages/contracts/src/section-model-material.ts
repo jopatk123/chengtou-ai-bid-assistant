@@ -11,8 +11,18 @@ export type SectionFactEvidence = {
   version: number;
 };
 
+/** 相邻章节提要：同一章内紧邻的前后两节，供衔接与避免重复。 */
+export interface SectionNeighborMaterialEntry {
+  position: "previous" | "next";
+  number: string;
+  title: string;
+  /** 已采用正文的首段；未采用、待复核或含敏感标注时不出现。 */
+  excerpt?: string;
+  truncated?: boolean;
+}
+
 export interface SectionModelMaterialData {
-  version: "section-model-material:v4";
+  version: "section-model-material:v5";
   chapterTitle: string;
   plan: {
     focus: string;
@@ -40,6 +50,8 @@ export interface SectionModelMaterialData {
     heading?: string;
     text: string;
   }[];
+  /** 相邻章节提要；本节没有同章邻居时不出现，旧材料结构保持不变。 */
+  neighbors?: SectionNeighborMaterialEntry[];
   excerpts: {
     id: string;
     kind: "technical_criterion" | "service_period";

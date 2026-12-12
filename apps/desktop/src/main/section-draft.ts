@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type {
@@ -18,6 +18,7 @@ import {
   readDependencies,
   replaceDependencies,
 } from "./modules/dependencies/dependency";
+import { readSectionBasisKey } from "./modules/writing/section-basis-key";
 import { factRefsAreCurrent } from "./modules/writing/section-fact-refs";
 import { knowledgeRefsAreCurrent } from "./modules/writing/section-knowledge-refs";
 import { libraryPath } from "./modules/library/library-location";
@@ -45,8 +46,6 @@ import { assertDocumentText } from "./document-text";
 import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
 import { readServicePeriodFromDatabase } from "./project-facts";
 
-const recipe = "local_service_period:v1";
-
 function reviewSection(
   db: DatabaseSync,
   chapterId: string,
@@ -64,17 +63,12 @@ function reviewSection(
   const period = currentPeriod ?? readServicePeriodFromDatabase(db, outline);
   if (!period.confirmation || period.needsReview)
     return { status: "fact_required" } as const;
-  const basisKey = createHash("sha256")
-    .update(
-      JSON.stringify([
-        recipe,
-        outline.confirmation.id,
-        period.confirmation.id,
-        chapterId,
-        ...(chapter.nodeKey ? [chapter.nodeKey] : []),
-      ]),
-    )
-    .digest("hex");
+  const basisKey = readSectionBasisKey({
+    outlineConfirmationId: outline.confirmation.id,
+    periodConfirmationId: period.confirmation.id,
+    chapterId,
+    ...(chapter.nodeKey ? { nodeKey: chapter.nodeKey } : {}),
+  });
   return {
     status: "ready",
     basisKey,

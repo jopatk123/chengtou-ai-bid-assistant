@@ -114,6 +114,7 @@ const skippedReason: Record<KnowledgeSkipReason, string> = {
 function MaterialDetails({ result }: { result: Ready }) {
   const { chapterTitle, plan, servicePeriod, criteria, excerpts, knowledge } =
     result.data;
+  const neighbors = result.data.neighbors ?? [];
   const openKnowledge = useMutation({
     mutationFn: (id: string) => window.library.openKnowledge(id),
   });
@@ -252,6 +253,36 @@ function MaterialDetails({ result }: { result: Ready }) {
           </ul>
         </div>
       ) : null}
+      {neighbors.length > 0 && (
+        <div className="space-y-2">
+          <h4 className="text-sm font-semibold text-fg">相邻章节提要</h4>
+          <ul aria-label="拟发送相邻章节提要" className="space-y-2">
+            {neighbors.map(
+              ({ position, number, title, excerpt, truncated }) => (
+                <li
+                  key={position}
+                  className="space-y-1.5 rounded-md border border-line px-3 py-2"
+                >
+                  <p className="flex flex-wrap items-center gap-2 break-words text-xs font-medium text-fg-muted">
+                    {position === "previous" ? "前一节" : "后一节"} · {number}{" "}
+                    {title}
+                    {truncated && <Badge tone="stale">只带首段</Badge>}
+                  </p>
+                  {excerpt ? (
+                    <p className="selectable whitespace-pre-wrap break-words text-sm text-fg">
+                      {excerpt}
+                    </p>
+                  ) : (
+                    <p className="text-sm text-fg-muted">
+                      该节尚未采用正文或正文待复核，只发送标题。
+                    </p>
+                  )}
+                </li>
+              ),
+            )}
+          </ul>
+        </div>
+      )}
       <div className="space-y-2">
         <h4 className="text-sm font-semibold text-fg">原文摘录</h4>
         <ul aria-label="拟发送原文摘录" className="space-y-2">
