@@ -47,4 +47,5 @@ export type SectionGenerationBlocker =
   | "plan_required"
   | "plan_stale"
   | "source_excerpt_unavailable"
+  | "requirements_incomplete"
   | "source_excerpt_limit";

@@ -177,3 +177,80 @@ test("真实表头、合并标题行和带编号服务时间可沿原出处摘�
     excerpts: [{ text: "验收后3年" }, { text: "得分细则" }],
   });
 });
+
+const responseEvidence = {
+  ...evidence,
+  chapter: { id: "response", title: "技术和服务要求响应表" },
+  scores: [
+    {
+      ...score,
+      criterion: "逐项响应。★评审项1共1项，▲评审项1共1项，评审项2共2项。",
+    },
+  ],
+};
+function responseCopy() {
+  const input = copy();
+  const blocks = input.files[0].blocks;
+  blocks.push(
+    ...[
+      "二、技术和服务要求",
+      "【评审项1】1.1.交付清单",
+      "1.1.1.清单字段",
+      "按月归档。",
+      "1.2.售后说明",
+      "【★评审项1】服务窗口",
+      "【▲评审项1】维修记录",
+      "【评审项2】培训材料",
+      "三、商务要求",
+      "不应发送的其他文字",
+    ].map((text, i) => ({ kind: "paragraph" as const, ordinal: 7 + i, text })),
+  );
+  return input;
+}
+
+test("响应表按三类序号分别取材，保留下级条款和出处，排除同级标题和商务段", () => {
+  const copy = responseCopy();
+  const result = collectSectionSourceExcerpts(copy, responseEvidence, true);
+  if (result.status !== "ready") throw new Error(result.status);
+  expect(result.excerpts.slice(2).map((e) => e.text)).toEqual([
+    "【评审项1】1.1.交付清单\n1.1.1.清单字段\n按月归档。",
+    "【★评审项1】服务窗口",
+    "【▲评审项1】维修记录",
+    "【评审项2】培训材料",
+  ]);
+  expect(result.excerpts[2].source).toMatchObject({
+    ordinal: 8,
+    label: "【评审项1】 · 块 8–10",
+  });
+  expect(
+    collectSectionSourceExcerpts(copy, responseEvidence),
+  ).not.toHaveProperty("responseColumns");
+  expect(
+    collectSectionSourceExcerpts(
+      copy,
+      { ...responseEvidence, chapter: evidence.chapter },
+      true,
+    ),
+  ).not.toHaveProperty("responseColumns");
+});
+
+test.each(["缺号", "重号", "漏末项", "跳块", "末尾无边界", "同段多项", "过长"])(
+  "逐项响应遇到%s时不返回部分原文",
+  (caseName) => {
+    const copy = responseCopy();
+    const blocks = copy.files[0].blocks;
+    const last = blocks.find((b) => b.ordinal === 14)!;
+    if (caseName === "缺号") last.text = "【评审项3】培训";
+    if (caseName === "重号") last.text = "【评审项1】重复";
+    if (caseName === "漏末项") last.text = "培训";
+    if (caseName === "跳块") blocks.splice(4, 1);
+    if (caseName === "末尾无边界") blocks.splice(-2);
+    if (caseName === "同段多项") last.text += "【评审项3】其他";
+    if (caseName === "过长") last.text += "长".repeat(1200);
+    expect(
+      collectSectionSourceExcerpts(copy, responseEvidence, true).status,
+    ).toBe(
+      caseName === "过长" ? "source_excerpt_limit" : "requirements_incomplete",
+    );
+  },
+);

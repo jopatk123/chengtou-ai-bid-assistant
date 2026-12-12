@@ -1,3 +1,7 @@
+import {
+  prepareSectionModelPreview,
+  checkSectionModelReply,
+} from "../../apps/desktop/src/main/modules/writing/section-model-preview";
 import { expect, test } from "vitest";
 import type { SectionGenerationInput } from "../../apps/desktop/src/main/modules/writing/section-generation-input";
 import { prepareSectionModelMaterial } from "../../apps/desktop/src/main/modules/writing/section-model-material";
@@ -291,6 +295,69 @@ test.each([
       ...fields,
     },
   ];
+  expect(prepareSectionModelMaterial(data)).toEqual({
+    status: "sensitive_material",
+  });
+});
+
+test("逐项响应仅采用有效关联，既不让模型改写要求也不允许它省略行", () => {
+  const data = input();
+  data.responseColumns = [
+    "采购包",
+    "品目号",
+    "技术和服务要求",
+    "投标响应",
+    "是否偏离及说明",
+  ];
+  data.plan.fields.wantsTable = true;
+  data.facts = [
+    {
+      id: "f",
+      label: "培训",
+      value: "提供培训 | 记录",
+      groupTitle: "服务",
+      version: 2,
+    },
+    { id: "pack", label: "采购包", value: "3", groupTitle: "项目", version: 1 },
+  ];
+  for (const [i, text] of ["【评审项1】培训", "【▲评审项1】巡检"].entries())
+    data.excerpts.push({
+      kind: "technical_requirement",
+      source: { ...data.excerpts[0].source, ordinal: 10 + i },
+      text,
+      truncated: false,
+    });
+  const material = prepareSectionModelMaterial(data);
+  const preview = prepareSectionModelPreview(material);
+  if (preview.status !== "ready") throw new Error(preview.reason);
+  expect(preview.requestJson).not.toContain("local-file-id");
+  const check = (value: unknown) =>
+    checkSectionModelReply("id", preview, JSON.stringify(value));
+  const pair = { sourceId: "source-2", factId: "fact-1" };
+  const result = check({ matches: [pair] });
+  if (result.status !== "ready") throw new Error(result.reason);
+  expect(result.facts).toEqual([
+    { factId: "pack", version: 1 },
+    { factId: "f", version: 2 },
+  ]);
+  expect(result.citations.map((s) => s.source.ordinal)).toEqual([10, 11]);
+  expect(result.markdown).toContain(
+    "| 3 | 【待填写】 | 【评审项1】培训 | 培训：提供培训 ｜ 记录 | 【待复核】 |",
+  );
+  expect(result.markdown).toContain(
+    "| 【▲评审项1】巡检 | 【待填写】 | 【待复核】 |",
+  );
+  for (const matches of [
+    [pair, pair],
+    [{ ...pair, sourceId: "source-1" }],
+    [{ ...pair, factId: "unknown" }],
+    [{ ...pair, factId: "fact-2" }],
+    [{ ...pair, body: "无偏离" }],
+  ]) {
+    expect(check({ matches }).status).toBe("invalid_output");
+  }
+  expect(check({ matches: [] }).status).toBe("ready");
+  data.excerpts[1].text = "联系电话：13800000000";
   expect(prepareSectionModelMaterial(data)).toEqual({
     status: "sensitive_material",
   });

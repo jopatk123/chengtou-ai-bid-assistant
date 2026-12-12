@@ -19,7 +19,7 @@ export interface OfflineRehearsalState {
     paragraphs: string[];
     sources: {
       id: string;
-      kind: "technical_criterion" | "service_period";
+      kind: "technical_criterion" | "service_period" | "technical_requirement";
       source: ServicePeriodFact["source"];
     }[];
   } | null;

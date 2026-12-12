@@ -1,3 +1,5 @@
+import * as responsePrompt from "../../../../../../packages/prompts/src/writing.response/v1";
+import { assembleResponseTable } from "./response-table";
 import { createHash } from "node:crypto";
 import { isPlanFigureMethod, type PlanFigureMethod } from "@chengtou/contracts";
 import {
@@ -24,6 +26,7 @@ type Request = {
   /** Provider-independent preview bytes, not an HTTP request. */
   requestJson: string;
   messages: ReturnType<typeof buildMessages>;
+  response?: Material["data"];
   wantsTable: boolean;
   /** 计划允许的配图方式和数量上限；没有配图计划时方法为空、上限为 0。 */
   figures: { methods: PlanFigureMethod[]; quota: number };
@@ -82,11 +85,18 @@ export function prepareSectionModelPreview(
   const figures = wantsImage
     ? { methods: figureMethods, quota: figureQuota }
     : { methods: [], quota: 0 };
-  const messages = buildMessages({
-    materialJson: material.materialJson,
-    figureMethods: figures.methods,
+  const response = material.data.responseColumns ? material.data : undefined;
+  const messages = response
+    ? responsePrompt.buildMessages(material.materialJson)
+    : buildMessages({
+        materialJson: material.materialJson,
+        figureMethods: figures.methods,
+      });
+  const requestJson = JSON.stringify({
+    promptId: response ? responsePrompt.promptId : promptId,
+    messages,
+    outputSchema: response ? responsePrompt.outputSchema : outputSchema,
   });
-  const requestJson = JSON.stringify({ promptId, messages, outputSchema });
   if (Buffer.byteLength(requestJson, "utf8") > maxRequestBytes)
     return { status: "blocked", reason: "request_limit" };
   const requestKey = createHash("sha256")
@@ -103,6 +113,7 @@ export function prepareSectionModelPreview(
     requestKey,
     requestJson,
     messages,
+    ...(response && { response }),
     wantsTable: material.data.plan.wantsTable,
     figures,
     sources: material.sources,
@@ -145,7 +156,7 @@ export function checkSectionModelReply(
     request.knowledgeRefs.map((entry) => [entry.id, entry]),
   );
   const checked = checkReply(
-    value,
+    request.response ? assembleResponseTable(request.response, value) : value,
     [...sources.keys()],
     [...factRefs.keys()],
     [...knowledgeRefs.keys()],

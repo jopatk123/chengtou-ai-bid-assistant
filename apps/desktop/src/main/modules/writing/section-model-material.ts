@@ -84,6 +84,10 @@ export function prepareSectionModelMaterial(
     used.add(sourceId);
     criteria.push({ name, points, criterion, sourceId });
   }
+  if (input.responseColumns) {
+    for (const excerpt of dataExcerpts)
+      if (excerpt.kind === "technical_requirement") used.add(excerpt.id);
+  }
   if (used.size !== excerpts.length)
     return { status: "source_excerpt_unavailable" };
 
@@ -107,9 +111,9 @@ export function prepareSectionModelMaterial(
       focus: plan.fields.focus,
       targetWords: plan.fields.targetWords,
       wantsTable: plan.fields.wantsTable,
-      wantsImage: plan.fields.wantsImage,
-      figureMethods: plan.fields.figureMethods,
-      figureQuota: plan.fields.figureQuota,
+      wantsImage: !input.responseColumns && plan.fields.wantsImage,
+      figureMethods: input.responseColumns ? [] : plan.fields.figureMethods,
+      figureQuota: input.responseColumns ? 0 : plan.fields.figureQuota,
     },
     servicePeriod: { value: servicePeriod.value, sourceId: periodId },
     criteria,
@@ -131,6 +135,7 @@ export function prepareSectionModelMaterial(
       ),
     }),
     excerpts: dataExcerpts,
+    ...(input.responseColumns && { responseColumns: input.responseColumns }),
     ...(knowledgeRefs.length > 0 && {
       knowledge: input.knowledge.map(({ documentTitle, heading, text }, i) => ({
         id: knowledgeRefs[i].id,

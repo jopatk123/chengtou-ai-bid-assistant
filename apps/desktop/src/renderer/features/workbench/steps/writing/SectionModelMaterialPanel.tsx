@@ -132,6 +132,17 @@ function MaterialDetails({ result }: { result: Ready }) {
           {chapterTitle}
         </p>
       </div>
+      {result.data.responseColumns && (
+        <p className="rounded-md bg-subtle p-3 text-sm" role="status">
+          已识别{" "}
+          {
+            excerpts.filter((item) => item.kind === "technical_requirement")
+              .length
+          }{" "}
+          项技术要求。按原文顺序制表，AI
+          仅匹配已确认的人工或资信事实。缺少依据的内容留待填写，偏离结论逐项复核。此表不按目标字数删行，不配图。
+        </p>
+      )}
       <dl className="grid gap-3 rounded-lg border border-line bg-subtle p-3 sm:grid-cols-2">
         <div className="min-w-0 sm:col-span-2">
           <dt className="text-xs text-fg-muted">写作重点</dt>
@@ -294,7 +305,11 @@ function MaterialDetails({ result }: { result: Ready }) {
                 className="space-y-1.5 rounded-md border border-line px-3 py-2"
               >
                 <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-fg-muted">
-                  {kind === "service_period" ? "服务期限原文" : "评分标准原文"}
+                  {kind === "technical_requirement"
+                    ? "技术要求原文"
+                    : kind === "service_period"
+                      ? "服务期限原文"
+                      : "评分标准原文"}
                   {source && <SourceRef target={source} />}
                   {truncated && <Badge tone="stale">摘录已截断</Badge>}
                 </div>

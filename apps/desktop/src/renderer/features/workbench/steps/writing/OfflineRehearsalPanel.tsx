@@ -23,6 +23,8 @@ const blockers: Record<OfflineRehearsalBlocker, string> = {
   plan_required: "先保存本章写作计划，再进行离线演练。",
   plan_stale: "先按新依据复核并保存写作计划。",
   source_excerpt_unavailable: "无法定位本章原文，请核对评分与期限的出处。",
+  requirements_incomplete:
+    "技术要求的章节范围或评审项编号不完整，请核对原文与评分依据。",
   source_excerpt_limit: "本章原文摘录超出上限，未运行演练。",
 };
 
@@ -172,7 +174,11 @@ export function OfflineRehearsalPanel({
                         className="flex flex-wrap items-center gap-1.5"
                       >
                         <span>
-                          {kind === "service_period" ? "服务期限" : "技术评分"}
+                          {kind === "technical_requirement"
+                            ? "技术要求原文"
+                            : kind === "service_period"
+                              ? "服务期限"
+                              : "技术评分"}
                         </span>
                         <SourceRef target={source} />
                       </li>

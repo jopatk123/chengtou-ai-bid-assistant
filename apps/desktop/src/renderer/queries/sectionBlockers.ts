@@ -12,6 +12,8 @@ export const sectionBlockerMessages: Record<SectionBatchBlocker, string> = {
   plan_required: "先保存本章写作计划，再查看拟发送材料。",
   plan_stale: "先按新依据复核并保存写作计划。",
   source_excerpt_unavailable: "无法唯一定位摘录，请核对评分与期限出处。",
+  requirements_incomplete:
+    "技术要求的章节范围或评审项编号不完整，请核对原文与评分依据。",
   source_excerpt_limit: "本章原文摘录超出上限，未准备材料。",
   material_limit: "本章拟发送材料超出上限，未准备不完整的材料。",
   sensitive_material:

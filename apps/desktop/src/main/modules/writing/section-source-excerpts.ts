@@ -5,12 +5,14 @@ import type {
   WorkingCopy,
 } from "@chengtou/contracts";
 import { servicePeriodLabels } from "@chengtou/contracts";
+import { collectResponseRequirements } from "./response-requirements";
 import { scoreHeader } from "../../score-header";
 import { labeledFields } from "../../labeled-fields";
 
 type Evidence = Extract<SectionWritingContext, { status: "ready" }>;
 type Source = ServicePeriodFact["source"];
-type ExcerptKind = "technical_criterion" | "service_period";
+type ExcerptKind =
+  "technical_criterion" | "service_period" | "technical_requirement";
 export type SectionSourceExcerpt = {
   kind: ExcerptKind;
   source: Source;
@@ -61,9 +63,19 @@ function period(block: SourceBlock, row: number | undefined) {
 export function collectSectionSourceExcerpts(
   copy: WorkingCopy,
   evidence: Evidence,
+  wantsTable = false,
 ):
-  | { status: "ready"; excerpts: SectionSourceExcerpt[] }
-  | { status: "source_excerpt_unavailable" | "source_excerpt_limit" } {
+  | {
+      status: "ready";
+      excerpts: SectionSourceExcerpt[];
+      responseColumns?: string[];
+    }
+  | {
+      status:
+        | "requirements_incomplete"
+        | "source_excerpt_unavailable"
+        | "source_excerpt_limit";
+    } {
   const requests: { kind: ExcerptKind; source: Source }[] = [
     { kind: "service_period", source: evidence.servicePeriod.source },
     ...evidence.scores.map(({ source }) => ({
@@ -101,6 +113,31 @@ export function collectSectionSourceExcerpts(
     total += length;
     if (total > maxTotalCharacters) return { status: "source_excerpt_limit" };
     excerpts.push({ kind, source, text, truncated });
+  }
+  if (wantsTable) {
+    const result = collectResponseRequirements(copy, evidence);
+    if (result.status !== "ready") return result;
+    if (result.items.length) {
+      const size = result.items.reduce(
+        (n, item) => n + item.text.length,
+        total,
+      );
+      if (
+        excerpts.length + result.items.length > maxExcerpts ||
+        size > maxTotalCharacters ||
+        result.items.some((item) => item.text.length > maxExcerptCharacters)
+      )
+        return { status: "source_excerpt_limit" };
+      return {
+        status: "ready",
+        excerpts: [...excerpts, ...result.items],
+        responseColumns: result.columns ?? [
+          "技术和服务要求",
+          "投标响应",
+          "是否偏离及说明",
+        ],
+      };
+    }
   }
   return { status: "ready", excerpts };
 }

@@ -43,6 +43,7 @@ export function readSectionLengthInputFromDatabase(
   ),
 ): SectionLengthInput {
   if (input.status !== "ready") return input;
+  if (input.responseColumns) return { status: "response_table" };
   const draft = readSectionDraftFromDatabase(db, chapterId);
   if (!draft.adopted) return { status: "body_required" };
   if (draft.adoptedNeedsReview) return { status: "body_stale" };

@@ -49,6 +49,7 @@ export const sectionLengthBlockerMessages: Record<
   ...sectionBlockerMessages,
   body_required: "本节尚无已采用正文，请先采用正文后再调整字数。",
   body_stale: "已采用正文待复核，请先复核后再调整字数。",
+  response_table: "逐项响应表按原文保留全部行，请直接编辑表格内容。",
   length_unavailable: "当前正文已没有可压缩的余量，请改为扩写。",
 };
 

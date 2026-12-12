@@ -52,9 +52,10 @@ export interface SectionModelMaterialData {
   }[];
   /** 相邻章节提要；本节没有同章邻居时不出现，旧材料结构保持不变。 */
   neighbors?: SectionNeighborMaterialEntry[];
+  responseColumns?: string[];
   excerpts: {
     id: string;
-    kind: "technical_criterion" | "service_period";
+    kind: "technical_criterion" | "service_period" | "technical_requirement";
     text: string;
     truncated: boolean;
   }[];

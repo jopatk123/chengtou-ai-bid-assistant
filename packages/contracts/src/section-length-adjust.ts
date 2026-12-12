@@ -70,6 +70,7 @@ export type SectionLengthBlocker =
   | SectionGenerationBlocker
   | "body_required"
   | "body_stale"
+  | "response_table"
   | "length_unavailable"
   | "material_limit"
   | "sensitive_material";

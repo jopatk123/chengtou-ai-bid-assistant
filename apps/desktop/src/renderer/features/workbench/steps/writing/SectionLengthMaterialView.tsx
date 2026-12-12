@@ -123,7 +123,11 @@ export function SectionLengthMaterialView({ result }: { result: Ready }) {
                 className="space-y-1.5 rounded-md border border-line px-3 py-2"
               >
                 <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-fg-muted">
-                  {kind === "service_period" ? "服务期限原文" : "评分标准原文"}
+                  {kind === "technical_requirement"
+                    ? "技术要求原文"
+                    : kind === "service_period"
+                      ? "服务期限原文"
+                      : "评分标准原文"}
                   {source && <SourceRef target={source} />}
                   {truncated && <Badge tone="stale">摘录已截断</Badge>}
                 </div>

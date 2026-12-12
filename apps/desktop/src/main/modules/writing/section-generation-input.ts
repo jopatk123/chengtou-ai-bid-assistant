@@ -33,6 +33,7 @@ export type SectionGenerationInput =
       inputKey: string;
       evidence: Evidence;
       excerpts: SectionSourceExcerpt[];
+      responseColumns?: string[];
       /**
        * 本节可引用的事实。事实不进 `inputKey`：改事实只让引用它的章节待复核，
        * 不让全部计划和候选失效。
@@ -71,7 +72,8 @@ export function readSectionGenerationInputFromDatabase(
   const basis = readSectionGenerationBasis(db, chapterId, outline, tree);
   if (basis.status !== "ready") return basis;
   const { evidence, inputKey, saved, excerpts } = basis;
-  const neighbors = includeContextMaterials
+  const includeProse = includeContextMaterials && !basis.responseColumns;
+  const neighbors = includeProse
     ? readSectionNeighborDigests(
         db,
         chapterId,
@@ -79,7 +81,7 @@ export function readSectionGenerationInputFromDatabase(
         outline,
       )
     : [];
-  const knowledge = includeContextMaterials
+  const knowledge = includeProse
     ? readKnowledgePassages(
         libraryPath(),
         planReferences(db, saved.plan.knowledgeIds, saved.knowledgeVersions),
@@ -91,7 +93,8 @@ export function readSectionGenerationInputFromDatabase(
     inputKey,
     evidence,
     excerpts,
-    facts: readQuotableFacts(db),
+    ...(basis.responseColumns && { responseColumns: basis.responseColumns }),
+    facts: readQuotableFacts(db, !!basis.responseColumns),
     knowledge: knowledge.passages,
     knowledgeSkipped: knowledge.skipped,
     neighbors,

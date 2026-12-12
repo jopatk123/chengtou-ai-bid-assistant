@@ -23,6 +23,7 @@ export type SectionGenerationBasis =
       evidence: Extract<SectionWritingContext, { status: "ready" }>;
       saved: SavedSectionPlan;
       excerpts: SectionSourceExcerpt[];
+      responseColumns?: string[];
     };
 
 /** 只核对决定正文有效性的依据，不取相邻正文，避免相邻小节递归读取。 */
@@ -57,6 +58,7 @@ export function readSectionGenerationBasis(
     source = collectSectionSourceExcerpts(
       JSON.parse(locked.payload_json) as WorkingCopy,
       evidence,
+      saved.plan.wantsTable,
     );
   } catch {
     return { status: "source_excerpt_unavailable" };
@@ -71,6 +73,7 @@ export function readSectionGenerationBasis(
         evidence.basisKey,
         saved.id,
         source.excerpts,
+        ...(source.responseColumns ? [source.responseColumns] : []),
       ]),
     )
     .digest("hex");
@@ -80,5 +83,6 @@ export function readSectionGenerationBasis(
     evidence,
     saved,
     excerpts: source.excerpts,
+    ...(source.responseColumns && { responseColumns: source.responseColumns }),
   };
 }
