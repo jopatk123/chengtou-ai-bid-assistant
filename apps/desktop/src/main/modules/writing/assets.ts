@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
-  existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   renameSync,
@@ -126,7 +126,18 @@ export function storedAssetFile(
   folder: string,
   relative: string,
 ): string | null {
-  return STORED_PATH.test(relative) ? join(folder, relative) : null;
+  if (!STORED_PATH.test(relative)) return null;
+  const path = join(folder, relative);
+  try {
+    // 项目可以从其他文件夹打开，不能仅凭相对路径的文字判断文件留在项目内。
+    return lstatSync(join(folder, "assets")).isDirectory() &&
+      lstatSync(dirname(path)).isDirectory() &&
+      lstatSync(path).isFile()
+      ? path
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -134,9 +145,9 @@ export function storedAssetFile(
  * 快照才能按当时的图片重导。
  */
 function releaseAssetFile(db: DatabaseSync, folder: string, relative: string) {
-  const path = storedAssetFile(folder, relative);
-  if (!path) return;
   afterProjectCommit(db, () => {
+    const path = storedAssetFile(folder, relative);
+    if (!path) return;
     // 重新持有写锁，防止同一资源在提交间隙又换回旧文件。
     db.exec("BEGIN IMMEDIATE");
     try {
@@ -169,11 +180,19 @@ function writeAssetFile(
   const target = join(folder, relative);
   const staging = `${target}.${randomUUID()}.tmp`;
   try {
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(staging, bytes, { flag: "wx", mode: 0o600 });
-    renameSync(staging, target);
+    for (const directory of [join(folder, "assets"), dirname(target)]) {
+      const entry = lstatSync(directory, { throwIfNoEntry: false });
+      if (!entry) mkdirSync(directory);
+      else if (!entry.isDirectory()) throw new Error("图片目录无效。");
+    }
+    try {
+      writeFileSync(staging, bytes, { flag: "wx", mode: 0o600 });
+      renameSync(staging, target);
+    } catch (error) {
+      rmSync(staging, { force: true });
+      throw error;
+    }
   } catch (error) {
-    if (existsSync(staging)) rmSync(staging, { force: true });
     throw new AssetWriteError("无法保存图片，请检查项目目录和磁盘空间。", {
       cause: error,
     });
@@ -399,8 +418,7 @@ export function projectAssetPath(
     db.exec("BEGIN");
     const asset = readProjectAssetFromDatabase(db, assetId);
     if (!asset?.filePath) return null;
-    const path = storedAssetFile(folder, asset.filePath);
-    return path && existsSync(path) ? path : null;
+    return storedAssetFile(folder, asset.filePath);
   } finally {
     db.close();
   }

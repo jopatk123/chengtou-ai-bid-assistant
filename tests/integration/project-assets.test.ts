@@ -1,6 +1,8 @@
 import {
   existsSync,
   mkdtempSync,
+  renameSync,
+  symlinkSync,
   rmSync,
   truncateSync,
   writeFileSync,
@@ -257,4 +259,24 @@ test("替换事务回滚时仍可读取原图，同一事务换回原图也不�
     save(db, 100);
   });
   expect(projectAssetPath(folder, asset.id)).toBe(path);
+});
+
+test("图片目录被替换成项目外的链接后，不打开、改写或删除外部图片", () => {
+  const asset = pending();
+  const first = withProject((db) =>
+    storeAssetBytes(db, folder, asset.id, png(100, 100)),
+  );
+  const images = join(folder, "assets", "ai");
+  const external = join(root, "other");
+  renameSync(images, external);
+  symlinkSync(external, images, "junction");
+  expect(projectAssetPath(folder, asset.id)).toBeNull();
+  expect(() =>
+    replaceProjectAsset(folder, asset.id, source("替换.png", png(200, 200))),
+  ).toThrow("无法保存图片");
+  expect(listProjectAssets(folder)).toEqual([first]);
+  expect(deleteProjectAsset(folder, asset.id)).toEqual({ status: "deleted" });
+  expect(existsSync(join(external, first.filePath.split("/").at(-1)!))).toBe(
+    true,
+  );
 });
