@@ -18,6 +18,7 @@ import {
   matchOutlineChapter,
   PREAMBLE_TITLE,
 } from "./template-chapters";
+import { writeScannedFields } from "./template-field-store";
 import { readTemplateSummaryFromDatabase } from "./template-read";
 
 /** 模版文件按版本分目录保存，旧版本保留供历史快照重做（架构 §7.3.5）。 */
@@ -145,6 +146,8 @@ export async function importTemplateDraft(
           chapter.startBlock,
           chapter.endBlock,
         );
+      // 导入后立即用本地规则扫一遍字段：用户打开步骤就能看到候选，不必再点一次。
+      writeScannedFields(db, folder, templateId, blocks, chapters);
       db.exec("COMMIT");
     } catch (error) {
       rmSync(staging, { recursive: true, force: true });

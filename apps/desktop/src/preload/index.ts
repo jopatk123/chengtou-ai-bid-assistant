@@ -242,6 +242,7 @@ const projects: ProjectBridge = {
   switchMode: (id, mode) => ipcRenderer.invoke("project.switchMode", id, mode),
   readTemplate: (id) => ipcRenderer.invoke("template.get", id),
   importTemplateDraft: (id) => ipcRenderer.invoke("template.importDraft", id),
+  scanTemplateFields: (id) => ipcRenderer.invoke("template.scanFields", id),
   chooseProjectLocation: () => ipcRenderer.invoke("project.chooseLocation"),
   openProjectFolder: () => ipcRenderer.invoke("project.openFolder"),
   openProjectFolderAsCopy: (folder) =>

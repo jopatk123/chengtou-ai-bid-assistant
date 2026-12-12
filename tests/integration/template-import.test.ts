@@ -6,6 +6,7 @@ import { expect, test } from "vitest";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { importTemplateDraft } from "../../apps/desktop/src/main/modules/template/template-import";
 import { readTemplateSummary } from "../../apps/desktop/src/main/modules/template/template-read";
+import { rescanTemplateFields } from "../../apps/desktop/src/main/modules/template/template-field-store";
 import { PREAMBLE_TITLE } from "../../apps/desktop/src/main/modules/template/template-chapters";
 
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -82,12 +83,19 @@ test("导入商务底稿：切出章节、写边车文件并按版本落库", as
       "法定代表人身份证明",
     ]);
     expect(summary.blockCount).toBe(6);
-    expect(summary.fields).toEqual([]);
+    // 导入时已按本地规则扫过字段：「项目名称：」后留空算一个待填字段。
+    expect(summary.fields.map((field) => field.name)).toEqual(["项目名称"]);
+    expect(summary.chapters.map((chapter) => chapter.fieldCount)).toEqual([
+      1, 0, 0,
+    ]);
 
     // 边车文件与两份底稿都在版本目录里，基线底稿只读。
     const versionDir = join(folder, "template", "v1");
     expect(readFileSync(join(versionDir, "chapters.json"), "utf8")).toContain(
       "投标函",
+    );
+    expect(readFileSync(join(versionDir, "fields.json"), "utf8")).toContain(
+      "项目名称",
     );
     expect(readFileSync(join(versionDir, "draft.docx")).length).toBeGreaterThan(
       0,
@@ -103,6 +111,26 @@ test("导入商务底稿：切出章节、写边车文件并按版本落库", as
     expect(
       readFileSync(join(folder, "template", "v1", "chapters.json")).length,
     ).toBeGreaterThan(0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("重扫字段可重复执行，不会堆积重复候选", async () => {
+  const root = mkdtempSync(join(tmpdir(), "bid-template-scan-"));
+  try {
+    const store = new ProjectStore(root);
+    const { id } = store.create("完整投标", undefined, "full");
+    const folder = join(root, id);
+    const file = join(root, "商务底稿.docx");
+    await writeDraft(file);
+    await importTemplateDraft(folder, file);
+
+    const first = await rescanTemplateFields(folder);
+    const second = await rescanTemplateFields(folder);
+    expect(first.fields).toHaveLength(1);
+    expect(second.fields).toHaveLength(1);
+    expect(second.fields[0].name).toBe("项目名称");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

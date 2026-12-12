@@ -111,6 +111,11 @@ export function readTemplateSummaryFromDatabase(
   };
 }
 
+/** 当前版本底稿的绝对路径；导入与重扫都以它为准。 */
+export function templateDraftPath(folder: string, version: number): string {
+  return join(folder, "template", `v${version}`, "draft.docx");
+}
+
 /** 打开项目库读一次，供 IPC 通道使用。 */
 export function readTemplateSummary(folder: string): TemplateSummary | null {
   const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });

@@ -161,6 +161,7 @@ import {
 } from "./draft-export-file";
 import { readOutlineDraft, saveOutlineDraft } from "./outline-draft";
 import { importTemplateDraft } from "./modules/template/template-import";
+import { rescanTemplateFields } from "./modules/template/template-field-store";
 import { readTemplateSummary } from "./modules/template/template-read";
 import {
   readOutlineScoreMappings,
@@ -1068,6 +1069,9 @@ app.whenReady().then(async () => {
     if (project) activateOpenXmlProject(projects.projectFolder(id));
     return project;
   });
+  ipcMain.handle("template.scanFields", (_, id: string) =>
+    rescanTemplateFields(projects.projectFolder(id)),
+  );
   ipcMain.handle("template.get", (_, id: string) =>
     readTemplateSummary(projects.projectFolder(id)),
   );
