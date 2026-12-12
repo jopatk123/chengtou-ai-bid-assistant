@@ -162,6 +162,8 @@ test("V2 资料库升级到当前版本，业绩时间列改名后原数据仍�
   mkdirSync(join(folder, "library"), { recursive: true });
   const db = new DatabaseSync(file);
   try {
+    // 模拟 V2 库：V2 之后新增的表和列都不能存在，否则升级会重复建表。
+    db.exec("DROP TABLE style_template");
     db.exec(
       "ALTER TABLE credential_performance RENAME COLUMN completed_at TO signed_at",
     );

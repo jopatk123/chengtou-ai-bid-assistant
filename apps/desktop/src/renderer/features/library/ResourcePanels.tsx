@@ -1,9 +1,12 @@
+import type { StyleTemplate, StyleTemplateConfig } from "@chengtou/contracts";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Copy, Eye, PencilLine } from "lucide-react";
 import { Badge } from "../../components/Badge";
 import { Button } from "../../components/Button";
 import { DataTable } from "../../components/DataTable";
 import { formatDate, formatDateTime, formatNumber } from "../../lib/format";
-import type { KnowledgeDoc, StyleTemplate } from "../../queries/library";
+import type { KnowledgeDoc } from "../../queries/library";
+import { isDemoMode } from "../../queries/dataSource";
 import { notYet } from "../shared/labels";
 
 const KNOWLEDGE_STATUS = {
@@ -63,8 +66,32 @@ export function KnowledgeTable({ rows }: { rows: KnowledgeDoc[] }) {
   );
 }
 
+/** 一行版式摘要：纸张、边距、正文与页码；详细配置在编辑和预览里看。 */
+function describeStyle({ page, body, pageNumber }: StyleTemplateConfig) {
+  const { marginTopMm, marginBottomMm, marginLeftMm, marginRightMm } = page;
+  const lineSpacing =
+    body.lineSpacingMode === "exact"
+      ? `固定 ${body.lineSpacing} 磅`
+      : `${body.lineSpacing} 倍行距`;
+  return [
+    `${page.size} ${page.orientation === "landscape" ? "横向" : "纵向"}`,
+    `边距 上 ${marginTopMm} / 下 ${marginBottomMm} / 左 ${marginLeftMm} / 右 ${marginRightMm} mm`,
+    `正文 ${body.fontEastAsia} ${body.sizePt} 磅 · ${lineSpacing}`,
+    pageNumber.enabled ? "页脚页码" : "无页码",
+  ].join(" · ");
+}
+
+/** 样式模板（FR-LIB-08）：内置模板只能复制，自定义模板可编辑和删除。 */
 export function StyleTemplateList({ rows }: { rows: StyleTemplate[] }) {
+  const client = useQueryClient();
   const unavailable = notYet("M1-08-04");
+  const copy = useMutation({
+    mutationFn: (styleId: string) => window.library.copyStyle(styleId),
+    onSuccess(result) {
+      if (result.status === "copied")
+        void client.invalidateQueries({ queryKey: ["library"] });
+    },
+  });
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] gap-4">
       {rows.map((style) => (
@@ -85,25 +112,36 @@ export function StyleTemplateList({ rows }: { rows: StyleTemplate[] }) {
               </Badge>
             </div>
             <p className="text-xs leading-relaxed text-fg-muted">
-              {style.summary}
+              {describeStyle(style.config)}
             </p>
             <div className="mt-auto flex items-center gap-1.5 pt-2">
               <span className="text-2xs text-fg-subtle">
                 更新于 {formatDate(style.updatedAt)}
               </span>
-              <span className="ml-auto flex gap-1.5">
-                <Button size="sm" icon={Eye} unavailable={unavailable}>
-                  预览
-                </Button>
-                <Button size="sm" icon={Copy} unavailable={unavailable}>
-                  复制
-                </Button>
-                {!style.builtin && (
-                  <Button size="sm" icon={PencilLine} unavailable={unavailable}>
-                    编辑
+              {!isDemoMode && (
+                <span className="ml-auto flex gap-1.5">
+                  <Button size="sm" icon={Eye} unavailable={unavailable}>
+                    预览
                   </Button>
-                )}
-              </span>
+                  <Button
+                    size="sm"
+                    icon={Copy}
+                    disabled={copy.isPending}
+                    onClick={() => copy.mutate(style.id)}
+                  >
+                    复制
+                  </Button>
+                  {!style.builtin && (
+                    <Button
+                      size="sm"
+                      icon={PencilLine}
+                      unavailable={unavailable}
+                    >
+                      编辑
+                    </Button>
+                  )}
+                </span>
+              )}
             </div>
           </div>
         </article>

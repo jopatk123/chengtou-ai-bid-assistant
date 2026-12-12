@@ -4,6 +4,7 @@ import type {
   LibraryCompanyProfile,
   LibraryEmployee,
   LibraryPerformance,
+  StyleTemplate,
 } from "@chengtou/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { dataSource } from "./dataSource";
@@ -15,14 +16,6 @@ export type KnowledgeDoc = {
   chunks: number;
   importedAt: string;
   status: "ready" | "indexing" | "failed";
-};
-
-export type StyleTemplate = {
-  id: string;
-  name: string;
-  builtin: boolean;
-  summary: string;
-  updatedAt: string;
 };
 
 export type Library = {

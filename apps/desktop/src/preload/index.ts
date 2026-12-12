@@ -268,5 +268,9 @@ const library: LibraryBridge = {
   addAssets: (request) => ipcRenderer.invoke("library.addAsset", request),
   deleteAsset: (assetId) => ipcRenderer.invoke("library.deleteAsset", assetId),
   openAsset: (assetId) => ipcRenderer.invoke("library.openAsset", assetId),
+  listStyles: () => ipcRenderer.invoke("library.listStyles"),
+  saveStyle: (request) => ipcRenderer.invoke("library.saveStyle", request),
+  copyStyle: (styleId) => ipcRenderer.invoke("library.copyStyle", styleId),
+  deleteStyle: (styleId) => ipcRenderer.invoke("library.deleteStyle", styleId),
 };
 contextBridge.exposeInMainWorld("library", library);

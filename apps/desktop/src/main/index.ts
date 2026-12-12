@@ -56,6 +56,12 @@ import {
   saveLibraryPerformance,
 } from "./modules/library/performances";
 import {
+  copyLibraryStyleTemplate,
+  deleteLibraryStyleTemplate,
+  listLibraryStyleTemplates,
+  saveLibraryStyleTemplate,
+} from "./modules/library/style-templates";
+import {
   deleteProjectAsset,
   listProjectAssets,
   projectAssetPath,
@@ -325,6 +331,18 @@ app.whenReady().then(async () => {
     if (!path) throw new Error("图片不存在");
     await shell.openPath(path);
   });
+  ipcMain.handle("library.listStyles", () =>
+    listLibraryStyleTemplates(libraryFile),
+  );
+  ipcMain.handle("library.saveStyle", (_, request: unknown) =>
+    saveLibraryStyleTemplate(libraryFile, request),
+  );
+  ipcMain.handle("library.copyStyle", (_, styleId: unknown) =>
+    copyLibraryStyleTemplate(libraryFile, styleId),
+  );
+  ipcMain.handle("library.deleteStyle", (_, styleId: unknown) =>
+    deleteLibraryStyleTemplate(libraryFile, styleId),
+  );
   ipcMain.handle("asset.list", (_, id: string, filter: unknown) =>
     listProjectAssets(projects.projectFolder(id), filter),
   );

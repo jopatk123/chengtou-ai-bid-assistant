@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
-export const LIBRARY_SCHEMA_VERSION = 3;
+export const LIBRARY_SCHEMA_VERSION = 4;
 
 /** 每个版本一条 SQL，按版本号顺序执行；已执行的版本跳过。 */
 const MIGRATIONS: { version: number; sql: string }[] = [
@@ -77,6 +77,19 @@ const MIGRATIONS: { version: number; sql: string }[] = [
     // 业绩的时间是完工年月，不是签订日期；列名随之更正，金额单位固定为万元。
     version: 3,
     sql: `ALTER TABLE credential_performance RENAME COLUMN signed_at TO completed_at;`,
+  },
+  {
+    version: 4,
+    sql: `CREATE TABLE style_template (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      config_json TEXT NOT NULL,
+      preview_path TEXT,
+      builtin INTEGER NOT NULL DEFAULT 0,
+      version INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );`,
   },
 ];
 
