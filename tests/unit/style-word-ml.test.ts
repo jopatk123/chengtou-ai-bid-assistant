@@ -162,3 +162,31 @@ test("页眉页脚留空时不生成部件，页码用 PAGE 域", () => {
     ),
   ).toContain("<w:t>5</w:t>");
 });
+
+test("上下边距独立决定页眉页脚距离，关闭页码后页脚文字没有多余制表符", () => {
+  const config = { ...base, page: { ...base.page, marginBottomMm: 10 } };
+  expect(styleSectionProperties(config)).toContain(
+    'w:header="720" w:footer="283"',
+  );
+  expect(
+    styleFooterXml(
+      { text: "内部", align: "center" },
+      { ...base.pageNumber, enabled: false },
+    ),
+  ).not.toContain("<w:tab/>");
+});
+
+test("正文加粗时标题保留自己的字重，表格文字取消首行缩进", () => {
+  const styles = styleStylesXml({
+    ...official,
+    body: { ...official.body, bold: true },
+  });
+  const heading = styles
+    .split('w:styleId="Heading1"')[1]
+    .split("</w:style>")[0];
+  expect(heading).not.toContain("<w:basedOn");
+  expect(heading).not.toContain("<w:b/>");
+  expect(
+    styles.split('w:styleId="TableText"')[1].split("</w:style>")[0],
+  ).toContain('w:firstLineChars="0"');
+});

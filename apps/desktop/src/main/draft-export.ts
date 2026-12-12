@@ -133,7 +133,7 @@ function preflight(
   const snapshot: TechnicalDraftSnapshot = {
     format: "technical-draft-v1",
     // 样式连同配置一起进入快照和预检指纹：换样式或改模板都要求重新确认导出依据。
-    ...(style && { style }),
+    ...(style && { style, styleLayout: "template-v2" as const }),
     projectName: String(
       db.prepare("SELECT name FROM project").get()?.name ?? "",
     ),

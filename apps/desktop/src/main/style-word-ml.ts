@@ -121,12 +121,20 @@ function headerFooterStyle(styleId: "Header" | "Footer", name: string): string {
 export function styleStylesXml(
   config: StyleTemplateConfig,
   additional = "",
+  legacy = false,
 ): string {
+  // Word 样式里的加粗会切换父样式的状态。正文加粗时，标题独立定义自己的格式。
+  const headingBase =
+    legacy || !config.body.bold ? '<w:basedOn w:val="Normal"/>' : "";
+  const tableText = legacy
+    ? ""
+    : '<w:style w:type="paragraph" w:styleId="TableText"><w:name w:val="Table Text"/><w:basedOn w:val="Normal"/>' +
+      '<w:pPr><w:ind w:firstLineChars="0" w:firstLine="0"/></w:pPr></w:style>';
   const headings = config.headings
     .map(
       (format, index) =>
         `<w:style w:type="paragraph" w:styleId="Heading${index + 1}"><w:name w:val="heading ${index + 1}"/>` +
-        `<w:basedOn w:val="Normal"/><w:next w:val="Normal"/>` +
+        `${headingBase}<w:next w:val="Normal"/>` +
         `<w:pPr><w:keepNext/><w:keepLines/>${paragraphProperties(format)}<w:outlineLvl w:val="${index}"/></w:pPr>` +
         `<w:rPr>${runProperties(format)}</w:rPr></w:style>`,
     )
@@ -136,6 +144,7 @@ export function styleStylesXml(
     '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/>' +
     `<w:pPr>${paragraphProperties(config.body)}</w:pPr><w:rPr>${runProperties(config.body)}</w:rPr></w:style>` +
     headings +
+    tableText +
     headerFooterStyle("Header", "header") +
     headerFooterStyle("Footer", "footer") +
     additional +
@@ -151,7 +160,7 @@ export function styleStylesXml(
 export function styleSectionProperties(
   config: StyleTemplateConfig,
   references: { header?: string; footer?: string } = {},
-  options: { frontMatter?: boolean } = {},
+  options: { frontMatter?: boolean; legacy?: boolean } = {},
 ): string {
   const page = stylePageTwips(config);
   const header = references.header
@@ -163,6 +172,9 @@ export function styleSectionProperties(
   const orientation =
     config.page.orientation === "landscape" ? ' w:orient="landscape"' : "";
   const edge = Math.min(HEADER_FOOTER_TWIPS, Math.floor(page.top / 2));
+  const bottomEdge = options.legacy
+    ? edge
+    : Math.min(HEADER_FOOTER_TWIPS, Math.floor(page.bottom / 2));
   const frontMatter = options.frontMatter === true;
   const numbered =
     config.pageNumber.enabled &&
@@ -174,7 +186,7 @@ export function styleSectionProperties(
   return (
     `<w:sectPr>${header}${footer}${frontMatter ? '<w:type w:val="nextPage"/>' : ""}` +
     `<w:pgSz w:w="${page.width}" w:h="${page.height}"${orientation}/>` +
-    `<w:pgMar w:top="${page.top}" w:right="${page.right}" w:bottom="${page.bottom}" w:left="${page.left}" w:header="${edge}" w:footer="${edge}" w:gutter="0"/>` +
+    `<w:pgMar w:top="${page.top}" w:right="${page.right}" w:bottom="${page.bottom}" w:left="${page.left}" w:header="${edge}" w:footer="${bottomEdge}" w:gutter="0"/>` +
     `${numbering}</w:sectPr>`
   );
 }
@@ -193,10 +205,14 @@ export function styleHeaderXml(header: StyleHeaderFooter): string | null {
 export function styleFooterXml(
   footer: StyleHeaderFooter,
   pageNumber: StylePageNumber,
+  legacy = false,
 ): string | null {
   if (footer.text === null && !pageNumber.enabled) return null;
   const text = footer.text === null ? "" : wordRun(footer.text);
-  const separator = footer.text === null ? "" : "<w:r><w:tab/></w:r>";
+  const separator =
+    footer.text === null || (!legacy && !pageNumber.enabled)
+      ? ""
+      : "<w:r><w:tab/></w:r>";
   // 页码用 PAGE 域，打开时由办公软件按实际分页更新；缓存值写起始页码。
   const number = pageNumber.enabled
     ? '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>' +

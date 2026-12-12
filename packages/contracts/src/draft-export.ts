@@ -52,6 +52,8 @@ export interface TechnicalDraftSnapshot {
    * 重导时沿用当时的内置版式，保证与历史导出件逐字节一致。
    */
   style?: DraftExportStyle;
+  /** 旧模板快照沿用原渲染方式，避免重导时改变文件。 */
+  styleLayout?: "template-v2";
   projectName: string;
   scopeVersion: number;
   outlineConfirmationId: string;

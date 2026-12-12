@@ -15,6 +15,7 @@ type Style =
   | "Heading1"
   | "Heading2"
   | "Heading3"
+  | "TableText"
   | "Normal"
   | "DraftNote"
   | "FigureCaption";

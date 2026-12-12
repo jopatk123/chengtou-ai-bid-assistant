@@ -466,3 +466,28 @@ test("没有章节时只写目录域，不写正文起始页的页码引用", as
   expect(document).not.toContain("PAGEREF");
   expect(document).not.toContain("bookmarkStart");
 });
+
+test("新模板快照不会用固定行距裁图，表格与预览一样铺满版心，历史快照仍按旧版生成", async () => {
+  const table =
+    '<!-- yibiao:block -->\n<table id="records" data-yb-preset="headerRow"><caption>服务</caption><thead><tr><th scope="col">环节</th><th scope="col">记录</th></tr></thead><tbody><tr><td>巡检</td><td>核对</td></tr></tbody></table>';
+  const old = {
+    ...styled(),
+    ...figureSnapshot(table + "\n\n" + figureBlock()),
+  };
+  const xml = async (snapshot: TechnicalDraftSnapshot) => {
+    const zip = await JSZip.loadAsync(
+      await buildTechnicalDraftDocx(snapshot, () => png(1200, 900)),
+    );
+    return zip.file("word/document.xml")!.async("string");
+  };
+  const current = await xml({ ...old, styleLayout: "template-v2" });
+  expect(current).toContain(
+    '<w:keepNext/><w:spacing w:line="240" w:lineRule="auto"/><w:ind w:firstLineChars="0" w:firstLine="0"/><w:jc w:val="center"/>',
+  );
+  expect(current).toContain('<w:tblW w:w="8845"');
+  expect(current).toContain('<w:gridCol w:w="4422"/><w:gridCol w:w="4423"/>');
+  expect(current.match(/w:pStyle w:val="TableText"/g)).toHaveLength(4);
+  const legacy = await xml(old);
+  expect(legacy).not.toContain("TableText");
+  expect(legacy).toContain('<w:tblW w:w="8844"');
+});

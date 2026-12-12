@@ -36,7 +36,7 @@ function sampleTable(textWidth: number): string {
       .map(
         (text, column) =>
           `<w:tc><w:tcPr><w:tcW w:w="${widths[column]}" w:type="dxa"/>${heading ? '<w:shd w:fill="EEF2F6"/>' : ""}</w:tcPr>` +
-          `${wordParagraph(wordRun(text, heading ? "<w:b/>" : ""))}</w:tc>`,
+          `${wordParagraph(wordRun(text, heading ? "<w:b/>" : ""), "TableText")}</w:tc>`,
       )
       .join("");
     return `<w:tr>${properties}${columns}</w:tr>`;

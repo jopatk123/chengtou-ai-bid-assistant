@@ -184,7 +184,12 @@ function chapterParagraphs(
     if (chapter.status === "ready") {
       if (chapter.contentHtml !== undefined) {
         blocks.push(
-          sectionWordXml(chapter.contentHtml, resolveImage, textWidth),
+          sectionWordXml(
+            chapter.contentHtml,
+            resolveImage,
+            textWidth,
+            snapshot.styleLayout === "template-v2",
+          ),
         );
       } else {
         for (const text of chapter.paragraphs) blocks.push(paragraph(text));
@@ -240,6 +245,7 @@ export async function buildTechnicalDraftDocx(
   const props = { date: new Date(Date.UTC(2000, 0, 1)), createFolders: false };
   // 快照锁定样式时按样式排版；没有样式的历史快照沿用内置版式。
   const style = snapshot.style?.config ?? null;
+  const legacy = snapshot.styleLayout !== "template-v2";
   const page = style ? stylePageTwips(style) : LEGACY_PAGE;
   // 目录页加入之前的快照没有 toc，重导时保持当时的渲染结果。
   const toc = snapshot.toc !== undefined;
@@ -304,14 +310,20 @@ export async function buildTechnicalDraftDocx(
     .join("");
 
   const header = style ? styleHeaderXml(style.header) : null;
-  const footer = style ? styleFooterXml(style.footer, style.pageNumber) : null;
+  const footer = style
+    ? styleFooterXml(style.footer, style.pageNumber, legacy)
+    : null;
   // 前置页编号时与正文共用页脚；不编号时用不带页码域的页脚，只有页脚文字。
   const frontFooterXml =
     !toc || !style
       ? null
       : style.pageNumber.frontMatterNumbered
         ? footer
-        : styleFooterXml(style.footer, { ...style.pageNumber, enabled: false });
+        : styleFooterXml(
+            style.footer,
+            { ...style.pageNumber, enabled: false },
+            legacy,
+          );
   // 内容与正文页脚相同时共用一个部件。
   const frontFooter =
     frontFooterXml && frontFooterXml !== footer
@@ -354,7 +366,7 @@ export async function buildTechnicalDraftDocx(
       ? styleSectionProperties(
           style,
           { header: headerId, footer: frontFooterId },
-          { frontMatter: true },
+          { frontMatter: true, legacy },
         )
       : legacySection(true);
   const body = toc
@@ -389,7 +401,7 @@ export async function buildTechnicalDraftDocx(
   zip.file(
     "word/styles.xml",
     style
-      ? styleStylesXml(style, auxiliaryStyles(style, toc))
+      ? styleStylesXml(style, auxiliaryStyles(style, toc), legacy)
       : `${xml}<w:styles xmlns:w="${wordNamespaces.w}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:spacing w:after="120" w:line="264" w:lineRule="auto"/></w:pPr><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="宋体"/><w:sz w:val="24"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="DraftTitle"><w:name w:val="Draft Title"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/></w:pPr><w:rPr><w:b/><w:sz w:val="36"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="100"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="30"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="DraftNote"><w:name w:val="Draft Note"/><w:basedOn w:val="Normal"/><w:rPr><w:color w:val="555555"/><w:sz w:val="20"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="FigureCaption"><w:name w:val="Figure Caption"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:before="80" w:after="160"/><w:jc w:val="center"/></w:pPr><w:rPr><w:sz w:val="21"/></w:rPr></w:style>${subheadingStyles}${toc ? LEGACY_TOC_TITLE : ""}</w:styles>`,
     props,
   );
@@ -402,7 +414,7 @@ export async function buildTechnicalDraftDocx(
   const { w, r, wp, a, pic } = wordNamespaces;
   const document =
     `${xml}<w:document xmlns:w="${w}" xmlns:r="${r}" xmlns:wp="${wp}" xmlns:a="${a}" xmlns:pic="${pic}"><w:body>${body}` +
-    `${style ? styleSectionProperties(style, { header: headerId, footer: footerId }) : legacySection(false)}</w:body></w:document>`;
+    `${style ? styleSectionProperties(style, { header: headerId, footer: footerId }, { legacy }) : legacySection(false)}</w:body></w:document>`;
   // 组装后复查书签与域的关联，有出入就不写出文件。
   if (toc) verifyDraftToc(document, anchors);
   zip.file("word/document.xml", document, props);

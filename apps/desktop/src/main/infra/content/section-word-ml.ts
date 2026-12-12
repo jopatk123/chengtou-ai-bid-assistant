@@ -61,19 +61,27 @@ function runs(nodes: Node[], style: TextStyle = {}): string {
 /** 表格按版心宽度等分各列；不传时沿用样式加入之前的 A4 版心。 */
 const LEGACY_TEXT_WIDTH = 9026;
 
-function tableXml(table: Element, columns: number, textWidth: number): string {
+function tableXml(
+  table: Element,
+  columns: number,
+  textWidth: number,
+  styled: boolean,
+): string {
   const [caption, header, body] = childElements(table);
   const width = Math.floor(textWidth / columns);
-  const grid = `<w:gridCol w:w="${width}"/>`.repeat(columns);
+  const widths = Array.from({ length: columns }, (_, i) =>
+    styled && i === columns - 1 ? textWidth - width * (columns - 1) : width,
+  );
+  const grid = widths.map((w) => `<w:gridCol w:w="${w}"/>`).join("");
   function rowXml(row: Element, heading: boolean) {
     const cells = childElements(row)
-      .map((cell) => {
+      .map((cell, index) => {
         const color = heading ? '<w:shd w:fill="EEF2F6"/>' : "";
         const text = runs(
           cell.childNodes,
           heading ? { bold: true } : undefined,
         );
-        return `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${color}</w:tcPr>${wordParagraph(text)}</w:tc>`;
+        return `<w:tc><w:tcPr><w:tcW w:w="${widths[index]}" w:type="dxa"/>${color}</w:tcPr>${wordParagraph(text, styled ? "TableText" : "Normal")}</w:tc>`;
       })
       .join("");
     const properties = heading ? "<w:trPr><w:tblHeader/></w:trPr>" : "";
@@ -90,7 +98,7 @@ function tableXml(table: Element, columns: number, textWidth: number): string {
     .join("");
   return (
     wordParagraph(runs(caption.childNodes), "Normal", true) +
-    `<w:tbl><w:tblPr><w:tblW w:w="${width * columns}" w:type="dxa"/><w:tblBorders>${borders}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${grid}</w:tblGrid>${rows}</w:tbl>`
+    `<w:tbl><w:tblPr><w:tblW w:w="${styled ? textWidth : width * columns}" w:type="dxa"/><w:tblBorders>${borders}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${grid}</w:tblGrid>${rows}</w:tbl>`
   );
 }
 
@@ -103,12 +111,20 @@ function attributeValue(value: string): string {
     .replaceAll('"', "&quot;");
 }
 
-function imageParagraph(image: SectionImage, description: string): string {
+function imageParagraph(
+  image: SectionImage,
+  description: string,
+  styled: boolean,
+): string {
   const { relationshipId, drawingId, width, height } = image;
   const name = attributeValue("图片 " + drawingId);
   const descr = attributeValue(description);
+  // 固定行距会裁切行内图片；首行缩进还会把满宽图片推出版心。
+  const layout = styled
+    ? '<w:spacing w:line="240" w:lineRule="auto"/><w:ind w:firstLineChars="0" w:firstLine="0"/>'
+    : "";
   return (
-    `<w:p><w:pPr><w:keepNext/><w:jc w:val="center"/></w:pPr><w:r><w:drawing>` +
+    `<w:p><w:pPr><w:keepNext/>${layout}<w:jc w:val="center"/></w:pPr><w:r><w:drawing>` +
     `<wp:inline distT="0" distB="0" distL="0" distR="0">` +
     `<wp:extent cx="${width}" cy="${height}"/>` +
     `<wp:docPr id="${drawingId}" name="${name}" descr="${descr}"/>` +
@@ -129,17 +145,19 @@ export function sectionWordXml(
   html: string,
   resolveImage?: (assetId: string) => SectionImage | null,
   textWidth: number = LEGACY_TEXT_WIDTH,
+  styled = false,
 ): string {
   return parseSectionBlocks(html)
     .map(({ block, node }) => {
-      if (block.table) return tableXml(node, block.table.columns, textWidth);
+      if (block.table)
+        return tableXml(node, block.table.columns, textWidth, styled);
       if (block.kind === "p") return wordParagraph(runs(node.childNodes));
       if (block.kind === "figure") {
         const [, image, caption] = childElements(node);
         const assetRef = block.figure!.assetRef;
         const embedded = assetRef ? (resolveImage?.(assetRef) ?? null) : null;
         const body = embedded
-          ? imageParagraph(embedded, attributeText(image, "alt"))
+          ? imageParagraph(embedded, attributeText(image, "alt"), styled)
           : wordParagraph(wordRun(FIGURE_PLACEHOLDER), "DraftNote");
         return body + wordParagraph(runs(caption.childNodes), "FigureCaption");
       }
