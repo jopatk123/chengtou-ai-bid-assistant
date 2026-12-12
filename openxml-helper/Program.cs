@@ -3,7 +3,7 @@ using OpenXmlHelper;
 
 if (!TryWorkspace(args, out var workspace, out var argumentError))
 {
-    // 参数错误也走 stdout 的 done；启动失败时用退出码让父进程别把它当成可用助手。
+    // 启动失败时通过 stderr 和退出码通知父进程。
     Console.Error.WriteLine(argumentError);
     return 2;
 }

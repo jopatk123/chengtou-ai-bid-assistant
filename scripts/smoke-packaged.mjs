@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -18,24 +17,11 @@ const app = resolve("release/mac-arm64/城投 AI 投标助理.app");
 const binary = join(app, "Contents/MacOS/城投 AI 投标助理");
 if (!existsSync(binary)) throw new Error(`找不到打包产物：${binary}`);
 
-const helper = ["darwin-arm64", "darwin-x64"].map((target) =>
-  join(app, "Contents/Resources/openxml-tools", target, "openxml-helper"),
-);
-const helperPath = helper.find((path) => existsSync(path));
-if (!helperPath) throw new Error("安装包里没有助手二进制");
-process.stdout.write(`助手：${helperPath}\n`);
-
-const workspace = mkdtempSync(join(tmpdir(), "openxml-smoke-"));
-execFileSync(helperPath, ["--workspace", workspace], {
-  input: '{"v":1,"type":"run","job":"none"}\n',
-  encoding: "utf8",
-});
-process.stdout.write("助手能启动并完成一次协议往返\n");
-
 /* eslint-disable no-undef -- page.evaluate 里的 window 属于渲染进程上下文。 */
 const profile = mkdtempSync(join(tmpdir(), "bid-profile-"));
 const electronApp = await electron.launch({
   executablePath: binary,
+  cwd: profile,
   args: [`--user-data-dir=${profile}`],
 });
 try {
@@ -43,9 +29,19 @@ try {
   await page.waitForSelector("text=城投 AI 投标助理", { timeout: 30_000 });
   const result = await page.evaluate(async () => {
     const project = await window.projects.create("打包冒烟");
-    return { id: project.id, name: project.name };
+    await window.projects.open(project.id);
+    const ping = await window.projects.pingOpenXml(project.id);
+    if (
+      ping.protocol !== 1 ||
+      !ping.runtime.includes(".NET") ||
+      !ping.workspace.endsWith(project.id)
+    )
+      throw new Error("随包助手未返回当前项目的有效响应");
+    return { id: project.id, name: project.name, version: ping.version };
   });
-  process.stdout.write(`应用可启动并新建项目：${result.name}\n`);
+  process.stdout.write(
+    `应用可启动并新建项目：${result.name}，随包助手 v${result.version} 响应正常\n`,
+  );
   for (const file of ["tender-text.pdf", "tender.xlsx"]) {
     await electronApp.evaluate(
       ({ dialog }, path) => {
@@ -74,6 +70,5 @@ try {
 } finally {
   await electronApp.close();
   rmSync(profile, { recursive: true, force: true });
-  rmSync(workspace, { recursive: true, force: true });
 }
 process.stdout.write("打包冒烟通过\n");

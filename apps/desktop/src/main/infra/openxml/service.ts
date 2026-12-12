@@ -15,6 +15,7 @@ import {
   OPENXML_PROTOCOL_VERSION,
   type OpenXmlDoneMessage,
   type OpenXmlJobError,
+  type OpenXmlListBlocks,
   type OpenXmlOutcome,
   type OpenXmlPing,
   type OpenXmlReadyMessage,
@@ -58,13 +59,13 @@ export function newJobId(now = new Date()): string {
 }
 
 interface Pending {
+  job: string | null;
   resolve: (value: void) => void;
   reject: (error: Error) => void;
 }
 
 export class OpenXmlService {
   private child: ChildProcessWithoutNullStreams | null = null;
-  private ready: Promise<void> | null = null;
   private pending: Pending | null = null;
   private stderr = "";
   private queue: Promise<unknown> = Promise.resolve();
@@ -90,9 +91,7 @@ export class OpenXmlService {
   async listBlocks(
     path: string,
     options: OpenXmlRunOptions = {},
-  ): Promise<
-    OpenXmlOutcome<{ path: string; count: number; blocks: unknown[] }>
-  > {
+  ): Promise<OpenXmlOutcome<OpenXmlListBlocks>> {
     return this.run("list-blocks", { path }, options);
   }
 
@@ -120,10 +119,15 @@ export class OpenXmlService {
 
   async close(): Promise<void> {
     this.closed = true;
+    this.stop("助手会话已关闭。");
+  }
+
+  private stop(message: string) {
     const child = this.child;
     this.child = null;
-    this.ready = null;
-    if (child && !child.killed) child.kill();
+    this.pending?.reject(new OpenXmlEnvironmentError(message));
+    this.pending = null;
+    if (child && child.exitCode === null && !child.killed) child.kill();
   }
 
   private async execute<T>(
@@ -131,6 +135,7 @@ export class OpenXmlService {
     payload: Record<string, unknown>,
     timeoutMs: number,
   ): Promise<OpenXmlOutcome<T>> {
+    if (this.closed) throw new OpenXmlEnvironmentError("助手会话已关闭。");
     const job = newJobId();
     const directory = join(this.folder, "openxml-jobs", job);
     mkdirSync(directory, { recursive: true });
@@ -140,14 +145,17 @@ export class OpenXmlService {
     );
 
     try {
-      const child = await this.ensureStarted();
-      const done = this.waitForDone(job, timeoutMs, child);
+      const deadline = Date.now() + timeoutMs;
+      const child = await this.ensureStarted(timeoutMs);
+      if (child !== this.child || this.closed)
+        throw new OpenXmlEnvironmentError("助手会话已关闭。");
+      const done = this.waitForMessage(job, Math.max(1, deadline - Date.now()));
       child.stdin.write(
         JSON.stringify({ v: OPENXML_PROTOCOL_VERSION, type: "run", job }) +
           "\n",
       );
       await done;
-      const result = this.readResult<T>(job);
+      const result = this.readResult<T>(job, action);
       if (!result) {
         this.keepFailure(job);
         return {
@@ -155,7 +163,7 @@ export class OpenXmlService {
           error: {
             kind: "environment",
             code: OPENXML_ERROR_CODES.environment,
-            message: `助手没有写出结果文件。${this.stderrTail()}`,
+            message: `助手结果缺失或与当前任务不符。${this.stderrTail()}`,
           },
         };
       }
@@ -188,82 +196,70 @@ export class OpenXmlService {
     }
   }
 
-  private async ensureStarted(): Promise<ChildProcessWithoutNullStreams> {
-    if (this.child && !this.child.killed && this.ready) {
-      await this.ready;
-      return this.child;
-    }
+  /** execute 由队列串行调用，首个任务等到 ready 后才能交接进程。 */
+  private async ensureStarted(
+    timeoutMs: number,
+  ): Promise<ChildProcessWithoutNullStreams> {
+    if (this.child) return this.child;
     if (!this.location) throw new OpenXmlEnvironmentError("找不到助手二进制。");
     const child = spawn(this.location.binary, ["--workspace", this.folder], {
       stdio: ["pipe", "pipe", "pipe"],
     });
     this.child = child;
     this.stderr = "";
+    const fail = (reason: string) => {
+      // 超时进程的迟到事件不能打断刚拉起的新进程。
+      if (child === this.child) this.stop(reason + this.stderrTail());
+    };
     child.stderr.on("data", (chunk: Buffer) => {
-      this.stderr = (this.stderr + chunk.toString("utf8")).slice(-2000);
+      if (child === this.child)
+        this.stderr = (this.stderr + chunk.toString("utf8")).slice(-2000);
     });
-    const ready = new Promise<void>((resolve, reject) => {
-      const lines = createInterface({ input: child.stdout });
-      lines.on("line", (line) => {
-        let message: OpenXmlReadyMessage | OpenXmlDoneMessage;
-        try {
-          message = JSON.parse(line) as
-            OpenXmlReadyMessage | OpenXmlDoneMessage;
-        } catch {
-          return;
-        }
-        if (message.type === "ready") {
-          resolve();
-          return;
-        }
-        if (message.type === "done") {
-          this.pending?.resolve();
-          this.pending = null;
-        }
-      });
-      child.once("error", (error) => {
-        this.child = null;
-        this.ready = null;
-        reject(
-          new OpenXmlEnvironmentError(
-            `助手启动失败：${error.message}${this.stderrTail()}`,
-          ),
-        );
-      });
-      child.once("exit", (code) => {
-        this.child = null;
-        this.ready = null;
-        const pending = this.pending;
-        this.pending = null;
-        pending?.reject(
-          new OpenXmlEnvironmentError(
-            `助手进程已退出（code ${code ?? "null"}）。${this.stderrTail()}`,
-          ),
-        );
-      });
+    child.once("error", (error) => fail("助手启动失败：" + error.message));
+    child.stdin.on("error", (error) => fail("助手通信失败：" + error.message));
+    child.once("exit", (code) =>
+      fail(`助手进程已退出（code ${code ?? "null"}）。`),
+    );
+    const lines = createInterface({ input: child.stdout });
+    lines.on("line", (line) => {
+      if (this.child !== child || !this.pending) return;
+      let message: OpenXmlReadyMessage | OpenXmlDoneMessage;
+      try {
+        message = JSON.parse(line);
+      } catch {
+        return;
+      }
+      if (message?.type !== "ready" && message?.type !== "done") return;
+      if (
+        message.v !== OPENXML_PROTOCOL_VERSION ||
+        (message.type === "ready" &&
+          message.protocol !== OPENXML_PROTOCOL_VERSION)
+      ) {
+        fail("助手协议版本不匹配。");
+        return;
+      }
+      const job = message.type === "ready" ? null : message.job;
+      if (job !== this.pending.job) return;
+      this.pending.resolve();
+      this.pending = null;
     });
-    this.ready = ready;
-    await ready;
+    await this.waitForMessage(null, timeoutMs);
     return child;
   }
 
-  private waitForDone(
-    _job: string,
-    timeoutMs: number,
-    child: ChildProcessWithoutNullStreams,
-  ): Promise<void> {
+  private waitForMessage(job: string | null, timeoutMs: number): Promise<void> {
     return new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pending = null;
-        // 超时按环境问题处理：进程可能卡在打开文件或等待用户环境。
-        child.kill();
-        reject(
-          new OpenXmlEnvironmentError(
-            `助手任务超过 ${Math.round(timeoutMs / 1000)} 秒未完成，已终止进程。`,
+      const timer = setTimeout(
+        () =>
+          this.stop(
+            job === null
+              ? "助手启动超时，已终止进程。"
+              : "助手任务超时，已终止进程。",
           ),
-        );
-      }, timeoutMs);
+        timeoutMs,
+      );
       this.pending = {
+        job,
         resolve: () => {
           clearTimeout(timer);
           resolve();
@@ -276,11 +272,24 @@ export class OpenXmlService {
     });
   }
 
-  private readResult<T>(job: string): OpenXmlResultFile<T> | null {
+  private readResult<T>(
+    job: string,
+    action: string,
+  ): OpenXmlResultFile<T> | null {
     const path = join(this.folder, "openxml-jobs", job, "result.json");
     if (!existsSync(path)) return null;
     try {
-      return JSON.parse(readFileSync(path, "utf8")) as OpenXmlResultFile<T>;
+      const result = JSON.parse(
+        readFileSync(path, "utf8"),
+      ) as OpenXmlResultFile<T>;
+      if (
+        result?.v !== OPENXML_PROTOCOL_VERSION ||
+        result.job !== job ||
+        typeof result.ok !== "boolean" ||
+        (result.ok && result.action !== action)
+      )
+        return null;
+      return result;
     } catch {
       return null;
     }

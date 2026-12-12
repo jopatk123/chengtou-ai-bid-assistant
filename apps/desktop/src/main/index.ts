@@ -203,7 +203,11 @@ import { ProjectStore } from "./projects";
 import { removeSource } from "./source-removal";
 import { setSourceRole } from "./project-sources";
 import { SOURCE_EXTENSIONS } from "./source-format";
-import { activateOpenXmlProject, closeOpenXml } from "./infra/openxml/session";
+import {
+  activateOpenXmlProject,
+  closeOpenXml,
+  openXmlService,
+} from "./infra/openxml/session";
 import {
   decideAddendumConflict,
   listAddendumConflicts,
@@ -1046,6 +1050,12 @@ app.whenReady().then(async () => {
     // 单活动项目：切项目即换助手工作区，旧进程随下一次任务前关闭。
     if (project) activateOpenXmlProject(projects.projectFolder(id));
     return project;
+  });
+  ipcMain.handle("project.pingOpenXml", async (_, id: string) => {
+    const helper = openXmlService();
+    if (!helper || helper.folder !== projects.projectFolder(id))
+      throw new Error("请先打开当前项目。");
+    return helper.ping();
   });
   ipcMain.handle("project.rename", (_, id: string, name: string) =>
     projects.rename(id, name),

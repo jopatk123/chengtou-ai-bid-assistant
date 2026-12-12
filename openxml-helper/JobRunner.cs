@@ -13,7 +13,7 @@ public sealed record JobOutcome(bool Ok, JobError? Error);
 /// </summary>
 public sealed class JobRunner
 {
-    private static readonly Regex JobId = new("^[A-Za-z0-9._-]{1,64}$", RegexOptions.Compiled);
+    private static readonly Regex JobId = new(@"\A(?!\.{1,2}\z)[A-Za-z0-9._-]{1,64}\z", RegexOptions.Compiled);
     private readonly string _workspace;
 
     public JobRunner(string workspace) => _workspace = workspace;

@@ -563,6 +563,7 @@ export interface ProjectBridge {
   confirmRange(id: string, token: string): Promise<number>;
   scopes(id: string): Promise<ScopeOptions>;
   confirmScope(id: string, revision: string, scopeId: string): Promise<void>;
+  pingOpenXml(id: string): Promise<import("./openxml").OpenXmlPing>;
   sources(id: string): Promise<ImportedSource[]>;
   removeSource(id: string, sourceId: string): Promise<boolean>;
   setSourceRole(id: string, sourceId: string, role: SourceRole): Promise<void>;

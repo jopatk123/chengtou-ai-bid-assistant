@@ -206,6 +206,7 @@ const projects: ProjectBridge = {
   scopes: (id) => ipcRenderer.invoke("scope.list", id),
   confirmScope: (id, revision, scopeId) =>
     ipcRenderer.invoke("scope.confirm", id, revision, scopeId),
+  pingOpenXml: (id) => ipcRenderer.invoke("project.pingOpenXml", id),
   sources: (id) => ipcRenderer.invoke("source.list", id),
   removeSource: (id, sourceId) =>
     ipcRenderer.invoke("source.remove", id, sourceId),

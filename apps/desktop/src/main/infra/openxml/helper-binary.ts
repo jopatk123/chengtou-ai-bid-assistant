@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import type { OpenXmlManifest } from "@chengtou/contracts";
 
@@ -30,12 +30,21 @@ export interface HelperLocation {
   manifest: OpenXmlManifest | null;
 }
 
-/** 依次看环境变量和 vendor 目录；都没有就返回 null。 */
+/** 安装版只认随包资源，开发版可从仓库根目录或 desktop 工作区启动。 */
 export function locateHelper(root = process.cwd()): HelperLocation | null {
+  if (process.resourcesPath && !process.defaultApp)
+    return helperIn(join(process.resourcesPath, "openxml-tools"));
   const override = process.env.OPENXML_HELPER_PATH;
   if (override && existsSync(override))
-    return { binary: override, manifest: readManifest(join(override, "..")) };
-  const directory = resolve(root, "vendor/openxml-tools", helperTarget());
+    return { binary: override, manifest: readManifest(dirname(override)) };
+  const workspace = resolve(root, "../..");
+  const repo =
+    resolve(workspace, "apps/desktop") === resolve(root) ? workspace : root;
+  return helperIn(resolve(repo, "vendor/openxml-tools"));
+}
+
+function helperIn(tools: string): HelperLocation | null {
+  const directory = join(tools, helperTarget());
   const binary = join(
     directory,
     process.platform === "win32" ? "openxml-helper.exe" : "openxml-helper",
