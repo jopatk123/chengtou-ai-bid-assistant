@@ -4,6 +4,8 @@ import type {
   SourceBlock,
   WorkingCopy,
 } from "@chengtou/contracts";
+import { servicePeriodLabels } from "@chengtou/contracts";
+import { scoreHeader } from "../../score-header";
 import { labeledFields } from "../../labeled-fields";
 
 type Evidence = Extract<SectionWritingContext, { status: "ready" }>;
@@ -19,9 +21,6 @@ export type SectionSourceExcerpt = {
 const maxExcerptCharacters = 1200;
 const maxTotalCharacters = 12_000;
 const maxExcerpts = 64;
-const criterionHeaders = new Set(["评分标准", "评分细则", "评审标准"]);
-const periodLabels = ["服务期限", "服务期"] as const;
-
 function exactBlock(
   copy: WorkingCopy,
   source: Source,
@@ -45,17 +44,15 @@ function criterion(block: SourceBlock, row: number | undefined) {
     row < 2
   )
     return;
-  const columns = block.rows?.[0]?.flatMap((header, index) =>
-    criterionHeaders.has(header.trim()) ? [index] : [],
-  );
-  if (columns?.length !== 1) return;
-  return block.rows?.[row - 1]?.[columns[0]]?.trim();
+  const header = scoreHeader(block.rows ?? []);
+  if (!header || header.criterionCol < 0 || row <= header.index + 1) return;
+  return block.rows?.[row - 1]?.[header.criterionCol]?.trim();
 }
 
 function period(block: SourceBlock, row: number | undefined) {
   // Table citations must specify a physical row; never substitute the full table.
   if ((block.kind === "table") !== (row !== undefined)) return;
-  const matches = labeledFields(block, periodLabels).filter(
+  const matches = labeledFields(block, servicePeriodLabels).filter(
     (field) => field.row === row,
   );
   return matches.length === 1 ? matches[0].value : undefined;

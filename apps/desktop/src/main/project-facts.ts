@@ -8,6 +8,7 @@ import type {
   ServicePeriodReview,
   ServicePeriodState,
 } from "@chengtou/contracts";
+import { servicePeriodLabels } from "@chengtou/contracts";
 import { readAnalysisFromDatabase } from "./analysis-results";
 import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
 
@@ -36,7 +37,8 @@ function reviewServicePeriod(
 
   const candidates: ServicePeriodFact[] = [];
   for (const { label, value, source } of result.payload ?? []) {
-    if ((label !== "服务期限" && label !== "服务期") || !value.trim()) continue;
+    if (!servicePeriodLabels.some((name) => name === label) || !value.trim())
+      continue;
     const { fileId, generation, ordinal, row, label: citation } = source;
     candidates.push({
       key: factKey,
@@ -48,12 +50,32 @@ function reviewServicePeriod(
     });
   }
   if (candidates.length === 0) return { status: "not_found" };
-  if (candidates.length > 1) return { status: "ambiguous", candidates };
+  const keyOf = (fact: ServicePeriodFact) =>
+    createHash("sha256").update(JSON.stringify(fact)).digest("hex");
+  if (candidates.length > 1)
+    return {
+      status: "ambiguous",
+      candidates: candidates.map((fact) => ({
+        ...fact,
+        reviewKey: keyOf(fact),
+      })),
+    };
   const fact = candidates[0];
-  const reviewKey = createHash("sha256")
-    .update(JSON.stringify(fact))
-    .digest("hex");
-  return { status: "ready", reviewKey, fact };
+  return { status: "ready", reviewKey: keyOf(fact), fact };
+}
+
+/** 只接受当次确认目录、解析版本和具体出处共同生成的候选。 */
+function selectedFact(
+  review: ServicePeriodReview,
+  key: unknown,
+): ServicePeriodFact | undefined {
+  if (review.status === "ready" && review.reviewKey === key) return review.fact;
+  if (review.status === "ambiguous") {
+    for (const { reviewKey, ...fact } of review.candidates) {
+      if (reviewKey === key) return fact;
+    }
+  }
+  return undefined;
 }
 
 function latestConfirmation(db: DatabaseSync) {
@@ -80,9 +102,7 @@ export function readServicePeriodFromDatabase(
   return {
     review,
     confirmation: latest?.confirmation ?? null,
-    needsReview:
-      latest !== null &&
-      (review.status !== "ready" || review.reviewKey !== latest.reviewKey),
+    needsReview: latest !== null && !selectedFact(review, latest.reviewKey),
   };
 }
 
@@ -110,17 +130,15 @@ export function confirmServicePeriod(
     const review = reviewServicePeriod(db);
     if (review.status === "outline_required")
       throw new Error("请先确认当前一级目录。");
-    if (review.status !== "ready")
-      throw new Error("当前没有唯一可确认的服务期限，请核对招标解析。");
-    if (review.reviewKey !== reviewKey)
-      throw new Error("服务期限或目录已变化，请重新核对。");
+    const fact = selectedFact(review, reviewKey);
+    if (!fact)
+      throw new Error("服务期限或目录已变化，请重新核对并选择唯一的期限。");
 
     const latest = latestConfirmation(db);
     if (latest?.reviewKey === reviewKey) {
       db.exec("COMMIT");
       return latest.confirmation;
     }
-    const { fact } = review;
     const id = randomUUID();
     const confirmedAt = new Date().toISOString();
     db.prepare(

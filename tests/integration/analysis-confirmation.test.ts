@@ -901,7 +901,7 @@ test.each([
       const [original] = sourceFields;
       const multiple: DeliveryField[] = [
         original,
-        { ...original, label: "服务期", value: "自验收之日起六个月" },
+        { ...original, label: "运维服务期", value: "自验收之日起六个月" },
       ];
       runAnalysis(folder, "deliveryAndServiceRequirements", scopeVersion, () =>
         count === 0 ? sourceFields.slice(1) : multiple,
@@ -948,6 +948,18 @@ test.each([
       expect(() => confirmServicePeriod(folder, "a".repeat(64))).toThrow(
         "唯一",
       );
+      if (state.review.status === "ambiguous") {
+        const second = state.review.candidates[1];
+        const saved = confirmServicePeriod(folder, second.reviewKey);
+        expect(saved.fact.value).toBe(second.value);
+        expect(readServicePeriod(folder)).toMatchObject({
+          confirmation: saved,
+          needsReview: false,
+        });
+        expect(confirmServicePeriod(folder, second.reviewKey).id).toBe(
+          saved.id,
+        );
+      }
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

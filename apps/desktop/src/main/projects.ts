@@ -336,7 +336,11 @@ export class ProjectStore {
         if (service.needsReview || sheet.needsReview) steps.facts = "stale";
         else if (service.confirmation && !sheetPending)
           steps.facts = "completed";
-        else if (service.review.status === "ready" || sheetPending)
+        else if (
+          service.review.status === "ready" ||
+          service.review.status === "ambiguous" ||
+          sheetPending
+        )
           steps.facts = "awaiting_confirmation";
         else if (service.review.status !== "outline_required")
           steps.facts = "in_progress";

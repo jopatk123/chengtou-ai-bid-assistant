@@ -1,10 +1,14 @@
 import type { InfoField } from "./project-info";
 
-export const deliveryLabels = [
+export const servicePeriodLabels = [
   "服务期限",
   "服务期",
   "服务时间",
   "运维服务期",
+] as const;
+
+export const deliveryLabels = [
+  ...servicePeriodLabels,
   "交货期限",
   "交货期",
   "交货时间",

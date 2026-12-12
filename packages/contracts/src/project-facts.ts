@@ -14,7 +14,10 @@ export interface ServicePeriodFact {
 
 export type ServicePeriodReview =
   | { status: "outline_required" | "not_found" }
-  | { status: "ambiguous"; candidates: ServicePeriodFact[] }
+  | {
+      status: "ambiguous";
+      candidates: (ServicePeriodFact & { reviewKey: string })[];
+    }
   | { status: "ready"; reviewKey: string; fact: ServicePeriodFact };
 
 export interface ServicePeriodConfirmation {

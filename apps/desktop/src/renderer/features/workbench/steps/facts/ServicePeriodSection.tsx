@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { ServicePeriodFact } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpenCheck, CheckCircle2, TriangleAlert } from "lucide-react";
@@ -25,6 +26,7 @@ function FactValue({ fact }: { fact: ServicePeriodFact }) {
 }
 
 export function ServicePeriodSection({ projectId }: { projectId: string }) {
+  const [choice, setChoice] = useState("");
   const key = ["servicePeriod", projectId] as const;
   const client = useQueryClient();
   const query = useQuery({
@@ -46,6 +48,13 @@ export function ServicePeriodSection({ projectId }: { projectId: string }) {
   });
   const state = query.isError ? undefined : query.data;
   const review = state?.review;
+  const selectedKey =
+    review?.status === "ready"
+      ? review.reviewKey
+      : review?.status === "ambiguous"
+        ? review.candidates.find((candidate) => candidate.reviewKey === choice)
+            ?.reviewKey
+        : undefined;
   const current =
     state?.confirmation && !state.needsReview ? state.confirmation : null;
 
@@ -67,12 +76,12 @@ export function ServicePeriodSection({ projectId }: { projectId: string }) {
         actions={
           current ? (
             <Badge tone="done">服务期限已确认</Badge>
-          ) : review?.status === "ready" ? (
+          ) : review?.status === "ready" || review?.status === "ambiguous" ? (
             <Button
               icon={CheckCircle2}
               variant="primary"
-              disabled={query.isFetching || save.isPending}
-              onClick={() => save.mutate(review.reviewKey)}
+              disabled={!selectedKey || query.isFetching || save.isPending}
+              onClick={() => selectedKey && save.mutate(selectedKey)}
             >
               {save.isPending ? "正在确认…" : "确认服务期限"}
             </Button>
@@ -110,7 +119,7 @@ export function ServicePeriodSection({ projectId }: { projectId: string }) {
         ) : review?.status === "ambiguous" ? (
           <div className="space-y-3">
             <Notice tone="stale" icon={TriangleAlert} title="发现多处服务期限">
-              可逐条返回原文核对。存在多处候选时，当前事实页不生成确认值。
+              请逐条核对原文，选择本次写作采用的期限，再点击「确认服务期限」。
             </Notice>
             <ul
               className="divide-y divide-line rounded-md border border-line"
@@ -118,6 +127,16 @@ export function ServicePeriodSection({ projectId }: { projectId: string }) {
             >
               {review.candidates.map((candidate, index) => (
                 <li key={index} className="p-3">
+                  <label className="mb-2 flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="servicePeriod"
+                      checked={choice === candidate.reviewKey}
+                      disabled={save.isPending}
+                      onChange={() => setChoice(candidate.reviewKey)}
+                    />
+                    采用第 {index + 1} 处服务期限
+                  </label>
                   <FactValue fact={candidate} />
                 </li>
               ))}
