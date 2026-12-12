@@ -5,15 +5,14 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { importKnowledgeDocuments } from "../../apps/desktop/src/main/modules/library/knowledge";
 import { withLibrary } from "../../apps/desktop/src/main/modules/library/library-db";
-import { addProjectKnowledgeReference } from "../../apps/desktop/src/main/modules/library/knowledge-references";
 import { configureLibraryPath } from "../../apps/desktop/src/main/modules/library/library-location";
 import { readSectionGenerationInput } from "../../apps/desktop/src/main/modules/writing/section-generation-input";
 import { readSectionModelMaterial } from "../../apps/desktop/src/main/modules/writing/section-model-material";
 import {
-  readSectionWritingPlan,
-  saveSectionWritingPlan,
-} from "../../apps/desktop/src/main/modules/writing/section-plan";
-import { prepareWritingProject } from "./support/writing-project";
+  prepareWritingProject,
+  referenceKnowledge,
+  saveKnowledgePlan,
+} from "./support/writing-project";
 
 let root: string;
 let libraryFile: string;
@@ -60,15 +59,8 @@ function referenceAndPlan(
   chapterId: string,
   id: string,
 ) {
-  addProjectKnowledgeReference(project.folder, libraryFile, id);
-  const state = readSectionWritingPlan(project.folder, chapterId);
-  if (state.review.status !== "ready" || !state.saved)
-    throw new Error("样本计划和依据应已就绪");
-  return saveSectionWritingPlan(project.folder, chapterId, {
-    basisKey: state.review.basisKey,
-    expectedPlanId: state.saved.id,
-    plan: { ...state.saved.plan, knowledgeIds: [id] },
-  });
+  referenceKnowledge(project, [id]);
+  return saveKnowledgePlan(project, chapterId, [id]);
 }
 
 test("计划引用的知识按节检索分块进入材料，内部编号不外发", async () => {

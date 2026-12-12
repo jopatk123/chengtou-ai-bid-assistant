@@ -1,9 +1,9 @@
 import type { SourceBlock } from "@chengtou/contracts";
 import { headingCandidates, recordScopeCandidates } from "./bid-scopes";
-import { hasColumn } from "./infra/db/table-columns";
+import { hasColumn, hasTable } from "./infra/db/table-columns";
 import type { DatabaseSync } from "node:sqlite";
 
-export const PROJECT_SCHEMA_VERSION = 43;
+export const PROJECT_SCHEMA_VERSION = 44;
 
 /** 批量写作表从该版本起存在，旧项目库没有这两张表。 */
 export const SECTION_BATCH_SCHEMA_VERSION = 26;
@@ -58,6 +58,9 @@ export const DRAFT_EXPORT_STATS_SCHEMA_VERSION = 42;
 
 /** 项目对资料库知识条目的引用从该版本起存在，不复制条目正文。 */
 export const KNOWLEDGE_REFERENCE_SCHEMA_VERSION = 43;
+
+/** 依赖上游新增知识文档；该版本起待复核可按资料库版号推导。 */
+export const SECTION_KNOWLEDGE_SCHEMA_VERSION = 44;
 
 export function migrateProject(db: DatabaseSync) {
   db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
@@ -810,6 +813,31 @@ export function migrateProject(db: DatabaseSync) {
         referenced_at TEXT NOT NULL
       );
       PRAGMA user_version=${KNOWLEDGE_REFERENCE_SCHEMA_VERSION};`);
+    }
+    if (
+      typeof version === "number" &&
+      version >= 1 &&
+      version < SECTION_KNOWLEDGE_SCHEMA_VERSION
+    ) {
+      // SQLite 改不了 CHECK 约束：按放开后的取值范围重建依赖表，旧记录原样搬过去。
+      db.exec(`CREATE TABLE IF NOT EXISTS dependency_knowledge (
+        owner_type TEXT NOT NULL CHECK (owner_type IN ('fact_item','section_adoption')),
+        owner_id TEXT NOT NULL,
+        dep_type TEXT NOT NULL CHECK (dep_type IN ('analysis','fact','knowledge')),
+        dep_id TEXT NOT NULL,
+        dep_version INTEGER NOT NULL CHECK (dep_version > 0),
+        PRIMARY KEY (owner_type, owner_id, dep_type, dep_id)
+      );`);
+      if (hasTable(db, "dependency"))
+        db.exec(
+          "INSERT OR IGNORE INTO dependency_knowledge SELECT owner_type,owner_id,dep_type,dep_id,dep_version FROM dependency",
+        );
+      db.exec("DROP TABLE IF EXISTS dependency");
+      db.exec(
+        `ALTER TABLE dependency_knowledge RENAME TO dependency;
+         CREATE INDEX IF NOT EXISTS dependency_dep ON dependency (dep_type, dep_id);
+         PRAGMA user_version=${SECTION_KNOWLEDGE_SCHEMA_VERSION};`,
+      );
     }
     if (
       db.prepare("PRAGMA user_version").get()?.user_version !==

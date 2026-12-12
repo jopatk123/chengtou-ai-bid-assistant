@@ -1,0 +1,223 @@
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
+import { importKnowledgeDocuments } from "../../apps/desktop/src/main/modules/library/knowledge";
+import { configureLibraryPath } from "../../apps/desktop/src/main/modules/library/library-location";
+import { readSectionModelMaterial } from "../../apps/desktop/src/main/modules/writing/section-model-material";
+import { SectionModelRunner } from "../../apps/desktop/src/main/modules/writing/section-model-runner";
+import {
+  adoptModelSectionCandidate,
+  readSectionDraft,
+} from "../../apps/desktop/src/main/section-draft";
+import {
+  prepareWritingProject,
+  referenceKnowledge,
+  reply,
+  saveKnowledgePlan,
+} from "./support/writing-project";
+
+let root: string;
+let libraryFile: string;
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "section-knowledge-deps-"));
+  libraryFile = join(root, "library", "library.db");
+});
+afterEach(() => {
+  configureLibraryPath(null);
+  rmSync(root, { recursive: true, force: true });
+});
+
+async function importKnowledge(tag = "A"): Promise<string> {
+  const path = join(root, `作业指导书-${tag}.md`);
+  writeFileSync(
+    path,
+    ["# 巡检频次", "", `每日巡检一次，每周汇总巡检记录（${tag}）。`].join("\n"),
+  );
+  const result = await importKnowledgeDocuments(
+    libraryFile,
+    { category: "技术方案" },
+    [path],
+  );
+  if (result.status !== "imported" || !result.documents.length)
+    throw new Error("样本知识应导入成功");
+  return result.documents[0].id;
+}
+
+function bumpDocumentVersion(documentId: string, status = "ready") {
+  const db = new DatabaseSync(libraryFile);
+  try {
+    db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
+    db.prepare(
+      "UPDATE knowledge_document SET version=version+1,status=? WHERE id=?",
+    ).run(status, documentId);
+    db.exec("COMMIT");
+  } finally {
+    db.close();
+  }
+}
+
+function dropDocument(documentId: string) {
+  const db = new DatabaseSync(libraryFile);
+  try {
+    db.exec(
+      "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE",
+    );
+    db.prepare("DELETE FROM knowledge_document WHERE id=?").run(documentId);
+    db.exec("COMMIT");
+  } finally {
+    db.close();
+  }
+}
+
+function dependencyRows(folder: string) {
+  const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
+  try {
+    db.exec("BEGIN");
+    return db
+      .prepare(
+        "SELECT dep_type,dep_id,dep_version FROM dependency ORDER BY dep_type,dep_id",
+      )
+      .all()
+      .map((row) => ({
+        type: String(row.dep_type),
+        id: String(row.dep_id),
+        version: Number(row.dep_version),
+      }));
+  } finally {
+    db.close();
+  }
+}
+
+async function adoptWithKnowledge(
+  project: Awaited<ReturnType<typeof prepareWritingProject>>,
+  chapterId: string,
+  knowledgeId: string,
+) {
+  const material = readSectionModelMaterial(project.folder, chapterId);
+  if (material.status !== "ready") throw new Error("样本材料应可准备");
+  const send = vi
+    .fn<typeof completeText>()
+    .mockResolvedValue(reply("每日巡检一次。", [], ["knowledge-1"]));
+  const runner = new SectionModelRunner(project.config, send);
+  const runId = randomUUID();
+  await expect(
+    runner.generate(project.folder, chapterId, {
+      runId,
+      reviewKey: material.reviewKey,
+      settingsRevision: project.settingsRevision,
+    }),
+  ).resolves.toMatchObject({ status: "stored", run: { status: "completed" } });
+  const adopted = adoptModelSectionCandidate(project.folder, chapterId, {
+    candidateId: runId,
+    expectedBodyId: null,
+  });
+  return { adopted, material, knowledgeId };
+}
+
+test("采用模型正文时记下它引用的知识，文档改版后该正文待复核", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const documentId = await importKnowledge();
+    configureLibraryPath(libraryFile);
+    const [chapterId] = project.chapters;
+    referenceKnowledge(project, [documentId]);
+    saveKnowledgePlan(project, chapterId, [documentId]);
+
+    const { adopted } = await adoptWithKnowledge(
+      project,
+      chapterId,
+      documentId,
+    );
+    expect(dependencyRows(project.folder)).toEqual([
+      { type: "knowledge", id: documentId, version: 1 },
+    ]);
+    expect(readSectionDraft(project.folder, chapterId).adoptedNeedsReview).toBe(
+      false,
+    );
+
+    bumpDocumentVersion(documentId);
+    expect(readSectionDraft(project.folder, chapterId).adoptedNeedsReview).toBe(
+      true,
+    );
+    expect(adopted.id).toBeTruthy();
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("文档索引失败或被删除后，引用它的正文待复核", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const documentId = await importKnowledge();
+    configureLibraryPath(libraryFile);
+    const [chapterId] = project.chapters;
+    referenceKnowledge(project, [documentId]);
+    saveKnowledgePlan(project, chapterId, [documentId]);
+    await adoptWithKnowledge(project, chapterId, documentId);
+    expect(readSectionDraft(project.folder, chapterId).adoptedNeedsReview).toBe(
+      false,
+    );
+
+    bumpDocumentVersion(documentId, "failed");
+    expect(readSectionDraft(project.folder, chapterId).adoptedNeedsReview).toBe(
+      true,
+    );
+
+    const second = await prepareWritingProject();
+    try {
+      const id = await importKnowledge("B");
+      configureLibraryPath(libraryFile);
+      const [otherChapter] = second.chapters;
+      referenceKnowledge(second, [id]);
+      saveKnowledgePlan(second, otherChapter, [id]);
+      await adoptWithKnowledge(second, otherChapter, id);
+      dropDocument(id);
+      expect(
+        readSectionDraft(second.folder, otherChapter).adoptedNeedsReview,
+      ).toBe(true);
+    } finally {
+      second.cleanup();
+    }
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("文档在采用前变化时拒绝采用旧候选", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const documentId = await importKnowledge();
+    configureLibraryPath(libraryFile);
+    const [chapterId] = project.chapters;
+    referenceKnowledge(project, [documentId]);
+    saveKnowledgePlan(project, chapterId, [documentId]);
+
+    const material = readSectionModelMaterial(project.folder, chapterId);
+    if (material.status !== "ready") throw new Error("样本材料应可准备");
+    const send = vi
+      .fn<typeof completeText>()
+      .mockResolvedValue(reply("每日巡检一次。", [], ["knowledge-1"]));
+    const runner = new SectionModelRunner(project.config, send);
+    const runId = randomUUID();
+    await runner.generate(project.folder, chapterId, {
+      runId,
+      reviewKey: material.reviewKey,
+      settingsRevision: project.settingsRevision,
+    });
+
+    bumpDocumentVersion(documentId);
+    expect(() =>
+      adoptModelSectionCandidate(project.folder, chapterId, {
+        candidateId: runId,
+        expectedBodyId: null,
+      }),
+    ).toThrow("知识文档已变化");
+  } finally {
+    project.cleanup();
+  }
+});

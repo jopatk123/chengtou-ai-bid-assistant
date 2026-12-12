@@ -19,11 +19,17 @@ import {
   replaceDependencies,
 } from "./modules/dependencies/dependency";
 import { factRefsAreCurrent } from "./modules/writing/section-fact-refs";
+import { knowledgeRefsAreCurrent } from "./modules/writing/section-knowledge-refs";
+import { libraryPath } from "./modules/library/library-location";
+import { withKnowledgeVersions } from "./modules/library/knowledge-versions";
 import {
   bindSectionFigures,
   canReuseFigures,
 } from "./modules/writing/section-figure-binding";
-import type { SectionFactRef } from "./modules/writing/section-model-material";
+import type {
+  SectionFactRef,
+  SectionKnowledgeRef,
+} from "./modules/writing/section-model-material";
 import {
   readSectionGenerationInputFromDatabase,
   type SectionGenerationInput,
@@ -178,14 +184,17 @@ function adoptionIsCurrent(
   if (candidate.origin !== "text_model")
     return adoption.basisKey === localBasis;
   if (!localBasis) return false;
-  // 采用时记下的事实引用变了，正文里引用的取值就不再是当前事实。
+  // 采用时记下的事实和知识引用变了，正文里引用的取值就不再是当前依据。
   if (
-    !dependenciesAreCurrent(
-      db,
-      readDependencies(db, {
-        type: "section_adoption",
-        id: adoption.adopted.id,
-      }),
+    !withKnowledgeVersions(libraryPath(), (knowledgeVersion) =>
+      dependenciesAreCurrent(
+        db,
+        readDependencies(db, {
+          type: "section_adoption",
+          id: adoption.adopted.id,
+        }),
+        { knowledgeVersion },
+      ),
     )
   )
     return false;
@@ -208,22 +217,26 @@ function writeAdoption(db: DatabaseSync, candidate: SectionDraftCandidate) {
   return initialAdoption(id, adoptedAt, candidate);
 }
 
-/** 采用模型正文并记下它引用的事实；事实随后变化时该正文待复核。 */
+/** 采用模型正文并记下它引用的事实和知识；上游随后变化时该正文待复核。 */
 function writeModelAdoption(
   db: DatabaseSync,
   candidate: SectionDraftCandidate,
   facts: readonly SectionFactRef[],
+  knowledge: readonly SectionKnowledgeRef[],
 ): AdoptedSectionDraft {
   const adopted = writeAdoption(db, candidate);
-  replaceDependencies(
-    db,
-    { type: "section_adoption", id: adopted.id },
-    facts.map(({ factId, version }) => ({
+  replaceDependencies(db, { type: "section_adoption", id: adopted.id }, [
+    ...facts.map(({ factId, version }) => ({
       type: "fact" as const,
       id: factId,
       version,
     })),
-  );
+    ...knowledge.map(({ documentId, version }) => ({
+      type: "knowledge" as const,
+      id: documentId,
+      version,
+    })),
+  ]);
   return adopted;
 }
 
@@ -382,6 +395,8 @@ export function adoptModelSectionCandidate(
       throw new Error("模型候选或写作依据已变化，请重新核对。");
     if (!factRefsAreCurrent(db, stored.body.facts))
       throw new Error("事实已变化，请重新生成并核对。");
+    if (!knowledgeRefsAreCurrent(db, stored.body.knowledge ?? []))
+      throw new Error("知识文档已变化，请重新生成并核对。");
     const adopted = adoptStoredModelBody(
       db,
       folder,
@@ -424,6 +439,14 @@ export function adoptStoredModelBody(
   if (expectedBodyId !== (latest?.adopted.body.id ?? null))
     throw new Error("当前正文已变化，请重新核对后采用。");
 
+  // 字数调整只改篇幅：模型不重新声明知识，沿用当前正文记下的知识依赖。
+  const inherited = latest
+    ? readDependencies(db, { type: "section_adoption", id: latest.adopted.id })
+        .filter((dep) => dep.type === "knowledge")
+        .map((dep) => ({ documentId: dep.id, version: dep.version }))
+    : [];
+  const knowledge = stored.body.knowledge ?? inherited;
+
   const source = stored.body.citations[0]?.source;
   if (!source) throw new Error("模型候选没有可用的出处。");
   const { outlineConfirmation, servicePeriodConfirmation } =
@@ -438,7 +461,7 @@ export function adoptStoredModelBody(
   if (row) {
     const prior = JSON.parse(String(row.content_json)) as SectionDraftCandidate;
     if (prior.origin === "text_model" && canReuseFigures(db, prior.contentHtml))
-      return writeModelAdoption(db, prior, stored.body.facts);
+      return writeModelAdoption(db, prior, stored.body.facts, knowledge);
   }
   const bound = bindSectionFigures(db, folder, chapterId, {
     html: stored.body.html,
@@ -474,7 +497,7 @@ export function adoptStoredModelBody(
     JSON.stringify(candidate),
     candidate.createdAt,
   );
-  return writeModelAdoption(db, candidate, stored.body.facts);
+  return writeModelAdoption(db, candidate, stored.body.facts, knowledge);
 }
 
 export function readWritingProgress(

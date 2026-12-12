@@ -448,7 +448,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     expect(preview).toEqual(readPreview());
     expect(preview.requestKey).not.toBe(initialPreview.requestKey);
     const previewPayload = JSON.parse(preview.requestJson);
-    expect(previewPayload.promptId).toBe("writing.section:v4");
+    expect(previewPayload.promptId).toBe("writing.section:v5");
     expect(previewPayload.messages[1]).toEqual({
       role: "user",
       content: material.materialJson,
@@ -477,6 +477,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       markdown: markdown.body,
       citations: [{ id: "source-2", source: first.scores[0].source }],
       facts: [],
+      knowledge: [],
     });
     for (const [raw, reason, line] of [
       ["{", "schema", undefined],
@@ -489,6 +490,11 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       [
         JSON.stringify({ ...modelReply, factIds: ["fact-9"] }),
         "fact",
+        undefined,
+      ],
+      [
+        JSON.stringify({ ...modelReply, knowledgeIds: ["knowledge-9"] }),
+        "knowledge",
         undefined,
       ],
       [JSON.stringify({ ...modelReply, body: "# 输出标题" }), "markup", 1],

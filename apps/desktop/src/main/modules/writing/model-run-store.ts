@@ -5,7 +5,10 @@ import type {
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { hasColumn } from "../../infra/db/table-columns";
 import { processAlive } from "../../infra/process";
-import type { SectionFactRef } from "./section-model-material";
+import type {
+  SectionFactRef,
+  SectionKnowledgeRef,
+} from "./section-model-material";
 
 type Row = Record<string, SQLOutputValue>;
 
@@ -20,6 +23,8 @@ export type ModelCandidateBody = {
   markdown: string;
   citations: { id: string; source: ServicePeriodFact["source"] }[];
   facts: SectionFactRef[];
+  /** 模型声明的知识引用；字数调整沿用原正文，不重新声明。 */
+  knowledge?: SectionKnowledgeRef[];
 };
 
 export type ModelRunStart = {
