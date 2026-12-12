@@ -55,6 +55,7 @@ export function LocalDraftExportStep({
       Promise.all([
         client.invalidateQueries({ queryKey: ["localDraftExport", projectId] }),
         client.invalidateQueries({ queryKey: ["projects"] }),
+        client.invalidateQueries({ queryKey: ["workbench", projectId] }),
       ]),
     onError: () => query.refetch(),
   });
@@ -62,7 +63,6 @@ export function LocalDraftExportStep({
     mutationFn: () => window.library.previewStyle(styleId),
   });
   const review = query.isError ? undefined : query.data?.review;
-  const latest = query.data?.latest;
   const history = query.data?.history ?? [];
   const chapters =
     review?.status === "ready"
@@ -98,13 +98,7 @@ export function LocalDraftExportStep({
   return (
     <StepFrame
       step="export"
-      status={
-        verifiedCurrent || finalVerified
-          ? "completed"
-          : latest
-            ? "stale"
-            : status
-      }
+      status={status}
       description="导出可编辑的技术标草稿或定稿。请在 WPS 更新域后核对目录与页码。"
     >
       <div className="space-y-4 p-5">

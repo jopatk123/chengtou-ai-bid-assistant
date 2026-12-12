@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import JSZip from "jszip";
 import { expect, test } from "vitest";
 import { finalExportBlockers } from "@chengtou/contracts";
@@ -8,6 +9,7 @@ import {
   readDraftExportPage,
   verifiedDraftExportPath,
 } from "../../apps/desktop/src/main/draft-export-file";
+import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { prepareWritingProject, runModelBody } from "./support/writing-project";
 
 /** 只采用第一节正文：第二节没有正文，导出件里留一处待填写占位。 */
@@ -154,6 +156,55 @@ test("已采用的正文中保留待填写时，预检指明章节且不生成�
     expect(
       (await readDraftExportPage(project.folder)).latest?.placeholders,
     ).toBe(1);
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("导出步骤只随成功导出和项目版本变化，单独导出定稿也能完成", async () => {
+  const project = await partiallyWrittenProject();
+  const store = new ProjectStore(project.root);
+  const status = () => store.open(project.id)?.steps.export;
+  try {
+    const { review } = await readDraftExportPage(project.folder);
+    if (review.status !== "ready") throw new Error("采用后应可预检");
+    await expect(
+      publishDraftExport(project.folder, review.reviewKey, { mode: "final" }),
+    ).rejects.toThrow("定稿不予导出");
+    expect(status()).toBe("not_started");
+    await publishDraftExport(project.folder, review.reviewKey);
+    expect(status()).toBe("completed");
+    const other = await runModelBody(
+      project,
+      project.chapters[1],
+      "修复后逐项验收。",
+    );
+    other.adopt();
+    expect(status()).toBe("stale");
+    const next = await readDraftExportPage(project.folder);
+    if (next.review.status !== "ready") throw new Error("新正文应可导出");
+    await publishDraftExport(project.folder, next.review.reviewKey, {
+      mode: "final",
+    });
+    expect(store.list()[0].steps.export).toBe("completed");
+    expect(status()).toBe("completed");
+    await expect(
+      publishDraftExport(project.folder, review.reviewKey),
+    ).rejects.toThrow("导出依据已变化");
+    expect(status()).toBe("completed");
+    // 模拟旧版重导晚于本次定稿完成，记录顺序变化不应改变当前版本的完成状态。
+    const db = new DatabaseSync(join(project.folder, "project.db"));
+    try {
+      db.exec("UPDATE draft_export_file SET sequence=3 WHERE mode='draft'");
+    } finally {
+      db.close();
+    }
+    expect((await readDraftExportPage(project.folder)).latest?.isCurrent).toBe(
+      false,
+    );
+    expect(status()).toBe("completed");
+    store.rename(project.id, "另一个项目名");
+    expect(status()).toBe("stale");
   } finally {
     project.cleanup();
   }

@@ -19,26 +19,20 @@ function figureAssetIds(html: string): string[] {
   return checked.blocks.flatMap((block) => block.figure?.assetRef ?? []);
 }
 
-/** 在同一读事务内组装全文或指定叶子。单节预览保留原编号，省略目录页。 */
-export function assembleDraftSnapshot(
+/** 进度判断与正式预检共用章节选择规则，避免重复实现待复核和占位语义。 */
+export function readDraftChapters(
   db: DatabaseSync,
-  folder: string,
-  style: DraftExportStyle | null,
+  outline: ReturnType<typeof readOutlineSelectionFromDatabase>,
+  period: ReturnType<typeof readServicePeriodFromDatabase>,
   chapterId?: string,
 ) {
-  const outline = readOutlineSelectionFromDatabase(db);
-  if (!outline.confirmation || outline.needsReview)
-    return { status: "outline_required" } as const;
-  const period = readServicePeriodFromDatabase(db, outline);
-  if (!period.confirmation || period.needsReview)
-    return { status: "fact_required" } as const;
   const tree = readWritingOutlineFromDatabase(db, outline);
   const single = chapterId !== undefined;
   const nodes = single
     ? tree.filter((node) => node.isLeaf && node.id === chapterId)
     : tree;
   const hierarchical = single || tree.some(({ depth }) => depth > 1);
-  const chapters = nodes.map(
+  return nodes.map(
     ({ id, title, isLeaf, needsReview, depth, number }): DraftExportChapter => {
       const heading = { id, title, ...(hierarchical && { depth, number }) };
       if (!isLeaf) return { ...heading, status: "container" };
@@ -71,9 +65,10 @@ export function assembleDraftSnapshot(
       };
     },
   );
-  if (!single && !chapters.some(({ status }) => status === "ready"))
-    return { status: "no_current_body", chapters } as const;
-  const figures = chapters.flatMap((chapter) =>
+}
+
+export function draftFigures(chapters: DraftExportChapter[]) {
+  return chapters.flatMap((chapter) =>
     chapter.status === "ready" && chapter.contentHtml !== undefined
       ? [
           {
@@ -84,6 +79,26 @@ export function assembleDraftSnapshot(
         ]
       : [],
   );
+}
+
+/** 在同一读事务内组装全文或指定叶子。单节预览保留原编号，省略目录页。 */
+export function assembleDraftSnapshot(
+  db: DatabaseSync,
+  folder: string,
+  style: DraftExportStyle | null,
+  chapterId?: string,
+) {
+  const outline = readOutlineSelectionFromDatabase(db);
+  if (!outline.confirmation || outline.needsReview)
+    return { status: "outline_required" } as const;
+  const period = readServicePeriodFromDatabase(db, outline);
+  if (!period.confirmation || period.needsReview)
+    return { status: "fact_required" } as const;
+  const single = chapterId !== undefined;
+  const chapters = readDraftChapters(db, outline, period, chapterId);
+  if (!single && !chapters.some(({ status }) => status === "ready"))
+    return { status: "no_current_body", chapters } as const;
+  const figures = draftFigures(chapters);
   const locked = lockExportAssets(
     folder,
     db,

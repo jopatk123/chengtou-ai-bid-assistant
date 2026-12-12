@@ -1,4 +1,8 @@
-import { assembleDraftSnapshot } from "./draft-snapshot";
+import {
+  assembleDraftSnapshot,
+  draftFigures,
+  readDraftChapters,
+} from "./draft-snapshot";
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -16,7 +20,13 @@ import {
 import { isFigurePlaceholder } from "./infra/content/section-markdown";
 import { readFactReferencesFromDatabase } from "./modules/facts/fact-references";
 import { readFactSheetFromDatabase } from "./modules/facts/fact-sheet";
-import { snapshotImageReader } from "./modules/writing/export-assets";
+import type { readOutlineSelectionFromDatabase } from "./outline-confirmation";
+import type { readServicePeriodFromDatabase } from "./project-facts";
+import { readProjectAssetFromDatabase } from "./modules/writing/assets";
+import {
+  readExportAsset,
+  snapshotImageReader,
+} from "./modules/writing/export-assets";
 import {
   buildTechnicalDraftDocx,
   technicalDraftParagraphs,
@@ -100,6 +110,80 @@ function preflight(
     snapshot,
     warnings,
   };
+}
+
+/** 当前项目版本是否已成功导出。模板选择和磁盘上的成品状态由导出页单独展示。 */
+export function readExportProgress(
+  db: DatabaseSync,
+  folder: string,
+  projectName: string,
+  outline: ReturnType<typeof readOutlineSelectionFromDatabase>,
+  period: ReturnType<typeof readServicePeriodFromDatabase>,
+) {
+  if (!db.prepare("SELECT 1 FROM draft_export_file LIMIT 1").get())
+    return "not_started";
+  if (
+    !outline.confirmation ||
+    outline.needsReview ||
+    !period.confirmation ||
+    period.needsReview
+  )
+    return "stale";
+  const chapters = readDraftChapters(db, outline, period);
+  const chapterJson = JSON.stringify(chapters);
+  // 旧版重导可能最后完成。按快照查成功记录，命中当前版本即停止，不受展示条数限制。
+  const published = db.prepare(
+    `SELECT s.review_key, s.snapshot_json FROM draft_export_snapshot s
+     WHERE EXISTS (SELECT 1 FROM draft_export_file f WHERE f.snapshot_id=s.id)
+     ORDER BY s.sequence DESC`,
+  );
+  for (const row of published.iterate()) {
+    const json = String(row.snapshot_json);
+    if (digest(json) !== row.review_key) continue;
+    const saved = JSON.parse(json) as TechnicalDraftSnapshot;
+    if (
+      saved.projectName === projectName &&
+      saved.outlineConfirmationId === outline.confirmation.id &&
+      saved.factConfirmationId === period.confirmation.id &&
+      JSON.stringify(saved.chapters) === chapterJson &&
+      sameExportAssets(db, folder, saved)
+    )
+      return "completed";
+  }
+  return "stale";
+}
+
+function sameExportAssets(
+  db: DatabaseSync,
+  folder: string,
+  saved: TechnicalDraftSnapshot,
+) {
+  // 项目列表只比对已嵌入资源的登记版本。原先缺图时，确认新资源确实能嵌入。
+  const locked = new Map(saved.assets?.map((asset) => [asset.id, asset]));
+  const ids = draftFigures(saved.chapters).flatMap(({ assetIds }) => assetIds);
+  for (const id of new Set(ids)) {
+    const asset = readProjectAssetFromDatabase(db, id);
+    const previous = locked.get(id);
+    if (previous) {
+      if (
+        asset?.status !== "ready" ||
+        asset.sha256 !== previous.sha256 ||
+        asset.filePath !== previous.filePath
+      )
+        return false;
+    } else if (
+      asset?.status === "ready" &&
+      asset.filePath &&
+      asset.sha256 &&
+      readExportAsset(folder, {
+        id,
+        filePath: asset.filePath,
+        sha256: asset.sha256,
+      })
+    )
+      return false;
+  }
+  return true;
 }
 
 /** 不传样式时按样式加入快照之前的内置版式导出。 */

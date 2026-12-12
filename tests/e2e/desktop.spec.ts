@@ -1465,6 +1465,9 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       page.getByRole("button", { name: "当前定稿已保存" }),
     ).toBeDisabled();
+    await expect(
+      flow.getByRole("button", { name: /复核与导出/ }),
+    ).toContainText("已完成");
     const historyList = page.getByRole("list", { name: "导出记录" });
     const finalName = await historyList
       .getByText(/^技术标定稿-.*[.]docx$/)
@@ -1982,6 +1985,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(page.getByRole("button", { name: "编辑正文" })).toHaveCount(0);
     await exportPage.click();
     await expect(page.getByText("历史版本 · 不代表当前正文")).toBeVisible();
+    await expect(exportPage).toContainText("待复核");
     await expect(
       page.getByRole("button", { name: "导出 Word 草稿" }),
     ).toHaveCount(0);

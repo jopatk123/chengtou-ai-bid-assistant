@@ -149,7 +149,11 @@ test("预检锁定可嵌入的图片，按节列出无法导出的配图", async
       { kind: "figure_unavailable", chapterId, title, figures: 2 },
     ]);
 
+    const store = new ProjectStore(project.root);
+    await publishDraftExport(project.folder, pending.reviewKey);
+    expect(store.open(project.id)?.steps.export).toBe("completed");
     const stored = replaceFirst(sample, png(640, 480));
+    expect(store.open(project.id)?.steps.export).toBe("stale");
     const ready = readyReview(project.folder);
     expect(ready.snapshot.assets).toEqual([
       { id: first.id, filePath: stored.filePath, sha256: stored.sha256 },
