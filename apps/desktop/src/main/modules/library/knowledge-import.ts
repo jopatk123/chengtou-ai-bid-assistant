@@ -31,12 +31,12 @@ function rangeLabel(start: number, end: number, unit: "段" | "行"): string {
   return start === end ? `第 ${start} ${unit}` : `第 ${start}–${end} ${unit}`;
 }
 
-function textBlocks(content: string): SourceBlock[] {
+function textBlocks(content: string, markdown: boolean): SourceBlock[] {
   const blocks: SourceBlock[] = [];
   let pending: string[] = [];
   let pendingStart = 0;
   let pendingEnd = 0;
-  let offset = 0;
+  let offset = 1;
   const flush = () => {
     const text = pending.join("\n").trim();
     if (text)
@@ -51,9 +51,9 @@ function textBlocks(content: string): SourceBlock[] {
       });
     pending = [];
   };
-  for (const rawLine of content.replace(/^\uFEFF/, "").split(/\r?\n/)) {
+  for (const rawLine of content.replace(/^\uFEFF/, "").split(/\r\n?|\n/)) {
     const line = rawLine.trim();
-    const heading = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
+    const heading = markdown && /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
     if (!line || heading) flush();
     if (heading) {
       blocks.push({
@@ -95,6 +95,8 @@ function splitLongText(text: string): string[] {
   while (rest.length > MAX_CHUNK_CHARS) {
     let cut = rest.lastIndexOf("\n", MAX_CHUNK_CHARS);
     if (cut < MAX_CHUNK_CHARS / 2) cut = MAX_CHUNK_CHARS;
+    // 不在 UTF-16 代理对中间拆开扩展汉字。
+    if (rest.charCodeAt(cut) >= 0xdc00 && rest.charCodeAt(cut) <= 0xdfff) cut--;
     parts.push(rest.slice(0, cut).trim());
     rest = rest.slice(cut).trimStart();
   }
@@ -138,22 +140,13 @@ export function chunkKnowledgeBlocks(
       headingLevel = block.level;
       continue;
     }
-    unit = block.unit;
-    if (start === null) start = block.start;
-    end = block.end;
     if (
-      parts.length > 0 &&
+      parts.length &&
       (chars + block.text.length > MAX_CHUNK_CHARS ||
         parts.length >= MAX_CHUNK_BLOCKS)
-    ) {
+    )
       flush();
-      start = block.start;
-      end = block.end;
-    }
     if (block.text.length > MAX_CHUNK_CHARS) {
-      flush();
-      start = block.start;
-      end = block.end;
       for (const text of splitLongText(block.text))
         chunks.push({
           ordinal: chunks.length + 1,
@@ -164,6 +157,9 @@ export function chunkKnowledgeBlocks(
         });
       continue;
     }
+    unit = block.unit;
+    start ??= block.start;
+    end = block.end;
     parts.push(block.text);
     chars += block.text.length + 1;
   }
@@ -182,7 +178,7 @@ export async function extractKnowledgeChunks(
     const blocks =
       extension === ".docx"
         ? await docxBlocks(path)
-        : textBlocks(await readFile(path, "utf8"));
+        : textBlocks(await readFile(path, "utf8"), extension === ".md");
     if (!blocks.length) throw new KnowledgeImportError("empty");
     const chunks = chunkKnowledgeBlocks(blocks);
     if (!chunks.length) throw new KnowledgeImportError("empty");

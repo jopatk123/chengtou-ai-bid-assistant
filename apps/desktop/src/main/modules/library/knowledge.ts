@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
-  copyFileSync,
+  writeFileSync,
   mkdirSync,
   readFileSync,
   rmSync,
@@ -190,7 +190,7 @@ export function searchKnowledge(
     const from =
       "FROM knowledge_fts f JOIN knowledge_document d ON d.id=f.document_id AND d.version=f.version JOIN knowledge_chunk c ON c.document_id=f.document_id AND c.version=f.version AND c.ordinal=f.ordinal";
     const rows =
-      query.length >= 3
+      Array.from(query).length >= 3
         ? db
             .prepare(
               `SELECT ${columns} ${from} WHERE knowledge_fts MATCH ? AND d.status='ready'${categoryFilter} ORDER BY bm25(knowledge_fts),d.imported_at DESC LIMIT ?`,
@@ -210,49 +210,6 @@ export function searchKnowledge(
   });
 }
 
-type PlannedFile = {
-  path: string;
-  extension: string;
-  sha256: string;
-  name: string;
-};
-
-type ImportFailure = {
-  name: string;
-  reason: "unsupported_file" | "too_large" | "unreadable" | "empty";
-};
-
-function planFiles(paths: string[]): {
-  planned: PlannedFile[];
-  failures: ImportFailure[];
-} {
-  const planned: PlannedFile[] = [];
-  const failures: ImportFailure[] = [];
-  for (const path of paths) {
-    const extension = extname(path).toLowerCase();
-    const name = basename(path);
-    if (!ALLOWED_EXTENSIONS.has(extension)) {
-      failures.push({ name, reason: "unsupported_file" });
-      continue;
-    }
-    try {
-      if (statSync(path).size > MAX_DOCUMENT_BYTES) {
-        failures.push({ name, reason: "too_large" });
-        continue;
-      }
-      planned.push({
-        path,
-        extension,
-        name,
-        sha256: createHash("sha256").update(readFileSync(path)).digest("hex"),
-      });
-    } catch {
-      failures.push({ name, reason: "unreadable" });
-    }
-  }
-  return { planned, failures };
-}
-
 function insertChunks(
   db: DatabaseSync,
   documentId: string,
@@ -260,13 +217,6 @@ function insertChunks(
   title: string,
   chunks: KnowledgeChunkDraft[],
 ): void {
-  db.prepare("DELETE FROM knowledge_fts WHERE document_id=? AND version=?").run(
-    documentId,
-    version,
-  );
-  db.prepare(
-    "DELETE FROM knowledge_chunk WHERE document_id=? AND version=?",
-  ).run(documentId, version);
   const chunk = db.prepare(
     "INSERT INTO knowledge_chunk (document_id,version,ordinal,heading,heading_level,text,location) VALUES (?,?,?,?,?,?,?)",
   );
@@ -296,13 +246,35 @@ export async function importKnowledgeDocuments(
   const normalized = normalizeKnowledgeImport(request);
   if (!normalized || !paths.length)
     return { status: "imported", documents: [], duplicates: 0, failures: [] };
-  const { planned, failures } = planFiles(paths);
+  const failures: Extract<
+    ImportKnowledgeResult,
+    { status: "imported" }
+  >["failures"] = [];
   const documents: KnowledgeDocument[] = [];
   let duplicates = 0;
 
-  for (const plan of planned) {
+  for (const path of paths) {
+    const extension = extname(path).toLowerCase();
+    const name = basename(path);
+    if (!ALLOWED_EXTENSIONS.has(extension)) {
+      failures.push({ name, reason: "unsupported_file" });
+      continue;
+    }
+    let bytes: Buffer;
+    try {
+      if (statSync(path).size > MAX_DOCUMENT_BYTES) {
+        failures.push({ name, reason: "too_large" });
+        continue;
+      }
+      bytes = readFileSync(path);
+    } catch {
+      failures.push({ name, reason: "unreadable" });
+      continue;
+    }
+    // 去重与落盘共用本次读取的内容，批量导入时原文件可能随后变化。
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
     const id = randomUUID();
-    const relative = `knowledge/sources/${id}${plan.extension}`;
+    const relative = `knowledge/sources/${id}${extension}`;
     const target = join(dirname(file), relative);
     const now = new Date().toISOString();
     let started = false;
@@ -311,22 +283,22 @@ export async function importKnowledgeDocuments(
         recoverInterruptedImports(db);
         const existing = db
           .prepare("SELECT id FROM knowledge_document WHERE source_sha256=?")
-          .get(plan.sha256);
+          .get(sha256);
         if (existing) return { status: "duplicate" as const };
         mkdirSync(dirname(target), { recursive: true });
-        copyFileSync(plan.path, target);
+        writeFileSync(target, bytes);
         db.prepare(
           `INSERT INTO knowledge_document
            (id,name,category,tags_json,source_name,source_path,source_sha256,version,chunk_count,status,error,imported_at,updated_at)
            VALUES (?,?,?,?,?,?,?,1,0,'indexing',NULL,?,?)`,
         ).run(
           id,
-          basename(plan.name, extname(plan.name)),
+          basename(name, extname(name)),
           normalized.category,
           JSON.stringify(normalized.tags),
-          plan.name,
+          name,
           relative,
-          plan.sha256,
+          sha256,
           now,
           now,
         );
@@ -339,24 +311,26 @@ export async function importKnowledgeDocuments(
       started = true;
       activeImports.add(id);
       const chunks = await extractKnowledgeChunks(target);
-      withLibrary(file, (db) => {
+      const document = withLibrary(file, (db) => {
         const row = db
           .prepare("SELECT status FROM knowledge_document WHERE id=?")
           .get(id);
         if (!row || row.status !== "indexing")
           throw new Error("导入记录已变化");
-        insertChunks(db, id, 1, plan.name, chunks);
-        db.prepare(
-          "UPDATE knowledge_document SET chunk_count=?,status='ready',error=NULL,updated_at=? WHERE id=?",
-        ).run(chunks.length, new Date().toISOString(), id);
+        insertChunks(db, id, 1, name, chunks);
+        const updated = db
+          .prepare(
+            `UPDATE knowledge_document SET chunk_count=?,status='ready',error=NULL,updated_at=? WHERE id=? RETURNING ${DOCUMENT_COLUMNS}`,
+          )
+          .get(chunks.length, new Date().toISOString(), id);
+        return readDocument(updated!);
       });
-      const document = getKnowledgeDocument(file, id)?.document;
-      if (document) documents.push(document);
+      documents.push(document);
     } catch (error) {
       if (started) {
         const reason =
           error instanceof KnowledgeImportError ? error.reason : "unreadable";
-        failures.push({ name: plan.name, reason });
+        failures.push({ name, reason });
         withLibrary(file, (db) => {
           db.prepare(
             "UPDATE knowledge_document SET status='failed',error=?,updated_at=? WHERE id=? AND status='indexing'",

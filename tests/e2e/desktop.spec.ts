@@ -3862,7 +3862,7 @@ test("资料库知识文档可导入、检索、查看分块和删除", async ()
     await page.getByRole("button", { name: "查看" }).click();
     const detail = page.getByRole("dialog", { name: "智慧照明" });
     await expect(detail).toBeVisible();
-    await expect(detail.getByText("第 2 行")).toBeVisible();
+    await expect(detail.getByText("第 3 行")).toBeVisible();
     await detail.getByRole("button", { name: "关闭" }).click();
 
     await page.getByLabel("搜索知识库").fill("");

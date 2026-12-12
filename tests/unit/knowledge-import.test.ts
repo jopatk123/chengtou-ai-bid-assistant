@@ -97,3 +97,26 @@ describe("知识库分块", () => {
     ).toEqual([]);
   });
 });
+
+test("拆块边界不串行，长段后的短段有独立出处，保留完整字符", () => {
+  const long = "长".repeat(1199) + "𠮷吉";
+  const chunks = chunkKnowledgeBlocks(
+    ["前文", long, "后文", "段".repeat(1200)].map((text, i) => ({
+      ordinal: i + 1,
+      kind: "paragraph" as const,
+      text,
+      level: null,
+      start: i + 1,
+      end: i + 1,
+      unit: "行" as const,
+    })),
+  );
+  expect(chunks.map(({ location }) => location)).toEqual([
+    "第 1 行",
+    "第 2 行",
+    "第 2 行",
+    "第 3 行",
+    "第 4 行",
+  ]);
+  expect(chunks[2].text).toBe("𠮷吉");
+});

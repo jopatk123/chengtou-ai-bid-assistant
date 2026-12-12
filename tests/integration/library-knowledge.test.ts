@@ -71,7 +71,7 @@ test("Markdown 导入按标题分块、去重并可检索和删除", async () =>
   const detail = getKnowledgeDocument(file, document.id);
   expect(detail?.chunks[0]).toMatchObject({
     heading: "智慧照明",
-    location: "第 2–3 行",
+    location: "第 3–4 行",
   });
   expect(searchKnowledge(file, { query: "NB-IoT" })).toHaveLength(1);
   expect(searchKnowledge(file, { query: "远程调光" })).toHaveLength(1);
@@ -193,4 +193,24 @@ test("项目引用只记录版本，上游变化或删除后推导待复核", as
     missing: true,
     currentVersion: null,
   });
+});
+
+test("纯文本从第一行定位，旧库的零基行号只修正一次", async () => {
+  const path = writeKnowledge("说明.txt", "第一行\n第二行\n\n# 这也是正文");
+  const result = await importKnowledgeDocuments(
+    file,
+    { category: "技术方案" },
+    [path],
+  );
+  if (result.status !== "imported") throw new Error("导入失败");
+  const id = result.documents[0].id;
+  const location = () => getKnowledgeDocument(file, id)?.chunks[0].location;
+  expect(location()).toBe("第 1–4 行");
+  withLibrary(file, (db) => {
+    db.exec(
+      "UPDATE knowledge_chunk SET location='第 0–3 行'; UPDATE library_meta SET value='5' WHERE key='schema_version'",
+    );
+  });
+  expect(location()).toBe("第 1–4 行");
+  expect(location()).toBe("第 1–4 行");
 });
