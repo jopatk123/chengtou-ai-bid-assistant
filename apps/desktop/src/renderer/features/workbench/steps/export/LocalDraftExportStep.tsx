@@ -334,6 +334,12 @@ export function LocalDraftExportStep({
                     ? " · 页码待更新域"
                     : " · 页数未核实"}
                 </p>
+                {latest.words !== null && (
+                  <p className="mt-1 text-xs text-fg-subtle">
+                    字数按导出时的文档统计，含标题和说明，不计标点、页眉页脚和域结果，可能与
+                    WPS 显示不同。
+                  </p>
+                )}
               </div>
               {latest.fileStatus === "verified" ? (
                 <div className="flex flex-wrap gap-2">

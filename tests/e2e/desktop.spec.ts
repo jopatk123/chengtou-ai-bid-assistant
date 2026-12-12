@@ -1486,6 +1486,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
 
     // 导出结果：字数与待填写数量取自导出件，页码待更新域并给出实测的更新步骤。
     await expect(history).toContainText(/字 · 待填写 \d+ 处 · 页码待更新域/);
+    await expect(history).toContainText("不计标点、页眉页脚和域结果");
     await expect(history).toContainText("需在 WPS 更新域并核对");
     await expect(history).toContainText("「编辑 → 全选」后按 F9");
 
