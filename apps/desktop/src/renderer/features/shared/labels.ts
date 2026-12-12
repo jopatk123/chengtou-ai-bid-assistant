@@ -39,6 +39,12 @@ import type {
   TodoKind,
 } from "../../queries/viewModels";
 
+export const MODE_DESCRIPTION: Record<WorkMode, string> = {
+  full: "同时编制技术标和商务底稿，目前分别生成 Word 文件",
+  technical: "只编制技术方案，导出时套用样式模板",
+  business: "导入商务底稿，核对资信和商务响应并生成回填文件",
+};
+
 export const MODE_LABEL: Record<WorkMode, string> = {
   full: "完整投标",
   technical: "独立技术标",

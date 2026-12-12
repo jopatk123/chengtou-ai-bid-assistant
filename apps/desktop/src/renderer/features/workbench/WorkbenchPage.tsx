@@ -15,6 +15,7 @@ import { FactsStep } from "./steps/facts/FactsStep";
 import { ImportStep } from "./steps/import/ImportStep";
 import { OutlineStep } from "./steps/outline/OutlineStep";
 import { StepPlaceholder } from "./steps/StepPlaceholder";
+import { BusinessStep } from "./steps/template/BusinessStep";
 import { TemplateStep } from "./steps/template/TemplateStep";
 import { WritingStep } from "./steps/writing/WritingStep";
 import { WorkbenchLayout } from "./WorkbenchLayout";
@@ -99,6 +100,20 @@ function StepContent({
   onLocate: (step: StepKey, nodeId?: string) => void;
 }) {
   const status = data.project.steps[step] ?? "not_started";
+  if (
+    data.project.mode === "business" &&
+    (step === "writing" || step === "export")
+  )
+    return (
+      <BusinessStep
+        key={data.project.id}
+        step={step}
+        status={status}
+        projectId={data.project.id}
+        confirmed={data.template?.status === "confirmed"}
+        onTemplate={() => onLocate("template")}
+      />
+    );
   switch (step) {
     case "import":
       return <ImportStep data={data} status={status} />;

@@ -5237,3 +5237,48 @@ test("商务回填可生成带值的 Word 底稿，重复生成结果一致", as
     await app.close();
   }
 });
+
+test("独立商务标从写作和导出进入商务审核，字段更新后提示重新生成", async () => {
+  const draft = test.info().outputPath("商务标.docx");
+  await writeTemplateDraft(draft, ["备注"]);
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    const create = page.getByRole("dialog", { name: "新建投标项目" });
+    await create
+      .getByRole("textbox", { name: "项目名称" })
+      .fill("商务标步骤测试");
+    await create.getByRole("radio", { name: /独立商务标/ }).click();
+    await create.getByRole("button", { name: "创建项目" }).click();
+    const steps = page.getByRole("navigation", { name: "主流程步骤" });
+    await steps.getByRole("button", { name: /写作与回填/ }).click();
+    await expect(page.getByText(/请先在投标模版中导入/)).toBeVisible();
+    await page.getByRole("button", { name: "前往投标模版" }).click();
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [file],
+      });
+    }, draft);
+    await page.getByRole("button", { name: "导入商务底稿" }).click();
+    await page.getByRole("button", { name: "确认字段清单" }).click();
+    await expect(page.getByText("商务回填", { exact: true })).toBeVisible();
+    await steps.getByRole("button", { name: /复核与导出/ }).click();
+    await expect(page.getByText(/当前可生成商务回填底稿/)).toBeVisible();
+    await page.getByRole("button", { name: "生成回填底稿" }).click();
+    await expect(
+      page.getByRole("button", { name: "打开回填底稿" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "改值", exact: true }).click();
+    const edit = page.getByRole("dialog", { name: "人工填入字段值" });
+    await edit.getByLabel("字段值").fill("新备注");
+    await edit.getByRole("button", { name: "保存" }).click();
+    await expect(page.getByText(/字段已变化，请重新生成/)).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "打开回填底稿" }),
+    ).toHaveCount(0);
+  } finally {
+    await app.close();
+  }
+});

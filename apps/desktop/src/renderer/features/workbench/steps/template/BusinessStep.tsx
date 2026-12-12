@@ -1,0 +1,55 @@
+import type { StepStatus } from "@chengtou/contracts";
+import { Button } from "../../../../components/Button";
+import { queryClient } from "../../../../queries/projects";
+import { isDemoMode } from "../../../../queries/dataSource";
+import { StepFrame } from "../StepFrame";
+import { BusinessReviewPanel } from "./BusinessReviewPanel";
+import { BusinessFillPanel } from "./BusinessFillPanel";
+
+type Props = {
+  projectId: string;
+  step: "writing" | "export";
+  status: StepStatus;
+  confirmed: boolean;
+  onTemplate: () => void;
+};
+
+export function BusinessStep({
+  projectId,
+  step,
+  status,
+  confirmed,
+  onTemplate,
+}: Props) {
+  const panelProps = {
+    projectId,
+    demo: isDemoMode,
+    onChanged: () =>
+      queryClient.invalidateQueries({ queryKey: ["workbench", projectId] }),
+  };
+  return (
+    <StepFrame
+      step={step}
+      status={status}
+      description={
+        step === "writing"
+          ? "核对商务字段，按章处理需要人工确认的事项。"
+          : "当前可生成商务回填底稿。请核对留白、签章和附件，整本定稿导出尚未开放。"
+      }
+      actions={<Button onClick={onTemplate}>前往投标模版</Button>}
+    >
+      <div className="space-y-4 p-5">
+        {confirmed ? (
+          <>
+            <BusinessFillPanel {...panelProps} />
+            <BusinessReviewPanel {...panelProps} />
+          </>
+        ) : (
+          <p className="text-sm text-fg-subtle">
+            请先在投标模版中导入商务底稿并确认字段清单。
+          </p>
+        )}
+      </div>
+    </StepFrame>
+  );
+}

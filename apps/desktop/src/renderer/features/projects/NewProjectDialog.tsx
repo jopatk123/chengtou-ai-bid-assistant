@@ -9,13 +9,7 @@ import { Dialog } from "../../components/Dialog";
 import { Field, Input } from "../../components/Input";
 import { Notice } from "../../components/Notice";
 import { cn } from "../../lib/cn";
-import { MODE_LABEL } from "../shared/labels";
-
-const MODE_DESCRIPTION: Record<WorkMode, string> = {
-  full: "按招标文件规定格式整本编制，合并技术与商务章节导出",
-  technical: "只编制技术方案，导出时套用样式模板",
-  business: "只处理报价、资信和商务响应",
-};
+import { MODE_LABEL, MODE_DESCRIPTION } from "../shared/labels";
 
 type NewProjectDialogProps = {
   open: boolean;

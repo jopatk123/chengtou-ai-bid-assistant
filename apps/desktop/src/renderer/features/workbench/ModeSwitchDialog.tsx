@@ -4,7 +4,7 @@ import {
   type ModeSwitchImpact,
   type WorkMode,
 } from "@chengtou/contracts";
-import { MODE_LABEL } from "../shared/labels";
+import { MODE_LABEL, MODE_DESCRIPTION } from "../shared/labels";
 import { useEffect, useState } from "react";
 import { Button } from "../../components/Button";
 import { Dialog } from "../../components/Dialog";
@@ -12,12 +12,6 @@ import { Notice } from "../../components/Notice";
 import { queryClient } from "../../queries/projects";
 import { cn } from "../../lib/cn";
 import { AlertTriangle } from "lucide-react";
-
-const MODE_DESCRIPTION: Record<WorkMode, string> = {
-  full: "按招标文件规定格式整本编制，合并技术与商务章节导出",
-  technical: "只编制技术方案，导出时套用样式模板",
-  business: "只处理报价、资信和商务响应",
-};
 
 type ModeSwitchDialogProps = {
   projectId: string;
