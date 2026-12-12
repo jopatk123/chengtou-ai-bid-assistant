@@ -66,6 +66,7 @@ import type {
   RunConsistencyModelResult,
 } from "./writing-consistency-model";
 import type {
+  DraftExportMode,
   DraftExportPageState,
   OpenDraftExportResult,
 } from "./draft-export";
@@ -253,16 +254,23 @@ export interface ProjectBridge {
     id: string,
     styleId?: string,
   ): Promise<DraftExportPageState>;
+  /** 定稿会在有任何缺项时失败并说明原因；草稿保留占位照常导出。 */
   publishDraftExport(
     id: string,
     reviewKey: string,
     styleId?: string,
+    mode?: DraftExportMode,
   ): Promise<void>;
-  revealDraftExport(id: string, snapshotId: string): Promise<void>;
+  revealDraftExport(
+    id: string,
+    snapshotId: string,
+    mode?: DraftExportMode,
+  ): Promise<void>;
   /** 导出件缺失或已被改动时拒绝；系统默认程序打不开时返回 `open_failed`。 */
   openDraftExport(
     id: string,
     snapshotId: string,
+    mode?: DraftExportMode,
   ): Promise<OpenDraftExportResult>;
   readSectionContext(
     id: string,

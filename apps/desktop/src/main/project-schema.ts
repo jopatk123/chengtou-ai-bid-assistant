@@ -3,7 +3,7 @@ import { headingCandidates, recordScopeCandidates } from "./bid-scopes";
 import { hasColumn, hasTable } from "./infra/db/table-columns";
 import type { DatabaseSync } from "node:sqlite";
 
-export const PROJECT_SCHEMA_VERSION = 44;
+export const PROJECT_SCHEMA_VERSION = 45;
 
 /** 批量写作表从该版本起存在，旧项目库没有这两张表。 */
 export const SECTION_BATCH_SCHEMA_VERSION = 26;
@@ -61,6 +61,9 @@ export const KNOWLEDGE_REFERENCE_SCHEMA_VERSION = 43;
 
 /** 依赖上游新增知识文档；该版本起待复核可按资料库版号推导。 */
 export const SECTION_KNOWLEDGE_SCHEMA_VERSION = 44;
+
+/** 导出记录从该版本起区分草稿与定稿，同一快照可各留一条。 */
+export const DRAFT_EXPORT_MODE_SCHEMA_VERSION = 45;
 
 export function migrateProject(db: DatabaseSync) {
   db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
@@ -838,6 +841,34 @@ export function migrateProject(db: DatabaseSync) {
          CREATE INDEX IF NOT EXISTS dependency_dep ON dependency (dep_type, dep_id);
          PRAGMA user_version=${SECTION_KNOWLEDGE_SCHEMA_VERSION};`,
       );
+    }
+    if (
+      typeof version === "number" &&
+      version >= 1 &&
+      version < DRAFT_EXPORT_MODE_SCHEMA_VERSION
+    ) {
+      // 唯一键从快照改成「快照 + 类型」：SQLite 改不了约束，只能重建。
+      // 旧记录都是草稿，按草稿搬过去，文件不改名。
+      db.exec(`CREATE TABLE IF NOT EXISTS draft_export_mode (
+        sequence INTEGER PRIMARY KEY,
+        snapshot_id TEXT NOT NULL REFERENCES draft_export_snapshot(id),
+        mode TEXT NOT NULL CHECK (mode IN ('draft','final')),
+        sha256 TEXT NOT NULL,
+        published_at TEXT NOT NULL,
+        words INTEGER CHECK (words IS NULL OR words >= 0),
+        placeholders INTEGER CHECK (placeholders IS NULL OR placeholders >= 0),
+        UNIQUE (snapshot_id, mode)
+      );`);
+      if (hasTable(db, "draft_export_file"))
+        db.exec(
+          `INSERT OR IGNORE INTO draft_export_mode
+             (sequence, snapshot_id, mode, sha256, published_at, words, placeholders)
+           SELECT sequence, snapshot_id, 'draft', sha256, published_at, words, placeholders
+           FROM draft_export_file`,
+        );
+      db.exec(`DROP TABLE IF EXISTS draft_export_file;
+        ALTER TABLE draft_export_mode RENAME TO draft_export_file;
+        PRAGMA user_version=${DRAFT_EXPORT_MODE_SCHEMA_VERSION};`);
     }
     if (
       db.prepare("PRAGMA user_version").get()?.user_version !==

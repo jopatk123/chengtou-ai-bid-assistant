@@ -83,6 +83,7 @@ test("V41 项目的旧导出记录升级后没有统计，新导出照常记录"
       ).toEqual([
         "sequence",
         "snapshot_id",
+        "mode",
         "sha256",
         "published_at",
         "words",
@@ -91,7 +92,9 @@ test("V41 项目的旧导出记录升级后没有统计，新导出照常记录"
     } finally {
       upgraded.close();
     }
+    // 旧记录都是草稿，重建表后类型按草稿补齐。
     expect((await readDraftExportPage(project.folder)).latest).toMatchObject({
+      mode: "draft",
       words: null,
       placeholders: null,
     });

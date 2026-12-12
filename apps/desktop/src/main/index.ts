@@ -517,28 +517,31 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle(
     "export.publishDraft",
-    (_, id: string, reviewKey: string, styleId?: string) =>
+    (_, id: string, reviewKey: string, styleId?: string, mode?: string) =>
       publishDraftExport(projects.projectFolder(id), reviewKey, {
         libraryFile,
         styleId,
+        ...(mode === "final" ? { mode: "final" as const } : {}),
       }),
   );
   ipcMain.handle(
     "export.revealDraft",
-    async (_, id: string, snapshotId: string) => {
+    async (_, id: string, snapshotId: string, mode?: string) => {
       const path = await verifiedDraftExportPath(
         projects.projectFolder(id),
         snapshotId,
+        mode === "final" ? "final" : "draft",
       );
       shell.showItemInFolder(path);
     },
   );
   ipcMain.handle(
     "export.openDraft",
-    async (_, id: string, snapshotId: string) => {
+    async (_, id: string, snapshotId: string, mode?: string) => {
       const path = await verifiedDraftExportPath(
         projects.projectFolder(id),
         snapshotId,
+        mode === "final" ? "final" : "draft",
       );
       // 导出件交给系统默认的办公软件打开。
       return (await shell.openPath(path)) === ""

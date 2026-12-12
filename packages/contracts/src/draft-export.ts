@@ -98,7 +98,7 @@ export interface UnverifiedFactWarning {
   chapters: string[];
 }
 
-/** 草稿导出的问题清单：只提示并保留占位，不阻止导出。 */
+/** 草稿导出的问题清单：只提示并保留占位，不阻止导出；定稿遇到任一项即阻止。 */
 export type DraftExportWarning =
   FigurePlaceholderWarning | FigureUnavailableWarning | UnverifiedFactWarning;
 
@@ -120,8 +120,14 @@ export interface FrozenDraftExport {
   snapshot: TechnicalDraftSnapshot;
 }
 
+/**
+ * 导出件类型：草稿保留占位、允许带着问题导出；定稿要求预检无问题且导出件没有待填写。
+ */
+export type DraftExportMode = "draft" | "final";
+
 export interface DraftExportFileSummary {
   id: string;
+  mode: DraftExportMode;
   fileName: string;
   publishedAt: string;
   /** 导出时的模板名称和版号；没有套用模板的历史记录为 null。 */
@@ -146,4 +152,6 @@ export type OpenDraftExportResult =
 export interface DraftExportPageState {
   review: DraftExportReview;
   latest: DraftExportFileSummary | null;
+  /** 全部导出记录，按保存时间倒序；文件状态逐条校验。 */
+  history: DraftExportFileSummary[];
 }
