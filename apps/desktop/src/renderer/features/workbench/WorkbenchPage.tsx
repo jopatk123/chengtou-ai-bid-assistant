@@ -15,6 +15,7 @@ import { FactsStep } from "./steps/facts/FactsStep";
 import { ImportStep } from "./steps/import/ImportStep";
 import { OutlineStep } from "./steps/outline/OutlineStep";
 import { StepPlaceholder } from "./steps/StepPlaceholder";
+import { TemplateStep } from "./steps/template/TemplateStep";
 import { WritingStep } from "./steps/writing/WritingStep";
 import { WorkbenchLayout } from "./WorkbenchLayout";
 
@@ -105,6 +106,14 @@ function StepContent({
       return <AnalysisStep data={data} status={status} />;
     case "outline":
       return <OutlineStep data={data} status={status} />;
+    case "template":
+      return (
+        <TemplateStep
+          projectId={data.project.id}
+          status={status}
+          template={data.template}
+        />
+      );
     case "facts":
       return <FactsStep data={data} status={status} />;
     case "writing":

@@ -32,6 +32,7 @@ export const demoSource: UiDataSource = {
       tasks: full ? tasks : [],
       todos: full ? todos : [],
       aiCalls: full ? aiCalls : [],
+      template: null,
     };
   },
   getOutlineReview: async (projectId) =>

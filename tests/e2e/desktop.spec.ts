@@ -4615,3 +4615,114 @@ test("新建完整投标项目，切换模式后步骤集合随之变化", async
     await app.close();
   }
 });
+
+/** 造一份含两个标题和一张表的商务底稿，供投标模版导入用。 */
+async function writeTemplateDraft(path: string): Promise<void> {
+  const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+  const paragraph = (text: string, heading = false) =>
+    `<w:p>${heading ? '<w:pPr><w:pStyle w:val="Heading1"/></w:pPr>' : ""}<w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
+  const zip = new JSZip();
+  zip.file(
+    "[Content_Types].xml",
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+      '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>' +
+      "</Types>",
+  );
+  zip.file(
+    "_rels/.rels",
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+      "</Relationships>",
+  );
+  zip.file(
+    "word/_rels/document.xml.rels",
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+      "</Relationships>",
+  );
+  zip.file(
+    "word/styles.xml",
+    `<w:styles xmlns:w="${w}">` +
+      '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>' +
+      '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:qFormat/></w:style>' +
+      "</w:styles>",
+  );
+  zip.file(
+    "word/document.xml",
+    `<w:document xmlns:w="${w}"><w:body>` +
+      paragraph("投标文件") +
+      paragraph("项目名称：") +
+      paragraph("投标函", true) +
+      paragraph("致：采购人") +
+      paragraph("法定代表人身份证明", true) +
+      `<w:tbl><w:tr><w:tc>${paragraph("姓名")}</w:tc><w:tc>${paragraph("职务")}</w:tc></w:tr></w:tbl>` +
+      "</w:body></w:document>",
+  );
+  await writeFile(path, await zip.generateAsync({ type: "nodebuffer" }));
+}
+
+test("完整投标可导入商务底稿并按标题切出章节范围", async () => {
+  const name = "底稿导入测试";
+  const draft = test.info().outputPath("商务底稿.docx");
+  await writeTemplateDraft(draft);
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    const create = page.getByRole("dialog", { name: "新建投标项目" });
+    await create.getByRole("textbox", { name: "项目名称" }).fill(name);
+    await create.getByRole("radio", { name: /完整投标/ }).click();
+    await create.getByRole("button", { name: "创建项目" }).click();
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+
+    const steps = page.getByRole("navigation", { name: "主流程步骤" });
+    await steps.getByRole("button", { name: /投标模版/ }).click();
+    await expect(page.getByText("还没有投标模版")).toBeVisible();
+
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [file],
+      });
+    }, draft);
+    await page.getByRole("button", { name: "导入商务底稿" }).click();
+
+    // 封面与两个标题各成一章，章节表格里能看到底稿标题和块范围。
+    await expect(page.getByText("封面与前置")).toBeVisible();
+    await expect(page.getByRole("cell", { name: "投标函" })).toBeVisible();
+    await expect(
+      page.getByRole("cell", { name: "法定代表人身份证明" }),
+    ).toBeVisible();
+    await expect(page.getByText("目录里没有").first()).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "重新导入底稿" }),
+    ).toBeVisible();
+
+    // 目录未确认时章节按独立编号；重启后模版仍在。
+    await app.close();
+    const reopened = await launch();
+    try {
+      const page2 = await reopened.firstWindow();
+      await expect(
+        page2.getByRole("heading", { name, exact: true }),
+      ).toBeVisible();
+      await page2
+        .getByRole("navigation", { name: "主流程步骤" })
+        .getByRole("button", { name: /投标模版/ })
+        .click();
+      await expect(page2.getByRole("cell", { name: "投标函" })).toBeVisible();
+    } finally {
+      await reopened.close();
+    }
+  } finally {
+    await app.close();
+  }
+});

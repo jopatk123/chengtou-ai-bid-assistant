@@ -66,6 +66,7 @@ const localSource: UiDataSource = {
       addenda,
       personSelection,
       facts,
+      template,
     ] = await Promise.all([
       window.projects.projectInfo(id),
       window.projects.technicalScores(id),
@@ -84,6 +85,7 @@ const localSource: UiDataSource = {
       window.projects.listAddenda(id),
       window.projects.readPersonSelection(id),
       window.projects.readFactSheet(id),
+      window.projects.readTemplate(id),
     ]);
     const scores = technical.result;
     const items =
@@ -314,6 +316,7 @@ const localSource: UiDataSource = {
         ...conflictTasks.flatMap(toConflictAiCall),
         ...imageTasks.flatMap(toImageAiCall),
       ],
+      template,
     };
   },
   getOutlineReview: async () => null,

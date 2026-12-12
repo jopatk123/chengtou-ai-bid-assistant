@@ -182,6 +182,7 @@ export type WorkbenchSnapshot = {
   purchaser?: import("@chengtou/contracts").PurchaserState;
   delivery?: import("@chengtou/contracts").DeliveryState;
   technicalScores?: import("@chengtou/contracts").TechnicalScoreState;
+  template?: import("@chengtou/contracts").TemplateSummary | null;
   analysis: AnalysisItem[];
   scoreItems: ScoreItem[];
   tasks: TaskItem[];
