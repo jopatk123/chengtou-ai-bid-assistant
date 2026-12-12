@@ -275,6 +275,9 @@ test.each([
   { heading: "银行账号：0000000000000000" },
   { text: "电子邮箱：sample@example.invalid" },
   { heading: "身份证号：", text: "90000000000000000X" },
+  { heading: "联系电话", text: "13900139000" },
+  { text: "| 联系方式 | 13900139000 |" },
+  { text: "营业收入\t400 万元" },
 ])("知识的标题、小标题和正文都通过发送前检查（%#）", (fields) => {
   const data = input();
   data.knowledge = [

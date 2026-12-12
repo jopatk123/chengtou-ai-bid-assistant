@@ -54,7 +54,22 @@ export interface FactDraftCandidateGroup {
   items: FactDraftCandidate[];
 }
 
+/** 只展示经过出站过滤的资料，项目内文档标识不进入提示词。 */
+export interface FactDraftLibraryReview {
+  company: { name: string } | null;
+  certificates: { name: string; category: string | null }[];
+  performances: { projectName: string; completedAt: string | null }[];
+  knowledge: {
+    documentTitle: string;
+    heading: string | null;
+    text: string;
+    location: string;
+    documentVersion: number;
+  }[];
+}
+
 export interface FactDraftState {
+  libraryReview?: FactDraftLibraryReview;
   /** 当前依据的指纹；未确认一级目录或依据待复核时为空。 */
   basisKey: string | null;
   /** 已保存的候选是否对应当前依据。 */

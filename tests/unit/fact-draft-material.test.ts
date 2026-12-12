@@ -101,6 +101,18 @@ test("起草材料剔除标注了证件号、联系方式和财务值的条目�
   expect(materialJson).not.toContain("5000 万元");
 });
 
+test("知识标题和正文拆开的敏感值也会剔除，核对区与外发内容一致", () => {
+  const { materialJson, evidence } = buildFactDraftMaterial({
+    ...source,
+    knowledge: [
+      { ...source.knowledge[0], heading: "联系电话", text: "13900139000" },
+    ],
+  });
+  expect(evidence.knowledge).toEqual([]);
+  expect(JSON.parse(materialJson).knowledge).toEqual([]);
+  expect(evidence.library).toEqual(JSON.parse(materialJson).library);
+});
+
 const item = {
   label: "项目经理",
   category: "person" as const,
@@ -287,6 +299,7 @@ test("依据未就绪时不起草，材料过大时按请求上限拒绝", () =>
     status: "ready",
     basisKey: "a".repeat(64),
     materialJson: "{}",
+    evidence: buildFactDraftMaterial(source).evidence,
     excludedSensitive: 0,
     librarySummary: { company: false, certificates: 0, performances: 0 },
     strategy: "omit",

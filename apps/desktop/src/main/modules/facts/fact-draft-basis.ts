@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type {
   DeliveryField,
+  FactDraftState,
   FactMissingStrategy,
   InfoField,
   SourcedPassage,
@@ -44,6 +45,12 @@ export type FactDraftSource = {
   knowledge: KnowledgePassage[];
 };
 
+export type FactDraftEvidence = {
+  library: FactDraftLibrary;
+  knowledge: KnowledgePassage[];
+  tender: string[];
+};
+
 export type FactDraftBasis =
   | { status: "outline_required" | "stale" }
   | {
@@ -54,11 +61,9 @@ export type FactDraftBasis =
       materialJson: string;
       excludedSensitive: number;
       /** 材料里实际带上的资信库摘要条数，供界面在发送前说明。 */
-      librarySummary: {
-        company: boolean;
-        certificates: number;
-        performances: number;
-      };
+      librarySummary: FactDraftState["librarySummary"];
+      /** 与外发材料逐项对应，只在本机保留文档来源及版本。 */
+      evidence: FactDraftEvidence;
       strategy: FactMissingStrategy;
       /** 起草所依据的解析项及其版本；采用候选时记为事实项的上游。 */
       analysis: { key: TechnicalAnalysisKey; version: number }[];
@@ -85,16 +90,22 @@ export function buildFactDraftMaterial(source: FactDraftSource) {
   const library: FactDraftLibrary = {
     company:
       source.library.company && allowed(source.library.company.name)
-        ? source.library.company
+        ? { name: source.library.company.name }
         : null,
     certificates: source.library.certificates
-      .filter(({ name, category }) => allowed(name + (category ?? "")))
+      .filter(({ name, category }) => allowed([name, category].join("\n")))
       .map(({ name, category }) => ({ name, category })),
     performances: source.library.performances
-      .filter(({ projectName }) => allowed(projectName))
+      .filter(({ projectName, completedAt }) =>
+        allowed([projectName, completedAt].join("\n")),
+      )
       .map(({ projectName, completedAt }) => ({ projectName, completedAt })),
   };
-  const materialJson = JSON.stringify({
+  const knowledge = source.knowledge.filter(
+    ({ documentTitle, heading, text }) =>
+      allowed([documentTitle, heading, text].join("\n")),
+  );
+  const material = {
     strategy: source.strategy,
     project: fields(source.project),
     servicePeriod: fields(source.servicePeriod),
@@ -108,18 +119,26 @@ export function buildFactDraftMaterial(source: FactDraftSource) {
       .filter(({ title }) => allowed(title))
       .map(({ number, title, depth }) => ({ number, title, depth })),
     library,
-    knowledge: source.knowledge
-      .filter(({ documentTitle, heading, text }) =>
-        allowed([documentTitle, heading ?? "", text].join("\n")),
-      )
-      .map(({ documentTitle, heading, text }, index) => ({
-        id: "knowledge-" + (index + 1),
-        documentTitle,
-        ...(heading ? { heading } : {}),
-        text,
-      })),
-  });
-  return { materialJson, excludedSensitive, library };
+    knowledge: knowledge.map(({ documentTitle, heading, text }, index) => ({
+      id: "knowledge-" + (index + 1),
+      documentTitle,
+      ...(heading ? { heading } : {}),
+      text,
+    })),
+  };
+  const tender = [
+    ...material.project.map((field) => field.value),
+    ...material.servicePeriod.map((field) => field.value),
+    ...material.scores.flatMap((score) => [score.name, score.criterion]),
+    ...material.scoreRules,
+    ...material.responseRequirements,
+    ...material.projectOverview,
+  ];
+  return {
+    materialJson: JSON.stringify(material),
+    excludedSensitive,
+    evidence: { library, knowledge, tender },
+  };
 }
 
 function current<T>(
@@ -204,7 +223,7 @@ export function readFactDraftBasis(db: DatabaseSync): FactDraftBasis {
     ...(projectName ? [projectName] : []),
     ...nodes.filter(({ depth }) => depth <= 2).map(({ title }) => title),
   ];
-  const { materialJson, excludedSensitive, library } = buildFactDraftMaterial({
+  const { materialJson, excludedSensitive, evidence } = buildFactDraftMaterial({
     strategy,
     project: (info.payload ?? [])
       .filter(({ label }) => projectLabels.has(label))
@@ -232,10 +251,21 @@ export function readFactDraftBasis(db: DatabaseSync): FactDraftBasis {
       queries,
     ).passages,
   });
+  const { library, knowledge } = evidence;
+  const references = knowledge.map(
+    ({ documentId, documentVersion, location }) => [
+      documentId,
+      documentVersion,
+      location,
+    ],
+  );
   return {
     status: "ready",
+    evidence,
     basisKey: createHash("sha256")
-      .update(JSON.stringify(["facts-draft:v2", promptId, materialJson]))
+      .update(
+        JSON.stringify(["facts-draft:v3", promptId, materialJson, references]),
+      )
       .digest("hex"),
     materialJson,
     excludedSensitive,

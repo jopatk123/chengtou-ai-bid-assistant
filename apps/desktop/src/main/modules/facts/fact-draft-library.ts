@@ -34,6 +34,7 @@ export function readFactDraftLibrary(
   if (!libraryFile || !existsSync(libraryFile)) return empty;
   const db = new DatabaseSync(libraryFile, { readOnly: true });
   try {
+    db.exec("BEGIN");
     if (!hasTable(db, "credential_profile")) return empty;
     const profile = db
       .prepare(
@@ -58,7 +59,7 @@ export function readFactDraftLibrary(
           db
             .prepare(
               `SELECT project_name, completed_at FROM credential_performance
-             ORDER BY completed_at IS NULL, completed_at DESC, project_name
+             ORDER BY completed_at IS NULL, completed_at DESC, project_name, id
              LIMIT ?`,
             )
             .all(maxPerformances) as Row[]

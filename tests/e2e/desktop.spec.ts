@@ -4017,6 +4017,38 @@ test("写作计划可引用资料库知识，材料列出将发送的知识片�
     await page.reload();
     await openProjectList(page);
     await page.getByRole("row").filter({ hasText: "知识引用测试" }).click();
+    await page.evaluate(async () => {
+      const config = await window.settings.readTextModel();
+      if (config.status !== "empty") throw new Error("模型配置应为空");
+      await window.settings.saveTextModel({
+        expectedRevision: config.revision,
+        model: {
+          baseUrl: "https://model.invalid/v1",
+          model: "test-model",
+          jsonMode: true,
+          timeoutMs: 5000,
+        },
+        apiKey: "model-fixture-key",
+      });
+      await window.library.saveProfile({
+        name: "测试照明工程有限公司",
+        address: null,
+        legalRepresentative: null,
+        contactPerson: "仅供本地核对",
+      });
+    });
+    await page
+      .getByRole("navigation", { name: "主流程步骤" })
+      .getByRole("button", { name: /项目事实/ })
+      .click();
+    await page.getByRole("button", { name: "起草事实", exact: true }).click();
+    const consent = page.getByRole("dialog", {
+      name: "发送招标要求并起草事实",
+    });
+    await expect(consent).toContainText("测试照明工程有限公司");
+    await expect(consent).not.toContainText("仅供本地核对");
+    await expect(consent).toContainText("每日巡检一次，每周汇总巡检记录。");
+    await consent.getByRole("button", { name: "返回核对" }).click();
     await page
       .getByRole("navigation", { name: "主流程步骤" })
       .getByRole("button", { name: /写作与回填/ })
