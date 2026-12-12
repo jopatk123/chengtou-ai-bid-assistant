@@ -1,5 +1,9 @@
 import { Search } from "lucide-react";
-import type { InputHTMLAttributes, ReactNode } from "react";
+import type {
+  InputHTMLAttributes,
+  ReactNode,
+  SelectHTMLAttributes,
+} from "react";
 import { cn } from "../lib/cn";
 
 const FIELD =
@@ -11,6 +15,13 @@ export function Input({
   ...rest
 }: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={cn(FIELD, className)} {...rest} />;
+}
+
+export function Select({
+  className,
+  ...rest
+}: SelectHTMLAttributes<HTMLSelectElement>) {
+  return <select className={cn(FIELD, className)} {...rest} />;
 }
 
 export function SearchInput({

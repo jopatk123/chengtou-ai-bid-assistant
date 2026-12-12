@@ -3730,3 +3730,81 @@ test("AI 图片经正式桌面入口落盘，并出现在任务中心且可清�
     provider.close();
   }
 });
+
+test("资料库样式模板可新建、复制、编辑和删除，内置模板不可编辑", async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page
+      .getByRole("navigation", { name: "主导航" })
+      .getByRole("button", { name: "资料库" })
+      .click();
+    await page.getByRole("tab", { name: /样式模板/ }).click();
+
+    // 首次打开即有三套内置模板，且没有编辑和删除入口。
+    const builtin = page
+      .getByRole("article")
+      .filter({ hasText: "技术标通用 · 宋体小四" });
+    await expect(builtin).toHaveCount(1);
+    await expect(
+      builtin.getByText("正文 宋体 12 磅 · 1.5 倍行距"),
+    ).toBeVisible();
+    await expect(builtin.getByRole("button", { name: "编辑" })).toHaveCount(0);
+    await expect(builtin.getByRole("button", { name: "删除" })).toHaveCount(0);
+
+    // 新建从「技术标通用」出发；名称为空时不给保存。
+    await page.getByRole("button", { name: "新建样式模板" }).click();
+    const creating = page.getByRole("dialog", { name: "新建样式模板" });
+    await creating.getByRole("button", { name: "保存" }).click();
+    await expect(creating.getByText("请填写模板名称")).toBeVisible();
+    await creating.getByLabel("模板名称").fill("城投专用样式");
+    const body = creating
+      .locator("section")
+      .filter({ has: page.getByRole("heading", { name: "正文" }) });
+    await body.getByLabel("字号（磅）").fill("14");
+    await creating.getByRole("button", { name: "保存" }).click();
+    await expect(creating).toHaveCount(0);
+    const custom = page
+      .getByRole("article")
+      .filter({ hasText: "城投专用样式" });
+    await expect(
+      custom.getByText("正文 宋体 14 磅 · 1.5 倍行距"),
+    ).toBeVisible();
+
+    // 编辑：行距改为固定值后，摘要与保存结果一致。
+    await custom.getByRole("button", { name: "编辑" }).click();
+    const editing = page.getByRole("dialog", { name: "编辑样式模板" });
+    await expect(editing.getByLabel("模板名称")).toHaveValue("城投专用样式");
+    const editingBody = editing
+      .locator("section")
+      .filter({ has: page.getByRole("heading", { name: "正文" }) });
+    await editingBody.getByLabel("行距方式").selectOption("exact");
+    await editingBody.getByLabel("行距（磅）").fill("22");
+    await editing.getByRole("button", { name: "保存" }).click();
+    await expect(editing).toHaveCount(0);
+    await expect(
+      custom.getByText("正文 宋体 14 磅 · 固定 22 磅"),
+    ).toBeVisible();
+
+    // 复制内置模板得到可编辑的自定义模板。
+    await builtin.getByRole("button", { name: "复制" }).click();
+    const copied = page
+      .getByRole("article")
+      .filter({ hasText: "技术标通用 · 宋体小四 副本" });
+    await expect(copied).toHaveCount(1);
+    await expect(copied.getByText("自定义")).toBeVisible();
+
+    // 删除需二次确认。
+    await copied.getByRole("button", { name: "删除" }).click();
+    const confirm = page.getByRole("dialog", { name: "删除样式模板" });
+    await expect(
+      confirm.getByText("确认删除「技术标通用 · 宋体小四 副本」？"),
+    ).toBeVisible();
+    await confirm.getByRole("button", { name: "删除" }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(copied).toHaveCount(0);
+    await expect(custom).toHaveCount(1);
+  } finally {
+    await app.close();
+  }
+});
