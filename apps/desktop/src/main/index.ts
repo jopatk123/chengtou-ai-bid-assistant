@@ -202,6 +202,7 @@ import type {
 import { ProjectStore } from "./projects";
 import { setSourceRole } from "./project-sources";
 import { SOURCE_EXTENSIONS } from "./source-format";
+import { activateOpenXmlProject, closeOpenXml } from "./infra/openxml/session";
 import {
   decideAddendumConflict,
   listAddendumConflicts,
@@ -1039,7 +1040,12 @@ app.whenReady().then(async () => {
       outlineCandidates(projects.projectFolder(id), scopeVersion, confirmedAt),
   );
   ipcMain.handle("project.list", () => projects.list());
-  ipcMain.handle("project.open", (_, id: string) => projects.open(id));
+  ipcMain.handle("project.open", (_, id: string) => {
+    const project = projects.open(id);
+    // 单活动项目：切项目即换助手工作区，旧进程随下一次任务前关闭。
+    if (project) activateOpenXmlProject(projects.projectFolder(id));
+    return project;
+  });
   ipcMain.handle("project.rename", (_, id: string, name: string) =>
     projects.rename(id, name),
   );
@@ -1251,4 +1257,7 @@ app.whenReady().then(async () => {
 });
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
+});
+app.on("before-quit", () => {
+  void closeOpenXml();
 });
