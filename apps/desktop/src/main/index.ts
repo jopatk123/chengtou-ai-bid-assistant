@@ -176,6 +176,7 @@ import {
   setBusinessFieldValue,
 } from "./modules/business/business-fill";
 import { BusinessFillRunner } from "./modules/business/business-fill-runner";
+import { buildBusinessFilledDraft } from "./modules/business/business-fill-docx";
 import { withProject } from "./infra/db/project-transaction";
 import { rescanTemplateFields } from "./modules/template/template-field-store";
 import { TemplateClassifyRunner } from "./modules/template/template-classify-runner";
@@ -247,6 +248,7 @@ import {
   shell,
 } from "electron";
 import { basename, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 const WINDOW_BACKGROUND = { light: "#f2f4f5", dark: "#0f1417" } as const;
 
@@ -1123,6 +1125,24 @@ app.whenReady().then(async () => {
     (_, id: string, fieldId: string, reason: string | null) =>
       setBusinessFieldNa(projects.projectFolder(id), fieldId, reason),
   );
+  ipcMain.handle("business.buildFilledDraft", (_, id: string) =>
+    buildBusinessFilledDraft(projects.projectFolder(id)),
+  );
+  ipcMain.handle("business.openFilledDraft", async (_, id: string) => {
+    const folder = projects.projectFolder(id);
+    const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
+    let path: string | undefined;
+    try {
+      const row = db
+        .prepare("SELECT version FROM template ORDER BY version DESC LIMIT 1")
+        .get() as { version: number } | undefined;
+      if (row)
+        path = join(folder, "template", `v${row.version}`, "filled.docx");
+    } finally {
+      db.close();
+    }
+    return path ? (await shell.openPath(path)) === "" : false;
+  });
   ipcMain.handle(
     "template.updateField",
     (_, id: string, fieldId: string, patch: TemplateFieldPatch) =>

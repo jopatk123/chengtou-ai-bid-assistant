@@ -147,6 +147,7 @@ import type { DeliveryState } from "./delivery";
 import type { TechnicalScoreState } from "./technical-scores";
 import type { ProjectInfoState } from "./project-info";
 import type {
+  BusinessFilledDraftResult,
   BusinessFillMaterialReview,
   BusinessFillState,
   RunBusinessFillRequest,
@@ -660,6 +661,10 @@ export interface ProjectBridge {
     fieldId: string,
     reason: string | null,
   ): Promise<BusinessFillState>;
+  /** 以空白底稿幂等生成带字段值的 DOCX；返回项目内相对路径与留白清单。 */
+  buildBusinessFilledDraft(id: string): Promise<BusinessFilledDraftResult>;
+  /** 用系统默认程序打开最近生成的回填底稿。 */
+  openBusinessFilledDraft(id: string): Promise<boolean>;
 
   /** 当前项目的投标模版摘要；尚未导入底稿时为 `null`。 */
   readTemplate(id: string): Promise<TemplateSummary | null>;

@@ -115,6 +115,22 @@ export interface RunBusinessFillRequest {
   settingsRevision: string;
 }
 
+/** 以空白底稿幂等回填出的文件；没写进去的字段逐条给原因，不静默留白。 */
+export interface BusinessFilledDraftSkip {
+  fieldId: string;
+  name: string;
+  reason: string;
+}
+
+export interface BusinessFilledDraftResult {
+  status: "written";
+  /** 项目内相对路径，导出与快照按这个路径取文件。 */
+  path: string;
+  filled: number;
+  na: number;
+  skipped: BusinessFilledDraftSkip[];
+}
+
 export type RunBusinessFillResult =
   | { status: "stored"; run: BusinessFillRun }
   | {

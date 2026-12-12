@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import JSZip from "jszip";
 import { expect, test, vi } from "vitest";
+import { buildBusinessFilledDraft } from "../../apps/desktop/src/main/modules/business/business-fill-docx";
 import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
 import { TextModelSettingsStore } from "../../apps/desktop/src/main/infra/config/text-model-settings";
 import {
@@ -427,6 +429,61 @@ test("运行中任务计入活动统计，取消后不落库", async () => {
         (item) => item.name === "致函单位",
       )?.value,
     ).toBeUndefined();
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("以空白底稿幂等回填出带值 DOCX，签章位与不适用按口径处理", async () => {
+  const project = await setup(["项目编号", "投标人名称", "致函单位", "盖章"]);
+  try {
+    confirmTemplate(project.folder);
+    setBusinessFieldValue(
+      project.folder,
+      field(project.folder, "致函单位").id,
+      "福州市城投集团",
+    );
+    setBusinessFieldNa(
+      project.folder,
+      field(project.folder, "投标人名称").id,
+      "本项目不要求",
+    );
+    const blankPath = join(project.folder, "template", "v1", "blank.docx");
+    const blankBefore = readFileSync(blankPath);
+
+    const result = await buildBusinessFilledDraft(project.folder);
+    expect(result.status).toBe("written");
+    expect(result.path).toBe(join("template", "v1", "filled.docx"));
+    expect(result.filled).toBe(1);
+    expect(result.na).toBe(1);
+    expect(result.skipped.map((item) => item.name)).toContain("盖章");
+    expect(result.skipped.map((item) => item.name)).toContain("项目编号");
+
+    const path = join(project.folder, result.path);
+    const bytes = readFileSync(path);
+    const zip = await JSZip.loadAsync(bytes);
+    const document = await zip.file("word/document.xml")!.async("string");
+    expect(document).toContain("福州市城投集团");
+    expect(document).toContain("不适用（本项目不要求）");
+    // 签章位不伪造值，也不因为已填字段而把别的位置写坏。
+    expect(document).toContain("盖章：");
+    expect(document).not.toContain("已盖章");
+    // 原空白底稿一个字节都没动。
+    expect(readFileSync(blankPath).equals(blankBefore)).toBe(true);
+    // 再跑一次：从空白底稿重新生成，结果字节一致。
+    await buildBusinessFilledDraft(project.folder);
+    expect(readFileSync(path).equals(bytes)).toBe(true);
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("字段清单未确认时拒绝生成回填底稿", async () => {
+  const project = await setup(["项目编号"]);
+  try {
+    await expect(buildBusinessFilledDraft(project.folder)).rejects.toThrow(
+      /字段清单尚未确认/,
+    );
   } finally {
     project.cleanup();
   }
