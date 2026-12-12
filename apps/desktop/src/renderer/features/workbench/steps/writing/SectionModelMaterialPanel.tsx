@@ -140,7 +140,7 @@ function MaterialDetails({ result }: { result: Ready }) {
               .length
           }{" "}
           项技术要求。按原文顺序制表，AI
-          仅匹配已确认的人工或资信事实。缺少依据的内容留待填写，偏离结论逐项复核。此表不按目标字数删行，不配图。
+          匹配已确认的人工或资信事实并建议核对事项，草稿保留事实原文。缺少依据的内容留待填写，偏离结论逐项复核。此表不按目标字数删行，不配图。
         </p>
       )}
       <dl className="grid gap-3 rounded-lg border border-line bg-subtle p-3 sm:grid-cols-2">

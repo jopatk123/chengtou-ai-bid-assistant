@@ -1,3 +1,7 @@
+import {
+  checks,
+  type ResponseCheck,
+} from "../../../../../../packages/prompts/src/writing.response/v2";
 import type { SectionModelMaterialData } from "@chengtou/contracts";
 
 // 原文与事实是字面数据，不能让其中的 Markdown 控制字符改变行列或生成标记。
@@ -19,7 +23,76 @@ function cell(text: string) {
     .replace(/[|*[\]\\`_~<&]/gu, (c) => punctuation[c]);
 }
 
-/** 模型只给出关联，行、顺序、原文和事实值由已预览材料决定。 */
+export function responseTokenBudget(data: SectionModelMaterialData) {
+  const rows = data.excerpts.filter(
+    (e) => e.kind === "technical_requirement",
+  ).length;
+  return Math.min(16_000, 4096 + 96 * rows + 64 * data.facts.length);
+}
+
+const reviewText: Record<ResponseCheck, string> = {
+  original: "核对证明原件",
+  scope: "核对覆盖范围",
+  acceptance: "补验收记录",
+  signature: "核对签章",
+  schedule: "确认人员安排",
+  terms: "确认承诺内容",
+};
+
+// 材料全文保留，避免摘要抹去“未实测”等限定。拟议事项只能来自企业自身明确写出的计划。
+function responseDraft(
+  requirement: string,
+  fact: SectionModelMaterialData["facts"][number],
+  check: ResponseCheck,
+) {
+  // 登记清单只说明有哪些文件，不能证明未要求该类文件的性能条款。
+  if (fact.value.includes("【待复核：核对原件】")) {
+    const type = fact.label.split(" · ")[0];
+    const kind = type.includes("专利")
+      ? "专利"
+      : type.includes("著作权")
+        ? "著作权"
+        : type;
+    if (
+      !kind ||
+      !requirement.replace(/\s+/gu, "").includes(kind.replace(/\s+/gu, ""))
+    )
+      return;
+    check = "original";
+  }
+  const proposed =
+    /^(?:【待复核】（模拟）)?(?:拟于|拟安排|拟提供|计划于|计划安排|计划提供|我方拟)/u.test(
+      fact.value,
+    );
+  const lead = proposed ? "拟议安排" : "依据";
+  const text = fact.value
+    .replace(/^【待复核】（模拟）/u, "（模拟）")
+    .replace(/；【待复核：核对原件】$/u, "");
+  const registered = fact.label.split(" · ").slice(1).join(" · ");
+  if (
+    registered &&
+    text.replace(/^（模拟）/u, "") === "登记名称：" + registered
+  )
+    return (
+      (text.startsWith("（模拟）") ? "（模拟）" : "") +
+      "登记材料「" +
+      fact.label +
+      "」【待复核：" +
+      reviewText[check] +
+      "】"
+    );
+  return (
+    lead +
+    "「" +
+    fact.label +
+    "」：" +
+    text +
+    "【待复核：" +
+    reviewText[check] +
+    "】"
+  );
+}
+
 export function assembleResponseTable(
   data: SectionModelMaterialData,
   value: unknown,
@@ -44,16 +117,17 @@ export function assembleResponseTable(
       .filter((f) => !["采购包", "品目号"].includes(f.label))
       .map((f) => [f.id, f]),
   );
-  const matches = new Map<string, string>();
+  const matches = new Map<string, { factId: string; check: ResponseCheck }>();
   for (const row of value.matches) {
     if (
       !row ||
-      Object.keys(row).length !== 2 ||
+      Object.keys(row).length !== 3 ||
+      !checks.includes(row.check) ||
       !ids.delete(row.sourceId) ||
       !facts.has(row.factId)
     )
       return;
-    matches.set(row.sourceId, row.factId);
+    matches.set(row.sourceId, row);
   }
   const columns = data.responseColumns;
   const row = (cells: string[]) => "| " + cells.map(cell).join(" | ") + " |";
@@ -73,15 +147,13 @@ export function assembleResponseTable(
   }
   const prefix = form ? [identifier("采购包"), identifier("品目号")] : [];
   for (const item of requirements) {
-    const fact = facts.get(matches.get(item.id) ?? "");
-    if (fact) used.add(fact.id);
+    const match = matches.get(item.id);
+    const fact = match && facts.get(match.factId);
+    const draft =
+      fact && match ? responseDraft(item.text, fact, match.check) : undefined;
+    if (fact && draft) used.add(fact.id);
     lines.push(
-      row([
-        ...prefix,
-        item.text,
-        fact ? fact.label + "：" + fact.value : "【待填写】",
-        "【待复核】",
-      ]),
+      row([...prefix, item.text, draft ?? "【待填写】", "【待复核】"]),
     );
   }
   return {

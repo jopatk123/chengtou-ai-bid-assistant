@@ -1,3 +1,4 @@
+import { responseTokenBudget } from "../../apps/desktop/src/main/modules/writing/response-table";
 import {
   prepareSectionModelPreview,
   checkSectionModelReply,
@@ -333,7 +334,15 @@ test("逐项响应仅采用有效关联，既不让模型改写要求也不允�
   expect(preview.requestJson).not.toContain("local-file-id");
   const check = (value: unknown) =>
     checkSectionModelReply("id", preview, JSON.stringify(value));
-  const pair = { sourceId: "source-2", factId: "fact-1" };
+  if (!preview.response) throw Error("缺少响应材料");
+  expect(responseTokenBudget(preview.response)).toBeGreaterThan(4096);
+  expect(
+    responseTokenBudget({
+      ...preview.response,
+      facts: Array(300).fill(preview.response.facts[0]),
+    }),
+  ).toBe(16000);
+  const pair = { sourceId: "source-2", factId: "fact-1", check: "scope" };
   const result = check({ matches: [pair] });
   if (result.status !== "ready") throw new Error(result.reason);
   expect(result.facts).toEqual([
@@ -342,13 +351,15 @@ test("逐项响应仅采用有效关联，既不让模型改写要求也不允�
   ]);
   expect(result.citations.map((s) => s.source.ordinal)).toEqual([10, 11]);
   expect(result.markdown).toContain(
-    "| 3 | 【待填写】 | 【评审项1】培训 | 培训：提供培训 ｜ 记录 | 【待复核】 |",
+    "| 3 | 【待填写】 | 【评审项1】培训 | 依据「培训」：提供培训 ｜ 记录【待复核：核对覆盖范围】 | 【待复核】 |",
   );
   expect(result.markdown).toContain(
     "| 【▲评审项1】巡检 | 【待填写】 | 【待复核】 |",
   );
   for (const matches of [
     [pair, pair],
+    [{ ...pair, check: "无偏离" }],
+    [{ sourceId: pair.sourceId, factId: pair.factId }],
     [{ ...pair, sourceId: "source-1" }],
     [{ ...pair, factId: "unknown" }],
     [{ ...pair, factId: "fact-2" }],
@@ -357,6 +368,27 @@ test("逐项响应仅采用有效关联，既不让模型改写要求也不允�
     expect(check({ matches }).status).toBe("invalid_output");
   }
   expect(check({ matches: [] }).status).toBe("ready");
+  preview.response.facts[0].value =
+    "【待复核】（模拟）拟提供培训，时间尚未确认。";
+  const proposal = check({ matches: [{ ...pair, check: "schedule" }] });
+  if (proposal.status !== "ready") throw Error("缺少拟议安排");
+  expect(proposal.markdown).toContain(
+    "拟议安排「培训」：（模拟）拟提供培训，时间尚未确认。【待复核：确认人员安排】",
+  );
+  const registration = preview.response.facts[0];
+  registration.label = "软件著作权 · 培训系统";
+  registration.value =
+    "【待复核】（模拟）登记名称：培训系统；【待复核：核对原件】";
+  const mismatch = check({ matches: [pair] });
+  if (mismatch.status !== "ready") throw Error("缺少响应表");
+  expect(mismatch.markdown).not.toContain("培训系统");
+  expect(mismatch.facts).toEqual([{ factId: "pack", version: 1 }]);
+  preview.response.excerpts[1].text = "【评审项1】提供软件著作权证明";
+  const evidence = check({ matches: [pair] });
+  if (evidence.status !== "ready") throw Error("缺少登记材料");
+  expect(evidence.markdown).toContain(
+    "（模拟）登记材料「软件著作权 · 培训系统」【待复核：核对证明原件】",
+  );
   data.excerpts[1].text = "联系电话：13800000000";
   expect(prepareSectionModelMaterial(data)).toEqual({
     status: "sensitive_material",

@@ -1,3 +1,4 @@
+import { responseTokenBudget } from "./response-table";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -261,7 +262,10 @@ export class SectionModelRunner {
     const controller = new AbortController();
     this.active.set(key, controller);
     try {
-      const tokens = Math.max(4096, Math.min(16_000, words * 3 + 2048));
+      // 逐项匹配的工作量取决于条款和候选事实，不能用章节目标字数估算。
+      const tokens = preview.response
+        ? responseTokenBudget(preview.response)
+        : Math.max(4096, Math.min(16_000, words * 3 + 2048));
       const received = await this.send(
         model,
         preview.messages,
