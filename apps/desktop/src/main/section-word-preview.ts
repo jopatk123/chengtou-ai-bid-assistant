@@ -92,7 +92,7 @@ export async function buildSectionWordPreview(
     );
     const snapshot: TechnicalDraftSnapshot = {
       format: "technical-draft-v1",
-      ...(style && { style, styleLayout: "template-v2" as const }),
+      ...(style && { style, styleLayout: "template-v3" as const }),
       projectName: String(
         db.prepare("SELECT name FROM project").get()?.name ?? "",
       ),

@@ -1,4 +1,5 @@
 import type { StyleTemplateConfig } from "@chengtou/contracts";
+import { tableColumnWidths } from "./infra/content/table-column-widths";
 import JSZip from "jszip";
 import { wordNamespaces, wordParagraph, wordRun } from "./draft-word-ml";
 import {
@@ -21,10 +22,12 @@ const SAMPLE_TABLE = [
   ["2", "质量保证", "对应评分项逐条响应"],
 ];
 
-/** 三列表格按版心宽度等分，最后一列补足余数。 */
+/** 使用与新草稿相同的列宽算法。 */
 function sampleTable(textWidth: number): string {
-  const cell = Math.floor(textWidth / 3);
-  const widths = [cell, cell, textWidth - cell * 2];
+  const widths = tableColumnWidths(
+    SAMPLE_TABLE[0].map((_, column) => SAMPLE_TABLE.map((row) => row[column])),
+    textWidth,
+  );
   const grid = widths.map((width) => `<w:gridCol w:w="${width}"/>`).join("");
   const borders = ["top", "left", "bottom", "right", "insideH", "insideV"]
     .map((name) => `<w:${name} w:val="single" w:sz="4" w:color="AAB5C1"/>`)
@@ -73,7 +76,7 @@ export async function buildStylePreviewDocx(
       wordRun("正文段落示例：换一段文字，观察段前段后间距与分页时的表现。"),
     ),
     wordParagraph(wordRun("三级标题样式示例"), "Heading3"),
-    wordParagraph(wordRun("正文段落示例：表格宽度跟随版心，列宽按版心等分。")),
+    wordParagraph(wordRun("正文段落示例：表格宽度跟随版心，列宽按内容分配。")),
     sampleTable(stylePageTwips(config).textWidth),
   ].join("");
 

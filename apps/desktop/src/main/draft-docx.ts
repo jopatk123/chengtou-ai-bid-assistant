@@ -188,7 +188,7 @@ function chapterParagraphs(
             chapter.contentHtml,
             resolveImage,
             textWidth,
-            snapshot.styleLayout === "template-v2",
+            snapshot.styleLayout,
           ),
         );
       } else {
@@ -245,7 +245,7 @@ export async function buildTechnicalDraftDocx(
   const props = { date: new Date(Date.UTC(2000, 0, 1)), createFolders: false };
   // 快照锁定样式时按样式排版；没有样式的历史快照沿用内置版式。
   const style = snapshot.style?.config ?? null;
-  const legacy = snapshot.styleLayout !== "template-v2";
+  const legacy = snapshot.styleLayout === undefined;
   const page = style ? stylePageTwips(style) : LEGACY_PAGE;
   // 目录页加入之前的快照没有 toc，重导时保持当时的渲染结果。
   const toc = snapshot.toc !== undefined;

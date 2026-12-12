@@ -53,7 +53,7 @@ export interface TechnicalDraftSnapshot {
    */
   style?: DraftExportStyle;
   /** 旧模板快照沿用原渲染方式，避免重导时改变文件。 */
-  styleLayout?: "template-v2";
+  styleLayout?: "template-v2" | "template-v3";
   projectName: string;
   scopeVersion: number;
   outlineConfirmationId: string;
