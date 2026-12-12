@@ -30,7 +30,7 @@ type StyleOption = { libraryFile?: string; styleId?: string | null };
  * 解析导出请求指定的样式模板：`undefined` 表示未指定，沿用内置版式；
  * `null` 表示指定的模板已不存在。
  */
-function exportStyle({
+export function resolveDraftExportStyle({
   libraryFile,
   styleId,
 }: StyleOption): DraftExportStyle | null | undefined {
@@ -105,7 +105,7 @@ export async function readDraftExportPage(
   folder: string,
   option: StyleOption = {},
 ): Promise<DraftExportPageState> {
-  const style = exportStyle(option);
+  const style = resolveDraftExportStyle(option);
   const review =
     style === null
       ? { status: "style_required" as const }
@@ -144,7 +144,7 @@ export async function publishDraftExport(
   reviewKey: string,
   option: StyleOption = {},
 ): Promise<void> {
-  const style = exportStyle(option);
+  const style = resolveDraftExportStyle(option);
   if (style === null) throw new Error("样式模板不存在，请重新选择。");
   const { id } = freezeDraftExport(folder, reviewKey, style ?? null);
   const directory = await exportFolder(folder);

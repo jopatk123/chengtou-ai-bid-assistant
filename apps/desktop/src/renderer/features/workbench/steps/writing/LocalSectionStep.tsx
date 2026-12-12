@@ -5,7 +5,7 @@ import {
   type StepStatus,
 } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, FileText, Pencil, TriangleAlert } from "lucide-react";
+import { Check, FileText, Pencil, Printer, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "../../../../components/Badge";
 import { Button } from "../../../../components/Button";
@@ -264,6 +264,10 @@ function SectionDraftPanel({
       client.invalidateQueries({ queryKey: ["projects"] }),
       client.invalidateQueries({ queryKey: ["localDraftExport", projectId] }),
     ]);
+  // 钩子必须在提前返回之前声明，否则正文读取到数据前后钩子数量会变。
+  const previewWord = useMutation({
+    mutationFn: () => window.projects.previewSectionWord(projectId, chapterId),
+  });
   const mutation = useMutation({
     mutationFn: (
       action:
@@ -392,14 +396,25 @@ function SectionDraftPanel({
         title="已采用正文"
         description="手工编辑仅修改当前正文，不会改动候选或已导出的 Word。"
         actions={
-          adopted && !adoptedNeedsReview ? (
-            <Button
-              icon={Pencil}
-              disabled={busy}
-              onClick={() => setEditing(adopted.body)}
-            >
-              编辑正文
-            </Button>
+          adopted ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                icon={Printer}
+                disabled={busy || previewWord.isPending}
+                onClick={() => previewWord.mutate()}
+              >
+                Word 预览
+              </Button>
+              {!adoptedNeedsReview && (
+                <Button
+                  icon={Pencil}
+                  disabled={busy}
+                  onClick={() => setEditing(adopted.body)}
+                >
+                  编辑正文
+                </Button>
+              )}
+            </div>
           ) : undefined
         }
       >
@@ -442,6 +457,24 @@ function SectionDraftPanel({
           <p className="text-fg-muted">本节尚无已采用正文。</p>
         )}
       </Section>
+      {previewWord.data && previewWord.data.status !== "opened" && (
+        <p role="status" className="text-sm text-stale-fg">
+          {previewWord.data.status === "open_failed"
+            ? "预览件已生成，但系统没能打开：" + previewWord.data.path
+            : previewWord.data.status === "no_body"
+              ? "本节还没有已采用正文，采用后再预览。"
+              : previewWord.data.status === "evidence_required"
+                ? "目录或服务期限待复核，请先复核后再预览。"
+                : previewWord.data.status === "chapter_excluded"
+                  ? "本节已不在当前写作目录里。"
+                  : "导出样式模板不存在，请重新选择。"}
+        </p>
+      )}
+      {previewWord.isError && (
+        <p role="alert" className="text-sm text-stale-fg">
+          无法生成预览，请稍后重试。
+        </p>
+      )}
       <SectionAssets
         key={adopted?.body.id ?? "empty"}
         projectId={projectId}
