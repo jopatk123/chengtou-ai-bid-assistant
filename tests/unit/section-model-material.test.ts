@@ -34,6 +34,7 @@ function input(
       fields: {
         focus,
         targetWords: 500,
+        knowledgeIds: [],
         wantsTable: false,
         wantsImage: true,
         figureMethods: ["mermaid"],

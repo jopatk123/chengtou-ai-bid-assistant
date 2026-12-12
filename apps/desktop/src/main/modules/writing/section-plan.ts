@@ -6,6 +6,7 @@ import {
   defaultFigureQuota,
   isPlanFigureMethod,
   MAX_FIGURE_QUOTA,
+  MAX_PLAN_KNOWLEDGE,
   type SavedSectionPlan,
   type SaveSectionPlanRequest,
   type SectionPlanInput,
@@ -13,6 +14,7 @@ import {
   type SectionWritingPlanState,
 } from "@chengtou/contracts";
 import { assertDocumentText } from "../../document-text";
+import { hasTable } from "../../infra/db/table-columns";
 import { readSectionWritingContextFromDatabase } from "./section-context";
 
 type ReadyContext = Extract<SectionWritingContext, { status: "ready" }>;
@@ -38,6 +40,7 @@ function suggestion(context: ReadyContext): SectionPlanInput {
       scoring +
       "\n核对已确认的服务期限，说明起算依据和安排，不增添未经确认的承诺。",
     targetWords: 500 + 150 * Math.min(count, 6),
+    knowledgeIds: [],
     wantsTable: false,
     wantsImage: false,
     figureMethods: [],
@@ -45,23 +48,29 @@ function suggestion(context: ReadyContext): SectionPlanInput {
   };
 }
 
-/** 库里或调用方给的计划可能没有配图字段：缺哪个补哪个的默认值。 */
-type StoredPlan = Omit<SectionPlanInput, "figureMethods" | "figureQuota"> &
-  Partial<Pick<SectionPlanInput, "figureMethods" | "figureQuota">>;
+/** 库里或调用方给的计划可能没有新字段：缺哪个补哪个的默认值。 */
+type StoredPlan = Omit<
+  SectionPlanInput,
+  "figureMethods" | "figureQuota" | "knowledgeIds"
+> &
+  Partial<
+    Pick<SectionPlanInput, "figureMethods" | "figureQuota" | "knowledgeIds">
+  >;
 
-/** 旧计划没有配图方式和配额：按默认方式补齐，读出和保存的计划字段始终齐全。 */
-function withFigureDefaults(plan: StoredPlan): SectionPlanInput {
-  if (plan.figureMethods !== undefined && plan.figureQuota !== undefined)
-    return plan as SectionPlanInput;
-  return {
-    ...plan,
-    figureMethods:
-      plan.figureMethods ??
-      (plan.wantsImage ? [...DEFAULT_FIGURE_METHODS] : []),
-    figureQuota:
-      plan.figureQuota ??
-      (plan.wantsImage ? defaultFigureQuota(plan.targetWords) : 0),
-  };
+/** 旧计划没有配图方式和知识引用：补默认值，读出和保存的计划字段始终齐全。 */
+function withPlanDefaults(plan: StoredPlan): SectionPlanInput {
+  const figures =
+    plan.figureMethods !== undefined && plan.figureQuota !== undefined
+      ? { figureMethods: plan.figureMethods, figureQuota: plan.figureQuota }
+      : {
+          figureMethods:
+            plan.figureMethods ??
+            (plan.wantsImage ? [...DEFAULT_FIGURE_METHODS] : []),
+          figureQuota:
+            plan.figureQuota ??
+            (plan.wantsImage ? defaultFigureQuota(plan.targetWords) : 0),
+        };
+  return { ...plan, knowledgeIds: plan.knowledgeIds ?? [], ...figures };
 }
 
 /** Requires the caller's transaction if used together with chapter evidence. */
@@ -81,9 +90,7 @@ export function readLatestSectionPlanFromDatabase(
           typeof row.parent_plan_id === "string" ? row.parent_plan_id : null,
         basisKey: String(row.basis_key),
         savedAt: String(row.saved_at),
-        plan: withFigureDefaults(
-          JSON.parse(String(row.plan_json)) as StoredPlan,
-        ),
+        plan: withPlanDefaults(JSON.parse(String(row.plan_json)) as StoredPlan),
       }
     : null;
 }
@@ -124,7 +131,41 @@ export function readSectionWritingPlan(
   }
 }
 
-function normalize(plan: SectionPlanInput | undefined): SectionPlanInput {
+/** 只能引用项目已引用的文档：资料库正文不复制进项目库，改版由引用自己标记待复核。 */
+function readAllowedKnowledge(db: DatabaseSync): Set<string> {
+  if (!hasTable(db, "knowledge_reference")) return new Set();
+  return new Set(
+    db
+      .prepare("SELECT document_id FROM knowledge_reference")
+      .all()
+      .map((row) => String(row.document_id)),
+  );
+}
+
+function normalizeKnowledgeIds(
+  value: unknown,
+  allowed: ReadonlySet<string>,
+): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new Error("知识引用格式无效。");
+  if (value.length > MAX_PLAN_KNOWLEDGE)
+    throw new Error(`知识引用最多 ${MAX_PLAN_KNOWLEDGE} 篇。`);
+  const ids: string[] = [];
+  for (const id of value) {
+    if (typeof id !== "string" || !id || id.length > 512)
+      throw new Error("知识引用编号无效。");
+    if (ids.includes(id)) throw new Error("知识引用不能重复。");
+    if (!allowed.has(id))
+      throw new Error("知识引用须来自项目已引用的资料库文档。");
+    ids.push(id);
+  }
+  return ids;
+}
+
+function normalize(
+  plan: SectionPlanInput | undefined,
+  allowedKnowledge: ReadonlySet<string>,
+): SectionPlanInput {
   if (typeof plan?.focus !== "string" || plan.focus.length > maxFocus)
     throw new Error("写作重点须为不超过 2,000 个字符的文字。");
   const focus = plan.focus.replace(/\r\n?/g, "\n").trim();
@@ -139,10 +180,17 @@ function normalize(plan: SectionPlanInput | undefined): SectionPlanInput {
     throw new Error("目标字数须为 100 至 10,000 的整数。");
   if (typeof wantsTable !== "boolean" || typeof wantsImage !== "boolean")
     throw new Error("请明确选择是否计划使用表格和配图。");
-  const base = { focus, targetWords, wantsTable, wantsImage };
+  const knowledgeIds = normalizeKnowledgeIds(
+    plan.knowledgeIds,
+    allowedKnowledge,
+  );
+  const base = { focus, targetWords, knowledgeIds, wantsTable, wantsImage };
   // 未开配图时不看方式和数量，一律清零；开了才校验。
   if (!wantsImage) return { ...base, figureMethods: [], figureQuota: 0 };
-  const { figureMethods, figureQuota } = withFigureDefaults(plan);
+  const { figureMethods, figureQuota } = withPlanDefaults({
+    ...plan,
+    knowledgeIds,
+  });
   if (
     !Array.isArray(figureMethods) ||
     !figureMethods.every(isPlanFigureMethod) ||
@@ -172,8 +220,6 @@ export function saveSectionWritingPlan(
       typeof request.expectedPlanId !== "string")
   )
     throw new Error("保存写作计划需要当前的依据版本和计划版本。");
-  const plan = normalize(request.plan);
-  const serialized = JSON.stringify(plan);
   const db = new DatabaseSync(join(folder, "project.db"));
   try {
     db.exec(
@@ -182,6 +228,8 @@ export function saveSectionWritingPlan(
     const context = readSectionWritingContextFromDatabase(db, chapterId);
     if (context.status !== "ready" || context.basisKey !== request.basisKey)
       throw new Error("本章写作依据已变化，请重新核对。");
+    const plan = normalize(request.plan, readAllowedKnowledge(db));
+    const serialized = JSON.stringify(plan);
     const previous = readLatestSectionPlanFromDatabase(db, chapterId);
     const parentId = previous?.id ?? null;
     if (parentId !== request.expectedPlanId)

@@ -19,6 +19,9 @@ export const MAX_FIGURE_QUOTA = 4;
 /** 旧计划没有配图方式时的默认方式：Mermaid 可本地渲染，不依赖外部图像模型。 */
 export const DEFAULT_FIGURE_METHODS: readonly PlanFigureMethod[] = ["mermaid"];
 
+/** 单节可以引用的知识文档数上限。 */
+export const MAX_PLAN_KNOWLEDGE = 8;
+
 /** 配图比例：每千字一张，至少一张，最多 `MAX_FIGURE_QUOTA` 张。 */
 export function defaultFigureQuota(targetWords: number): number {
   return Math.min(
@@ -30,6 +33,11 @@ export function defaultFigureQuota(targetWords: number): number {
 export interface SectionPlanInput {
   focus: string;
   targetWords: number;
+  /**
+   * 本节要送进写作材料的知识文档 ID，顺序即材料顺序。
+   * 只接受当前项目已引用且未失效的文档，项目库不复制文档正文。
+   */
+  knowledgeIds: string[];
   wantsTable: boolean;
   wantsImage: boolean;
   /** 允许模型使用的配图生成方式；`wantsImage` 为 true 时非空，否则为空。 */
