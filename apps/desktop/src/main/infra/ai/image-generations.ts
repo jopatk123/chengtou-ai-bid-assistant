@@ -4,7 +4,11 @@ import {
   type ImageGenerationPhase,
   type ImageModelFailure,
 } from "@chengtou/contracts";
-import { isIP } from "node:net";
+import {
+  downloadAllowed,
+  downloadPublicImage,
+  BlockedImageAddress,
+} from "./image-download";
 import { readImageInfo, type ImageInfo } from "../files/image-info";
 
 export type ImageModel = {
@@ -72,57 +76,6 @@ function downloadTimeout(model: ImageModel): number {
 /** 一次生成可能持续的最长时间：生图请求超时加下载限时。 */
 export function imageGenerationDurationMs(model: ImageModel): number {
   return model.timeoutMs + downloadTimeout(model);
-}
-
-function reservedIPv4(host: string): boolean {
-  const [a, b] = host.split(".").map(Number);
-  return (
-    a === 0 ||
-    a === 10 ||
-    a === 127 ||
-    (a === 100 && b >= 64 && b <= 127) ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) ||
-    (a === 198 && (b === 18 || b === 19)) ||
-    a >= 224
-  );
-}
-
-function reservedIPv6(host: string): boolean {
-  if (host === "::" || host === "::1") return true;
-  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(host);
-  if (mapped) return reservedIPv4(mapped[1]);
-  const group = Number.parseInt(host.split(":")[0], 16);
-  // 首段读不出的写法（`::` 开头）一律按本机地址对待。
-  if (Number.isNaN(group)) return true;
-  return (group & 0xfe00) === 0xfc00 || (group & 0xffc0) === 0xfe80;
-}
-
-/** 指向本机或内网的地址：回环、私有、链路本地、组播和常见本机域名。 */
-function localHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (host.includes("%")) return true;
-  if (
-    ["localhost", ".localhost", ".local", ".internal", ".home.arpa"].some(
-      (name) => host === name || host.endsWith(name),
-    )
-  )
-    return true;
-  const version = isIP(host);
-  if (version === 4) return reservedIPv4(host);
-  if (version === 6) return reservedIPv6(host);
-  return false;
-}
-
-/**
- * 图片地址由上游给出：只接受公网 HTTPS，或与生图服务同源的地址（本机回环服务）。
- * 不跟随重定向；域名不解析，指向内网的域名只能由同源规则挡住。
- */
-function downloadAllowed(media: URL, service: URL): boolean {
-  if (media.username || media.password) return false;
-  if (media.origin === service.origin) return true;
-  return media.protocol === "https:" && !localHost(media.hostname);
 }
 
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -204,7 +157,7 @@ export async function generateImage(
   prompt: string,
   size: string,
   signal?: AbortSignal,
-  request: typeof fetch = fetch,
+  request?: typeof fetch,
 ): Promise<ImageGeneration & { elapsedMs: number }> {
   const started = performance.now();
   const finish = (result: ImageGeneration) => ({
@@ -235,7 +188,7 @@ export async function generateImage(
       ...(httpStatus !== undefined && { httpStatus }),
     });
   try {
-    const response = await request(url, {
+    const response = await (request ?? fetch)(url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${model.apiKey}`,
@@ -265,10 +218,13 @@ export async function generateImage(
     if (!downloadAllowed(reply.url, url)) return failed("blocked_url");
     deadline = AbortSignal.timeout(downloadTimeout(model));
     combined = signal ? AbortSignal.any([signal, deadline]) : deadline;
-    const download = await request(reply.url, {
-      redirect: "manual",
-      signal: combined,
-    });
+    const download =
+      !request && reply.url.origin !== url.origin
+        ? await downloadPublicImage(reply.url, combined)
+        : await (request ?? fetch)(reply.url, {
+            redirect: "manual",
+            signal: combined,
+          });
     if (!download.ok) {
       void download.body?.cancel().catch(() => {});
       return failed("http", download.status);
@@ -284,7 +240,8 @@ export async function generateImage(
       image,
       ...(reply.usage && { usage: reply.usage }),
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof BlockedImageAddress) return failed("blocked_url");
     if (combined.aborted)
       return failed(
         combined.reason === deadline.reason ? "timeout" : "cancelled",

@@ -141,6 +141,9 @@ test.each([
   "https://[fe80::1]/image.png",
   "https://[fd00::1]/image.png",
   "https://localhost/image.png",
+  "https://localhost./image.png",
+  "https://[ff02::1]/image.png",
+  "blob:https://model.invalid/image.png",
   "https://printer.local/image.png",
   "https://service.internal/image.png",
 ])("图片地址不在允许范围内时不下载（%s）", async (url) => {
