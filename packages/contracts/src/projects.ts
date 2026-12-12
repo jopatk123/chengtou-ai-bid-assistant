@@ -169,21 +169,46 @@ export interface SourceBlock {
   level?: number;
   text: string;
   rows?: string[][];
+  /** 原件里的页码，取不到时留空（DOCX 没有分页信息，XLSX 按工作表）。 */
+  page?: number;
 }
 
-export interface ImportedDocx {
+/** 可导入的招标文件格式。三种格式都转成同一套块，下游不再区分来源。 */
+export const SOURCE_KINDS = ["docx", "pdf", "xlsx"] as const;
+export type SourceKind = (typeof SOURCE_KINDS)[number];
+
+export interface ImportedSource {
   generation: number;
   status: "pending" | "converted" | "failed";
   error?: string;
   blocks: SourceBlock[];
   id: string;
   name: string;
+  kind: SourceKind;
   role: SourceRole;
   sizeBytes: number;
   importedAt: string;
 }
 
 export type ImportResult = "imported" | "duplicate" | "cancelled";
+
+/** 单份文件的导入结果。`rejected` 表示在登记之前就被挡下（格式、大小、占用）。 */
+export type SourceImportState = "imported" | "duplicate" | "rejected";
+
+export interface SourceImportItem {
+  name: string;
+  result: SourceImportState;
+  /** 仅仅 `rejected` 时有值：界面上没有文件行可挂提示。 */
+  message?: string;
+}
+
+/**
+ * 一次选择的导入结果。用户取消时 `files` 为空；多选时每份各一条，
+ * 单份失败不影响其余文件。
+ */
+export interface SourceImportOutcome {
+  files: SourceImportItem[];
+}
 
 export interface ScopeOptions {
   revision: string;
@@ -532,7 +557,7 @@ export interface ProjectBridge {
   confirmRange(id: string, token: string): Promise<number>;
   scopes(id: string): Promise<ScopeOptions>;
   confirmScope(id: string, revision: string, scopeId: string): Promise<void>;
-  sources(id: string): Promise<ImportedDocx[]>;
+  sources(id: string): Promise<ImportedSource[]>;
   setSourceRole(id: string, sourceId: string, role: SourceRole): Promise<void>;
   listAddenda(id: string): Promise<AddendumConflict[]>;
   decideAddendum(
@@ -550,8 +575,8 @@ export interface ProjectBridge {
   ): Promise<RunSourceConflictModelResult>;
   cancelConflictDetection(id: string, runId: string): Promise<boolean>;
   listConflictTasks(projectId?: string): Promise<SourceConflictModelTask[]>;
-  convertDocx(id: string, sourceId: string): Promise<void>;
-  importDocx(id: string): Promise<ImportResult>;
+  convertSource(id: string, sourceId: string): Promise<void>;
+  importSource(id: string): Promise<SourceImportOutcome>;
   list(): Promise<ProjectSummary[]>;
   open(id: string): Promise<ProjectSummary | null>;
   /** 自选保存位置时传入文件夹路径；省略时使用默认项目目录。 */

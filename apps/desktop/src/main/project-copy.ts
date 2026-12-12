@@ -11,6 +11,7 @@ import { interruptRunningModelRuns } from "./modules/writing/section-model-runs"
 import { interruptRunningLengthRuns } from "./modules/writing/section-length-runs";
 import { writeManifest } from "./project-manifest";
 import { migrateProject } from "./project-schema";
+import { SOURCE_STAGING_NAME } from "./source-format";
 
 /** 数据库走一致性快照，助手任务目录属于原进程，都不带进副本。 */
 const SKIPPED_ENTRIES = new Set([
@@ -23,7 +24,7 @@ const SKIPPED_ENTRIES = new Set([
 /** 导入和发布过程中的中间文件不带进副本，重开时按已提交记录清理。 */
 function transient(relativePath: string): boolean {
   const name = relativePath.split(sep).at(-1) ?? "";
-  return name === ".importing-docx" || name.endsWith(".tmp");
+  return name === SOURCE_STAGING_NAME || name.endsWith(".tmp");
 }
 
 export function copyProjectFiles(source: string, target: string) {

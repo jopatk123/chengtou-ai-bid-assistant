@@ -4,8 +4,8 @@ import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
 import { editProjectInfo } from "../../apps/desktop/src/main/analysis-results";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
-import { importDocx } from "../../apps/desktop/src/main/project-sources";
-import { convertDocx } from "../../apps/desktop/src/main/source-conversion";
+import { importSource } from "../../apps/desktop/src/main/project-sources";
+import { convertSource } from "../../apps/desktop/src/main/source-conversion";
 import {
   confirmScope,
   projectScopes,
@@ -26,11 +26,11 @@ test("解析只用锁定快照，拒绝跨标段或无依据的固定响应，�
       p = store.create("解析测试"),
       folder = store.projectFolder(p.id);
     expect(() => runProjectInfo(folder, 1)).toThrow();
-    const { sourceId } = await importDocx(
+    const { sourceId } = await importSource(
       folder,
       resolve("resources/fixtures/lots.docx"),
     );
-    await convertDocx(folder, sourceId);
+    await convertSource(folder, sourceId);
     const options = projectScopes(folder);
     const choose = (idx: number) =>
       confirmScope(folder, options.revision, options.candidates[idx].id);

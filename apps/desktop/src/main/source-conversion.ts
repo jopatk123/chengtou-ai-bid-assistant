@@ -3,31 +3,59 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { normalizedMarkdown } from "./normalized-markdown";
-import { extractBlocks } from "./docx-blocks";
+import { extractSourceBlocks } from "./infra/content/source-blocks";
+import {
+  SOURCE_ERROR,
+  conversionErrorMessage,
+  emptySourceMessage,
+  sourceKindOf,
+} from "./source-format";
 
-export async function convertDocx(folder: string, id: string) {
+/** 读不到原件（被移走、权限、介质不可见）时的提示，和格式错误分开说。 */
+function readFailureMessage(error: unknown): string {
+  const code = (error as { code?: string })?.code ?? "";
+  if (code === "ENOENT") return SOURCE_ERROR.missing;
+  if (code === "EACCES" || code === "EPERM") return SOURCE_ERROR.unreadable;
+  return SOURCE_ERROR.missing;
+}
+
+export async function convertSource(folder: string, id: string) {
   const db = new DatabaseSync(join(folder, "project.db"));
   try {
     db.exec("PRAGMA busy_timeout=5000");
     const row = db
-      .prepare("SELECT generation FROM source_file WHERE id=?")
+      .prepare("SELECT stored_path, generation FROM source_file WHERE id=?")
       .get(id);
     if (!row || !/^[a-f0-9-]{36}$/.test(id))
       throw new Error("源文件记录不存在");
     if (row.generation) return;
+    const stored = String(row.stored_path);
+    const kind = sourceKindOf(stored);
     let blocks;
-    try {
-      blocks = await extractBlocks(
-        readFileSync(join(folder, "sources/originals", id + ".docx")),
-      );
-      if (!blocks.length) throw new Error("没有可读取的正文");
-    } catch {
+    let failure: string | undefined;
+    if (!kind) failure = SOURCE_ERROR.unsupported;
+    else {
+      try {
+        blocks = await extractSourceBlocks(
+          kind,
+          readFileSync(join(folder, stored)),
+        );
+        if (!blocks.length) {
+          failure = emptySourceMessage(kind);
+          blocks = undefined;
+        }
+      } catch (error) {
+        // 读文件失败带 fs 错误码；解析库的异常没有，按格式翻成对应提示。
+        failure = (error as { code?: string })?.code
+          ? readFailureMessage(error)
+          : conversionErrorMessage(kind, error);
+        blocks = undefined;
+      }
+    }
+    if (!blocks) {
       db.prepare(
         "UPDATE source_file SET conversion_error=? WHERE id=? AND generation=0",
-      ).run(
-        "无法读取正文。请确认原件含文字且可用 Word 或 WPS 打开；加密文档请解密后重新导入。",
-        id,
-      );
+      ).run(failure ?? SOURCE_ERROR.unsupported, id);
       return;
     }
     db.exec("BEGIN IMMEDIATE");

@@ -11,7 +11,8 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { expect, test } from "vitest";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
-import { importDocx } from "../../apps/desktop/src/main/project-sources";
+import { importSource } from "../../apps/desktop/src/main/project-sources";
+import { SOURCE_STAGING_NAME } from "../../apps/desktop/src/main/source-format";
 
 test("导入保留原始字节，同内容改名去重，重开清理未登记原件", async () => {
   const root = mkdtempSync(join(tmpdir(), "bid-source-"));
@@ -23,11 +24,11 @@ test("导入保留原始字节，同内容改名去重，重开清理未登记�
     const source = resolve("resources/fixtures/tender.docx");
     const renamed = join(root, "另一份.DOCX");
     copyFileSync(source, renamed);
-    expect((await importDocx(folder, source)).result).toBe("imported");
-    expect((await importDocx(folder, renamed)).result).toBe("duplicate");
+    expect((await importSource(folder, source)).result).toBe("imported");
+    expect((await importSource(folder, renamed)).result).toBe("duplicate");
     rmSync(renamed);
-    await expect(importDocx(folder, renamed)).rejects.toThrow();
-    writeFileSync(join(originals, ".importing-docx"), "未完成");
+    await expect(importSource(folder, renamed)).rejects.toThrow();
+    writeFileSync(join(originals, SOURCE_STAGING_NAME), "未完成");
     writeFileSync(
       join(originals, "12345678-1234-1234-1234-123456789012.docx"),
       "未提交",

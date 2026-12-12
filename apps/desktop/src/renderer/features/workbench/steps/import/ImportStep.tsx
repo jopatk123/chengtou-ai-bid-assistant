@@ -6,6 +6,7 @@ import { isDemoMode } from "../../../../queries/dataSource";
 import { queryClient } from "../../../../queries/projects";
 import type {
   AddendumDecisionKind,
+  SourceImportItem,
   SourceRole,
   StepStatus,
 } from "@chengtou/contracts";
@@ -70,7 +71,7 @@ export function ImportStep({
     setBusy(true);
     setMessage("");
     try {
-      await window.projects.convertDocx(data.project.id, sourceId);
+      await window.projects.convertSource(data.project.id, sourceId);
       await refreshSources();
     } catch {
       setMessage("转换未完成，请检查项目目录后重试。");
@@ -82,12 +83,22 @@ export function ImportStep({
     setBusy(true);
     setMessage("");
     try {
-      const result = await window.projects.importDocx(data.project.id);
-      if (result === "cancelled") return;
+      const outcome = await window.projects.importSource(data.project.id);
+      if (!outcome.files.length) return;
       await refreshSources();
-      setMessage(
-        result === "duplicate" ? "项目中已有相同内容的文件。" : "原件已保存。",
+      const count = (state: SourceImportItem["result"]) =>
+        outcome.files.filter((file) => file.result === state).length;
+      const imported = count("imported");
+      const duplicate = count("duplicate");
+      const rejected = outcome.files.filter(
+        (file) => file.result === "rejected",
       );
+      const parts: string[] = [];
+      if (imported) parts.push(`已导入 ${imported} 份原件`);
+      if (duplicate) parts.push(`${duplicate} 份内容重复，未重复保存`);
+      for (const file of rejected)
+        parts.push(`${file.name}：${file.message ?? "没有导入"}`);
+      setMessage(parts.join("；") + "。");
     } catch {
       await refreshSources();
       setMessage(
@@ -185,7 +196,7 @@ export function ImportStep({
           description={
             isDemoMode
               ? "原件复制进项目文件夹后转换为带块号的标准化原文，原件不会被修改。"
-              : "每次可添加一份 DOCX 招标文件，原件按内容去重保存。"
+              : "每次可添加一份 DOCX、PDF 或 XLSX 招标文件，原件按内容去重保存。扫描件 PDF 没有文字层，需要先 OCR。"
           }
           flush
         >

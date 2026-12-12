@@ -220,9 +220,9 @@ const projects: ProjectBridge = {
   cancelConflictDetection: (id, runId) =>
     ipcRenderer.invoke("source.cancelConflictDetection", id, runId),
   listConflictTasks: (id) => ipcRenderer.invoke("source.listConflictTasks", id),
-  convertDocx: (id, sourceId) =>
-    ipcRenderer.invoke("source.convertDocx", id, sourceId),
-  importDocx: (id) => ipcRenderer.invoke("source.importDocx", id),
+  convertSource: (id, sourceId) =>
+    ipcRenderer.invoke("source.convertSource", id, sourceId),
+  importSource: (id) => ipcRenderer.invoke("source.importSource", id),
   list: () => ipcRenderer.invoke("project.list"),
   open: (id) => ipcRenderer.invoke("project.open", id),
   create: (name, location) =>

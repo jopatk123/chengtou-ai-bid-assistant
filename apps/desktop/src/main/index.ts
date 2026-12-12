@@ -195,11 +195,13 @@ import { projectScopes, confirmScope } from "./bid-scopes";
 import createSourceWorker from "./source-worker?nodeWorker";
 import type {
   ImportResult,
+  SourceImportItem,
   SaveOutlineDraftRequest,
   SaveOutlineScoreMappingRequest,
 } from "@chengtou/contracts";
 import { ProjectStore } from "./projects";
 import { setSourceRole } from "./project-sources";
+import { SOURCE_EXTENSIONS } from "./source-format";
 import {
   decideAddendumConflict,
   listAddendumConflicts,
@@ -213,7 +215,7 @@ import {
   nativeTheme,
   shell,
 } from "electron";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 const WINDOW_BACKGROUND = { light: "#f2f4f5", dark: "#0f1417" } as const;
 
@@ -1203,24 +1205,44 @@ app.whenReady().then(async () => {
       })
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   });
-  ipcMain.handle("source.convertDocx", (_, id: string, sourceId: string) =>
+  ipcMain.handle("source.convertSource", (_, id: string, sourceId: string) =>
     runSourceWorker({
       action: "convert",
       folder: projects.projectFolder(id),
       sourceId,
     }),
   );
-  ipcMain.handle("source.importDocx", async (event, id: string) => {
+  ipcMain.handle("source.importSource", async (event, id: string) => {
     const folder = projects.projectFolder(id);
     const owner = BrowserWindow.fromWebContents(event.sender);
     if (!owner) throw new Error("工作台窗口已关闭");
     const { canceled, filePaths } = await dialog.showOpenDialog(owner, {
       title: "导入招标文件",
-      properties: ["openFile"],
-      filters: [{ name: "Word 文档", extensions: ["docx"] }],
+      properties: ["openFile", "multiSelections"],
+      filters: [
+        { name: "招标文件（DOCX、PDF、XLSX）", extensions: SOURCE_EXTENSIONS },
+      ],
     });
-    if (canceled || !filePaths.length) return "cancelled";
-    return runSourceWorker({ folder, file: filePaths[0] });
+    const files: SourceImportItem[] = [];
+    if (canceled || !filePaths.length) return { files };
+    for (const file of filePaths) {
+      const name = basename(file);
+      try {
+        const result = await runSourceWorker({ folder, file });
+        files.push({
+          name,
+          result: result === "imported" ? "imported" : "duplicate",
+        });
+      } catch (error) {
+        // 未登记就失败的情况（格式、大小、占用）没有文件行可挂提示，随结果返回。
+        files.push({
+          name,
+          result: "rejected",
+          message: (error as Error).message,
+        });
+      }
+    }
+    return { files };
   });
   await openWindow();
   app.on("activate", () => {

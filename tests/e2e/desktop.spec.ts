@@ -3350,10 +3350,12 @@ async function prepareFigureProject(
       if (saved.status !== "saved") throw new Error("模型配置保存失败");
       const project = await window.projects.create("配图渲染测试");
       const id = project.id;
-      if ((await window.projects.importDocx(id)) !== "imported")
+      if (
+        (await window.projects.importSource(id)).files[0]?.result !== "imported"
+      )
         throw new Error("样本应导入成功");
       const [source] = await window.projects.sources(id);
-      await window.projects.convertDocx(id, source.id);
+      await window.projects.convertSource(id, source.id);
       const scope = await window.projects.scopes(id);
       await window.projects.confirmScope(
         id,
@@ -3987,10 +3989,12 @@ test("写作计划可引用资料库知识，材料列出将发送的知识片�
       if (!document) throw new Error("样本知识应可读取");
       const project = await window.projects.create("知识引用测试");
       const id = project.id;
-      if ((await window.projects.importDocx(id)) !== "imported")
+      if (
+        (await window.projects.importSource(id)).files[0]?.result !== "imported"
+      )
         throw new Error("样本应导入成功");
       const [sourceFile] = await window.projects.sources(id);
-      await window.projects.convertDocx(id, sourceFile.id);
+      await window.projects.convertSource(id, sourceFile.id);
       const scope = await window.projects.scopes(id);
       await window.projects.confirmScope(
         id,

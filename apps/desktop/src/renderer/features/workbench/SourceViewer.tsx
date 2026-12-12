@@ -137,8 +137,16 @@ function BlockRow({
         highlighted ? "border-accent bg-accent-soft" : "border-transparent",
       )}
     >
-      <span className="w-8 shrink-0 pt-0.5 text-right font-mono text-2xs text-fg-subtle tabular-nums">
+      <span
+        className="w-9 shrink-0 pt-0.5 text-right font-mono text-2xs text-fg-subtle tabular-nums"
+        title={
+          block.page ? `块 ${block.ordinal} · 第 ${block.page} 页` : undefined
+        }
+      >
         {block.ordinal}
+        {block.page ? (
+          <span className="mt-0.5 block opacity-70">{block.page}页</span>
+        ) : null}
       </span>
       <div className="min-w-0 flex-1">
         {block.kind === "heading" ? (

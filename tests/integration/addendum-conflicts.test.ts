@@ -13,11 +13,11 @@ import {
   projectScopes,
 } from "../../apps/desktop/src/main/bid-scopes";
 import {
-  importDocx,
+  importSource,
   setSourceRole,
 } from "../../apps/desktop/src/main/project-sources";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
-import { convertDocx } from "../../apps/desktop/src/main/source-conversion";
+import { convertSource } from "../../apps/desktop/src/main/source-conversion";
 import {
   confirmRange,
   previewRange,
@@ -29,16 +29,16 @@ test("补遗条款逐条确认后工作副本按决议取舍，未确认时不�
     const store = new ProjectStore(root);
     const project = store.create("补遗对照");
     const folder = store.projectFolder(project.id);
-    const tender = await importDocx(
+    const tender = await importSource(
       folder,
       resolve("resources/fixtures/tender.docx"),
     );
-    await convertDocx(folder, tender.sourceId);
-    const addendum = await importDocx(
+    await convertSource(folder, tender.sourceId);
+    const addendum = await importSource(
       folder,
       resolve("resources/fixtures/lots.docx"),
     );
-    await convertDocx(folder, addendum.sourceId);
+    await convertSource(folder, addendum.sourceId);
     setSourceRole(folder, addendum.sourceId, "addendum");
 
     const db = new DatabaseSync(join(folder, "project.db"));

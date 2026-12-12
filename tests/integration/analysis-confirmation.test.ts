@@ -40,8 +40,8 @@ import {
   saveOutlineDraft,
 } from "../../apps/desktop/src/main/outline-draft";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
-import { importDocx } from "../../apps/desktop/src/main/project-sources";
-import { convertDocx } from "../../apps/desktop/src/main/source-conversion";
+import { importSource } from "../../apps/desktop/src/main/project-sources";
+import { convertSource } from "../../apps/desktop/src/main/source-conversion";
 import {
   projectScopes,
   confirmScope,
@@ -88,11 +88,11 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const expected = { scopeVersion: 1, versions };
     const confirm = () => confirmAnalysis(folder, expected);
     expect(confirm).toThrow("范围");
-    const { sourceId } = await importDocx(
+    const { sourceId } = await importSource(
       folder,
       resolve("resources/fixtures/lot-scores.docx"),
     );
-    await convertDocx(folder, sourceId);
+    await convertSource(folder, sourceId);
     const scope = projectScopes(folder);
     confirmScope(folder, scope.revision, scope.candidates[1].id);
     const version = confirmRange(folder, previewRange(folder).token);
@@ -852,11 +852,11 @@ test.each([
       const store = new ProjectStore(root);
       const { id } = store.create("事实核对");
       const folder = store.projectFolder(id);
-      const { sourceId } = await importDocx(
+      const { sourceId } = await importSource(
         folder,
         resolve("resources/fixtures/lot-scores.docx"),
       );
-      await convertDocx(folder, sourceId);
+      await convertSource(folder, sourceId);
       const scope = projectScopes(folder);
       confirmScope(folder, scope.revision, scope.candidates[1].id);
       const scopeVersion = confirmRange(folder, previewRange(folder).token);

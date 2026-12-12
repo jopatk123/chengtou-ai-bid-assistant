@@ -4,8 +4,8 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test } from "vitest";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
-import { importDocx } from "../../apps/desktop/src/main/project-sources";
-import { convertDocx } from "../../apps/desktop/src/main/source-conversion";
+import { importSource } from "../../apps/desktop/src/main/project-sources";
+import { convertSource } from "../../apps/desktop/src/main/source-conversion";
 import {
   confirmScope,
   projectScopes,
@@ -18,11 +18,11 @@ test("固定识别响应只能引用当前原文；用户选择独立保存，�
     const store = new ProjectStore(root);
     const project = store.create("标段确认");
     const folder = store.projectFolder(project.id);
-    const { sourceId } = await importDocx(
+    const { sourceId } = await importSource(
       folder,
       resolve("resources/fixtures/lots.docx"),
     );
-    await convertDocx(folder, sourceId);
+    await convertSource(folder, sourceId);
     const previous = new DatabaseSync(join(folder, "project.db"));
     try {
       previous.exec(
@@ -69,7 +69,7 @@ test("固定识别响应只能引用当前原文；用户选择独立保存，�
     confirmScope(folder, revision, candidates[1].id);
     expect(store.open(project.id)?.steps.import).toBe("in_progress");
     expect(projectScopes(folder).confirmedId).toBe(candidates[1].id);
-    const extra = await importDocx(
+    const extra = await importSource(
       folder,
       resolve("resources/fixtures/tender.docx"),
     );
@@ -79,7 +79,7 @@ test("固定识别响应只能引用当前原文；用户选择独立保存，�
     expect(() =>
       confirmScope(folder, changed.revision, candidates[0].id),
     ).toThrow();
-    await convertDocx(folder, extra.sourceId);
+    await convertSource(folder, extra.sourceId);
     expect(() => confirmScope(folder, revision, candidates[0].id)).toThrow();
     expect(projectScopes(folder).candidates).toHaveLength(2);
   } finally {

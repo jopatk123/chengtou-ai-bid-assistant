@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
 import type { KnowledgeChunk } from "@chengtou/contracts";
-import { extractBlocks } from "../../docx-blocks";
+import { extractBlocks } from "../../infra/content/docx-blocks";
 
 const MAX_CHUNK_CHARS = 1200;
 const MAX_CHUNK_BLOCKS = 16;

@@ -8,27 +8,33 @@ import {
   rmSync,
   statSync,
 } from "node:fs";
-import { basename, extname, join } from "node:path";
+import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
   SOURCE_ROLES,
-  type ImportedDocx,
+  type ImportedSource,
   type SourceBlock,
   type SourceRole,
 } from "@chengtou/contracts";
 import { hasTable } from "./infra/db/table-columns";
+import {
+  MAX_SOURCE_BYTES,
+  OWNED_SOURCE_NAME,
+  SOURCE_ERROR,
+  SOURCE_STAGING_NAME,
+  copyErrorMessage,
+  sourceKindOf,
+} from "./source-format";
 
 const originals = "sources/originals";
-const stagingName = ".importing-docx";
-const ownedName = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.docx$/;
 
-export function listSources(db: DatabaseSync): ImportedDocx[] {
+export function listSources(db: DatabaseSync): ImportedSource[] {
   const blocksFor = db.prepare(
     "SELECT content_json FROM source_block WHERE source_file_id=? AND generation=? ORDER BY ordinal",
   );
   return db
     .prepare(
-      "SELECT id, original_name, size_bytes, imported_at, generation, conversion_error, role FROM source_file ORDER BY imported_at,id",
+      "SELECT id, original_name, stored_path, size_bytes, imported_at, generation, conversion_error, role FROM source_file ORDER BY imported_at,id",
     )
     .all()
     .map((row) => ({
@@ -44,6 +50,8 @@ export function listSources(db: DatabaseSync): ImportedDocx[] {
         .map((block) => JSON.parse(String(block.content_json)) as SourceBlock),
       id: String(row.id),
       name: String(row.original_name),
+      // 原件只读保存，格式以存储路径的扩展名为准；旧项目都是 docx。
+      kind: sourceKindOf(String(row.stored_path)) ?? "docx",
       role: String(row.role) as SourceRole,
       sizeBytes: Number(row.size_bytes),
       importedAt: String(row.imported_at),
@@ -99,16 +107,18 @@ export function cleanUnpublishedSources(db: DatabaseSync, folder: string) {
     for (const name of readdirSync(join(folder, originals))) {
       const relative = originals + "/" + name;
       if (
-        name === stagingName ||
-        (ownedName.test(name) && !known.has(relative))
+        name === SOURCE_STAGING_NAME ||
+        (OWNED_SOURCE_NAME.test(name) && !known.has(relative))
       )
         rmSync(join(folder, relative), { force: true });
     }
     // 首次转换若在发布事务前退出，项目重开时只清理这一代未提交的文件。
-    for (const { id } of db
-      .prepare("SELECT id FROM source_file WHERE generation=0")
+    for (const { id, stored_path } of db
+      .prepare("SELECT id, stored_path FROM source_file WHERE generation=0")
       .all()) {
-      if (typeof id !== "string" || !ownedName.test(id + ".docx")) continue;
+      if (typeof id !== "string" || typeof stored_path !== "string") continue;
+      if (!OWNED_SOURCE_NAME.test(stored_path.slice(originals.length + 1)))
+        continue;
       const dir = join(folder, "sources/normalized", id);
       rmSync(join(dir, "1.md.tmp"), { force: true });
       rmSync(join(dir, "1.md"), { force: true });
@@ -120,20 +130,32 @@ export function cleanUnpublishedSources(db: DatabaseSync, folder: string) {
   }
 }
 
-export async function importDocx(
+/**
+ * 导入一份原件：校验格式与大小、按内容去重、只读保存到 `sources/originals/<id>.<格式>`。
+ *
+ * 复制失败（占用、权限、磁盘）在这里就给出可处理的提示，不把文件登记进库，
+ * 避免留下一条"转换失败但原件不存在"的记录。
+ */
+export async function importSource(
   folder: string,
   file: string,
 ): Promise<{ result: "imported" | "duplicate"; sourceId: string }> {
-  if (extname(file).toLowerCase() !== ".docx")
-    throw new Error("请选择 DOCX 文件");
+  const kind = sourceKindOf(file);
+  if (!kind) throw new Error(SOURCE_ERROR.unsupported);
+  if (statSync(file).size > MAX_SOURCE_BYTES)
+    throw new Error(SOURCE_ERROR.tooLarge);
   const db = new DatabaseSync(join(folder, "project.db"));
-  const staging = join(folder, originals, stagingName);
+  const staging = join(folder, originals, SOURCE_STAGING_NAME);
   let published: string | undefined;
   try {
     db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
     try {
       rmSync(staging, { force: true });
-      copyFileSync(file, staging);
+      try {
+        copyFileSync(file, staging);
+      } catch (error) {
+        throw new Error(copyErrorMessage(error), { cause: error });
+      }
       const hash = createHash("sha256");
       for await (const chunk of createReadStream(staging)) hash.update(chunk);
       const sha = hash.digest("hex");
@@ -142,7 +164,7 @@ export async function importDocx(
         .get(sha);
       const id = existing ? String(existing.id) : randomUUID();
       if (!existing) {
-        const path = originals + "/" + id + ".docx";
+        const path = originals + "/" + id + "." + kind;
         const now = new Date().toISOString();
         const size = statSync(staging).size;
         chmodSync(staging, 0o400);

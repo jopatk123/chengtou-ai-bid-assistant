@@ -10,8 +10,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
-import { importDocx } from "../../apps/desktop/src/main/project-sources";
-import { convertDocx } from "../../apps/desktop/src/main/source-conversion";
+import { importSource } from "../../apps/desktop/src/main/project-sources";
+import { convertSource } from "../../apps/desktop/src/main/source-conversion";
 
 test("待转换原件从第 0 块顺序发布，重开和重复转换保持编号与代次", async () => {
   const root = mkdtempSync(join(tmpdir(), "bid-blocks-"));
@@ -19,7 +19,7 @@ test("待转换原件从第 0 块顺序发布，重开和重复转换保持编�
     const store = new ProjectStore(root);
     const { id } = store.create("原文");
     const folder = store.projectFolder(id);
-    const { sourceId } = await importDocx(
+    const { sourceId } = await importSource(
       folder,
       resolve("resources/fixtures/tender.docx"),
     );
@@ -30,8 +30,8 @@ test("待转换原件从第 0 块顺序发布，重开和重复转换保持编�
     expect(readdirSync(dir)).toEqual([]);
     expect(store.sources(id)[0].status).toBe("pending");
     await Promise.all([
-      convertDocx(folder, sourceId),
-      convertDocx(folder, sourceId),
+      convertSource(folder, sourceId),
+      convertSource(folder, sourceId),
     ]);
     store.open(id);
     const [source] = store.sources(id);
@@ -45,7 +45,7 @@ test("待转换原件从第 0 块顺序发布，重开和重复转换保持编�
     expect(source.blocks[0].level).toBe(1);
     expect(source.blocks[2].rows?.[1]).toEqual(["主机|备用", "每周"]);
     expect(readFileSync(join(dir, "1.md"), "utf8")).toContain("主机\\|备用");
-    await convertDocx(folder, sourceId);
+    await convertSource(folder, sourceId);
     expect(store.sources(id)).toEqual([source]);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -60,9 +60,9 @@ test("损坏文件保留原件和失败原因，重复转换不会发布空代�
     const folder = store.projectFolder(id);
     const bad = join(root, "损坏.docx");
     writeFileSync(bad, "invalid");
-    const { sourceId } = await importDocx(folder, bad);
-    await convertDocx(folder, sourceId);
-    await convertDocx(folder, sourceId);
+    const { sourceId } = await importSource(folder, bad);
+    await convertSource(folder, sourceId);
+    await convertSource(folder, sourceId);
     store.open(id);
     expect(store.sources(id)[0]).toMatchObject({
       status: "failed",

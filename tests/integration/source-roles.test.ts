@@ -9,10 +9,10 @@ import {
 } from "../../apps/desktop/src/main/bid-scopes";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import {
-  importDocx,
+  importSource,
   setSourceRole,
 } from "../../apps/desktop/src/main/project-sources";
-import { convertDocx } from "../../apps/desktop/src/main/source-conversion";
+import { convertSource } from "../../apps/desktop/src/main/source-conversion";
 import {
   confirmRange,
   previewRange,
@@ -24,11 +24,11 @@ test("角色改动使已锁定范围待复核，无效角色和未知文件被�
     const store = new ProjectStore(root);
     const project = store.create("源文件角色");
     const folder = store.projectFolder(project.id);
-    const { sourceId } = await importDocx(
+    const { sourceId } = await importSource(
       folder,
       resolve("resources/fixtures/lots.docx"),
     );
-    await convertDocx(folder, sourceId);
+    await convertSource(folder, sourceId);
     const options = projectScopes(folder);
     confirmScope(folder, options.revision, options.candidates[0].id);
     expect(confirmRange(folder, previewRange(folder).token)).toBe(1);

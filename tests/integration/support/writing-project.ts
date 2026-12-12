@@ -39,11 +39,11 @@ import {
 } from "../../../apps/desktop/src/main/project-facts";
 import { runProjectInfo } from "../../../apps/desktop/src/main/project-info";
 import { runProjectOverview } from "../../../apps/desktop/src/main/project-overview";
-import { importDocx } from "../../../apps/desktop/src/main/project-sources";
+import { importSource } from "../../../apps/desktop/src/main/project-sources";
 import { ProjectStore } from "../../../apps/desktop/src/main/projects";
 import { runPurchaser } from "../../../apps/desktop/src/main/purchaser";
 import { runResponseRequirements } from "../../../apps/desktop/src/main/response-requirements";
-import { convertDocx } from "../../../apps/desktop/src/main/source-conversion";
+import { convertSource } from "../../../apps/desktop/src/main/source-conversion";
 import {
   extractTechnicalScores,
   technicalScores,
@@ -102,11 +102,11 @@ export async function prepareWritingProject() {
   const store = new ProjectStore(root);
   const { id } = store.create("批量写作测试");
   const folder = store.projectFolder(id);
-  const { sourceId } = await importDocx(
+  const { sourceId } = await importSource(
     folder,
     resolve("resources/fixtures/lot-scores.docx"),
   );
-  await convertDocx(folder, sourceId);
+  await convertSource(folder, sourceId);
   const scope = projectScopes(folder);
   confirmScope(folder, scope.revision, scope.candidates[1].id);
   const scopeVersion = confirmRange(folder, previewRange(folder).token);

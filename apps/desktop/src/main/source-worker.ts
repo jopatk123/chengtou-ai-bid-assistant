@@ -1,17 +1,17 @@
 import { parentPort, workerData } from "node:worker_threads";
-import { importDocx } from "./project-sources";
-import { convertDocx } from "./source-conversion";
+import { importSource } from "./project-sources";
+import { convertSource } from "./source-conversion";
 
 async function run() {
   if (workerData.action === "convert") {
-    await convertDocx(workerData.folder, workerData.sourceId);
+    await convertSource(workerData.folder, workerData.sourceId);
     return;
   }
-  const { sourceId, result } = await importDocx(
+  const { sourceId, result } = await importSource(
     workerData.folder,
     workerData.file,
   );
-  if (result === "imported") await convertDocx(workerData.folder, sourceId);
+  if (result === "imported") await convertSource(workerData.folder, sourceId);
   return result;
 }
 void run().then((result) => parentPort?.postMessage(result));

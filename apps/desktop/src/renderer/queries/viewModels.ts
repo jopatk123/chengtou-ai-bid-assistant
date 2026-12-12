@@ -2,6 +2,7 @@ import type {
   AddendumConflict,
   ProjectSummary,
   SourceBlock,
+  SourceKind,
   StepKey,
 } from "@chengtou/contracts";
 export type {
@@ -64,7 +65,7 @@ export type SourceFile = {
   generation?: number;
   id: string;
   name: string;
-  kind: "docx" | "pdf" | "xlsx";
+  kind: SourceKind;
   role: "tender" | "addendum" | "clarification";
   sizeBytes: number;
   blockCount: number;
