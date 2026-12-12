@@ -7,7 +7,11 @@ import type { DatabaseSync } from "node:sqlite";
 export const SINGLE_SCOPE_SCHEMA_VERSION = 46;
 
 const SOURCE_REMOVAL_SCHEMA_VERSION = 47;
-export const PROJECT_SCHEMA_VERSION = SOURCE_REMOVAL_SCHEMA_VERSION;
+
+/** 投标模版三张表从该版本起存在，旧项目库没有它们（M2-01）。 */
+export const TEMPLATE_SCHEMA_VERSION = 48;
+
+export const PROJECT_SCHEMA_VERSION = TEMPLATE_SCHEMA_VERSION;
 
 /** 批量写作表从该版本起存在，旧项目库没有这两张表。 */
 export const SECTION_BATCH_SCHEMA_VERSION = 26;
@@ -898,6 +902,70 @@ export function migrateProject(db: DatabaseSync) {
       if (!hasColumn(db, "source_file", "removed_at"))
         db.exec("ALTER TABLE source_file ADD COLUMN removed_at TEXT");
       db.exec(`PRAGMA user_version=${SOURCE_REMOVAL_SCHEMA_VERSION}`);
+    }
+    if (
+      typeof version === "number" &&
+      version >= 1 &&
+      version < TEMPLATE_SCHEMA_VERSION
+    ) {
+      // 投标模版：底稿与边车文件都按版本目录保存，字段值以 template_field 为准（架构 §7.3.5）。
+      db.exec(`CREATE TABLE IF NOT EXISTS template (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES project(id),
+        source_kind TEXT NOT NULL,
+        source_file_id TEXT,
+        docx_path TEXT NOT NULL,
+        blank_docx_path TEXT NOT NULL,
+        fields_json_path TEXT NOT NULL,
+        layout_json_path TEXT,
+        chapters_json_path TEXT,
+        version INTEGER NOT NULL,
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE (project_id, version)
+      );
+      CREATE TABLE IF NOT EXISTS template_chapter (
+        template_id TEXT NOT NULL REFERENCES template(id),
+        chapter_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        auto_fill INTEGER NOT NULL DEFAULT 1,
+        rule_page INTEGER NOT NULL DEFAULT 0,
+        heading INTEGER NOT NULL DEFAULT 1,
+        start_block INTEGER NOT NULL,
+        end_block INTEGER NOT NULL,
+        PRIMARY KEY (template_id, chapter_id)
+      );
+      CREATE TABLE IF NOT EXISTS template_field (
+        id TEXT PRIMARY KEY,
+        template_id TEXT NOT NULL REFERENCES template(id),
+        chapter_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        shared_group_key TEXT,
+        fill_by TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        signature INTEGER NOT NULL DEFAULT 0,
+        required INTEGER NOT NULL DEFAULT 0,
+        instruction TEXT,
+        context TEXT,
+        options_json TEXT,
+        table_id TEXT,
+        row_no INTEGER,
+        entry_no INTEGER,
+        value_json TEXT,
+        value_source TEXT,
+        status TEXT NOT NULL,
+        image_ids_json TEXT,
+        unresolved_reason TEXT,
+        na_reason TEXT,
+        version INTEGER NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS template_field_chapter
+        ON template_field(template_id, chapter_id);
+      CREATE INDEX IF NOT EXISTS template_field_name
+        ON template_field(template_id, name);
+      PRAGMA user_version=${TEMPLATE_SCHEMA_VERSION};`);
     }
     if (
       db.prepare("PRAGMA user_version").get()?.user_version !==

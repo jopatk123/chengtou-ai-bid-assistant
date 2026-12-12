@@ -160,6 +160,8 @@ import {
   verifiedDraftExportPath,
 } from "./draft-export-file";
 import { readOutlineDraft, saveOutlineDraft } from "./outline-draft";
+import { importTemplateDraft } from "./modules/template/template-import";
+import { readTemplateSummary } from "./modules/template/template-read";
 import {
   readOutlineScoreMappings,
   saveOutlineScoreMapping,
@@ -1065,6 +1067,29 @@ app.whenReady().then(async () => {
     // 单活动项目：切项目即换助手工作区，旧进程随下一次任务前关闭。
     if (project) activateOpenXmlProject(projects.projectFolder(id));
     return project;
+  });
+  ipcMain.handle("template.get", (_, id: string) =>
+    readTemplateSummary(projects.projectFolder(id)),
+  );
+  ipcMain.handle("template.importDraft", async (event, id: string) => {
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    if (!owner) return { status: "cancelled" };
+    const { canceled, filePaths } = await dialog.showOpenDialog(owner, {
+      title: "选择商务底稿",
+      properties: ["openFile"],
+      filters: [{ name: "Word 文档", extensions: ["docx"] }],
+    });
+    if (canceled || !filePaths.length) return { status: "cancelled" };
+    try {
+      const template = await importTemplateDraft(
+        projects.projectFolder(id),
+        filePaths[0],
+      );
+      return { status: "imported", template };
+    } catch (error) {
+      // 选择文件本身失败（损坏、加密、无文字层）要让界面看到原因，而不是静默取消。
+      return { status: "invalid", message: (error as Error).message };
+    }
   });
   ipcMain.handle("project.pingOpenXml", async (_, id: string) => {
     const helper = openXmlService();

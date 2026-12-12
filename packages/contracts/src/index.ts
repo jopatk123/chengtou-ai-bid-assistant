@@ -50,3 +50,4 @@ export * from "./section-figure";
 export * from "./section-body-blocks";
 export * from "./suboutline";
 export * from "./openxml";
+export * from "./template";

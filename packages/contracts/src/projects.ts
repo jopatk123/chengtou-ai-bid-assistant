@@ -147,6 +147,7 @@ import type { DeliveryState } from "./delivery";
 import type { TechnicalScoreState } from "./technical-scores";
 import type { ProjectInfoState } from "./project-info";
 import type { StepKey, StepStatus, WorkMode } from "./workflow";
+import type { ImportTemplateResult, TemplateSummary } from "./template";
 
 export type StepStates = Partial<Record<StepKey, StepStatus>>;
 
@@ -620,6 +621,10 @@ export interface ProjectBridge {
   previewModeSwitch(id: string, mode: WorkMode): Promise<ModeSwitchImpact>;
   /** 切换模式并重算步骤集合；有未结束的任务时拒绝并给出数量。 */
   switchMode(id: string, mode: WorkMode): Promise<ProjectSummary>;
+  /** 当前项目的投标模版摘要；尚未导入底稿时为 `null`。 */
+  readTemplate(id: string): Promise<TemplateSummary | null>;
+  /** 由主进程弹出文件选择框，导入商务底稿并建立章节范围。 */
+  importTemplateDraft(id: string): Promise<ImportTemplateResult>;
   /** 由主进程弹出文件夹选择框，返回用户选定的保存位置；取消时为空。 */
   chooseProjectLocation(): Promise<string | null>;
   /** 由主进程弹出文件夹选择框并打开其中的项目；取消时为空。 */
