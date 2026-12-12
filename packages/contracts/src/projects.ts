@@ -210,10 +210,15 @@ export interface SourceImportOutcome {
   files: SourceImportItem[];
 }
 
+/** 原文未分标段时，「整份文件」作为唯一的投标范围（FR-IMP-06 单标段自动选中）。 */
+export const SINGLE_SCOPE_ID = "whole";
+
 export interface ScopeOptions {
   revision: string;
   ready: boolean;
   confirmedId: string | null;
+  /** 原文没有明确编号的标段标题：整份文件即一个范围，免选直接确认。 */
+  single: boolean;
   candidates: {
     id: string;
     name: string;

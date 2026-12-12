@@ -3,7 +3,10 @@ import { headingCandidates, recordScopeCandidates } from "./bid-scopes";
 import { hasColumn, hasTable } from "./infra/db/table-columns";
 import type { DatabaseSync } from "node:sqlite";
 
-export const PROJECT_SCHEMA_VERSION = 45;
+/** 投标范围可记为「整份文件」，不再强制先选出一个标段。 */
+export const SINGLE_SCOPE_SCHEMA_VERSION = 46;
+
+export const PROJECT_SCHEMA_VERSION = 46;
 
 /** 批量写作表从该版本起存在，旧项目库没有这两张表。 */
 export const SECTION_BATCH_SCHEMA_VERSION = 26;
@@ -866,6 +869,25 @@ export function migrateProject(db: DatabaseSync) {
         DROP TABLE draft_export_file;
         ALTER TABLE draft_export_mode RENAME TO draft_export_file;
         PRAGMA user_version=${DRAFT_EXPORT_MODE_SCHEMA_VERSION};`);
+    }
+    if (
+      typeof version === "number" &&
+      version >= 1 &&
+      version < SINGLE_SCOPE_SCHEMA_VERSION
+    ) {
+      // 单标段（原文没有编号标题）时整份文件即一个范围：scope_id 可为空，用 whole 标记。
+      // SQLite 改不了非空约束，只能重建；已有选择原样搬过去。
+      db.exec(`CREATE TABLE scope_choice_single (
+        revision TEXT PRIMARY KEY,
+        scope_id INTEGER REFERENCES bid_scope(id),
+        whole INTEGER NOT NULL DEFAULT 0 CHECK (whole IN (0,1)),
+        CHECK ((scope_id IS NULL) <> (whole = 0))
+      );
+      INSERT INTO scope_choice_single(revision,scope_id,whole)
+        SELECT revision,scope_id,0 FROM scope_choice;
+      DROP TABLE scope_choice;
+      ALTER TABLE scope_choice_single RENAME TO scope_choice;
+      PRAGMA user_version=${SINGLE_SCOPE_SCHEMA_VERSION};`);
     }
     if (
       db.prepare("PRAGMA user_version").get()?.user_version !==

@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { ScopeOptions, SourceBlock } from "@chengtou/contracts";
+import {
+  SINGLE_SCOPE_ID,
+  type ScopeOptions,
+  type SourceBlock,
+} from "@chengtou/contracts";
 
 type Candidate = { name: string; ordinal: number };
 
@@ -68,14 +72,20 @@ export function scopeOptions(db: DatabaseSync): ScopeOptions {
       },
     }));
   const saved = db
-    .prepare("SELECT scope_id FROM scope_choice WHERE revision=?")
+    .prepare("SELECT scope_id, whole FROM scope_choice WHERE revision=?")
     .get(revision);
   return {
     revision,
     candidates,
+    // 没有编号标段时整份文件就是唯一范围，界面据此免选直接确认。
+    single: candidates.length === 0,
     ready:
       inputs.length > 0 && inputs.every((row) => Number(row.generation) > 0),
-    confirmedId: saved ? String(saved.scope_id) : null,
+    confirmedId: saved
+      ? Number(saved.whole)
+        ? SINGLE_SCOPE_ID
+        : String(saved.scope_id)
+      : null,
   };
 }
 
@@ -100,16 +110,20 @@ export function confirmScope(
       "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE",
     );
     const current = scopeOptions(db);
+    const whole = scopeId === SINGLE_SCOPE_ID;
     if (
       !current.ready ||
       current.revision !== revision ||
-      !current.candidates.some((c) => c.id === scopeId)
+      // 「整份文件」只对没有编号标段的原文成立，避免绕过真正的选段。
+      (whole
+        ? !current.single
+        : !current.candidates.some((c) => c.id === scopeId))
     )
       throw new Error("来源已变化或候选无效，请重新核对标段");
     if (current.confirmedId !== scopeId) {
       db.prepare(
-        "INSERT INTO scope_choice(revision,scope_id) VALUES (?,?) ON CONFLICT(revision) DO UPDATE SET scope_id=excluded.scope_id",
-      ).run(revision, scopeId);
+        "INSERT INTO scope_choice(revision,scope_id,whole) VALUES (?,?,?) ON CONFLICT(revision) DO UPDATE SET scope_id=excluded.scope_id, whole=excluded.whole",
+      ).run(revision, whole ? null : scopeId, whole ? 1 : 0);
       db.exec(
         "UPDATE step_state SET status='awaiting_confirmation' WHERE step_key='import' AND status IN ('completed','stale')",
       );

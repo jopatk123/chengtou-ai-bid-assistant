@@ -1,4 +1,4 @@
-import type { ScopeOptions } from "@chengtou/contracts";
+import { SINGLE_SCOPE_ID, type ScopeOptions } from "@chengtou/contracts";
 import { useState } from "react";
 import { Button } from "../../../../components/Button";
 import { Section } from "../../../../components/Panel";
@@ -15,9 +15,14 @@ export function ScopeSelection({
   refresh: () => Promise<unknown>;
   disabled: boolean;
 }) {
-  const { candidates, confirmedId, ready, revision } = options;
+  const { candidates, confirmedId, ready, revision, single } = options;
   const [chosen, setChosen] = useState(
-    confirmedId ?? (candidates.length === 1 ? candidates[0].id : null),
+    confirmedId ??
+      (candidates.length === 1
+        ? candidates[0].id
+        : single
+          ? SINGLE_SCOPE_ID
+          : null),
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -69,11 +74,18 @@ export function ScopeSelection({
             {chosen && chosen === confirmedId ? "标段已确认" : "确认所选标段"}
           </Button>
         </fieldset>
+      ) : ready ? (
+        <div className="space-y-2">
+          <p className="text-sm text-fg-muted">
+            原文中没有编号标段标题，将按整份文件作为本次投标范围。
+          </p>
+          <Button onClick={confirm} disabled={saving || chosen === confirmedId}>
+            {chosen === confirmedId ? "范围已确认" : "确认整份文件"}
+          </Button>
+        </div>
       ) : (
         <p className="text-sm text-fg-muted">
-          {ready
-            ? "当前原文中未找到明确编号的标段标题。"
-            : "完成招标文件转换后可核对候选标段。"}
+          完成招标文件转换后可核对候选标段。
         </p>
       )}
       {candidates.length > 0 && !ready && (

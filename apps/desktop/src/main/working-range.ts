@@ -9,7 +9,11 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { RangePreview, WorkingCopy } from "@chengtou/contracts";
+import {
+  SINGLE_SCOPE_ID,
+  type RangePreview,
+  type WorkingCopy,
+} from "@chengtou/contracts";
 import { addendumConflicts } from "./addendum-conflicts";
 import { scopeOptions } from "./bid-scopes";
 import { listSources } from "./project-sources";
@@ -17,7 +21,12 @@ import { normalizedMarkdown } from "./normalized-markdown";
 
 function draft(db: DatabaseSync): { copy: WorkingCopy; pending: number } {
   const options = scopeOptions(db);
-  const chosen = options.candidates.find((c) => c.id === options.confirmedId);
+  // 单标段：整份文件就是范围，没有候选可找。
+  const chosen = options.single
+    ? options.confirmedId === SINGLE_SCOPE_ID
+      ? { id: SINGLE_SCOPE_ID, name: "全部内容" }
+      : undefined
+    : options.candidates.find((c) => c.id === options.confirmedId);
   if (!options.ready || !chosen)
     throw new Error("请先转换全部源文件并确认所选标段");
   const conflicts = addendumConflicts(db);
