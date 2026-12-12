@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
+  chapterTakesScore,
+  type TechnicalScores,
   CHAPTER_ATTRIBUTES,
   CONTENT_MODES,
   contentModeAllowed,
@@ -15,7 +17,11 @@ import {
   type SaveOutlineDraftRequest,
   type SaveOutlineDraftResult,
 } from "@chengtou/contracts";
-import { confirmedAnalysis, lockedVersion } from "./analysis-results";
+import {
+  readAnalysisFromDatabase,
+  confirmedAnalysis,
+  lockedVersion,
+} from "./analysis-results";
 import { readCurrentCandidates } from "./outline-candidates";
 
 /** 手工新增章节的 ID 前缀；其余 ID 都必须能对上当前候选。 */
@@ -176,6 +182,36 @@ export function saveOutlineDraft(
     const chapters = resolveChapters(request, candidates);
 
     const previous = draftRow(db);
+    if (request.initialMappings !== undefined) {
+      if (previous || !Array.isArray(request.initialMappings))
+        throw new Error("已有草稿，不能套用初始映射。");
+      const scores = readAnalysisFromDatabase<TechnicalScores>(
+        db,
+        "techRequirements",
+      ).result?.payload?.items;
+      const remaining = new Set(scores?.map((s) => s.id));
+      const targets = new Set(
+        chapters.filter((c) => chapterTakesScore(c.attribute)).map((c) => c.id),
+      );
+      if (!remaining.size) throw new Error("缺少技术评分。");
+      const insert = db.prepare(
+        "INSERT INTO outline_score_mapping(scope_version,analysis_revision,score_id,chapter_id) VALUES (?,?,?,?)",
+      );
+      for (const mapping of request.initialMappings) {
+        if (
+          !remaining.delete(mapping?.scoreId) ||
+          !targets.has(mapping.chapterId)
+        )
+          throw new Error("初始评分映射无效。");
+        insert.run(
+          scopeVersion,
+          analysisRevision,
+          mapping.scoreId,
+          mapping.chapterId,
+        );
+      }
+      if (remaining.size) throw new Error("初始映射未覆盖全部评分。");
+    }
     const chaptersJson = JSON.stringify(chapters);
     if (previous) {
       const needsReview =

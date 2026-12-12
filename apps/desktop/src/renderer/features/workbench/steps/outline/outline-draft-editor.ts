@@ -45,7 +45,7 @@ function setEdit(id: string, edit?: DraftEdit) {
   }, true);
 }
 
-function cacheDraft(key: DraftKey, draft: OutlineDraft) {
+export function cacheDraft(key: DraftKey, draft: OutlineDraft) {
   const [, projectId] = key;
   void queryClient.cancelQueries({ queryKey: key, exact: true });
   queryClient.setQueryData(key, draft);

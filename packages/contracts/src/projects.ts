@@ -513,6 +513,11 @@ export interface ProjectBridge {
     id: string,
     request: SaveOutlineScoreMappingRequest,
   ): Promise<void>;
+  suggestInitialOutline(
+    id: string,
+    revision: string,
+    settingsRevision: string,
+  ): Promise<import("./outline").InitialOutlineProposal>;
   saveOutlineDraft(
     id: string,
     request: SaveOutlineDraftRequest,

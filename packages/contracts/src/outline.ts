@@ -56,7 +56,7 @@ export function contentModeAllowed(
 
 /** 把原文候选加入草稿时的初始形态：属性按标题猜，内容模式随属性。 */
 export function chapterDraftFromCandidate(
-  candidate: OutlineCandidate,
+  candidate: Pick<OutlineCandidate, "id" | "title">,
 ): OutlineDraftChapter {
   const attribute = defaultChapterAttribute(candidate.title);
   return {
@@ -138,6 +138,7 @@ export interface SaveOutlineDraftRequest {
   analysisConfirmedAt: string;
   analysisRevision: string;
   expectedVersion: number;
+  initialMappings?: { scoreId: string; chapterId: string }[];
   chapters: OutlineDraftChapter[];
 }
 
@@ -196,4 +197,32 @@ export interface OutlineSelectionState {
   review: OutlineSelectionReview | null;
   confirmation: OutlineSelectionConfirmation | null;
   needsReview: boolean;
+}
+
+export interface InitialOutlineProposal {
+  chapters: {
+    chapter: OutlineDraftChapter;
+    reason: string;
+    scores: { id: string; name: string }[];
+    added: boolean;
+  }[];
+  excluded: string[];
+}
+
+export function initialOutlineRequest(
+  proposal: InitialOutlineProposal,
+  scopeVersion: number,
+  analysisConfirmedAt: string,
+  analysisRevision: string,
+): SaveOutlineDraftRequest {
+  return {
+    scopeVersion,
+    analysisConfirmedAt,
+    analysisRevision,
+    expectedVersion: 0,
+    chapters: proposal.chapters.map((c) => c.chapter),
+    initialMappings: proposal.chapters.flatMap((c) =>
+      c.scores.map((score) => ({ scoreId: score.id, chapterId: c.chapter.id })),
+    ),
+  };
 }

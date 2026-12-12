@@ -64,3 +64,7 @@ node --input-type=module -e 'const { runnerImport } = await import("vite"); cons
 ```
 
 样本路径可用 `BID_SAMPLE` 覆盖；报告写在 `test-results/m1-acceptance/<时间>/report.md`（不入库）。
+
+## S1 首次 AI 选章与映射 · 2026-12-12
+
+在临时项目按上述命令设置 `BID_INITIAL_AI=1` 并通过环境注入 `BID_MODEL_URL`、`BID_MODEL_NAME`、`BID_MODEL_KEY`。此选项仅在测试项目自动采纳建议，桌面需点击采纳。deepseek-flash 从 11 个候选保留块 1271、1272 的标的说明和技术响应表，新增 6 章。对照原文，B1 对应技术响应表，B2–B5 分别对应技术、实施、培训和维护方案，B6–B8 对应项目团队，B9 对应保障车辆。9 项全部映射，未手工改配。报价、资格和商务条件未纳入独立技术稿。评分映射验证不代表正文已逐条响应。上文未覆盖项及 15 项走查均为此前记录。

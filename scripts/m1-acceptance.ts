@@ -1,3 +1,5 @@
+import { initialOutlineRequest } from "@chengtou/contracts";
+import { suggestInitialOutline } from "../apps/desktop/src/main/modules/outline/initial-outline";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
@@ -46,7 +48,7 @@ import { readFactSheet } from "../apps/desktop/src/main/modules/facts/fact-sheet
  * 把每一步的产出、数量和阻塞点写成报告（`docs/validation` 的验收记录据此整理）。
  *
  * 只跑不写死响应的链路：导入、标段、锁定范围、六项规则解析、目录候选、评分覆盖。
- * 不调用模型、不导出 DOCX；写作与导出另按验收清单在桌面端核对。
+ * 默认不调用模型（BID_INITIAL_AI=1 时调用并在临时项目采纳建议）、不导出 DOCX；写作与导出另按验收清单在桌面端核对。
  *
  * 用法：
  *   node --input-type=module -e 'const { runnerImport } = await import("vite"); …'
@@ -215,7 +217,38 @@ for (const candidate of candidates.slice(0, 15))
   say(
     `  - ${candidate.title}（块 ${candidate.source.ordinal}${candidate.source.row ? ` · 行 ${candidate.source.row}` : ""}）`,
   );
-if (candidates.length) {
+if (process.env.BID_INITIAL_AI === "1") {
+  const { BID_MODEL_URL, BID_MODEL_KEY, BID_MODEL_NAME } = process.env;
+  if (
+    !BID_MODEL_URL ||
+    !BID_MODEL_KEY ||
+    !BID_MODEL_NAME ||
+    !analysisRevision ||
+    !confirmedAt
+  )
+    throw new Error("请核对模型配置和解析确认状态");
+  const proposal = await suggestInitialOutline(folder, analysisRevision, {
+    baseUrl: BID_MODEL_URL,
+    apiKey: BID_MODEL_KEY,
+    model: BID_MODEL_NAME,
+    jsonMode: true,
+    timeoutMs: 90000,
+  });
+  for (const row of proposal.chapters)
+    say(
+      "- " +
+        row.chapter.title +
+        " · " +
+        row.scores.map((s) => s.name).join(" / ") +
+        " · " +
+        row.reason,
+    );
+  say("- 排除：" + proposal.excluded.join(" / "));
+  saveOutlineDraft(
+    folder,
+    initialOutlineRequest(proposal, version, confirmedAt, analysisRevision),
+  );
+} else if (candidates.length) {
   const saved = saveOutlineDraft(folder, {
     scopeVersion: version,
     analysisConfirmedAt: confirmedAt!,

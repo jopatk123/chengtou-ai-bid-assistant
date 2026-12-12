@@ -1,3 +1,4 @@
+import { InitialOutline } from "./InitialOutline";
 import {
   CHAPTER_ATTRIBUTES,
   chapterDraftFromCandidate,
@@ -193,6 +194,15 @@ function ChapterEditor({
 
   return (
     <div className="space-y-4">
+      {!draft && !edit && (
+        <InitialOutline
+          key={JSON.stringify(key)}
+          projectId={projectId}
+          revision={analysisRevision}
+          scopeVersion={scopeVersion}
+          confirmedAt={confirmedAt}
+        />
+      )}
       {!candidates.length && <p>未识别出一级章节，请核对原文后手工新增。</p>}
       <ol aria-label="一级目录候选" className="list-decimal space-y-1 pl-5">
         {candidates.map((candidate) => (

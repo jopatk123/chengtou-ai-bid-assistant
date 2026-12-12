@@ -7,6 +7,7 @@ import {
   readOutlineReview,
   saveOutlineReviewDisposition,
 } from "./modules/outline/outline-review";
+import { suggestInitialOutline } from "./modules/outline/initial-outline";
 import { OutlineReviewAiRunner } from "./modules/outline/outline-review-ai-runner";
 import { FactDraftRunner } from "./modules/facts/fact-draft-runner";
 import { adoptFactDraft } from "./modules/facts/fact-draft-adopt";
@@ -963,6 +964,19 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle("outline.readReview", (_, id: string) =>
     readOutlineReview(projects.projectFolder(id)),
+  );
+  ipcMain.handle(
+    "outline.suggestInitial",
+    (_, id: string, revision: string, settingsRevision: string) => {
+      const selected = textModelSettings.select(settingsRevision);
+      if (selected.status !== "ready")
+        throw new Error("文本模型未配置或配置已改变，请刷新。");
+      return suggestInitialOutline(
+        projects.projectFolder(id),
+        revision,
+        selected.model,
+      );
+    },
   );
   const reviewAiRunner = new OutlineReviewAiRunner(textModelSettings);
   ipcMain.handle("outline.readReviewAi", (_, id: string) =>

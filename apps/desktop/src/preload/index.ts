@@ -18,6 +18,13 @@ const projects: ProjectBridge = {
   readOutlineScoreMappings: (id) =>
     ipcRenderer.invoke("outline.readScoreMappings", id),
   readOutlineReview: (id) => ipcRenderer.invoke("outline.readReview", id),
+  suggestInitialOutline: (id, revision, settingsRevision) =>
+    ipcRenderer.invoke(
+      "outline.suggestInitial",
+      id,
+      revision,
+      settingsRevision,
+    ),
   readOutlineReviewAi: (id) => ipcRenderer.invoke("outline.readReviewAi", id),
   runOutlineReviewAi: (id, request) =>
     ipcRenderer.invoke("outline.runReviewAi", id, request),

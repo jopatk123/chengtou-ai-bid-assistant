@@ -448,6 +448,132 @@ test("多选导入遇到扫描件时可取消移除或确认移除，再确认�
   }
 });
 
+async function prepareFirstLot(
+  app: ElectronApplication,
+  page: Page,
+  file: string,
+) {
+  await app.evaluate(({ dialog }, path) => {
+    dialog.showOpenDialog = async () => ({
+      canceled: false,
+      filePaths: [path],
+    });
+  }, file);
+  return page.evaluate(async () => {
+    const api = window.projects;
+    const { id } = await api.create("手工建章测试");
+    await api.importSource(id);
+    const scope = await api.scopes(id);
+    await api.confirmScope(id, scope.revision, scope.candidates[0].id);
+    const scopeVersion = await api.confirmRange(
+      id,
+      (await api.previewRange(id)).token,
+    );
+    await api.runProjectInfo(id, scopeVersion);
+    await api.runProjectOverview(id, scopeVersion);
+    await api.runPurchaser(id, scopeVersion);
+    await api.runDelivery(id, scopeVersion);
+    await api.runResponseRequirements(id, scopeVersion);
+    await api.runTechnicalScores(id, scopeVersion);
+    await api.confirmAnalysis(id, {
+      scopeVersion,
+      versions: {
+        projectInfo: 1,
+        projectOverview: 1,
+        partAInfo: 1,
+        techRequirements: 1,
+        deliveryAndServiceRequirements: 1,
+        responseFileRequirements: 1,
+      },
+    });
+    return id;
+  });
+}
+
+test("AI 目录先预览再采纳，映射随草稿保存且不代替确认", async () => {
+  const app = await launch();
+  const server = createServer((req, res) => {
+    req.resume();
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(
+      JSON.stringify({
+        choices: [
+          {
+            finish_reason: "stop",
+            message: {
+              content: JSON.stringify({
+                chapters: [
+                  {
+                    candidate: null,
+                    title: "设备巡检方案",
+                    reason: "响应巡检频次",
+                    scores: ["S1"],
+                  },
+                ],
+              }),
+            },
+          },
+        ],
+      }),
+    );
+  });
+  try {
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const address = server.address();
+    if (!address || typeof address === "string")
+      throw new Error("模型测试服务未启动");
+    const page = await app.firstWindow();
+    const id = await prepareFirstLot(
+      app,
+      page,
+      resolve("resources/fixtures/lot-scores.docx"),
+    );
+    await page.evaluate(async (baseUrl) => {
+      const config = await window.settings.readTextModel();
+      if (config.status !== "empty") throw new Error("模型配置应为空");
+      await window.settings.saveTextModel({
+        expectedRevision: config.revision,
+        model: {
+          baseUrl,
+          model: "outline-test",
+          jsonMode: true,
+          timeoutMs: 5000,
+        },
+        apiKey: "fixture-key",
+      });
+    }, `http://127.0.0.1:${address.port}/v1`);
+    await page.reload();
+    await openProjectList(page);
+    await page.getByRole("row").filter({ hasText: "手工建章测试" }).click();
+    await page
+      .getByRole("navigation", { name: "主流程步骤" })
+      .getByRole("button", { name: /目录/ })
+      .click();
+    await page.getByRole("button", { name: "发送并生成建议" }).click();
+    await expect(page.getByText("响应巡检频次")).toBeVisible();
+    expect(
+      await page.evaluate((id) => window.projects.readOutlineDraft(id), id),
+    ).toBeNull();
+    await page.getByRole("button", { name: "采纳目录和评分映射" }).click();
+    await expect(page.getByLabel("第 1 章标题")).toHaveValue("设备巡检方案");
+    await expect(
+      page.getByRole("button", { name: "确认一级目录", exact: true }),
+    ).toBeEnabled();
+    expect(
+      (
+        await page.evaluate(
+          (id) => window.projects.readOutlineScoreMappings(id),
+          id,
+        )
+      )?.items[0].status,
+    ).toBe("mapped");
+  } finally {
+    server.close();
+    await app.close();
+  }
+});
+
 test("没有目录候选时手工建章，映射评分后从多处服务时间中确认一处", async () => {
   const app = await launch();
   try {
@@ -465,40 +591,7 @@ test("没有目录候选时手工建章，映射评分后从多处服务时间�
       ),
     );
     await writeFile(file, await zip.generateAsync({ type: "nodebuffer" }));
-    await app.evaluate(({ dialog }, path) => {
-      dialog.showOpenDialog = async () => ({
-        canceled: false,
-        filePaths: [path],
-      });
-    }, file);
-    await page.evaluate(async () => {
-      const api = window.projects;
-      const { id } = await api.create("手工建章测试");
-      await api.importSource(id);
-      const scope = await api.scopes(id);
-      await api.confirmScope(id, scope.revision, scope.candidates[0].id);
-      const scopeVersion = await api.confirmRange(
-        id,
-        (await api.previewRange(id)).token,
-      );
-      await api.runProjectInfo(id, scopeVersion);
-      await api.runProjectOverview(id, scopeVersion);
-      await api.runPurchaser(id, scopeVersion);
-      await api.runDelivery(id, scopeVersion);
-      await api.runResponseRequirements(id, scopeVersion);
-      await api.runTechnicalScores(id, scopeVersion);
-      await api.confirmAnalysis(id, {
-        scopeVersion,
-        versions: {
-          projectInfo: 1,
-          projectOverview: 1,
-          partAInfo: 1,
-          techRequirements: 1,
-          deliveryAndServiceRequirements: 1,
-          responseFileRequirements: 1,
-        },
-      });
-    });
+    await prepareFirstLot(app, page, file);
     await page.reload();
     await openProjectList(page);
     await page.getByRole("row").filter({ hasText: "手工建章测试" }).click();
