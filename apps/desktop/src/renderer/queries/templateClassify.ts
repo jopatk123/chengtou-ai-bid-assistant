@@ -2,11 +2,13 @@ import type { RunTemplateClassifyResult } from "@chengtou/contracts";
 
 /** 字段分类的状态与材料预览（M2-01-03）。 */
 export const templateClassifyOptions = (projectId: string) => ({
+  staleTime: 0,
   queryKey: ["template-classify", projectId] as const,
   queryFn: () => window.projects.readTemplateClassify(projectId),
 });
 
 export const templateClassifyMaterialOptions = (projectId: string) => ({
+  staleTime: 0,
   queryKey: ["template-classify-material", projectId] as const,
   queryFn: () => window.projects.readTemplateClassifyMaterial(projectId),
 });

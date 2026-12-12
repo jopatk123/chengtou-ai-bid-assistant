@@ -1,11 +1,13 @@
 import type { RunBusinessFillResult } from "@chengtou/contracts";
 
 export const businessFillOptions = (projectId: string) => ({
+  staleTime: 0,
   queryKey: ["business-fill", projectId] as const,
   queryFn: () => window.projects.readBusinessFill(projectId),
 });
 
 export const businessFillMaterialOptions = (projectId: string) => ({
+  staleTime: 0,
   queryKey: ["business-fill-material", projectId] as const,
   queryFn: () => window.projects.readBusinessFillMaterial(projectId),
 });

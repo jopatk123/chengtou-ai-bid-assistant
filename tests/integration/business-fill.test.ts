@@ -580,6 +580,16 @@ test("重放已完成请求及补填未决项都保留已有候选，签章和�
       "补充",
     ]);
     expect(send).toHaveBeenCalledTimes(2);
+    const replacement = join(project.root, "新底稿.docx");
+    await writeTemplateDraft(replacement, ["项目编号"]);
+    await importTemplateDraft(folder, replacement);
+    confirmTemplate(folder);
+    expect(fill.read(folder)).toMatchObject({
+      latest: null,
+      suggestions: "none",
+      reviewKey: null,
+    });
+    expect(fill.list(folder)).toHaveLength(2);
   } finally {
     project.cleanup();
   }

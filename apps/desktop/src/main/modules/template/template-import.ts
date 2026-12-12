@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
   chmodSync,
-  copyFileSync,
   mkdirSync,
   readFileSync,
   renameSync,
@@ -30,7 +29,7 @@ const READ_ONLY = 0o400;
 
 /**
  * 导入商务底稿（M2-01-08）：复制底稿、按标题切章、写边车文件与章节表。
- * 字段扫描未接入前，字段清单写成空数组；确认入口在字段分类落地后开放。
+ * 两份底稿与扫描使用同一份输入，避免解析期间原文件改动导致位置不一致。
  */
 export async function importTemplateDraft(
   folder: string,
@@ -78,8 +77,8 @@ export async function importTemplateDraft(
       mkdirSync(staging, { recursive: true });
       const draft = join(staging, "draft.docx");
       const blank = join(staging, "blank.docx");
-      copyFileSync(file, draft);
-      copyFileSync(file, blank);
+      writeFileSync(draft, buffer);
+      writeFileSync(blank, buffer);
       chmodSync(draft, READ_ONLY);
       chmodSync(blank, READ_ONLY);
 
@@ -148,6 +147,10 @@ export async function importTemplateDraft(
         );
       // 导入后立即用本地规则扫一遍字段：用户打开步骤就能看到候选，不必再点一次。
       writeScannedFields(db, folder, templateId, blocks, chapters);
+      db.prepare(
+        "UPDATE step_state SET status='in_progress' WHERE step_key='template'",
+      ).run();
+      db.prepare("UPDATE project SET updated_at=? WHERE id=?").run(now, row.id);
       db.exec("COMMIT");
     } catch (error) {
       rmSync(staging, { recursive: true, force: true });

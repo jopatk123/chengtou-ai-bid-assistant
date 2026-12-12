@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
+import { confirmTemplate } from "../../apps/desktop/src/main/modules/template/template-field-edit";
 import { importTemplateDraft } from "../../apps/desktop/src/main/modules/template/template-import";
 import { readTemplateSummary } from "../../apps/desktop/src/main/modules/template/template-read";
 import { rescanTemplateFields } from "../../apps/desktop/src/main/modules/template/template-field-store";
@@ -50,7 +51,10 @@ test("导入商务底稿：切出章节、写边车文件并按版本落库", as
     );
 
     // 再次导入生成新版本，读取摘要取最高版本，旧版本目录保留。
+    confirmTemplate(folder);
+    expect(store.open(id)?.steps.template).toBe("completed");
     const second = await importTemplateDraft(folder, file);
+    expect(store.open(id)?.steps.template).toBe("in_progress");
     expect(second.version).toBe(2);
     expect(readTemplateSummary(folder)?.version).toBe(2);
     expect(

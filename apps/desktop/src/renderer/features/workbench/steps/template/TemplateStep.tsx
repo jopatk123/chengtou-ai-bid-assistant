@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "../../../../components/Button";
 import { EmptyState } from "../../../../components/EmptyState";
 import { isDemoMode } from "../../../../queries/dataSource";
+import { templateClassifyOptions } from "../../../../queries/templateClassify";
 import { queryClient } from "../../../../queries/projects";
 import { Metric, StepFrame } from "../StepFrame";
 import { TemplateClassifyPanel } from "./TemplateClassifyPanel";
@@ -21,7 +22,7 @@ type TemplateStepProps = {
  * 投标模版步骤（功能需求 §4.3 第 4 步）。
  *
  * 当前开放：导入 DOCX 底稿、按标题切出章节范围、查看章节与目录的对应关系、
- * 本地规则扫出字段候选、AI 判定字段填法、人工核对字段清单并确认。回填随后续工作包开放。
+ * 本地规则扫出字段候选、AI 判定字段填法、人工核对字段清单并确认。确认后开放商务回填与审核。
  */
 export function TemplateStep({
   projectId,
@@ -36,9 +37,7 @@ export function TemplateStep({
     setError("");
     try {
       await window.projects.scanTemplateFields(projectId);
-      await queryClient.invalidateQueries({
-        queryKey: ["workbench", projectId],
-      });
+      await refreshWorkbench();
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "扫描字段失败，请重试。",
@@ -54,10 +53,7 @@ export function TemplateStep({
     try {
       const result = await window.projects.importTemplateDraft(projectId);
       if (result.status === "invalid") setError(result.message);
-      if (result.status === "imported")
-        await queryClient.invalidateQueries({
-          queryKey: ["workbench", projectId],
-        });
+      if (result.status === "imported") await refreshWorkbench();
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "导入底稿失败，请重试。",
@@ -68,12 +64,17 @@ export function TemplateStep({
   }
 
   async function refreshWorkbench() {
-    await queryClient.invalidateQueries({ queryKey: ["workbench", projectId] });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["workbench", projectId] }),
+      queryClient.invalidateQueries({
+        queryKey: templateClassifyOptions(projectId).queryKey,
+      }),
+    ]);
   }
 
   const action = (
     <>
-      {template && (
+      {template && template.status !== "confirmed" && (
         <Button
           icon={RefreshCw}
           disabled={busy}
@@ -164,6 +165,7 @@ export function TemplateStep({
           )}
         </div>
         <TemplateFieldEditor
+          key={template.id}
           projectId={projectId}
           template={template}
           demo={isDemoMode}

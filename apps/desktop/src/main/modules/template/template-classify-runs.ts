@@ -79,7 +79,8 @@ export function latestClassifyRun(
   if (!hasTable(db, "template_classify_run")) return null;
   const row = db
     .prepare(
-      `SELECT ${columns} FROM template_classify_run ORDER BY sequence DESC LIMIT 1`,
+      `SELECT ${columns} FROM template_classify_run
+       WHERE template_id=(SELECT id FROM template ORDER BY version DESC LIMIT 1) ORDER BY sequence DESC LIMIT 1`,
     )
     .get();
   return row ? summary(row) : null;
@@ -91,7 +92,7 @@ export function latestCompletedClassifyRun(db: DatabaseSync) {
   const row = db
     .prepare(
       `SELECT review_key,model,finished_at FROM template_classify_run
-       WHERE status='completed' ORDER BY sequence DESC LIMIT 1`,
+       WHERE status='completed' AND template_id=(SELECT id FROM template ORDER BY version DESC LIMIT 1) ORDER BY sequence DESC LIMIT 1`,
     )
     .get();
   return row

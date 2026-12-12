@@ -79,7 +79,8 @@ export function latestBusinessFillRun(
   if (!hasTable(db, "business_fill_run")) return null;
   const row = db
     .prepare(
-      `SELECT ${columns} FROM business_fill_run ORDER BY sequence DESC LIMIT 1`,
+      `SELECT ${columns} FROM business_fill_run
+       WHERE template_id=(SELECT id FROM template ORDER BY version DESC LIMIT 1) ORDER BY sequence DESC LIMIT 1`,
     )
     .get();
   return row ? summary(row) : null;
@@ -91,7 +92,7 @@ export function latestCompletedBusinessFillRun(db: DatabaseSync) {
   const row = db
     .prepare(
       `SELECT review_key,model,finished_at FROM business_fill_run
-       WHERE status='completed' ORDER BY sequence DESC LIMIT 1`,
+       WHERE status='completed' AND template_id=(SELECT id FROM template ORDER BY version DESC LIMIT 1) ORDER BY sequence DESC LIMIT 1`,
     )
     .get();
   return row
