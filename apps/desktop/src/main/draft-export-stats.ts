@@ -1,17 +1,16 @@
-import { countSectionText } from "@chengtou/contracts";
+import { countSectionText, FACT_PLACEHOLDER } from "@chengtou/contracts";
 import JSZip from "jszip";
+import { FIGURE_PLACEHOLDER } from "./infra/content/section-word-ml";
 import {
   descendants,
   parseXml,
   wordParagraphText,
 } from "./infra/openxml/xml-node";
 
-const TO_FILL = "【待填写】";
-
 export interface DraftExportStats {
   /** 导出件正文的字数，口径同 `countSectionText`；页眉页脚不计入。 */
   words: number;
-  /** 导出件里「【待填写】」标记的出现次数。 */
+  /** 导出件里的待填写标记数，含无法导出的图片。 */
   placeholders: number;
 }
 
@@ -33,7 +32,10 @@ export async function measureDraftExport(
   return {
     words: countSectionText(paragraphs),
     placeholders: paragraphs.reduce(
-      (sum, text) => sum + text.split(TO_FILL).length - 1,
+      (sum, text) =>
+        sum +
+        (text.split(FACT_PLACEHOLDER).length - 1) +
+        (text.split(FIGURE_PLACEHOLDER).length - 1),
       0,
     ),
   };

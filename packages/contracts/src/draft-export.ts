@@ -122,9 +122,11 @@ export interface DraftExportFileSummary {
   id: string;
   fileName: string;
   publishedAt: string;
+  /** 导出时的模板名称和版号；没有套用模板的历史记录为 null。 */
+  style: Pick<DraftExportStyle, "name" | "version"> | null;
   /** 取自导出件正文的字数，口径同 `countSectionText`；统计加入前的记录为 `null`。 */
   words: number | null;
-  /** 导出件里「【待填写】」标记的出现次数；统计加入前的记录为 `null`。 */
+  /** 导出件里的待填写标记数，含无法导出的图片；统计加入前的记录为 `null`。 */
   placeholders: number | null;
   /**
    * 页码状态：`pending_update` 表示导出件写入了目录与页码域，须在目标办公软件更新域后核对；

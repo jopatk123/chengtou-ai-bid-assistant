@@ -1489,6 +1489,16 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(history).toContainText("需在 WPS 更新域并核对");
     await expect(history).toContainText("「编辑 → 全选」后按 F9");
 
+    // 先换模板，再切回已导出过的模板，打开操作必须指向本次选择。
+    const stylePicker = page.getByLabel("样式模板", { exact: true });
+    await stylePicker.selectOption("builtin-official-fangsong");
+    await page.getByRole("button", { name: "导出 Word 草稿" }).click();
+    await expect(history).toContainText("政府采购通用 · 仿宋三号");
+    await stylePicker.selectOption("builtin-technical-standard");
+    await page.getByRole("button", { name: "导出 Word 草稿" }).click();
+    await expect(history).toContainText("技术标通用 · 宋体小四");
+    await expect(history).toContainText(nameOnDisk!);
+
     // 导出件可用系统默认程序打开。
     const exportedPath = resolve(
       profile,

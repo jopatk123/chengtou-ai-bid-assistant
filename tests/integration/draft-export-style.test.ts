@@ -149,3 +149,30 @@ test("换样式或改模板后预检指纹变化，旧预检不能直接导出",
     sample.cleanup();
   }
 });
+
+test("依次导出甲、乙、甲，再次打开的是甲，两个快照都能核对", async () => {
+  const sample = await styledProject();
+  try {
+    const publish = async (styleId: string) => {
+      const option = { libraryFile: sample.libraryFile, styleId };
+      const { review } = await readDraftExportPage(sample.folder, option);
+      if (review.status !== "ready") throw new Error("应能预检");
+      await publishDraftExport(sample.folder, review.reviewKey, option);
+      const { latest } = await readDraftExportPage(sample.folder, option);
+      expect(latest).toMatchObject({ isCurrent: true, fileStatus: "verified" });
+      return latest!.id;
+    };
+    const a = await publish(official.id);
+    const b = await publish(BUILTIN_STYLE_TEMPLATES[0].id);
+    expect(b).not.toBe(a);
+    expect(await publish(official.id)).toBe(a);
+    for (const id of [a, b]) {
+      const path = await verifiedDraftExportPath(sample.folder, id);
+      expect(readFileSync(path)).toEqual(
+        await renderFrozenDraftExport(sample.folder, id),
+      );
+    }
+  } finally {
+    sample.cleanup();
+  }
+});

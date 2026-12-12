@@ -87,8 +87,11 @@ async function verifyFile(
 
 function getFileRow(folder: string, id?: string) {
   const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
-  const columns =
-    "SELECT f.snapshot_id, f.sha256, f.published_at, f.words, f.placeholders, s.review_key, json_extract(s.snapshot_json, '$.toc') AS toc FROM draft_export_file f JOIN draft_export_snapshot s ON s.id=f.snapshot_id";
+  const columns = `SELECT f.snapshot_id, f.sha256, f.published_at, f.words, f.placeholders, s.review_key,
+            json_extract(s.snapshot_json, '$.toc') AS toc,
+            json_extract(s.snapshot_json, '$.style.name') AS style_name,
+            json_extract(s.snapshot_json, '$.style.version') AS style_version
+       FROM draft_export_file f JOIN draft_export_snapshot s ON s.id=f.snapshot_id`;
   try {
     return id === undefined
       ? db.prepare(columns + " ORDER BY f.sequence DESC LIMIT 1").get()
@@ -116,6 +119,13 @@ export async function readDraftExportPage(
       id,
       fileName: fileName(id),
       publishedAt: String(last.published_at),
+      style:
+        last.style_name === null
+          ? null
+          : {
+              name: String(last.style_name),
+              version: Number(last.style_version),
+            },
       // 统计列加入前的记录没有这两个值，界面不显示统计。
       words: last.words === null ? null : Number(last.words),
       placeholders:
@@ -148,6 +158,7 @@ export async function publishDraftExport(
     throw new Error("此次组装与原导出不一致，未覆盖旧文档。");
   if (contents.length > MAX_DRAFT_BYTES)
     throw new Error("草稿超过当前导出大小限制。");
+  const stats = await measureDraftExport(contents);
   const status = await verifyFile(folder, id, sha);
   if (status === "changed") throw new Error("同名导出件已被修改，未覆盖。");
   if (status === "missing") {
@@ -167,8 +178,6 @@ export async function publishDraftExport(
   }
   if ((await verifyFile(folder, id, sha)) !== "verified")
     throw new Error("保存后的文档未通过校验，未记录为成功。");
-  // 统计取自导出件本身，随记录保存，之后原文件被改动也不影响。
-  const stats = await measureDraftExport(contents);
 
   const db = new DatabaseSync(join(folder, "project.db"));
   try {
@@ -176,13 +185,15 @@ export async function publishDraftExport(
       "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE",
     );
     const now = new Date().toISOString();
-    const inserted = db
-      .prepare(
-        "INSERT INTO draft_export_file (snapshot_id,sha256,published_at,words,placeholders) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING",
-      )
-      .run(id, sha, now, stats.words, stats.placeholders);
-    if (inserted.changes)
-      db.prepare("UPDATE project SET updated_at=?").run(now);
+    // 同一快照复用原文件。切换样式再导出旧快照时，最近记录必须跟随本次选择。
+    db.prepare(
+      `INSERT INTO draft_export_file (snapshot_id,sha256,published_at,words,placeholders)
+       VALUES (?,?,?,?,?)
+       ON CONFLICT(snapshot_id) DO UPDATE SET
+         sequence=excluded.sequence, published_at=excluded.published_at,
+         words=excluded.words, placeholders=excluded.placeholders`,
+    ).run(id, sha, now, stats.words, stats.placeholders);
+    db.prepare("UPDATE project SET updated_at=?").run(now);
     db.exec("COMMIT");
   } finally {
     db.close();

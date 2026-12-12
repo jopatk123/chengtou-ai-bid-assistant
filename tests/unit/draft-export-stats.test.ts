@@ -45,3 +45,11 @@ test("缺少正文部件的包不能作为导出件统计", async () => {
     measureDraftExport(await zip.generateAsync({ type: "nodebuffer" })),
   ).rejects.toThrow("缺少正文部件");
 });
+
+test("缺图与正文占位分别计数，域缓存和待复核不算待填写", async () => {
+  const contents = await docx(
+    "<w:document><w:body><w:p><w:r><w:t>【待填写：图片无法导出】【待填写】【待复核】</w:t></w:r>" +
+      '<w:fldSimple w:instr="TOC"><w:r><w:t>【待填写】</w:t></w:r></w:fldSimple></w:p></w:body></w:document>',
+  );
+  expect((await measureDraftExport(contents)).placeholders).toBe(2);
+});
