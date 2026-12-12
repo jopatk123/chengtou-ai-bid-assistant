@@ -42,6 +42,8 @@ export interface FactDraftCandidate {
   /** `credential` 来自资信摘要，`knowledge` 来自知识片段，`tender` 来自招标原文，`ai` 为补全值。 */
   sourceKind: "tender" | "credential" | "knowledge" | "ai";
   sourceNote: string;
+  /** 程序从已发送的知识片段核得，仅供本地采用时登记依赖。 */
+  knowledgeRef?: { documentId: string; version: number };
   hardRequirement: boolean;
   /** 起草时生效的缺值方式。 */
   strategy: FactMissingStrategy;

@@ -1,4 +1,6 @@
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
+import { libraryPath } from "../library/library-location";
+import { withKnowledgeVersions } from "../library/knowledge-versions";
 import { lockedVersion } from "../../analysis-results";
 import { hasTable } from "../../infra/db/table-columns";
 
@@ -35,7 +37,9 @@ export function currentDependencyVersion(
 ): number | null {
   // 知识在资料库里，文档删除或索引未完成时视为不可用。
   if (dep.type === "knowledge") {
-    const version = upstream?.knowledgeVersion?.(dep.id);
+    const version = upstream?.knowledgeVersion
+      ? upstream.knowledgeVersion(dep.id)
+      : withKnowledgeVersions(libraryPath(), (lookup) => lookup(dep.id));
     if (!version || !hasTable(db, "knowledge_reference")) return null;
     const reference = db
       .prepare(
@@ -48,7 +52,15 @@ export function currentDependencyVersion(
     const row = db
       .prepare("SELECT version FROM fact_item WHERE id=?")
       .get(dep.id);
-    return row ? Number(row.version) : null;
+    if (!row) return null;
+    // 正文可通过已确认事实间接引用知识。原件变更后，旧事实不再提供有效版本。
+    const knowledge = readDependencies(db, {
+      type: "fact_item",
+      id: dep.id,
+    }).filter((ref) => ref.type === "knowledge");
+    return dependenciesAreCurrent(db, knowledge, upstream)
+      ? Number(row.version)
+      : null;
   }
   const scope = lockedVersion(db);
   const row = db

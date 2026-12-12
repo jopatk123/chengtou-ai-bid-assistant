@@ -1,3 +1,11 @@
+import { randomUUID } from "node:crypto";
+import { FactDraftRunner } from "../../apps/desktop/src/main/modules/facts/fact-draft-runner";
+import { adoptFactDraft } from "../../apps/desktop/src/main/modules/facts/fact-draft-adopt";
+import {
+  confirmFactSheet,
+  readFactSheet,
+} from "../../apps/desktop/src/main/modules/facts/fact-sheet";
+import { readQuotableFacts } from "../../apps/desktop/src/main/modules/facts/quotable-facts";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,11 +14,21 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { saveLibraryCertificate } from "../../apps/desktop/src/main/modules/library/certificates";
 import { saveLibraryProfile } from "../../apps/desktop/src/main/modules/library/company-profile";
 import { importKnowledgeDocuments } from "../../apps/desktop/src/main/modules/library/knowledge";
-import { addProjectKnowledgeReference } from "../../apps/desktop/src/main/modules/library/knowledge-references";
+import {
+  addProjectKnowledgeReference,
+  removeProjectKnowledgeReference,
+} from "../../apps/desktop/src/main/modules/library/knowledge-references";
 import { configureLibraryPath } from "../../apps/desktop/src/main/modules/library/library-location";
 import { saveLibraryPerformance } from "../../apps/desktop/src/main/modules/library/performances";
 import { readFactDraftBasis } from "../../apps/desktop/src/main/modules/facts/fact-draft-basis";
-import { prepareWritingProject } from "./support/writing-project";
+import { readKnowledgeUsage } from "../../apps/desktop/src/main/modules/library/knowledge-usage";
+import { readSectionModelMaterial } from "../../apps/desktop/src/main/modules/writing/section-model-material";
+import { SectionModelRunner } from "../../apps/desktop/src/main/modules/writing/section-model-runner";
+import {
+  adoptModelSectionCandidate,
+  readSectionDraft,
+} from "../../apps/desktop/src/main/section-draft";
+import { prepareWritingProject, reply } from "./support/writing-project";
 
 let root: string;
 let libraryFile: string;
@@ -182,6 +200,117 @@ test("资信库变化使旧候选失效，没有资料库时材料照常准备",
       name: "杭州城市照明集团",
     });
     expect(renamed.basisKey).not.toBe(seeded.basisKey);
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("起草只能摘取实际材料，知识移除后只复核引用它的事实", async () => {
+  const project = await prepareWritingProject();
+  const { folder } = project;
+  try {
+    seedLibrary();
+    const path = join(root, "维护指南.md");
+    writeFileSync(path, "# 巡检频次\n\n每日巡检一次。\n");
+    const imported = await importKnowledgeDocuments(
+      libraryFile,
+      { category: "技术方案" },
+      [path],
+    );
+    if (imported.status !== "imported") throw new Error("导入失败");
+    const document = imported.documents[0];
+    configureLibraryPath(libraryFile);
+    addProjectKnowledgeReference(folder, libraryFile, document.id);
+    const items = [
+      ["频次", "service", "每日巡检一次", "knowledge"],
+      ["公司", "company", "杭州城市照明工程有限公司", "credential"],
+      ["虚构资质", "qualification", "不存在的资质", "credential"],
+      ["虚构举措", "service", "每小时巡检一次", "knowledge"],
+      ["项目经理", "person", "张某", "tender"],
+      ["报价", "price", "10 万元", "knowledge"],
+      ["虚构承诺", "service", "24 小时到场", "tender"],
+    ].map(([label, category, value, sourceKind]) => ({
+      label,
+      category,
+      value,
+      sourceKind,
+      sourceNote: "模型说明",
+      hardRequirement: label === "虚构承诺",
+    }));
+    const runner = new FactDraftRunner(project.config, async () => ({
+      ok: true,
+      content: JSON.stringify({ groups: [{ title: "运维", items }] }),
+      elapsedMs: 1,
+    }));
+    const before = runner.read(folder);
+    const runId = randomUUID();
+    await runner.run(folder, {
+      reviewKey: before.basisKey!,
+      settingsRevision: project.settingsRevision,
+      runId,
+    });
+    const candidates = runner.read(folder).draft!.groups[0].items;
+    expect(candidates.map((item) => item.value)).toEqual([
+      "每日巡检一次",
+      "杭州城市照明工程有限公司",
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+    expect(candidates[0].sourceNote).toContain("维护指南");
+    expect(candidates.slice(2).every((item) => item.blockedReason)).toBe(true);
+    expect(
+      adoptFactDraft(folder, {
+        runId,
+        expectedVersion: 0,
+        items: candidates.slice(0, 2),
+      }).status,
+    ).toBe("adopted");
+    confirmFactSheet(folder, { expectedVersion: 1 });
+    expect(readFactSheet(folder).needsReview).toBe(false);
+    // 正文仅引用事实，仍能追到该事实的知识来源。
+    const chapter = project.chapters[0];
+    const material = readSectionModelMaterial(folder, chapter);
+    if (material.status !== "ready") throw new Error(material.status);
+    const sectionRun = randomUUID();
+    const writer = new SectionModelRunner(project.config, async () =>
+      reply("每日巡检一次。", ["fact-1"]),
+    );
+    await writer.generate(folder, chapter, {
+      runId: sectionRun,
+      settingsRevision: project.settingsRevision,
+      reviewKey: material.reviewKey,
+    });
+    adoptModelSectionCandidate(folder, chapter, {
+      candidateId: sectionRun,
+      expectedBodyId: null,
+    });
+    expect(readSectionDraft(folder, chapter).adoptedNeedsReview).toBe(false);
+    expect(
+      readKnowledgeUsage([project], document.id).projects[0].chapters,
+    ).toHaveLength(1);
+    removeProjectKnowledgeReference(folder, document.id);
+    expect(readSectionDraft(folder, chapter).adoptedNeedsReview).toBe(true);
+    expect(runner.read(folder).findings).toBe("stale");
+    const sheet = readFactSheet(folder);
+    expect(sheet.items.map((item) => item.status)).toEqual([
+      "stale",
+      "confirmed",
+    ]);
+    const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
+    try {
+      expect(readQuotableFacts(db).map((item) => item.label)).toEqual(["公司"]);
+    } finally {
+      db.close();
+    }
+    expect(adoptFactDraft(folder, { runId, expectedVersion: 1 }).status).toBe(
+      "input_changed",
+    );
+    expect(
+      confirmFactSheet(folder, { expectedVersion: 1 }).sheet.needsReview,
+    ).toBe(false);
   } finally {
     project.cleanup();
   }

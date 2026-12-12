@@ -113,6 +113,8 @@ test("知识标题和正文拆开的敏感值也会剔除，核对区与外发�
   expect(evidence.library).toEqual(JSON.parse(materialJson).library);
 });
 
+const { evidence } = buildFactDraftMaterial(source);
+
 const item = {
   label: "项目经理",
   category: "person" as const,
@@ -158,6 +160,7 @@ test("人员、资质、业绩、报价和硬性要求不补全，招标文件�
       ],
     },
     "fabricate",
+    evidence,
   );
 
   const blocked = groups[0].items
@@ -209,6 +212,7 @@ test("资信库摘要的取值按 credential 来源保留，AI 补全仍被拒�
       ],
     },
     "placeholder",
+    evidence,
   );
   expect(groups[0].items[0]).toMatchObject({
     value: "市政公用工程施工总承包二级",
@@ -221,7 +225,7 @@ test("回复校验：格式、超长、条数上限和敏感内容分别拒绝",
   const reply = JSON.stringify({
     groups: [{ title: "服务承诺", items: [{ ...item, value: null }] }],
   });
-  expect(checkFactDraftReply(reply, "omit")).toEqual({
+  expect(checkFactDraftReply(reply, "omit", evidence)).toEqual({
     status: "ready",
     groups: [
       {
@@ -242,16 +246,22 @@ test("回复校验：格式、超长、条数上限和敏感内容分别拒绝",
       },
     ],
   });
-  expect(checkFactDraftReply("不是 JSON", "omit")).toEqual({
-    status: "invalid_output",
-    reason: "schema",
-  });
-  expect(checkFactDraftReply(JSON.stringify({ groups: {} }), "omit")).toEqual({
+  expect(checkFactDraftReply("不是 JSON", "omit", evidence)).toEqual({
     status: "invalid_output",
     reason: "schema",
   });
   expect(
-    checkFactDraftReply(JSON.stringify({ groups: [], extra: 1 }), "omit"),
+    checkFactDraftReply(JSON.stringify({ groups: {} }), "omit", evidence),
+  ).toEqual({
+    status: "invalid_output",
+    reason: "schema",
+  });
+  expect(
+    checkFactDraftReply(
+      JSON.stringify({ groups: [], extra: 1 }),
+      "omit",
+      evidence,
+    ),
   ).toEqual({ status: "invalid_output", reason: "schema" });
   expect(
     checkFactDraftReply(
@@ -262,9 +272,12 @@ test("回复校验：格式、超长、条数上限和敏感内容分别拒绝",
         })),
       }),
       "omit",
+      evidence,
     ),
   ).toEqual({ status: "invalid_output", reason: "limit" });
-  expect(checkFactDraftReply("x".repeat(256 * 1024 + 1), "omit")).toEqual({
+  expect(
+    checkFactDraftReply("x".repeat(256 * 1024 + 1), "omit", evidence),
+  ).toEqual({
     status: "invalid_output",
     reason: "size",
   });
@@ -281,6 +294,7 @@ test("回复校验：格式、超长、条数上限和敏感内容分别拒绝",
         ],
       }),
       "omit",
+      evidence,
     ),
   ).toEqual({ status: "invalid_output", reason: "sensitive_output" });
 });
@@ -317,4 +331,51 @@ test("依据未就绪时不起草，材料过大时按请求上限拒绝", () =>
       materialJson: JSON.stringify({ text: "x".repeat(128 * 1024) }),
     }),
   ).toEqual({ status: "blocked", reason: "request_limit" });
+});
+
+test("知识别名必须对应原文，同文多处且没有别名时不猜来源", () => {
+  const passage = evidence.knowledge[0];
+  const input = {
+    ...item,
+    category: "service" as const,
+    label: "巡检频次",
+    value: "每日巡检一次",
+    sourceKind: "knowledge" as const,
+  };
+  const groups = toDraftCandidates(
+    {
+      groups: [
+        {
+          title: "巡检",
+          items: ["knowledge-2", "knowledge-3", "来自资料库"].map(
+            (sourceNote) => ({ ...input, sourceNote }),
+          ),
+        },
+      ],
+    },
+    "placeholder",
+    {
+      ...evidence,
+      knowledge: [passage, { ...passage, documentId: "another" }],
+    },
+  );
+  const [second, unknown, ambiguous] = groups[0].items;
+  expect(second.knowledgeRef).toEqual({ documentId: "another", version: 3 });
+  expect(unknown.value).toBeNull();
+  expect(ambiguous.value).toBeNull();
+});
+
+test("回复里的标签和值在不同字段也要拦截", () => {
+  const text = JSON.stringify({
+    groups: [
+      {
+        title: "信息",
+        items: [{ ...item, label: "联系电话", value: "13900139000" }],
+      },
+    ],
+  });
+  expect(checkFactDraftReply(text, "omit", evidence)).toEqual({
+    status: "invalid_output",
+    reason: "sensitive_output",
+  });
 });

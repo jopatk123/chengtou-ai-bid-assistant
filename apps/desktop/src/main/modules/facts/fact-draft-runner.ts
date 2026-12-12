@@ -114,7 +114,11 @@ function finishResponse(
   const basis = readFactDraftBasis(db);
   if (basis.status !== "ready" || basis.basisKey !== request.basisKey)
     return { ...timing, status: "input_changed", responseText: reply.content };
-  const checked = checkFactDraftReply(reply.content, basis.strategy);
+  const checked = checkFactDraftReply(
+    reply.content,
+    basis.strategy,
+    basis.evidence,
+  );
   if (checked.status !== "ready")
     return {
       ...timing,
