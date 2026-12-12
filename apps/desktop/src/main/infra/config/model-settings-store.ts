@@ -64,6 +64,7 @@ export class ModelSettingsStore<
   private load(): Loaded<TModel> | undefined {
     const config = loadUserConfig(
       this.folder,
+      this.section,
       (document) =>
         document[this.section] === undefined ||
         this.parse(document[this.section]) !== undefined,

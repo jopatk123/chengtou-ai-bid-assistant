@@ -2,11 +2,8 @@ import type {
   TextModelPreferences,
   TextModelTestResult,
 } from "@chengtou/contracts";
-import {
-  completeText,
-  modelEndpoint,
-  type TextModel,
-} from "../ai/chat-completions";
+import { completeText, type TextModel } from "../ai/chat-completions";
+import { parseTextModel } from "./model-config-validation";
 import { ModelSettingsStore } from "./model-settings-store";
 
 /** 连接测试由本模块发出，结果只有就绪和失败两种。 */
@@ -17,30 +14,6 @@ type TextModelProbe = Extract<
 
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function parseModel(value: unknown): TextModel | undefined {
-  if (!object(value)) return;
-  const { baseUrl, apiKey, model, jsonMode, timeoutMs } = value;
-  if (
-    typeof baseUrl !== "string" ||
-    typeof apiKey !== "string" ||
-    typeof model !== "string" ||
-    typeof timeoutMs !== "number" ||
-    typeof jsonMode !== "boolean"
-  )
-    return;
-  if (baseUrl.length > 2048 || model.length > 200 || apiKey.length > 8192)
-    return;
-
-  const config = {
-    baseUrl: baseUrl.trim(),
-    apiKey,
-    model: model.trim(),
-    jsonMode,
-    timeoutMs,
-  };
-  if (modelEndpoint(config)) return config;
 }
 
 function preferences(model: TextModel): TextModelPreferences {
@@ -83,6 +56,6 @@ export class TextModelSettingsStore extends ModelSettingsStore<
   TextModelProbe
 > {
   constructor(folder: string) {
-    super(folder, "textModel", parseModel, preferences, probe);
+    super(folder, "textModel", parseTextModel, preferences, probe);
   }
 }

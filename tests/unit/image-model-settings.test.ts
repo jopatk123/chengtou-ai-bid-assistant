@@ -279,3 +279,58 @@ test("写入失败时原配置保持不变；主文件和备份都损坏时给�
   writeFileSync(join(root, "user_config.backup.json"), "[1, 2]");
   expect(store.read()).toEqual({ status: "unreadable" });
 });
+
+test("图像段损坏时保存文本模型仍保留可用备份，修复图像段不回退文本配置", () => {
+  const root = folder();
+  try {
+    const image = new ImageModelSettingsStore(root);
+    const text = new TextModelSettingsStore(root);
+    const imageModel = { ...model, apiKey: "image-key" };
+    const textModel = {
+      baseUrl: "https://model.invalid/v1",
+      model: "new-text",
+      jsonMode: true,
+      timeoutMs: 10000,
+      apiKey: "new-key",
+    };
+    const file = join(root, "user_config.json");
+    writeFileSync(
+      file,
+      JSON.stringify({
+        imageModel: { ...imageModel, concurrency: 0 },
+        textModel,
+        other: 2,
+      }),
+    );
+    writeFileSync(
+      join(root, "user_config.backup.json"),
+      JSON.stringify({
+        imageModel,
+        textModel: { ...textModel, model: "old-text", apiKey: "old-key" },
+        other: 1,
+      }),
+    );
+    const recovered = image.read();
+    const current = text.read();
+    if (current.status !== "ready" || recovered.status !== "ready")
+      throw new Error("应可读取");
+    expect(recovered.recovered).toBe(true);
+    expect(
+      text.save({
+        expectedRevision: current.revision,
+        model: { ...current.model, model: "latest-text" },
+      }).status,
+    ).toBe("saved");
+    expect(image.read()).toEqual(recovered);
+    expect(
+      image.save({ expectedRevision: recovered.revision, model }).status,
+    ).toBe("saved");
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
+      imageModel,
+      textModel: { ...textModel, model: "latest-text" },
+      other: 2,
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

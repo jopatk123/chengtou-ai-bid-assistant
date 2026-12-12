@@ -8,6 +8,8 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
+import { validModelSections } from "./model-config-validation";
+
 type Document = Record<string, unknown>;
 type Read =
   | { status: "missing" | "invalid" }
@@ -62,14 +64,21 @@ function writeDocument(path: string, raw: string): void {
  */
 export function loadUserConfig(
   folder: string,
+  section: string,
   usable: (document: Document) => boolean,
 ): UserConfig | undefined {
   const current = readDocument(join(folder, "user_config.json"));
   if (current.status === "loaded" && usable(current.document))
     return { ...current, recovered: false };
   const backup = readDocument(join(folder, "user_config.backup.json"));
-  if (backup.status === "loaded" && usable(backup.document))
-    return { ...backup, recovered: true };
+  if (backup.status === "loaded" && usable(backup.document)) {
+    // 主文件仍能解析时，只从备份取损坏的段，保留另一模型和其他设置的最新版本。
+    const document =
+      current.status === "loaded"
+        ? { ...current.document, [section]: backup.document[section] }
+        : backup.document;
+    return { document, raw: backup.raw, recovered: true };
+  }
   if (current.status === "missing" && backup.status === "missing")
     return { document: {}, raw: "", recovered: false };
   return undefined;
@@ -87,7 +96,11 @@ export function saveUserConfig(
   const raw = JSON.stringify(document, null, 2) + "\n";
   try {
     mkdirSync(folder, { mode: 0o700, recursive: true });
-    if (!current.recovered && current.raw)
+    if (
+      !current.recovered &&
+      current.raw &&
+      validModelSections(current.document)
+    )
       writeDocument(join(folder, "user_config.backup.json"), current.raw);
     writeDocument(join(folder, "user_config.json"), raw);
   } catch {

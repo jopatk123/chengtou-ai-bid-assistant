@@ -1,16 +1,13 @@
 import {
   FIGURE_IMAGE_PIXELS,
-  IMAGE_CONCURRENCY,
-  isFigureSize,
-  type FigureSize,
   type ImageModelPreferences,
   type ImageModelTestResult,
 } from "@chengtou/contracts";
+import { generateImage } from "../ai/image-generations";
 import {
-  generateImage,
-  imageEndpoint,
-  type ImageModel,
-} from "../ai/image-generations";
+  parseImageModel,
+  type StoredImageModel,
+} from "./model-config-validation";
 import { ModelSettingsStore } from "./model-settings-store";
 
 /** 连接测试由本模块发出，结果只有就绪和失败两种。 */
@@ -19,46 +16,7 @@ type ImageModelProbe = Extract<
   { status: "ready" | "failed" }
 >;
 
-type StoredImageModel = ImageModel & {
-  defaultSize: FigureSize;
-  concurrency: number;
-};
-
 const TEST_PROMPT = "测试图：浅色背景上的一个简单几何图形，不含文字。";
-
-function object(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function parseModel(value: unknown): StoredImageModel | undefined {
-  if (!object(value)) return;
-  const { baseUrl, apiKey, model, defaultSize, timeoutMs, concurrency } = value;
-  if (
-    typeof baseUrl !== "string" ||
-    typeof apiKey !== "string" ||
-    typeof model !== "string" ||
-    typeof defaultSize !== "string" ||
-    !isFigureSize(defaultSize) ||
-    typeof timeoutMs !== "number" ||
-    typeof concurrency !== "number" ||
-    !Number.isSafeInteger(concurrency) ||
-    concurrency < IMAGE_CONCURRENCY.min ||
-    concurrency > IMAGE_CONCURRENCY.max
-  )
-    return;
-  if (baseUrl.length > 2048 || model.length > 200 || apiKey.length > 8192)
-    return;
-
-  const config = {
-    baseUrl: baseUrl.trim(),
-    apiKey,
-    model: model.trim(),
-    defaultSize,
-    timeoutMs,
-    concurrency,
-  };
-  if (imageEndpoint(config)) return config;
-}
 
 function preferences(model: StoredImageModel): ImageModelPreferences {
   const { baseUrl, model: name, defaultSize, timeoutMs, concurrency } = model;
@@ -100,7 +58,7 @@ export class ImageModelSettingsStore extends ModelSettingsStore<
   ImageModelProbe
 > {
   constructor(folder: string, send: typeof generateImage = generateImage) {
-    super(folder, "imageModel", parseModel, preferences, (model) =>
+    super(folder, "imageModel", parseImageModel, preferences, (model) =>
       probe(model, send),
     );
   }
