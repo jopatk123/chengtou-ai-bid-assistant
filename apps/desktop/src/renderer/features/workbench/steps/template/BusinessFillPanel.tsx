@@ -1,6 +1,9 @@
-import type { RunBusinessFillRequest } from "@chengtou/contracts";
+import type {
+  BusinessFilledDraftResult,
+  RunBusinessFillRequest,
+} from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ClipboardList, Database, Sparkles } from "lucide-react";
+import { ClipboardList, Database, FileDown, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "../../../../components/Badge";
 import { Button } from "../../../../components/Button";
@@ -48,6 +51,8 @@ export function BusinessFillPanel({ projectId, demo, onChanged }: Props) {
   const [confirming, setConfirming] = useState(false);
   const [manual, setManual] = useState(false);
   const [editing, setEditing] = useState<BusinessEditableField | null>(null);
+  const [draft, setDraft] = useState<BusinessFilledDraftResult | null>(null);
+  const [draftError, setDraftError] = useState("");
   const material = useQuery({
     ...businessFillMaterialOptions(projectId),
     enabled: confirming,
@@ -71,6 +76,19 @@ export function BusinessFillPanel({ projectId, demo, onChanged }: Props) {
     },
     onSettled: refresh,
   });
+  const draftBuild = useMutation({
+    mutationFn: () => window.projects.buildBusinessFilledDraft(projectId),
+    onSuccess(result) {
+      setDraft(result);
+      setDraftError("");
+    },
+    onError(cause) {
+      setDraftError(
+        cause instanceof Error ? cause.message : "生成回填底稿失败，请重试。",
+      );
+    },
+  });
+
   const config = settings.data?.status === "ready" ? settings.data : undefined;
   const data = state.data;
   const running = data?.latest?.status === "running" || run.isPending;
@@ -114,6 +132,15 @@ export function BusinessFillPanel({ projectId, demo, onChanged }: Props) {
           </Button>
           <Button
             size="sm"
+            icon={FileDown}
+            disabled={demo || draftBuild.isPending}
+            unavailable={demo ? "演示模式仅供预览" : undefined}
+            onClick={() => draftBuild.mutate()}
+          >
+            {draftBuild.isPending ? "生成中…" : "生成回填底稿"}
+          </Button>
+          <Button
+            size="sm"
             variant="primary"
             icon={Sparkles}
             disabled={running || demo}
@@ -130,6 +157,43 @@ export function BusinessFillPanel({ projectId, demo, onChanged }: Props) {
       {(problem || authority.isError) && (
         <div role="alert" className="text-sm text-failed-fg">
           {problem ?? "按权威数据取值失败，请重试。"}
+        </div>
+      )}
+      {draftError && (
+        <div role="alert" className="text-sm text-failed-fg">
+          {draftError}
+        </div>
+      )}
+      {draft && (
+        <div className="space-y-1 rounded-md border border-line bg-subtle px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-fg">回填底稿已生成：{draft.path}</span>
+            <span className="text-fg-subtle">
+              已写 {draft.filled} · 不适用 {draft.na} · 留白{" "}
+              {draft.skipped.length}
+            </span>
+            <Button
+              size="sm"
+              className="ml-auto"
+              onClick={() =>
+                void window.projects.openBusinessFilledDraft(projectId)
+              }
+            >
+              打开回填底稿
+            </Button>
+          </div>
+          {draft.skipped.length > 0 && (
+            <ul className="text-fg-subtle">
+              {draft.skipped.slice(0, 4).map((item) => (
+                <li key={item.fieldId}>
+                  {item.name}：{item.reason}
+                </li>
+              ))}
+              {draft.skipped.length > 4 && (
+                <li>…共 {draft.skipped.length} 项留白，详见人工事项清单</li>
+              )}
+            </ul>
+          )}
         </div>
       )}
 

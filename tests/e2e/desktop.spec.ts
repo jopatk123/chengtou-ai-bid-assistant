@@ -5165,3 +5165,75 @@ test("商务审核按章分页，字段可编辑、可标不适用并跳转待�
     await app.close();
   }
 });
+
+test("商务回填可生成带值的 Word 底稿，重复生成结果一致", async () => {
+  const profile = test.info().outputPath("profile");
+  const name = "回填导出测试";
+  const draft = test.info().outputPath("回填导出底稿.docx");
+  await writeTemplateDraft(draft, ["项目编号", "致函单位"]);
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    const create = page.getByRole("dialog", { name: "新建投标项目" });
+    await create.getByRole("textbox", { name: "项目名称" }).fill(name);
+    await create.getByRole("radio", { name: /完整投标/ }).click();
+    await create.getByRole("button", { name: "创建项目" }).click();
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("navigation", { name: "主流程步骤" })
+      .getByRole("button", { name: /投标模版/ })
+      .click();
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [file],
+      });
+    }, draft);
+    await page.getByRole("button", { name: "导入商务底稿" }).click();
+    await expect(page.getByText("字段清单 2")).toBeVisible();
+    await page.getByRole("button", { name: "确认字段清单" }).click();
+
+    const fillState = page.getByRole("region", { name: "商务回填状态" });
+    await page.getByRole("button", { name: "生成回填底稿" }).click();
+    await expect(fillState.getByText("回填底稿已生成")).toBeVisible();
+    await expect(fillState.getByText(/已写 0/)).toBeVisible();
+    const projects = join(profile, "projects");
+    const filled = readdirSync(projects)
+      .map((dir) => join(projects, dir, "template", "v1", "filled.docx"))
+      .find((path) => existsSync(path));
+    expect(filled).toBeTruthy();
+    const emptyDraft = readFileSync(filled!);
+    const emptyZip = await JSZip.loadAsync(emptyDraft);
+    expect(
+      await emptyZip.file("word/document.xml")!.async("string"),
+    ).not.toContain("福州市城投集团");
+
+    // 人工在审核界面兜底一个值，再生成时值写进底稿对应段落。
+    const fields = page.getByRole("region", {
+      name: "商务审核章节字段",
+    });
+    await fields
+      .getByRole("row", { name: /致函单位/ })
+      .getByRole("button", { name: "改值" })
+      .click();
+    const edit = page.getByRole("dialog", { name: "人工填入字段值" });
+    await edit.getByLabel("字段值").fill("福州市城投集团");
+    await edit.getByRole("button", { name: "保存" }).click();
+    await page.getByRole("button", { name: "生成回填底稿" }).click();
+    await expect(fillState.getByText(/已写 1/)).toBeVisible();
+    const second = readFileSync(filled!);
+    const zip = await JSZip.loadAsync(second);
+    expect(await zip.file("word/document.xml")!.async("string")).toContain(
+      "福州市城投集团",
+    );
+
+    // 幂等：从空白底稿重跑，字节一致。
+    await page.getByRole("button", { name: "生成回填底稿" }).click();
+    expect(readFileSync(filled!).equals(second)).toBe(true);
+  } finally {
+    await app.close();
+  }
+});
