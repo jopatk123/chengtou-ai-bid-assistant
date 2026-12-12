@@ -12,8 +12,6 @@ import { completeText } from "../../infra/ai/chat-completions";
 import { withProject } from "../../infra/db/project-transaction";
 import type { TextModelSettingsStore } from "../../infra/config/text-model-settings";
 import { PROJECT_SCHEMA_VERSION } from "../../project-schema";
-import { factRefsAreCurrent } from "./section-fact-refs";
-import { knowledgeRefsAreCurrent } from "./section-knowledge-refs";
 import { readSectionGenerationInputFromDatabase } from "./section-generation-input";
 import { prepareSectionModelMaterial } from "./section-model-material";
 import {
@@ -26,6 +24,7 @@ import {
   insertModelRun,
   interruptAbandonedModelRuns,
   latestModelCandidate,
+  modelCandidateIsCurrent,
   latestModelRun,
   listModelRuns,
   readModelRun,
@@ -86,7 +85,9 @@ function finishResponse(
       status: "failed",
       failure: { phase: "output", reason: "credential_echo" },
     };
-  const input = readSectionGenerationInputFromDatabase(db, chapterId);
+  const input = readSectionGenerationInputFromDatabase(db, chapterId, {
+    includeKnowledge: false,
+  });
   if (input.status !== "ready" || input.inputKey !== inputKey)
     return { ...timing, status: "input_changed", responseText: reply.content };
   const response = checkSectionModelReply(chapterId, preview, reply.content);
@@ -136,7 +137,9 @@ export class SectionModelRunner {
       const latest = latestModelRun(db, chapterId);
       const stored = latestModelCandidate(db, chapterId);
       if (!stored) return { latest, candidate: null };
-      const input = readSectionGenerationInputFromDatabase(db, chapterId);
+      const input = readSectionGenerationInputFromDatabase(db, chapterId, {
+        includeKnowledge: false,
+      });
       return {
         latest,
         candidate: {
@@ -148,9 +151,7 @@ export class SectionModelRunner {
           savedAt: stored.savedAt,
           needsReview:
             input.status !== "ready" ||
-            input.inputKey !== stored.inputKey ||
-            !factRefsAreCurrent(db, stored.body.facts) ||
-            !knowledgeRefsAreCurrent(db, stored.body.knowledge ?? []),
+            !modelCandidateIsCurrent(db, stored, input.inputKey),
         },
       };
     });

@@ -48,6 +48,9 @@ export interface SectionModelMaterialData {
   }[];
 }
 
+export type KnowledgeSkipReason =
+  "missing" | "not_ready" | "budget" | "removed" | "changed";
+
 /** Local data review; sources are locators, not part of the material payload. */
 export type SectionModelMaterialReview =
   | {
@@ -60,5 +63,12 @@ export type SectionModelMaterialReview =
       data: SectionModelMaterialData;
       reviewKey: string;
       materialBytes: number;
+      knowledgeSources?: {
+        id: string;
+        documentId: string;
+        location: string;
+        version: number;
+      }[];
+      knowledgeSkipped?: { documentId: string; reason: KnowledgeSkipReason }[];
       sources: { id: string; source: ServicePeriodFact["source"] }[];
     };

@@ -1,3 +1,5 @@
+import { removeProjectKnowledgeReference } from "../../apps/desktop/src/main/modules/library/knowledge-references";
+import { readSectionWritingPlan } from "../../apps/desktop/src/main/modules/writing/section-plan";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +9,10 @@ import { importKnowledgeDocuments } from "../../apps/desktop/src/main/modules/li
 import { withLibrary } from "../../apps/desktop/src/main/modules/library/library-db";
 import { configureLibraryPath } from "../../apps/desktop/src/main/modules/library/library-location";
 import { readSectionGenerationInput } from "../../apps/desktop/src/main/modules/writing/section-generation-input";
-import { readSectionModelMaterial } from "../../apps/desktop/src/main/modules/writing/section-model-material";
+import {
+  readSectionModelMaterial,
+  readSectionModelMaterialReview,
+} from "../../apps/desktop/src/main/modules/writing/section-model-material";
 import {
   prepareWritingProject,
   referenceKnowledge,
@@ -147,6 +152,78 @@ test("文档被删除后按缺失跳过，不阻断材料准备", async () => {
     if (input.status !== "ready") throw new Error("写作输入应已就绪");
     expect(input.knowledge).toEqual([]);
     expect(input.knowledgeSkipped).toEqual([{ documentId, reason: "missing" }]);
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("移除项目引用后旧计划停止取材，旧预览不能发送，清除失效选择后可保存", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const id = await importKnowledge();
+    configureLibraryPath(libraryFile);
+    const [chapter] = project.chapters;
+    referenceAndPlan(project, chapter, id);
+    const review = readSectionModelMaterialReview(project.folder, chapter);
+    if (review.status !== "ready") throw new Error("应可预览");
+    expect(review.knowledgeSources?.[0]).toMatchObject({
+      documentId: id,
+      location: "第 3 行",
+    });
+    removeProjectKnowledgeReference(project.folder, id);
+    expect(readSectionWritingPlan(project.folder, chapter).needsReview).toBe(
+      true,
+    );
+    const next = readSectionModelMaterialReview(project.folder, chapter);
+    if (next.status !== "ready") throw new Error("应可预览");
+    expect(next.data.knowledge).toBeUndefined();
+    expect(next.knowledgeSkipped).toEqual([
+      { documentId: id, reason: "removed" },
+    ]);
+    expect(next.reviewKey).not.toBe(review.reviewKey);
+    saveKnowledgePlan(project, chapter, []);
+    expect(readSectionWritingPlan(project.folder, chapter).needsReview).toBe(
+      false,
+    );
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("项目更新知识版号不能代替逐章复核，旧计划不会默取新版本", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const id = await importKnowledge();
+    configureLibraryPath(libraryFile);
+    const [chapter] = project.chapters;
+    const old = referenceAndPlan(project, chapter, id);
+    withLibrary(libraryFile, (db) => {
+      db.exec(
+        "UPDATE knowledge_document SET version=2; UPDATE knowledge_chunk SET version=2; UPDATE knowledge_fts SET version=2;",
+      );
+    });
+    expect(readSectionWritingPlan(project.folder, chapter).needsReview).toBe(
+      true,
+    );
+    expect(() => saveKnowledgePlan(project, chapter, [id])).toThrow("知识");
+    referenceKnowledge(project, [id], 2);
+    expect(readSectionWritingPlan(project.folder, chapter).needsReview).toBe(
+      true,
+    );
+    expect(readSectionGenerationInput(project.folder, chapter)).toMatchObject({
+      knowledge: [],
+      knowledgeSkipped: [{ documentId: id, reason: "changed" }],
+    });
+    const saved = saveKnowledgePlan(project, chapter, [id]);
+    expect(saved.id).not.toBe(old.id);
+    expect(readSectionWritingPlan(project.folder, chapter).needsReview).toBe(
+      false,
+    );
+    expect(readSectionGenerationInput(project.folder, chapter)).toMatchObject({
+      knowledge: expect.arrayContaining([
+        expect.objectContaining({ documentVersion: 2 }),
+      ]),
+    });
   } finally {
     project.cleanup();
   }

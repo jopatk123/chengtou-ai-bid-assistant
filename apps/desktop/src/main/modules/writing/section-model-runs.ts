@@ -2,6 +2,8 @@ import type {
   SectionModelRunFailure,
   SectionModelTask,
 } from "@chengtou/contracts";
+import { factRefsAreCurrent } from "./section-fact-refs";
+import { knowledgeRefsAreCurrent } from "./section-knowledge-refs";
 import type { DatabaseSync } from "node:sqlite";
 import {
   createModelRunStore,
@@ -63,7 +65,19 @@ export function latestModelCandidate(db: DatabaseSync, chapterId: string) {
   };
 }
 
-export const latestCompletedInputKey = store.latestCompletedInputKey;
+export function modelCandidateIsCurrent(
+  db: DatabaseSync,
+  candidate: ReturnType<typeof latestModelCandidate>,
+  inputKey: string,
+) {
+  return (
+    candidate !== null &&
+    candidate.inputKey === inputKey &&
+    factRefsAreCurrent(db, candidate.body.facts) &&
+    knowledgeRefsAreCurrent(db, candidate.body.knowledge ?? [])
+  );
+}
+
 export const hasRunningModelRun = store.hasRunning;
 export const finishModelRun = store.finish;
 export const abandonedModelRuns = store.abandoned;

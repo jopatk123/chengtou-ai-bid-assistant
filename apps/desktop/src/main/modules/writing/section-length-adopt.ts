@@ -28,7 +28,9 @@ export function adoptSectionLength(
     throw new Error("调整候选编号无效。");
   return withProject(folder, (db) => {
     const stored = latestLengthCandidate(db, chapterId);
-    const input = readSectionGenerationInputFromDatabase(db, chapterId);
+    const input = readSectionGenerationInputFromDatabase(db, chapterId, {
+      includeKnowledge: false,
+    });
     const length = readSectionLengthInputFromDatabase(db, chapterId, input);
     if (
       !stored ||

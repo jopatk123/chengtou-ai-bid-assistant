@@ -128,18 +128,6 @@ export function createModelRunStore<F>(
   }
 
   /** Input the latest completed candidate was written for, without loading its body. */
-  function latestCompletedInputKey(
-    db: DatabaseSync,
-    chapterId: string,
-  ): string | null {
-    const row = db
-      .prepare(
-        `SELECT input_key FROM ${table} WHERE chapter_id=? AND status='completed' ORDER BY sequence DESC LIMIT 1`,
-      )
-      .get(chapterId);
-    return row ? String(row.input_key) : null;
-  }
-
   function hasRunning(db: DatabaseSync, chapterId: string): boolean {
     return Boolean(
       db
@@ -239,7 +227,6 @@ export function createModelRunStore<F>(
     readRow,
     latestRow,
     recentRows,
-    latestCompletedInputKey,
     hasRunning,
     finish,
     abandoned,

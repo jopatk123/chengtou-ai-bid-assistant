@@ -166,7 +166,10 @@ export function readSectionModelMaterialReview(
   folder: string,
   chapterId: string,
 ): SectionModelMaterialReview {
-  const material = readSectionModelMaterial(folder, chapterId);
+  const input = readSectionGenerationInput(folder, chapterId);
+  if (input.status !== "ready")
+    return { status: "blocked", reason: input.status };
+  const material = prepareSectionModelMaterial(input);
   if (material.status !== "ready")
     return { status: "blocked", reason: material.status };
   return {
@@ -175,5 +178,18 @@ export function readSectionModelMaterialReview(
     reviewKey: material.reviewKey,
     materialBytes: material.materialBytes,
     sources: material.sources,
+    ...(input.knowledge.length && {
+      knowledgeSources: input.knowledge.map(
+        ({ documentId, documentVersion, location }, i) => ({
+          id: material.knowledgeRefs[i].id,
+          documentId,
+          version: documentVersion,
+          location,
+        }),
+      ),
+    }),
+    ...(input.knowledgeSkipped.length && {
+      knowledgeSkipped: input.knowledgeSkipped,
+    }),
   };
 }

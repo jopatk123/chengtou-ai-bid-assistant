@@ -8,6 +8,8 @@ import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-com
 import { importKnowledgeDocuments } from "../../apps/desktop/src/main/modules/library/knowledge";
 import { configureLibraryPath } from "../../apps/desktop/src/main/modules/library/library-location";
 import { readSectionModelMaterial } from "../../apps/desktop/src/main/modules/writing/section-model-material";
+import { SectionBatchRunner } from "../../apps/desktop/src/main/modules/writing/section-batch-runner";
+import { removeProjectKnowledgeReference } from "../../apps/desktop/src/main/modules/library/knowledge-references";
 import { SectionModelRunner } from "../../apps/desktop/src/main/modules/writing/section-model-runner";
 import {
   adoptModelSectionCandidate,
@@ -124,7 +126,7 @@ async function adoptWithKnowledge(
     candidateId: runId,
     expectedBodyId: null,
   });
-  return { adopted, material, knowledgeId };
+  return { adopted, runner, material, knowledgeId };
 }
 
 test("同篇知识引用两块时只记一条正文依赖，文档改版后该正文待复核", async () => {
@@ -225,6 +227,34 @@ test("文档在采用前变化时拒绝采用旧候选", async () => {
         expectedBodyId: null,
       }),
     ).toThrow("知识文档已变化");
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("移除项目引用后，正文和单节候选均待复核，批量清单不再视为已有有效候选", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const id = await importKnowledge();
+    configureLibraryPath(libraryFile);
+    const [chapter] = project.chapters;
+    referenceKnowledge(project, [id]);
+    saveKnowledgePlan(project, chapter, [id]);
+    const { runner } = await adoptWithKnowledge(project, chapter, id);
+    const batch = new SectionBatchRunner(runner, project.config);
+    expect(batch.preview(project.folder)[0].hasCandidate).toBe(true);
+    removeProjectKnowledgeReference(project.folder, id);
+    expect(readSectionDraft(project.folder, chapter).adoptedNeedsReview).toBe(
+      true,
+    );
+    expect(runner.read(project.folder, chapter).candidate?.needsReview).toBe(
+      true,
+    );
+    expect(batch.preview(project.folder)[0].hasCandidate).toBe(false);
+    referenceKnowledge(project, [id]);
+    expect(readSectionDraft(project.folder, chapter).adoptedNeedsReview).toBe(
+      false,
+    );
   } finally {
     project.cleanup();
   }

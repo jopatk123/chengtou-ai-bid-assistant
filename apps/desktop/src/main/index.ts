@@ -375,7 +375,7 @@ app.whenReady().then(async () => {
   ipcMain.handle("library.openKnowledge", async (_, documentId: unknown) => {
     const path = knowledgeDocumentPath(libraryFile, documentId);
     if (!path) throw new Error("知识文档不存在");
-    await shell.openPath(path);
+    if (await shell.openPath(path)) throw new Error("无法打开知识原件");
   });
   ipcMain.handle("library.listProjectKnowledge", (_, projectId: string) =>
     listProjectKnowledgeReferences(

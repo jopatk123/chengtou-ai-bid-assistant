@@ -41,7 +41,8 @@ import { prepareSectionModelMaterial } from "./section-model-material";
 import {
   hasRunningModelRun,
   interruptAbandonedModelRuns,
-  latestCompletedInputKey,
+  latestModelCandidate,
+  modelCandidateIsCurrent,
 } from "./section-model-runs";
 
 /** The single-section model path, so a batch item is validated and stored exactly like a manual run. */
@@ -167,7 +168,10 @@ export class SectionBatchRunner {
         .filter(({ isLeaf }) => isLeaf)
         .map((node) => {
           const material = prepareSectionModelMaterial(
-            readSectionGenerationInputFromDatabase(db, node.id, outline, tree),
+            readSectionGenerationInputFromDatabase(db, node.id, {
+              outline,
+              tree,
+            }),
           );
           const base = {
             chapterId: node.id,
@@ -175,7 +179,11 @@ export class SectionBatchRunner {
             title: node.title,
             hasCandidate:
               material.status === "ready" &&
-              latestCompletedInputKey(db, node.id) === material.inputKey,
+              modelCandidateIsCurrent(
+                db,
+                latestModelCandidate(db, node.id),
+                material.inputKey,
+              ),
             running: hasRunningModelRun(db, node.id),
           };
           return material.status === "ready"
@@ -243,7 +251,10 @@ export class SectionBatchRunner {
         if (hasRunningModelRun(db, node.id))
           return { status: "already_running" } as const;
         const material = prepareSectionModelMaterial(
-          readSectionGenerationInputFromDatabase(db, node.id, outline, tree),
+          readSectionGenerationInputFromDatabase(db, node.id, {
+            outline,
+            tree,
+          }),
         );
         if (
           material.status !== "ready" ||
@@ -369,7 +380,7 @@ export class SectionBatchRunner {
       const node = tree.find((entry) => entry.id === chapterId && entry.isLeaf);
       if (!node || hasRunningModelRun(db, chapterId)) return "input_changed";
       const material = prepareSectionModelMaterial(
-        readSectionGenerationInputFromDatabase(db, node.id, outline, tree),
+        readSectionGenerationInputFromDatabase(db, node.id, { outline, tree }),
       );
       if (material.status !== "ready" || material.reviewKey !== item.reviewKey)
         return "input_changed";

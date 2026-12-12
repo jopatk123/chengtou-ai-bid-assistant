@@ -14,7 +14,10 @@ import {
   type SectionWritingPlanState,
 } from "@chengtou/contracts";
 import { assertDocumentText } from "../../document-text";
-import { hasTable } from "../../infra/db/table-columns";
+import {
+  planKnowledgeIsCurrent,
+  snapshotPlanKnowledge,
+} from "./plan-knowledge";
 import { readSectionWritingContextFromDatabase } from "./section-context";
 
 type ReadyContext = Extract<SectionWritingContext, { status: "ready" }>;
@@ -59,18 +62,19 @@ type StoredPlan = Omit<
 
 /** 旧计划没有配图方式和知识引用：补默认值，读出和保存的计划字段始终齐全。 */
 function withPlanDefaults(plan: StoredPlan): SectionPlanInput {
-  const figures =
-    plan.figureMethods !== undefined && plan.figureQuota !== undefined
-      ? { figureMethods: plan.figureMethods, figureQuota: plan.figureQuota }
-      : {
-          figureMethods:
-            plan.figureMethods ??
-            (plan.wantsImage ? [...DEFAULT_FIGURE_METHODS] : []),
-          figureQuota:
-            plan.figureQuota ??
-            (plan.wantsImage ? defaultFigureQuota(plan.targetWords) : 0),
-        };
-  return { ...plan, knowledgeIds: plan.knowledgeIds ?? [], ...figures };
+  return {
+    focus: plan.focus,
+    targetWords: plan.targetWords,
+    knowledgeIds: plan.knowledgeIds ?? [],
+    wantsTable: plan.wantsTable,
+    wantsImage: plan.wantsImage,
+    figureMethods:
+      plan.figureMethods ??
+      (plan.wantsImage ? [...DEFAULT_FIGURE_METHODS] : []),
+    figureQuota:
+      plan.figureQuota ??
+      (plan.wantsImage ? defaultFigureQuota(plan.targetWords) : 0),
+  };
 }
 
 /** Requires the caller's transaction if used together with chapter evidence. */
@@ -83,16 +87,23 @@ export function readLatestSectionPlanFromDatabase(
       "SELECT id,parent_plan_id,basis_key,plan_json,saved_at FROM section_writing_plan WHERE chapter_id=? ORDER BY sequence DESC LIMIT 1",
     )
     .get(chapterId);
-  return row
-    ? {
-        id: String(row.id),
-        parentId:
-          typeof row.parent_plan_id === "string" ? row.parent_plan_id : null,
-        basisKey: String(row.basis_key),
-        savedAt: String(row.saved_at),
-        plan: withPlanDefaults(JSON.parse(String(row.plan_json)) as StoredPlan),
-      }
-    : null;
+  if (!row) return null;
+  const stored = JSON.parse(String(row.plan_json)) as StoredPlan & {
+    knowledgeVersions?: number[];
+  };
+  const plan = withPlanDefaults(stored);
+  // 旧版导入仅有 v1，不随项目重新引用而升级。
+  const knowledgeVersions =
+    stored.knowledgeVersions ?? plan.knowledgeIds.map(() => 1);
+  return {
+    id: String(row.id),
+    parentId:
+      typeof row.parent_plan_id === "string" ? row.parent_plan_id : null,
+    basisKey: String(row.basis_key),
+    savedAt: String(row.saved_at),
+    plan,
+    ...(knowledgeVersions.length && { knowledgeVersions }),
+  };
 }
 
 function readState(
@@ -114,7 +125,9 @@ function readState(
     saved,
     needsReview:
       saved !== null &&
-      (review.status !== "ready" || saved.basisKey !== review.basisKey),
+      (review.status !== "ready" ||
+        saved.basisKey !== review.basisKey ||
+        !planKnowledgeIsCurrent(db, saved)),
   };
 }
 
@@ -131,21 +144,7 @@ export function readSectionWritingPlan(
   }
 }
 
-/** 只能引用项目已引用的文档：资料库正文不复制进项目库，改版由引用自己标记待复核。 */
-function readAllowedKnowledge(db: DatabaseSync): Set<string> {
-  if (!hasTable(db, "knowledge_reference")) return new Set();
-  return new Set(
-    db
-      .prepare("SELECT document_id FROM knowledge_reference")
-      .all()
-      .map((row) => String(row.document_id)),
-  );
-}
-
-function normalizeKnowledgeIds(
-  value: unknown,
-  allowed: ReadonlySet<string>,
-): string[] {
+function normalizeKnowledgeIds(value: unknown): string[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new Error("知识引用格式无效。");
   if (value.length > MAX_PLAN_KNOWLEDGE)
@@ -155,17 +154,12 @@ function normalizeKnowledgeIds(
     if (typeof id !== "string" || !id || id.length > 512)
       throw new Error("知识引用编号无效。");
     if (ids.includes(id)) throw new Error("知识引用不能重复。");
-    if (!allowed.has(id))
-      throw new Error("知识引用须来自项目已引用的资料库文档。");
     ids.push(id);
   }
   return ids;
 }
 
-function normalize(
-  plan: SectionPlanInput | undefined,
-  allowedKnowledge: ReadonlySet<string>,
-): SectionPlanInput {
+function normalize(plan: SectionPlanInput | undefined): SectionPlanInput {
   if (typeof plan?.focus !== "string" || plan.focus.length > maxFocus)
     throw new Error("写作重点须为不超过 2,000 个字符的文字。");
   const focus = plan.focus.replace(/\r\n?/g, "\n").trim();
@@ -180,10 +174,7 @@ function normalize(
     throw new Error("目标字数须为 100 至 10,000 的整数。");
   if (typeof wantsTable !== "boolean" || typeof wantsImage !== "boolean")
     throw new Error("请明确选择是否计划使用表格和配图。");
-  const knowledgeIds = normalizeKnowledgeIds(
-    plan.knowledgeIds,
-    allowedKnowledge,
-  );
+  const knowledgeIds = normalizeKnowledgeIds(plan.knowledgeIds);
   const base = { focus, targetWords, knowledgeIds, wantsTable, wantsImage };
   // 未开配图时不看方式和数量，一律清零；开了才校验。
   if (!wantsImage) return { ...base, figureMethods: [], figureQuota: 0 };
@@ -228,15 +219,19 @@ export function saveSectionWritingPlan(
     const context = readSectionWritingContextFromDatabase(db, chapterId);
     if (context.status !== "ready" || context.basisKey !== request.basisKey)
       throw new Error("本章写作依据已变化，请重新核对。");
-    const plan = normalize(request.plan, readAllowedKnowledge(db));
-    const serialized = JSON.stringify(plan);
+    const plan = normalize(request.plan);
+    const knowledgeVersions = snapshotPlanKnowledge(db, plan.knowledgeIds);
+    const serialized = JSON.stringify({ ...plan, knowledgeVersions });
     const previous = readLatestSectionPlanFromDatabase(db, chapterId);
     const parentId = previous?.id ?? null;
     if (parentId !== request.expectedPlanId)
       throw new Error("写作计划已有新版本，请重新读取。");
     if (
       previous?.basisKey === context.basisKey &&
-      JSON.stringify(previous.plan) === serialized
+      JSON.stringify({
+        ...previous.plan,
+        knowledgeVersions: previous.knowledgeVersions,
+      }) === serialized
     ) {
       db.exec("COMMIT");
       return previous;
@@ -257,7 +252,14 @@ export function saveSectionWritingPlan(
     );
     db.prepare("UPDATE project SET updated_at=?").run(savedAt);
     db.exec("COMMIT");
-    return { id, parentId, basisKey: context.basisKey, savedAt, plan };
+    return {
+      id,
+      parentId,
+      basisKey: context.basisKey,
+      savedAt,
+      plan,
+      ...(knowledgeVersions && { knowledgeVersions }),
+    };
   } finally {
     db.close();
   }

@@ -51,6 +51,8 @@ export interface SavedSectionPlan {
   parentId: string | null;
   basisKey: string;
   savedAt: string;
+  /** 由主进程保存，与 knowledgeIds 顺序一致。 */
+  knowledgeVersions?: number[];
   plan: SectionPlanInput;
 }
 

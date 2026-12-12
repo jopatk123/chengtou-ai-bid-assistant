@@ -34,8 +34,16 @@ export function currentDependencyVersion(
   upstream?: DependencyUpstream,
 ): number | null {
   // 知识在资料库里，文档删除或索引未完成时视为不可用。
-  if (dep.type === "knowledge")
-    return upstream?.knowledgeVersion?.(dep.id) ?? null;
+  if (dep.type === "knowledge") {
+    const version = upstream?.knowledgeVersion?.(dep.id);
+    if (!version || !hasTable(db, "knowledge_reference")) return null;
+    const reference = db
+      .prepare(
+        "SELECT document_version FROM knowledge_reference WHERE document_id=?",
+      )
+      .get(dep.id);
+    return reference?.document_version === version ? version : null;
+  }
   if (dep.type === "fact") {
     const row = db
       .prepare("SELECT version FROM fact_item WHERE id=?")

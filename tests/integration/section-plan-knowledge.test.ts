@@ -1,6 +1,8 @@
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { expect, test } from "vitest";
+import { configureLibraryPath } from "../../apps/desktop/src/main/modules/library/library-location";
+import { withLibrary } from "../../apps/desktop/src/main/modules/library/library-db";
+import { afterEach, expect, test } from "vitest";
 import { MAX_PLAN_KNOWLEDGE, type SectionPlanInput } from "@chengtou/contracts";
 import {
   readSectionWritingPlan,
@@ -8,8 +10,20 @@ import {
 } from "../../apps/desktop/src/main/modules/writing/section-plan";
 import { prepareWritingProject } from "./support/writing-project";
 
+afterEach(() => configureLibraryPath(null));
+
 /** 项目引用的文档只记 ID、版号和标题快照，不复制资料库正文。 */
 function referenceKnowledge(folder: string, ids: readonly string[]) {
+  const file = join(folder, "..", "library.db");
+  configureLibraryPath(file);
+  withLibrary(file, (library) => {
+    for (const id of ids)
+      library
+        .prepare(
+          "INSERT INTO knowledge_document (id,name,category,source_name,source_path,source_sha256,status,imported_at,updated_at) VALUES (?,?,'技术方案',?,?,?,'ready','now','now')",
+        )
+        .run(id, id, id, id, id);
+  });
   const db = new DatabaseSync(join(folder, "project.db"));
   try {
     db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");

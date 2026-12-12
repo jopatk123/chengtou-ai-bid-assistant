@@ -1,3 +1,4 @@
+import type { KnowledgeSkipReason } from "@chengtou/contracts";
 import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { hasTable } from "../../infra/db/table-columns";
@@ -11,8 +12,6 @@ export type KnowledgePassage = {
   text: string;
   location: string;
 };
-
-export type KnowledgeSkipReason = "missing" | "not_ready" | "budget";
 
 export type SectionKnowledgeMaterial = {
   passages: KnowledgePassage[];
@@ -49,7 +48,7 @@ function pickOrdinals(
       if (picked.length >= maxPassagesPerDocument) break;
       const rows = db
         .prepare(
-          "SELECT f.ordinal FROM knowledge_fts f WHERE knowledge_fts MATCH ? AND f.document_id=? AND f.version=? ORDER BY bm25(knowledge_fts) LIMIT ?",
+          "SELECT f.ordinal FROM knowledge_fts f WHERE knowledge_fts MATCH ? AND f.document_id=? AND f.version=? ORDER BY bm25(knowledge_fts),f.ordinal LIMIT ?",
         )
         .all(
           `"${query.replaceAll('"', '""')}"`,
@@ -62,9 +61,9 @@ function pickOrdinals(
   if (picked.length < maxPassagesPerDocument) {
     const rows = db
       .prepare(
-        "SELECT ordinal FROM knowledge_chunk WHERE document_id=? AND version=? ORDER BY ordinal",
+        "SELECT ordinal FROM knowledge_chunk WHERE document_id=? AND version=? ORDER BY ordinal LIMIT ?",
       )
-      .all(documentId, version) as Row[];
+      .all(documentId, version, maxPassagesPerDocument) as Row[];
     for (const row of rows) add(row.ordinal);
   }
   return picked.sort((a, b) => a - b);
@@ -73,17 +72,22 @@ function pickOrdinals(
 /** 只读资料库；项目库不复制文档正文，改版由项目引用自己标记待复核。 */
 export function readKnowledgePassages(
   libraryFile: string | null,
-  documentIds: readonly string[],
+  references: readonly {
+    documentId: string;
+    projectVersion: number | null;
+    version: number | null;
+  }[],
   queries: readonly string[],
 ): SectionKnowledgeMaterial {
-  if (!documentIds.length) return { passages: [], skipped: [] };
+  if (!references.length) return { passages: [], skipped: [] };
   const skip = (reason: KnowledgeSkipReason) => ({
     passages: [],
-    skipped: documentIds.map((documentId) => ({ documentId, reason })),
+    skipped: references.map(({ documentId }) => ({ documentId, reason })),
   });
   if (!libraryFile || !existsSync(libraryFile)) return skip("missing");
   const db = new DatabaseSync(libraryFile, { readOnly: true });
   try {
+    db.exec("BEGIN");
     if (!hasTable(db, "knowledge_document")) return skip("missing");
     const hasIndex = hasTable(db, "knowledge_fts");
     const terms = [
@@ -96,7 +100,15 @@ export function readKnowledgePassages(
     const passages: KnowledgePassage[] = [];
     const skipped: SectionKnowledgeMaterial["skipped"] = [];
     let characters = 0;
-    for (const documentId of documentIds) {
+    for (const {
+      documentId,
+      projectVersion,
+      version: expectedVersion,
+    } of references) {
+      if (projectVersion === null) {
+        skipped.push({ documentId, reason: "removed" });
+        continue;
+      }
       const document = db
         .prepare(
           "SELECT version,name,status FROM knowledge_document WHERE id=?",
@@ -111,6 +123,10 @@ export function readKnowledgePassages(
         continue;
       }
       const version = Number(document.version);
+      if (version !== projectVersion || version !== expectedVersion) {
+        skipped.push({ documentId, reason: "changed" });
+        continue;
+      }
       const ordinals = pickOrdinals(db, documentId, version, terms, hasIndex);
       let added = 0;
       for (const ordinal of ordinals) {
@@ -121,7 +137,7 @@ export function readKnowledgePassages(
           .get(documentId, version, ordinal) as Row | undefined;
         if (!chunk) continue;
         const text = String(chunk.text);
-        if (characters + text.length > maxKnowledgeCharacters) break;
+        if (characters + text.length > maxKnowledgeCharacters) continue;
         characters += text.length;
         passages.push({
           documentId,
@@ -133,7 +149,11 @@ export function readKnowledgePassages(
         });
         added++;
       }
-      if (!added) skipped.push({ documentId, reason: "budget" });
+      if (!added)
+        skipped.push({
+          documentId,
+          reason: ordinals.length ? "budget" : "not_ready",
+        });
     }
     return { passages, skipped };
   } finally {

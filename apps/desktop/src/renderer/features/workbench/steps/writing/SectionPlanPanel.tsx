@@ -146,6 +146,12 @@ export function SectionPlanPanel({
                   <dt>表格</dt>
                   <dd>{plan.wantsTable ? "计划使用" : "未计划"}</dd>
                 </div>
+                {plan.knowledgeIds.length > 0 && (
+                  <div className="flex gap-1">
+                    <dt>知识引用</dt>
+                    <dd>{plan.knowledgeIds.length} 篇</dd>
+                  </div>
+                )}
                 <div className="flex gap-1">
                   <dt>配图</dt>
                   <dd>
@@ -183,6 +189,9 @@ export function SectionPlanPanel({
               }),
               client.invalidateQueries({
                 queryKey: ["localDraftExport", projectId],
+              }),
+              client.invalidateQueries({
+                queryKey: ["section-batch-preview", projectId],
               }),
               client.invalidateQueries({ queryKey: ["workbench", projectId] }),
               client.invalidateQueries({ queryKey: ["projects"] }),
@@ -231,6 +240,10 @@ function PlanEditor({
     queryFn: () => window.library.listProjectKnowledge(projectId),
     enabled: !isDemoMode,
   });
+  const invalidKnowledge = fields.knowledgeIds.filter(
+    (id) =>
+      !references.data?.some((ref) => ref.documentId === id && !ref.stale),
+  );
   const dirty =
     fields.focus !== initial.focus ||
     fields.knowledgeIds.join() !== initial.knowledgeIds.join() ||
@@ -305,6 +318,7 @@ function PlanEditor({
                 pending ||
                 outdated ||
                 mutation.isPending ||
+                invalidKnowledge.length > 0 ||
                 !validWords ||
                 !validFocus ||
                 !validFigures
@@ -348,9 +362,12 @@ function PlanEditor({
             </p>
           ) : references.isError ? (
             <p role="alert" className="text-xs text-stale-fg">
-              暂时无法读取知识引用，请稍后重试；本次不保存知识引用变化。
+              暂时无法读取知识引用。
+              <Button size="sm" onClick={() => void references.refetch()}>
+                重新读取
+              </Button>
             </p>
-          ) : references.data.length ? (
+          ) : references.data.length || invalidKnowledge.length ? (
             <fieldset
               disabled={locked}
               className="space-y-1.5 rounded-md border border-line bg-subtle p-3"
@@ -359,8 +376,36 @@ function PlanEditor({
                 写作时可引用 {fields.knowledgeIds.length} / {MAX_PLAN_KNOWLEDGE}{" "}
                 篇
               </legend>
+              {invalidKnowledge.length > 0 && (
+                <div
+                  className="flex flex-wrap items-center gap-2 text-sm text-stale-fg"
+                  role="alert"
+                >
+                  有 {invalidKnowledge.length}{" "}
+                  篇引用已移除或失效，请更新项目引用或清除后保存。
+                  <Button
+                    size="sm"
+                    onClick={() =>
+                      edit({
+                        knowledgeIds: fields.knowledgeIds.filter(
+                          (id) => !invalidKnowledge.includes(id),
+                        ),
+                      })
+                    }
+                  >
+                    清除失效引用
+                  </Button>
+                </div>
+              )}
               {references.data.map(
-                ({ documentId, title, category, stale, missing }) => {
+                ({
+                  documentId,
+                  title,
+                  category,
+                  stale,
+                  missing,
+                  documentVersion,
+                }) => {
                   const checked = fields.knowledgeIds.includes(documentId);
                   return (
                     <label
@@ -372,8 +417,7 @@ function PlanEditor({
                         className="mt-1"
                         checked={checked}
                         disabled={
-                          stale ||
-                          missing ||
+                          (!checked && (stale || missing)) ||
                           (!checked &&
                             fields.knowledgeIds.length >= MAX_PLAN_KNOWLEDGE)
                         }
@@ -389,7 +433,7 @@ function PlanEditor({
                           {title}
                         </span>
                         <span className="block text-xs text-fg-muted">
-                          {category}
+                          {category} · v{documentVersion}
                         </span>
                       </span>
                       {missing ? (

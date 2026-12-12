@@ -1,5 +1,8 @@
-import type { SectionModelMaterialReview } from "@chengtou/contracts";
-import { useQuery } from "@tanstack/react-query";
+import type {
+  KnowledgeSkipReason,
+  SectionModelMaterialReview,
+} from "@chengtou/contracts";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { FileSearch } from "lucide-react";
 import { useId, useState } from "react";
 import { Badge } from "../../../../components/Badge";
@@ -100,9 +103,23 @@ export function SectionModelMaterialPanel({
   );
 }
 
+const skippedReason: Record<KnowledgeSkipReason, string> = {
+  removed: "已移出项目",
+  changed: "版本已变，请复核计划",
+  missing: "文档不存在",
+  not_ready: "索引不可用",
+  budget: "超出本章材料限额",
+};
+
 function MaterialDetails({ result }: { result: Ready }) {
   const { chapterTitle, plan, servicePeriod, criteria, excerpts, knowledge } =
     result.data;
+  const openKnowledge = useMutation({
+    mutationFn: (id: string) => window.library.openKnowledge(id),
+  });
+  const knowledgeSources = new Map(
+    result.knowledgeSources?.map((item) => [item.id, item]),
+  );
   const locators = new Map(
     result.sources.map(({ id, source }) => [id, source]),
   );
@@ -172,24 +189,66 @@ function MaterialDetails({ result }: { result: Ready }) {
           <p className="text-sm text-fg-muted">本章没有适用的技术评分项。</p>
         )}
       </div>
+      {result.data.facts.length > 0 && (
+        <div className="space-y-2">
+          <h4 className="text-sm font-semibold text-fg">拟发送的项目事实</h4>
+          {result.data.facts.map(({ id, groupTitle, label, value }) => (
+            <p
+              key={id}
+              className="selectable whitespace-pre-wrap break-words text-sm text-fg"
+            >
+              {groupTitle} · {label} · {value}
+            </p>
+          ))}
+        </div>
+      )}
+      {result.knowledgeSkipped?.length ? (
+        <p role="status" className="text-sm text-stale-fg">
+          本次跳过 {result.knowledgeSkipped.length} 篇知识文档（
+          {[
+            ...new Set(
+              result.knowledgeSkipped.map((item) => skippedReason[item.reason]),
+            ),
+          ].join("、")}
+          ）。
+        </p>
+      ) : null}
+      {openKnowledge.isError && (
+        <p role="alert" className="text-sm text-stale-fg">
+          无法打开知识原件，请到资料库核对。
+        </p>
+      )}
       {knowledge?.length ? (
         <div className="space-y-2">
           <h4 className="text-sm font-semibold text-fg">引用的知识片段</h4>
           <ul aria-label="拟发送知识片段" className="space-y-2">
-            {knowledge.map(({ id, documentTitle, heading, text }) => (
-              <li
-                key={id}
-                className="space-y-1.5 rounded-md border border-line px-3 py-2"
-              >
-                <p className="break-words text-xs font-medium text-fg-muted">
-                  {documentTitle}
-                  {heading ? " · " + heading : ""}
-                </p>
-                <p className="selectable whitespace-pre-wrap break-words text-sm text-fg">
-                  {text}
-                </p>
-              </li>
-            ))}
+            {knowledge.map(({ id, documentTitle, heading, text }) => {
+              const source = knowledgeSources.get(id);
+              return (
+                <li
+                  key={id}
+                  className="space-y-1.5 rounded-md border border-line px-3 py-2"
+                >
+                  <p className="break-words text-xs font-medium text-fg-muted">
+                    {documentTitle}
+                    {heading ? " · " + heading : ""}
+                    {source && (
+                      <Button
+                        className="ml-2"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => openKnowledge.mutate(source.documentId)}
+                      >
+                        查看原件 · v{source.version} · {source.location}
+                      </Button>
+                    )}
+                  </p>
+                  <p className="selectable whitespace-pre-wrap break-words text-sm text-fg">
+                    {text}
+                  </p>
+                </li>
+              );
+            })}
           </ul>
         </div>
       ) : null}

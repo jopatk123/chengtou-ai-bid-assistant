@@ -4016,6 +4016,27 @@ test("写作计划可引用资料库知识，材料列出将发送的知识片�
       "每日巡检一次，每周汇总巡检记录。",
     );
     await expect(materialPanel).not.toContainText("巡检作业指导书.md");
+    await expect(materialPanel).toContainText("查看原件 · v1 · 第 3 行");
+    await page.getByRole("tab", { name: "知识库" }).click();
+    const references = page.getByRole("list", { name: "项目引用" });
+    await expect(references).toContainText(documentTitle);
+    await references.getByRole("button", { name: "移除" }).click();
+    await expect(materialPanel).toContainText("已移出项目");
+    await expect(materialPanel).not.toContainText("每日巡检一次");
+    await plan.getByRole("button", { name: "按新依据复核计划" }).click();
+    await expect(
+      editor.getByRole("button", { name: "保存写作计划" }),
+    ).toBeDisabled();
+    await editor.getByRole("button", { name: "清除失效引用" }).click();
+    await editor.getByRole("button", { name: "保存写作计划" }).click();
+    await expect(plan).toContainText("写作计划已保存");
+    await page.getByLabel("检索可引用知识").fill("每日巡检");
+    await page
+      .getByRole("list", { name: "检索结果" })
+      .getByRole("button", { name: "引用" })
+      .click();
+    await expect(references).toContainText(documentTitle);
+    await expect(materialPanel).not.toContainText("每日巡检一次");
   } finally {
     await app.close();
   }

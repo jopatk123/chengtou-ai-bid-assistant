@@ -3,7 +3,6 @@ import { CircleAlert, Library, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "../../components/Badge";
 import { Button } from "../../components/Button";
-import { DataTable } from "../../components/DataTable";
 import { EmptyState } from "../../components/EmptyState";
 import { SearchInput } from "../../components/Input";
 import { Notice } from "../../components/Notice";
@@ -28,6 +27,17 @@ export function KnowledgeReferencePanel({ projectId }: { projectId: string }) {
       }),
     enabled: !isDemoMode && normalizedQuery.length > 0,
   });
+  function refresh() {
+    for (const key of [
+      "project-knowledge",
+      "sectionDraft",
+      "section-batch-preview",
+      "localDraftExport",
+      "workbench",
+    ])
+      void client.invalidateQueries({ queryKey: [key, projectId] });
+    void client.invalidateQueries({ queryKey: ["projects"] });
+  }
   const add = useMutation({
     mutationFn: (documentId: string) =>
       window.library.addProjectKnowledge(projectId, documentId),
@@ -40,12 +50,8 @@ export function KnowledgeReferencePanel({ projectId }: { projectId: string }) {
         setMessage("知识文档编号无效。");
         return;
       }
-      setMessage(
-        result.status === "already" ? "该文档已引用。" : "已加入项目引用。",
-      );
-      void client.invalidateQueries({
-        queryKey: ["project-knowledge", projectId],
-      });
+      setMessage(null);
+      refresh();
     },
     onError: () => setMessage("暂时无法引用知识文档，请重试。"),
   });
@@ -58,9 +64,7 @@ export function KnowledgeReferencePanel({ projectId }: { projectId: string }) {
         return;
       }
       setMessage(null);
-      void client.invalidateQueries({
-        queryKey: ["project-knowledge", projectId],
-      });
+      refresh();
     },
     onError: () => setMessage("暂时无法移除引用，请重试。"),
   });
@@ -79,6 +83,7 @@ export function KnowledgeReferencePanel({ projectId }: { projectId: string }) {
       <SearchInput
         aria-label="检索可引用知识"
         placeholder="检索资料库中的标题或正文"
+        maxLength={100}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
@@ -89,98 +94,105 @@ export function KnowledgeReferencePanel({ projectId }: { projectId: string }) {
       )}
       <section>
         <h3 className="mb-2 text-xs font-medium text-fg-muted">项目引用</h3>
-        <DataTable
-          rows={references.data ?? []}
-          rowKey={(row) => row.documentId}
-          empty="尚未引用知识文档"
-          columns={[
-            {
-              key: "title",
-              header: "文档",
-              render: (row) => row.title,
-            },
-            {
-              key: "category",
-              header: "分类",
-              width: "w-28",
-              render: (row) => row.category,
-            },
-            {
-              key: "version",
-              header: "版本",
-              width: "w-24",
-              render: (row) =>
-                row.missing
-                  ? "已删除"
-                  : `v${row.documentVersion}${row.stale ? ` → v${row.currentVersion ?? "—"}` : ""}`,
-            },
-            {
-              key: "status",
-              header: "状态",
-              width: "w-24",
-              render: (row) => (
-                <Badge tone={row.stale ? "failed" : "done"} dot>
-                  {row.stale ? "待复核" : "有效"}
-                </Badge>
-              ),
-            },
-            {
-              key: "actions",
-              header: "操作",
-              width: "w-20",
-              render: (row) => (
-                <Button
-                  size="sm"
-                  icon={Trash2}
-                  onClick={() => remove.mutate(row.documentId)}
-                >
-                  移除
-                </Button>
-              ),
-            },
-          ]}
-        />
+        {references.isError ? (
+          <p role="alert">暂时无法读取项目引用。</p>
+        ) : references.isPending ? (
+          <p>正在读取…</p>
+        ) : references.data.length ? (
+          <ul className="divide-y divide-line" aria-label="项目引用">
+            {references.data.map((row) => (
+              <li className="space-y-1.5 py-2" key={row.documentId}>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="min-w-0 break-words text-sm font-medium text-fg">
+                    {row.title}
+                  </span>
+                  <Badge tone={row.stale ? "stale" : "done"}>
+                    {row.missing ? "已删除" : row.stale ? "待复核" : "有效"}
+                  </Badge>
+                </div>
+                <p className="break-words text-xs text-fg-muted">
+                  {row.category} · v{row.documentVersion}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {row.stale &&
+                    row.currentVersion !== null &&
+                    row.currentVersion !== row.documentVersion && (
+                      <Button
+                        size="sm"
+                        disabled={add.isPending}
+                        onClick={() => add.mutate(row.documentId)}
+                      >
+                        更新到 v{row.currentVersion}
+                      </Button>
+                    )}
+                  <Button
+                    size="sm"
+                    icon={Trash2}
+                    disabled={remove.isPending}
+                    onClick={() => remove.mutate(row.documentId)}
+                  >
+                    移除
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-fg-muted">尚未引用知识文档</p>
+        )}
+        {!!references.data?.length && (
+          <p className="text-xs text-fg-muted">
+            移除后停止取材，相关计划和正文将待复核。重新引用同一版本可恢复。
+          </p>
+        )}
       </section>
       {normalizedQuery && (
         <section>
           <h3 className="mb-2 text-xs font-medium text-fg-muted">检索结果</h3>
-          <DataTable
-            rows={search.data ?? []}
-            rowKey={(row) => `${row.documentId}:${row.version}:${row.ordinal}`}
-            empty={search.isPending ? "正在检索…" : "没有匹配的知识分块"}
-            columns={[
-              {
-                key: "document",
-                header: "文档",
-                render: (row) => row.documentName,
-              },
-              {
-                key: "heading",
-                header: "标题",
-                width: "w-32",
-                render: (row) => row.heading ?? "—",
-              },
-              {
-                key: "text",
-                header: "命中内容",
-                render: (row) => <span title={row.text}>{row.text}</span>,
-              },
-              {
-                key: "actions",
-                header: "操作",
-                width: "w-20",
-                render: (row) => (
-                  <Button
-                    size="sm"
-                    icon={Plus}
-                    onClick={() => add.mutate(row.documentId)}
+          {search.isError ? (
+            <p role="alert">检索失败，请重试。</p>
+          ) : search.isPending ? (
+            <p>正在检索…</p>
+          ) : search.data.length ? (
+            <ul aria-label="检索结果" className="divide-y divide-line">
+              {search.data.map((row) => {
+                const added = references.data?.some(
+                  (ref) => ref.documentId === row.documentId && !ref.stale,
+                );
+                return (
+                  <li
+                    className="space-y-1.5 py-2"
+                    key={row.documentId + ":" + row.ordinal}
                   >
-                    引用
-                  </Button>
-                ),
-              },
-            ]}
-          />
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="min-w-0 break-words text-sm font-medium">
+                        {row.documentName}
+                      </span>
+                      <Button
+                        size="sm"
+                        icon={Plus}
+                        disabled={added || add.isPending}
+                        onClick={() => add.mutate(row.documentId)}
+                      >
+                        {added ? "已引用" : "引用"}
+                      </Button>
+                    </div>
+                    <p className="break-words text-xs text-fg-muted">
+                      {row.category} · {row.heading ?? "正文"} · {row.location}
+                    </p>
+                    <p
+                      className="selectable line-clamp-4 break-words text-sm"
+                      title={row.text}
+                    >
+                      {row.text}
+                    </p>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="text-sm text-fg-muted">没有匹配的知识分块</p>
+          )}
         </section>
       )}
     </div>

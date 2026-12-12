@@ -38,6 +38,7 @@ import { readWritingOutlineFromDatabase } from "./modules/outline/writing-outlin
 import { convertModelSectionMarkdown } from "./modules/writing/model-section-markdown";
 import {
   latestModelCandidate,
+  modelCandidateIsCurrent,
   type ModelCandidateBody,
 } from "./modules/writing/section-model-runs";
 import { assertDocumentText } from "./document-text";
@@ -185,24 +186,20 @@ function adoptionIsCurrent(
     return adoption.basisKey === localBasis;
   if (!localBasis) return false;
   // 采用时记下的事实和知识引用变了，正文里引用的取值就不再是当前依据。
-  if (
-    !withKnowledgeVersions(libraryPath(), (knowledgeVersion) =>
-      dependenciesAreCurrent(
-        db,
-        readDependencies(db, {
-          type: "section_adoption",
-          id: adoption.adopted.id,
-        }),
-        { knowledgeVersion },
-      ),
-    )
-  )
-    return false;
+  const deps = readDependencies(db, {
+    type: "section_adoption",
+    id: adoption.adopted.id,
+  });
+  const current = deps.some(({ type }) => type === "knowledge")
+    ? withKnowledgeVersions(libraryPath(), (knowledgeVersion) =>
+        dependenciesAreCurrent(db, deps, { knowledgeVersion }),
+      )
+    : dependenciesAreCurrent(db, deps);
+  if (!current) return false;
   const input = readSectionGenerationInputFromDatabase(
     db,
     candidate.chapterId,
-    outline,
-    tree,
+    { outline, tree, includeKnowledge: false },
   );
   return input.status === "ready" && input.inputKey === candidate.inputKey;
 }
@@ -389,7 +386,9 @@ export function adoptModelSectionCandidate(
     throw new Error("模型候选编号无效。");
   return withProject(folder, (db) => {
     const stored = latestModelCandidate(db, chapterId);
-    const input = readSectionGenerationInputFromDatabase(db, chapterId);
+    const input = readSectionGenerationInputFromDatabase(db, chapterId, {
+      includeKnowledge: false,
+    });
     if (
       !stored ||
       stored.id !== request.candidateId ||
@@ -541,13 +540,15 @@ export function readWritingProgress(
     if (local.candidate && !local.candidateNeedsReview) continue;
     const model = latestModelCandidate(db, chapterId);
     if (!model) return "stale";
-    const input = readSectionGenerationInputFromDatabase(
-      db,
-      chapterId,
+    const input = readSectionGenerationInputFromDatabase(db, chapterId, {
       outline,
       tree,
-    );
-    if (input.status !== "ready" || input.inputKey !== model.inputKey)
+      includeKnowledge: false,
+    });
+    if (
+      input.status !== "ready" ||
+      !modelCandidateIsCurrent(db, model, input.inputKey)
+    )
       return "stale";
   }
   return "in_progress";
