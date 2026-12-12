@@ -9,7 +9,7 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { draftChapterPending } from "@chengtou/contracts";
+import { finalExportBlockers } from "@chengtou/contracts";
 import type {
   DraftExportFileSummary,
   DraftExportMode,
@@ -179,40 +179,6 @@ async function summarize(
     isCurrent: review.status === "ready" && review.reviewKey === row.review_key,
     fileStatus: await verifyFile(folder, id, String(row.sha256), mode),
   };
-}
-
-/**
- * 定稿的阻止项：任一存在就不出定稿件。草稿遇到同样的项只提示并保留占位，
- * 因此这份清单只用于定稿，界面用它禁用按钮并说明原因。
- */
-export function finalExportBlockers(review: DraftExportReview): string[] {
-  if (review.status !== "ready") {
-    if (review.status === "style_required")
-      return ["所选样式模板已不存在，请重新选择。"];
-    if (review.status === "no_current_body")
-      return ["至少一节须采用基于当前版本的正文。"];
-    return [
-      review.status === "outline_required"
-        ? "请先确认当前一级目录。"
-        : "请先确认当前服务期限。",
-    ];
-  }
-  const blockers: string[] = [];
-  for (const chapter of review.snapshot.chapters)
-    if (draftChapterPending(chapter))
-      blockers.push(
-        `「${chapter.title}」${chapter.status === "stale" ? "待复核" : "待填写"}`,
-      );
-  for (const warning of review.warnings) {
-    if (warning.kind === "figure_placeholder")
-      blockers.push(
-        `「${warning.title}」${warning.figurePlaceholders} 处配图占位`,
-      );
-    else if (warning.kind === "figure_unavailable")
-      blockers.push(`「${warning.title}」${warning.figures} 张配图无法导出`);
-    else blockers.push(`事实「${warning.label}」未核实`);
-  }
-  return blockers;
 }
 
 export async function readDraftExportPage(

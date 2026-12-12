@@ -3547,8 +3547,17 @@ test("Mermaid 配图在本地渲染成 PNG，源码有误时记下原因并保�
     await expect(
       page.getByText("部分配图无法导出，将按占位保留"),
     ).toBeVisible();
+    // 有缺项时草稿照常导出，定稿按钮置灰并说明卡在哪。
+    await expect(
+      page.getByRole("button", { name: "导出 Word 定稿" }),
+    ).toBeDisabled();
+    await expect(page.getByText("定稿前须先处理这些缺项")).toBeVisible();
     await page.getByRole("button", { name: "保留占位并导出草稿" }).click();
-    const name = await page.getByText(/^技术标草稿-.*[.]docx$/).textContent();
+    // 文件名在「最近一次」卡片和「导出记录」里各出现一次，取排在前面的那次。
+    const name = await page
+      .getByText(/^技术标草稿-.*[.]docx$/)
+      .first()
+      .textContent();
     const zip = await JSZip.loadAsync(
       await readFile(
         join(

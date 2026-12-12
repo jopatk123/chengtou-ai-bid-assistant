@@ -1,8 +1,8 @@
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import { finalExportBlockers } from "@chengtou/contracts";
 import {
-  finalExportBlockers,
   publishDraftExport,
   readDraftExportPage,
 } from "../../apps/desktop/src/main/draft-export-file";

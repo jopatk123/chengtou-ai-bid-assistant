@@ -1,5 +1,7 @@
 import { draftChapterPending } from "@chengtou/contracts";
+import { finalExportBlockers } from "@chengtou/contracts";
 import type {
+  DraftExportMode,
   FigurePlaceholderWarning,
   FigureUnavailableWarning,
   StepStatus,
@@ -7,6 +9,7 @@ import type {
 } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  BadgeCheck,
   ExternalLink,
   Eye,
   FileOutput,
@@ -50,8 +53,13 @@ export function LocalDraftExportStep({
     refetchOnMount: "always",
   });
   const publish = useMutation({
-    mutationFn: (reviewKey: string) =>
-      window.projects.publishDraftExport(projectId, reviewKey, styleId),
+    mutationFn: (request: { reviewKey: string; mode: DraftExportMode }) =>
+      window.projects.publishDraftExport(
+        projectId,
+        request.reviewKey,
+        styleId,
+        request.mode,
+      ),
     onSuccess: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: ["localDraftExport", projectId] }),
@@ -60,12 +68,13 @@ export function LocalDraftExportStep({
     onError: () => query.refetch(),
   });
   const reveal = useMutation({
-    mutationFn: (id: string) =>
-      window.projects.revealDraftExport(projectId, id),
+    mutationFn: (record: { id: string; mode: DraftExportMode }) =>
+      window.projects.revealDraftExport(projectId, record.id, record.mode),
     onError: () => query.refetch(),
   });
   const open = useMutation({
-    mutationFn: (id: string) => window.projects.openDraftExport(projectId, id),
+    mutationFn: (record: { id: string; mode: DraftExportMode }) =>
+      window.projects.openDraftExport(projectId, record.id, record.mode),
     onError: () => query.refetch(),
   });
   const preview = useMutation({
@@ -73,6 +82,7 @@ export function LocalDraftExportStep({
   });
   const review = query.isError ? undefined : query.data?.review;
   const latest = query.data?.latest;
+  const history = query.data?.history ?? [];
   const chapters =
     review?.status === "ready"
       ? review.snapshot.chapters
@@ -93,8 +103,16 @@ export function LocalDraftExportStep({
     (warning): warning is UnverifiedFactWarning =>
       warning.kind === "unverified_fact",
   );
-  const verifiedCurrent =
-    !!latest?.isCurrent && latest.fileStatus === "verified";
+  // 只看该类型最新的一条：当前预检已被导出过才置灰，换回旧模板时允许重导把顺序顶回来。
+  const verifiedFor = (mode: DraftExportMode) => {
+    const record = history.find((entry) => entry.mode === mode);
+    return !!record?.isCurrent && record.fileStatus === "verified";
+  };
+  const verifiedCurrent = verifiedFor("draft");
+  const finalVerified = verifiedFor("final");
+  const blockers =
+    review?.status === "ready" ? finalExportBlockers(review) : [];
+  const finalPending = publish.isPending && publish.variables?.mode === "final";
 
   return (
     <StepFrame
@@ -275,29 +293,77 @@ export function LocalDraftExportStep({
                   </ul>
                 </Notice>
               )}
-              {review.status === "ready" && (
-                <Button
-                  variant="primary"
-                  icon={FileOutput}
-                  disabled={
-                    query.isFetching ||
-                    publish.isPending ||
-                    verifiedCurrent ||
-                    library.isError ||
-                    !hasStyle
-                  }
-                  onClick={() => publish.mutate(review.reviewKey)}
+              {review.status === "ready" && blockers.length > 0 && (
+                <Notice
+                  tone="stale"
+                  icon={TriangleAlert}
+                  title="定稿前须先处理这些缺项"
                 >
-                  {publish.isPending
-                    ? "正在保存…"
-                    : verifiedCurrent
-                      ? "当前草稿已保存"
-                      : pending ||
-                          unavailableWarnings.length ||
-                          figureWarnings.length
-                        ? "保留占位并导出草稿"
-                        : "导出 Word 草稿"}
-                </Button>
+                  <ul className="mt-1 space-y-0.5">
+                    {blockers.map((blocker) => (
+                      <li key={blocker}>{blocker}</li>
+                    ))}
+                  </ul>
+                </Notice>
+              )}
+              {review.status === "ready" && (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="primary"
+                    icon={FileOutput}
+                    disabled={
+                      query.isFetching ||
+                      publish.isPending ||
+                      verifiedCurrent ||
+                      library.isError ||
+                      !hasStyle
+                    }
+                    onClick={() =>
+                      publish.mutate({
+                        reviewKey: review.reviewKey,
+                        mode: "draft",
+                      })
+                    }
+                  >
+                    {publish.isPending && !finalPending
+                      ? "正在保存…"
+                      : verifiedCurrent
+                        ? "当前草稿已保存"
+                        : pending ||
+                            unavailableWarnings.length ||
+                            figureWarnings.length
+                          ? "保留占位并导出草稿"
+                          : "导出 Word 草稿"}
+                  </Button>
+                  <Button
+                    icon={BadgeCheck}
+                    disabled={
+                      query.isFetching ||
+                      publish.isPending ||
+                      finalVerified ||
+                      blockers.length > 0 ||
+                      library.isError ||
+                      !hasStyle
+                    }
+                    onClick={() =>
+                      publish.mutate({
+                        reviewKey: review.reviewKey,
+                        mode: "final",
+                      })
+                    }
+                  >
+                    {finalPending
+                      ? "正在保存…"
+                      : finalVerified
+                        ? "当前定稿已保存"
+                        : "导出 Word 定稿"}
+                  </Button>
+                </div>
+              )}
+              {review.status === "ready" && (
+                <p className="text-xs text-fg-subtle">
+                  草稿保留缺项标记照常导出；定稿要求先把上面列出的缺项处理完，导出件里不允许再有待填写。
+                </p>
               )}
             </div>
           )}
@@ -309,7 +375,9 @@ export function LocalDraftExportStep({
         </Section>
         {latest && (
           <Section
-            title="最近一次草稿导出"
+            title={
+              latest.mode === "final" ? "最近一次定稿导出" : "最近一次草稿导出"
+            }
             description={
               latest.isCurrent ? "来自当前版本" : "历史版本 · 不代表当前正文"
             }
@@ -346,14 +414,18 @@ export function LocalDraftExportStep({
                   <Button
                     icon={ExternalLink}
                     disabled={open.isPending}
-                    onClick={() => open.mutate(latest.id)}
+                    onClick={() =>
+                      open.mutate({ id: latest.id, mode: latest.mode })
+                    }
                   >
                     打开文件
                   </Button>
                   <Button
                     icon={FolderOpen}
                     disabled={reveal.isPending}
-                    onClick={() => reveal.mutate(latest.id)}
+                    onClick={() =>
+                      reveal.mutate({ id: latest.id, mode: latest.mode })
+                    }
                   >
                     在文件夹中显示
                   </Button>
@@ -380,7 +452,7 @@ export function LocalDraftExportStep({
               </p>
             )}
             {open.data?.status === "open_failed" &&
-              open.variables === latest.id && (
+              open.variables?.id === latest.id && (
                 <p role="alert" className="mt-2 text-stale-fg">
                   系统默认程序无法打开该文件，请到项目导出目录手动打开。
                 </p>
@@ -411,6 +483,63 @@ export function LocalDraftExportStep({
                   </ol>
                 </Notice>
               )}
+          </Section>
+        )}
+        {history.length > 0 && (
+          <Section
+            title="导出记录"
+            description="最近 20 条，新的在前；同一快照的草稿与定稿各留一条。"
+          >
+            <ul
+              aria-label="导出记录"
+              className="divide-y divide-line rounded-md border border-line"
+            >
+              {history.map((record) => (
+                <li key={record.mode + record.id} className="space-y-1 p-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone={record.mode === "final" ? "done" : "neutral"}>
+                      {record.mode === "final" ? "定稿" : "草稿"}
+                    </Badge>
+                    <span className="selectable break-all text-sm font-medium text-fg">
+                      {record.fileName}
+                    </span>
+                    <Badge tone={record.isCurrent ? "done" : "stale"}>
+                      {record.isCurrent ? "当前正文" : "历史版本"}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-fg-muted">
+                    {formatDateTime(record.publishedAt)} 保存
+                    {record.style &&
+                      ` · ${record.style.name} 版本 ${record.style.version}`}
+                    {record.words !== null &&
+                      ` · ${formatNumber(record.words)} 字`}
+                    {record.placeholders !== null &&
+                      ` · 待填写 ${record.placeholders} 处`}
+                    {record.pageStatus === "pending_update"
+                      ? " · 页码待更新域"
+                      : " · 页数未核实"}
+                  </p>
+                  {record.fileStatus === "verified" ? (
+                    <Button
+                      size="sm"
+                      aria-label={`打开 ${record.fileName}`}
+                      disabled={open.isPending}
+                      onClick={() =>
+                        open.mutate({ id: record.id, mode: record.mode })
+                      }
+                    >
+                      打开
+                    </Button>
+                  ) : (
+                    <p className="text-xs text-stale-fg">
+                      {record.fileStatus === "missing"
+                        ? "原文件已移走或删除"
+                        : "原文件与保存记录不一致"}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
           </Section>
         )}
       </div>
