@@ -5,13 +5,16 @@ import { useState } from "react";
 import { Badge } from "../../../../components/Badge";
 import { Button } from "../../../../components/Button";
 import { Dialog } from "../../../../components/Dialog";
-import { Field, Input } from "../../../../components/Input";
 import {
   businessFillMaterialOptions,
   businessFillOptions,
   businessFillProblems,
 } from "../../../../queries/businessFill";
 import { textModelSettingsKey } from "../../../../queries/textModel";
+import {
+  BusinessFieldValueDialog,
+  type BusinessEditableField,
+} from "./BusinessFieldValueDialog";
 
 type Props = {
   projectId: string;
@@ -44,11 +47,7 @@ export function BusinessFillPanel({ projectId, demo, onChanged }: Props) {
   });
   const [confirming, setConfirming] = useState(false);
   const [manual, setManual] = useState(false);
-  const [editing, setEditing] = useState<{ id: string; name: string } | null>(
-    null,
-  );
-  const [value, setValue] = useState("");
-  const [error, setError] = useState("");
+  const [editing, setEditing] = useState<BusinessEditableField | null>(null);
   const material = useQuery({
     ...businessFillMaterialOptions(projectId),
     enabled: confirming,
@@ -72,15 +71,6 @@ export function BusinessFillPanel({ projectId, demo, onChanged }: Props) {
     },
     onSettled: refresh,
   });
-  const override = useMutation({
-    mutationFn: ({ id, next }: { id: string; next: string | null }) =>
-      window.projects.setBusinessFieldValue(projectId, id, next),
-    onSettled: async () => {
-      setEditing(null);
-      await refresh();
-    },
-  });
-
   const config = settings.data?.status === "ready" ? settings.data : undefined;
   const data = state.data;
   const running = data?.latest?.status === "running" || run.isPending;
@@ -90,7 +80,11 @@ export function BusinessFillPanel({ projectId, demo, onChanged }: Props) {
       : undefined;
 
   return (
-    <div className="space-y-3 rounded-md border border-line bg-surface p-4">
+    <div
+      role="region"
+      aria-label="商务回填状态"
+      className="space-y-3 rounded-md border border-line bg-surface p-4"
+    >
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium text-fg">商务回填</span>
         <Badge tone={data?.suggestions === "current" ? "done" : "neutral"} dot>
@@ -126,7 +120,6 @@ export function BusinessFillPanel({ projectId, demo, onChanged }: Props) {
             unavailable={demo ? "演示模式仅供预览" : undefined}
             onClick={() => {
               run.reset();
-              setError("");
               setConfirming(true);
             }}
           >
@@ -134,9 +127,9 @@ export function BusinessFillPanel({ projectId, demo, onChanged }: Props) {
           </Button>
         </div>
       </div>
-      {(problem || error || authority.isError) && (
+      {(problem || authority.isError) && (
         <div role="alert" className="text-sm text-failed-fg">
-          {problem ?? error ?? "按权威数据取值失败，请重试。"}
+          {problem ?? "按权威数据取值失败，请重试。"}
         </div>
       )}
 
@@ -239,11 +232,9 @@ export function BusinessFillPanel({ projectId, demo, onChanged }: Props) {
                 <Button
                   size="sm"
                   disabled={demo}
-                  onClick={() => {
-                    setEditing({ id: item.fieldId, name: item.name });
-                    setValue("");
-                    setError("");
-                  }}
+                  onClick={() =>
+                    setEditing({ id: item.fieldId, name: item.name })
+                  }
                 >
                   人工填
                 </Button>
@@ -255,40 +246,12 @@ export function BusinessFillPanel({ projectId, demo, onChanged }: Props) {
         )}
       </Dialog>
 
-      <Dialog
-        open={Boolean(editing)}
-        onOpenChange={(open) => !open && setEditing(null)}
-        title="人工填入字段值"
-        description={editing ? `字段：${editing.name}` : undefined}
-        footer={
-          <>
-            <Button
-              disabled={override.isPending}
-              onClick={() => setEditing(null)}
-            >
-              取消
-            </Button>
-            <Button
-              variant="primary"
-              disabled={override.isPending || !value.trim()}
-              onClick={() => {
-                if (!editing) return;
-                override.mutate({ id: editing.id, next: value });
-              }}
-            >
-              保存
-            </Button>
-          </>
-        }
-      >
-        <Field label="字段值">
-          <Input
-            aria-label="字段值"
-            value={value}
-            onChange={(event) => setValue(event.target.value)}
-          />
-        </Field>
-      </Dialog>
+      <BusinessFieldValueDialog
+        projectId={projectId}
+        field={editing}
+        onClose={() => setEditing(null)}
+        onSaved={refresh}
+      />
 
       {data?.values.some((item) => item.value) ? (
         <div className="space-y-1 border-t border-line pt-3">

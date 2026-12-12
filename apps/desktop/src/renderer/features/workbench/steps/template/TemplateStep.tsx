@@ -8,6 +8,7 @@ import { queryClient } from "../../../../queries/projects";
 import { Metric, StepFrame } from "../StepFrame";
 import { TemplateClassifyPanel } from "./TemplateClassifyPanel";
 import { BusinessFillPanel } from "./BusinessFillPanel";
+import { BusinessReviewPanel } from "./BusinessReviewPanel";
 import { TemplateFieldEditor } from "./TemplateFieldEditor";
 
 type TemplateStepProps = {
@@ -151,7 +152,8 @@ export function TemplateStep({
         <div className="flex items-center justify-between gap-3 rounded-md border border-line bg-subtle px-4 py-2">
           <p className="text-xs text-fg-subtle">
             字段候选按本地规则生成（标签冒号后留空、表格空单元格、勾选项）；AI
-            分类只判定填法与必填，人在清单里核对、合并拆分并确认。回填尚未开放。
+            分类只判定填法与必填，人在清单里核对、合并拆分并确认；确认后由权威数据与
+            AI 给出字段候选值，人工只在审核清单里兜底。
           </p>
           <TemplateClassifyPanel
             projectId={projectId}
@@ -166,11 +168,18 @@ export function TemplateStep({
           onChanged={refreshWorkbench}
         />
         {template.status === "confirmed" && (
-          <BusinessFillPanel
-            projectId={projectId}
-            demo={isDemoMode}
-            onChanged={refreshWorkbench}
-          />
+          <>
+            <BusinessFillPanel
+              projectId={projectId}
+              demo={isDemoMode}
+              onChanged={refreshWorkbench}
+            />
+            <BusinessReviewPanel
+              projectId={projectId}
+              demo={isDemoMode}
+              onChanged={refreshWorkbench}
+            />
+          </>
         )}
       </div>
     </StepFrame>
