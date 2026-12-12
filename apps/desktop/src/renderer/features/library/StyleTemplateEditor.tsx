@@ -9,14 +9,17 @@ import {
   type StylePageSize,
   type StyleTemplate,
   type StyleTemplateConfig,
+  type StyleTemplateDraft,
   type StyleTextFormat,
 } from "@chengtou/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { CircleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { Button } from "../../components/Button";
 import { Dialog } from "../../components/Dialog";
 import { Input, Select } from "../../components/Input";
+import { Notice } from "../../components/Notice";
 
 const TEXT_FORMAT_PATHS = [
   "body",
@@ -468,19 +471,28 @@ function TextFormatFields({
   );
 }
 
+/** 表单的起始内容：编辑时是已保存的模板，导入时是未入库的草稿。 */
+type StyleTemplateInitial = {
+  id?: string;
+  name: string;
+  config: StyleTemplateConfig;
+};
+
 function StyleTemplateForm({
-  style,
+  initial,
   base,
+  missing,
   onClose,
 }: {
-  style: StyleTemplate | null;
+  initial: StyleTemplateInitial | null;
   base: StyleTemplateConfig;
+  missing: string[];
   onClose: () => void;
 }) {
   const client = useQueryClient();
-  const [name, setName] = useState(style?.name ?? "");
+  const [name, setName] = useState(initial?.name ?? "");
   const [config, setConfig] = useState(() =>
-    structuredClone(style?.config ?? base),
+    structuredClone(initial?.config ?? base),
   );
   const [errors, setErrors] = useState<Errors>({});
   const [problem, setProblem] = useState<string | null>(null);
@@ -524,7 +536,7 @@ function StyleTemplateForm({
     if (Object.keys(found).length > 0) return;
     save.mutate({
       style: {
-        ...(style ? { id: style.id } : {}),
+        ...(initial?.id ? { id: initial.id } : {}),
         name: name.trim(),
         config,
       },
@@ -534,6 +546,12 @@ function StyleTemplateForm({
   const { page, pageNumber } = config;
   return (
     <div className="space-y-5">
+      {missing.length > 0 && (
+        <Notice tone="stale" icon={CircleAlert} title="请核对导入的样式">
+          以下项目未能从文档读出，已沿用基准模板，或与原文有出入：
+          {missing.join("、")}
+        </Notice>
+      )}
       <Section title="模板">
         <TextControl
           id="style-name"
@@ -722,15 +740,19 @@ function StyleTemplateForm({
   );
 }
 
-/** 新建时以 `base` 为起始配置；编辑时直接改传入的模板。 */
+/** 新建时以 `base` 为起始配置；编辑时直接改传入的模板；导入时核对 `draft` 后另存。 */
 export function StyleTemplateEditor({
   open,
   style,
+  draft,
+  missing = [],
   base,
   onOpenChange,
 }: {
   open: boolean;
   style: StyleTemplate | null;
+  draft?: StyleTemplateDraft | null;
+  missing?: string[];
   base: StyleTemplateConfig;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -739,13 +761,18 @@ export function StyleTemplateEditor({
       open={open}
       onOpenChange={onOpenChange}
       wide
-      title={style ? "编辑样式模板" : "新建样式模板"}
-      description="样式模板只描述 Word 页面与样式，不含项目内容；保存后可在列表中预览实际版式。"
+      title={draft ? "导入 Word 样式" : style ? "编辑样式模板" : "新建样式模板"}
+      description={
+        draft
+          ? "样式来自所选 Word 文件：只读取正文与三级标题的样式和页面设置，不含段落上的直接格式。核对后保存为自定义模板。"
+          : "样式模板只描述 Word 页面与样式，不含项目内容；保存后可在列表中预览实际版式。"
+      }
     >
       {open && (
         <StyleTemplateForm
-          style={style}
+          initial={draft ?? style}
           base={base}
+          missing={missing}
           onClose={() => onOpenChange(false)}
         />
       )}

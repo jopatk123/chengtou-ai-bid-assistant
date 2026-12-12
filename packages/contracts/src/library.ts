@@ -1,6 +1,7 @@
 import type {
   CopyStyleTemplateResult,
   DeleteStyleTemplateResult,
+  ImportStyleTemplateResult,
   PreviewStyleTemplateResult,
   SaveStyleTemplateRequest,
   SaveStyleTemplateResult,
@@ -259,6 +260,8 @@ export interface LibraryBridge {
   deleteAsset(assetId: string): Promise<DeleteLibraryAssetResult>;
   openAsset(assetId: string): Promise<void>;
   listStyles(): Promise<StyleTemplate[]>;
+  /** 主进程弹出文件选择后读出版式，返回待核对的草稿，不直接入库。 */
+  importStyle(): Promise<ImportStyleTemplateResult>;
   saveStyle(
     request: SaveStyleTemplateRequest,
   ): Promise<SaveStyleTemplateResult>;

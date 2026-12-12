@@ -9,7 +9,7 @@ import {
   readdirSync,
   renameSync,
 } from "node:fs";
-import { readFile, readdir } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import mammoth from "mammoth";
 import JSZip from "jszip";
 import {
@@ -21,7 +21,7 @@ import {
   type Page,
 } from "@playwright/test";
 import type {} from "../../apps/desktop/src/renderer/projects";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 async function launch(): Promise<ElectronApplication> {
   return electron.launch({
@@ -3731,6 +3731,44 @@ test("AI 图片经正式桌面入口落盘，并出现在任务中心且可清�
   }
 });
 
+/** 写一份只含正文样式、页面设置和页脚页码的 Word 文件，供导入样式用。 */
+async function writeStyleSourceDocx(path: string): Promise<void> {
+  const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+  const r =
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const zip = new JSZip();
+  zip.file(
+    "word/document.xml",
+    `<w:document xmlns:w="${w}" xmlns:r="${r}"><w:body><w:p><w:r><w:t>正文</w:t></w:r></w:p><w:sectPr>` +
+      '<w:footerReference w:type="default" r:id="rId2"/>' +
+      '<w:pgSz w:w="11906" w:h="16838"/>' +
+      '<w:pgMar w:top="2098" w:right="1474" w:bottom="1984" w:left="1587"/>' +
+      "</w:sectPr></w:body></w:document>",
+  );
+  zip.file(
+    "word/_rels/document.xml.rels",
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId2" Target="footer1.xml"/></Relationships>',
+  );
+  zip.file(
+    "word/styles.xml",
+    `<w:styles xmlns:w="${w}">` +
+      '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/>' +
+      '<w:pPr><w:spacing w:line="560" w:lineRule="exact"/><w:ind w:firstLineChars="200"/><w:jc w:val="both"/></w:pPr>' +
+      '<w:rPr><w:rFonts w:ascii="Times New Roman" w:eastAsia="仿宋_GB2312"/><w:sz w:val="32"/></w:rPr></w:style>' +
+      "</w:styles>",
+  );
+  zip.file(
+    "word/footer1.xml",
+    `<w:ftr xmlns:w="${w}"><w:p>` +
+      '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PAGE </w:instrText></w:r>' +
+      '<w:r><w:fldChar w:fldCharType="end"/></w:r>' +
+      "</w:p></w:ftr>",
+  );
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, await zip.generateAsync({ type: "nodebuffer" }));
+}
+
 test("资料库样式模板可新建、复制、编辑和删除，内置模板不可编辑", async () => {
   const app = await launch();
   try {
@@ -3804,6 +3842,62 @@ test("资料库样式模板可新建、复制、编辑和删除，内置模板�
     await expect(confirm).toHaveCount(0);
     await expect(copied).toHaveCount(0);
     await expect(custom).toHaveCount(1);
+
+    // 从 Word 文件导入：读出的草稿进编辑对话框，核对后保存为自定义模板。
+    const source = test.info().outputPath("城投格式.docx");
+    await writeStyleSourceDocx(source);
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [file],
+      });
+    }, source);
+    await page.getByRole("button", { name: "导入 Word 样式" }).click();
+    const importing = page.getByRole("dialog", { name: "导入 Word 样式" });
+    await expect(importing.getByLabel("模板名称")).toHaveValue("城投格式");
+    // 文档没有定义三级标题，界面提示哪些项目沿用了基准模板。
+    await expect(importing.getByText("请核对导入的样式")).toBeVisible();
+    await expect(
+      importing.getByText("三级标题（文档未定义该样式）"),
+    ).toBeVisible();
+    const importingBody = importing
+      .locator("section")
+      .filter({ has: page.getByRole("heading", { name: "正文" }) });
+    await expect(importingBody.getByLabel("中文字体")).toHaveValue(
+      "仿宋_GB2312",
+    );
+    await expect(importingBody.getByLabel("行距（磅）")).toHaveValue("28");
+    await importing.getByRole("button", { name: "保存" }).click();
+    await expect(importing).toHaveCount(0);
+    const imported = page.getByRole("article").filter({ hasText: "城投格式" });
+    await expect(
+      imported.getByText("正文 仿宋_GB2312 16 磅 · 固定 28 磅"),
+    ).toBeVisible();
+    await expect(imported.getByText("自定义")).toBeVisible();
+
+    // 取消选择和读不出的文件都不打开对话框，后者给出原因。
+    await app.evaluate(({ dialog }) => {
+      dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] });
+    });
+    await page.getByRole("button", { name: "导入 Word 样式" }).click();
+    await expect(
+      page.getByRole("dialog", { name: "导入 Word 样式" }),
+    ).toHaveCount(0);
+    const broken = test.info().outputPath("损坏.docx");
+    await writeFile(broken, "这不是 Word 文档");
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [file],
+      });
+    }, broken);
+    await page.getByRole("button", { name: "导入 Word 样式" }).click();
+    await expect(
+      page.getByText("无法读取所选文件，请确认它是未加密的 .docx 文档。"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("dialog", { name: "导入 Word 样式" }),
+    ).toHaveCount(0);
   } finally {
     await app.close();
   }

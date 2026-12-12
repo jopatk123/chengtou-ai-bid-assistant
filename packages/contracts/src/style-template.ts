@@ -151,3 +151,17 @@ export type PreviewStyleTemplateResult =
   /** 预览已生成，但系统默认程序打不开。 */
   | { status: "open_failed"; path: string }
   | { status: "not_found" };
+
+/** 从 Word 文件读出的样式草稿；尚未入库，保存前由用户核对。 */
+export interface StyleTemplateDraft {
+  name: string;
+  config: StyleTemplateConfig;
+}
+
+export type ImportStyleTemplateResult =
+  /** `missing` 是未能从文档读出、沿用了基准模板的项目，以及与原文有出入的换算。 */
+  | { status: "ready"; draft: StyleTemplateDraft; missing: string[] }
+  /** 用户没有选择文件。 */
+  | { status: "canceled" }
+  /** `unreadable` 是文件读不出来，`not_word` 是包内没有 Word 正文部件。 */
+  | { status: "unsupported"; reason: "unreadable" | "not_word" };

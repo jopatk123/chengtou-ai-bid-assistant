@@ -270,6 +270,7 @@ const library: LibraryBridge = {
   deleteAsset: (assetId) => ipcRenderer.invoke("library.deleteAsset", assetId),
   openAsset: (assetId) => ipcRenderer.invoke("library.openAsset", assetId),
   listStyles: () => ipcRenderer.invoke("library.listStyles"),
+  importStyle: () => ipcRenderer.invoke("library.importStyle"),
   saveStyle: (request) => ipcRenderer.invoke("library.saveStyle", request),
   copyStyle: (styleId) => ipcRenderer.invoke("library.copyStyle", styleId),
   deleteStyle: (styleId) => ipcRenderer.invoke("library.deleteStyle", styleId),

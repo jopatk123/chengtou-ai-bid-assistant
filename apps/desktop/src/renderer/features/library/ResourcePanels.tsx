@@ -1,6 +1,18 @@
-import type { StyleTemplate, StyleTemplateConfig } from "@chengtou/contracts";
+import type {
+  StyleTemplate,
+  StyleTemplateConfig,
+  StyleTemplateDraft,
+} from "@chengtou/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CircleAlert, Copy, Eye, PencilLine, Plus, Trash2 } from "lucide-react";
+import {
+  CircleAlert,
+  Copy,
+  Eye,
+  FileUp,
+  PencilLine,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { useState } from "react";
 import { Badge } from "../../components/Badge";
 import { Button } from "../../components/Button";
@@ -90,9 +102,29 @@ export function StyleTemplateList({ rows }: { rows: StyleTemplate[] }) {
   const [message, setMessage] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<StyleTemplate | null>(null);
+  const [imported, setImported] = useState<{
+    draft: StyleTemplateDraft;
+    missing: string[];
+  } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<StyleTemplate | null>(
     null,
   );
+  const importStyle = useMutation({
+    mutationFn: () => window.library.importStyle(),
+    onSuccess(result) {
+      if (result.status === "ready") {
+        setMessage(null);
+        setImported({ draft: result.draft, missing: result.missing });
+      } else if (result.status === "unsupported") {
+        setMessage(
+          result.reason === "not_word"
+            ? "所选文件不是 Word 文档，请选择 .docx 文件。"
+            : "无法读取所选文件，请确认它是未加密的 .docx 文档。",
+        );
+      }
+    },
+    onError: () => setMessage("暂时无法导入样式，请重试。"),
+  });
   const copy = useMutation({
     mutationFn: (styleId: string) => window.library.copyStyle(styleId),
     onSuccess(result) {
@@ -138,7 +170,14 @@ export function StyleTemplateList({ rows }: { rows: StyleTemplate[] }) {
   return (
     <div className="space-y-3">
       {!isDemoMode && (
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+          <Button
+            icon={FileUp}
+            disabled={importStyle.isPending}
+            onClick={() => importStyle.mutate()}
+          >
+            导入 Word 样式
+          </Button>
           <Button
             variant="primary"
             icon={Plus}
@@ -222,13 +261,16 @@ export function StyleTemplateList({ rows }: { rows: StyleTemplate[] }) {
       </div>
       {!isDemoMode && base && (
         <StyleTemplateEditor
-          open={creating || editing !== null}
+          open={creating || editing !== null || imported !== null}
           style={editing}
+          draft={imported?.draft ?? null}
+          missing={imported?.missing ?? []}
           base={base}
           onOpenChange={(open) => {
             if (open) return;
             setCreating(false);
             setEditing(null);
+            setImported(null);
           }}
         />
       )}

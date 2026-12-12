@@ -62,6 +62,7 @@ import {
   previewLibraryStyleTemplate,
   saveLibraryStyleTemplate,
 } from "./modules/library/style-templates";
+import { importStyleTemplateFromFile } from "./modules/library/style-template-import";
 import {
   deleteProjectAsset,
   listProjectAssets,
@@ -335,6 +336,17 @@ app.whenReady().then(async () => {
   ipcMain.handle("library.listStyles", () =>
     listLibraryStyleTemplates(libraryFile),
   );
+  ipcMain.handle("library.importStyle", async (event) => {
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    if (!owner) throw new Error("资料库窗口已关闭");
+    const { canceled, filePaths } = await dialog.showOpenDialog(owner, {
+      title: "从 Word 文件导入样式",
+      properties: ["openFile"],
+      filters: [{ name: "Word 文档", extensions: ["docx"] }],
+    });
+    if (canceled || !filePaths.length) return { status: "canceled" };
+    return importStyleTemplateFromFile(filePaths[0]);
+  });
   ipcMain.handle("library.saveStyle", (_, request: unknown) =>
     saveLibraryStyleTemplate(libraryFile, request),
   );
