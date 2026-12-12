@@ -7,6 +7,7 @@ import { isDemoMode } from "../../../../queries/dataSource";
 import { queryClient } from "../../../../queries/projects";
 import { Metric, StepFrame } from "../StepFrame";
 import { TemplateClassifyPanel } from "./TemplateClassifyPanel";
+import { BusinessFillPanel } from "./BusinessFillPanel";
 import { TemplateFieldEditor } from "./TemplateFieldEditor";
 
 type TemplateStepProps = {
@@ -164,6 +165,13 @@ export function TemplateStep({
           demo={isDemoMode}
           onChanged={refreshWorkbench}
         />
+        {template.status === "confirmed" && (
+          <BusinessFillPanel
+            projectId={projectId}
+            demo={isDemoMode}
+            onChanged={refreshWorkbench}
+          />
+        )}
       </div>
     </StepFrame>
   );

@@ -4955,3 +4955,128 @@ test("字段清单可核对、合并拆分、按章预览并确认，确认后�
     await app.close();
   }
 });
+
+test("商务回填由 AI 出候选，人工只在清单里兜底签章位", async () => {
+  const requests: string[] = [];
+  const server = createServer(async (request, response) => {
+    const parts: Buffer[] = [];
+    for await (const part of request) parts.push(Buffer.from(part));
+    const body = Buffer.concat(parts).toString("utf8");
+    requests.push(body);
+    const material = JSON.parse(JSON.parse(body).messages[1].content) as {
+      fields: { id: string; name: string }[];
+    };
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(
+      JSON.stringify({
+        choices: [
+          {
+            finish_reason: "stop",
+            message: {
+              content: JSON.stringify({
+                values: material.fields.map((field) => ({
+                  id: field.id,
+                  value: `模拟值-${field.name}`,
+                })),
+              }),
+            },
+          },
+        ],
+      }),
+    );
+  });
+  server.listen({ host: "127.0.0.1", port: 0 });
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string")
+    throw new Error("模拟模型服务未启动");
+
+  const name = "商务回填测试";
+  const draft = test.info().outputPath("回填底稿.docx");
+  await writeTemplateDraft(draft, [
+    "项目编号",
+    "投标人名称",
+    "致函单位",
+    "盖章",
+  ]);
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "设置" }).click();
+    const textModel = page.getByRole("region", { name: "文本模型" });
+    await textModel
+      .getByLabel("Base URL")
+      .fill(`http://127.0.0.1:${address.port}/v1`);
+    await textModel.getByLabel("模型名").fill("test-model");
+    await textModel.getByLabel("API Key").fill("e2e-key");
+    await textModel.getByRole("button", { name: "保存配置" }).click();
+    await expect(textModel.getByLabel("API Key")).toHaveValue("");
+    await page
+      .getByRole("navigation", { name: "主导航" })
+      .getByRole("button", { name: "投标项目" })
+      .click();
+
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    const create = page.getByRole("dialog", { name: "新建投标项目" });
+    await create.getByRole("textbox", { name: "项目名称" }).fill(name);
+    await create.getByRole("radio", { name: /完整投标/ }).click();
+    await create.getByRole("button", { name: "创建项目" }).click();
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+
+    const steps = page.getByRole("navigation", { name: "主流程步骤" });
+    await steps.getByRole("button", { name: /投标模版/ }).click();
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [file],
+      });
+    }, draft);
+    await page.getByRole("button", { name: "导入商务底稿" }).click();
+    await expect(page.getByText("字段清单 4")).toBeVisible();
+    await page.getByRole("button", { name: "确认字段清单" }).click();
+    await expect(page.getByText("商务回填", { exact: true })).toBeVisible();
+    await expect(page.getByText("待回填")).toBeVisible();
+
+    await page.getByRole("button", { name: "AI 回填剩余字段" }).click();
+    const confirm = page.getByRole("dialog", { name: "AI 回填剩余字段" });
+    await expect(confirm.getByText(/将发送 3 个字段/)).toBeVisible();
+    await confirm.getByRole("button", { name: "发送给模型" }).click();
+    await expect(page.getByText("AI 已回填")).toBeVisible();
+    await expect(page.getByText("模拟值-致函单位")).toBeVisible();
+
+    // 请求里只有字段与权威条目，没有密钥或本机路径。
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).not.toContain("e2e-key");
+    expect(requests[0]).not.toContain("/Users/");
+
+    // 签章位不伪装成已填，人工在清单里兜底。
+    await page.getByRole("button", { name: /人工事项 1/ }).click();
+    const manual = page.getByRole("dialog", { name: "人工事项清单" });
+    await expect(
+      manual.getByText("签章位，需人工在原位盖章或签字"),
+    ).toBeVisible();
+    await manual.getByRole("button", { name: "人工填" }).click();
+    const override = page.getByRole("dialog", { name: "人工填入字段值" });
+    await override.getByLabel("字段值").fill("已盖章");
+    await override.getByRole("button", { name: "保存" }).click();
+    await page
+      .getByRole("dialog", { name: "人工事项清单" })
+      .getByRole("button", { name: "关闭" })
+      .last()
+      .click();
+    await expect(page.getByText("已盖章")).toBeVisible();
+
+    // 预览里能看到已填的值，而不是占位。
+    await page.getByRole("button", { name: "预览" }).first().click();
+    await expect(
+      page
+        .getByRole("dialog", { name: "章节效果预览" })
+        .getByText(/致函单位：模拟值-致函单位/),
+    ).toBeVisible();
+  } finally {
+    await app.close();
+    server.close();
+  }
+});
