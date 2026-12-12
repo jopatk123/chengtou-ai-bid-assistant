@@ -19,6 +19,7 @@ import {
   type StyleTemplateConfig,
   type StyleTextFormat,
 } from "@chengtou/contracts";
+import { isDocumentCharacter } from "../../document-text";
 import { entryId, isRecord, nameText, plainText } from "./field-rules";
 
 type Invalid = Extract<SaveStyleTemplateResult, { status: "invalid" }>;
@@ -85,16 +86,24 @@ function booleanValue(value: unknown, field: string): Parsed<boolean> {
   return typeof value === "boolean" ? ok(value) : fail(field);
 }
 
+function writable(text: string) {
+  return Array.from(text).every((char) =>
+    isDocumentCharacter(char.codePointAt(0)!),
+  );
+}
+
 /** 字体名：必填，不超过名称长度上限。 */
 function fontName(value: unknown, field: string): Parsed<string> {
   const name = nameText(value);
-  return name.ok ? ok(name.text) : fail(field);
+  return name.ok && writable(name.text) ? ok(name.text) : fail(field);
 }
 
 /** 页眉页脚文字：可留空，非空时不超过字段长度上限。 */
 function optionalText(value: unknown, field: string): Parsed<string | null> {
   const text = plainText(value);
-  return text.ok ? ok(text.text) : fail(field);
+  return text.ok && (!text.text || writable(text.text))
+    ? ok(text.text)
+    : fail(field);
 }
 
 function textFormat(value: unknown, field: string): Parsed<StyleTextFormat> {

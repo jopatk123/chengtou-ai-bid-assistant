@@ -264,3 +264,17 @@ test("页边距之和必须留出版心，横向按宽高互换核对", () => {
     ),
   ).toMatchObject({ status: "ready" });
 });
+
+test("拒绝会导致 Word 预览或导出失败的控制字符", () => {
+  const invalid = "文字" + String.fromCharCode(1);
+  expect(
+    normalizeSaveStyleTemplateRequest(
+      request({ ...base, footer: { ...base.footer, text: invalid } }),
+    ),
+  ).toEqual(configInvalid("footer.text"));
+  expect(
+    normalizeSaveStyleTemplateRequest(
+      request({ ...base, body: { ...base.body, fontLatin: invalid } }),
+    ),
+  ).toEqual(configInvalid("body.fontLatin"));
+});

@@ -3854,6 +3854,9 @@ test("资料库样式模板可新建、复制、编辑和删除，内置模板�
       .locator("section")
       .filter({ has: page.getByRole("heading", { name: "正文" }) });
     await body.getByLabel("字号（磅）").fill("14");
+    await creating.getByLabel("正文起始页码").fill("");
+    await creating.getByLabel("页脚页码").uncheck();
+    await expect(creating.getByLabel("正文起始页码")).toBeDisabled();
     await creating.getByRole("button", { name: "保存" }).click();
     await expect(creating).toHaveCount(0);
     const custom = page
@@ -3871,6 +3874,7 @@ test("资料库样式模板可新建、复制、编辑和删除，内置模板�
       .locator("section")
       .filter({ has: page.getByRole("heading", { name: "正文" }) });
     await editingBody.getByLabel("行距方式").selectOption("exact");
+    await expect(editingBody.getByLabel("行距（磅）")).toHaveValue("21");
     await editingBody.getByLabel("行距（磅）").fill("22");
     await editing.getByRole("button", { name: "保存" }).click();
     await expect(editing).toHaveCount(0);

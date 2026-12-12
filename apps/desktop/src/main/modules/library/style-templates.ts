@@ -1,6 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, readdirSync, rmSync } from "node:fs";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import {
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
@@ -85,12 +92,22 @@ function syncBuiltinStyleTemplates(db: DatabaseSync) {
 function removeStylePreviews(file: string, styleId: string, version?: number) {
   if (!PREVIEW_ID.test(styleId)) return;
   const folder = join(dirname(file), PREVIEW_FOLDER);
-  if (!existsSync(folder)) return;
-  for (const name of readdirSync(folder)) {
-    const match = PREVIEW_NAME.exec(name);
-    if (!match || match[1] !== styleId) continue;
-    if (version !== undefined && Number(match[2]) !== version) continue;
-    rmSync(join(folder, name), { force: true });
+  // 资料库事务已经提交。预览被办公软件占用时，不应把保存或删除误报为失败。
+  try {
+    if (!lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) return;
+    for (const name of readdirSync(folder)) {
+      const match = PREVIEW_NAME.exec(name);
+      if (!match || match[1] !== styleId) continue;
+      if (version !== undefined && Number(match[2]) !== version) continue;
+      const path = join(folder, name);
+      if (lstatSync(path, { throwIfNoEntry: false })?.isFile())
+        rmSync(path, { force: true });
+    }
+  } catch (error) {
+    console.warn(
+      "样式已更新，旧预览未能清理。",
+      (error as NodeJS.ErrnoException).code,
+    );
   }
 }
 
@@ -216,19 +233,28 @@ export async function previewLibraryStyleTemplate(
   if (!id || !PREVIEW_ID.test(id)) return { status: "not_found" };
   const style = readLibraryStyleTemplate(file, id);
   if (!style) return { status: "not_found" };
+  const bytes = await buildStylePreviewDocx(style.config);
+  // 生成期间可能有另一窗口修改或删除模板。小型预览比较和发布在同一轮完成。
+  const current = readLibraryStyleTemplate(file, id);
+  if (!current) return { status: "not_found" };
+  if (current.version !== style.version)
+    return previewLibraryStyleTemplate(file, id);
+
   const folder = join(dirname(file), PREVIEW_FOLDER);
+  mkdirSync(folder, { recursive: true });
+  if (!lstatSync(folder).isDirectory()) throw new Error("样式预览目录无效。");
   const path = join(folder, `${id}-v${style.version}.docx`);
-  if (!existsSync(path)) {
-    const bytes = await buildStylePreviewDocx(style.config);
-    await mkdir(folder, { recursive: true });
-    // 先写临时文件再改名，打开预览时不会读到写了一半的包。
-    const stage = `${path}.${process.pid}.tmp`;
-    try {
-      await writeFile(stage, bytes);
-      await rename(stage, path);
-    } finally {
-      await rm(stage, { force: true });
-    }
+  const existing = lstatSync(path, { throwIfNoEntry: false });
+  if (existing && !existing.isFile()) throw new Error("样式预览文件无效。");
+  if (existing?.size === bytes.length && readFileSync(path).equals(bytes))
+    return { status: "ready", path };
+
+  const stage = `${path}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(stage, bytes, { flag: "wx" });
+    renameSync(stage, path);
+  } finally {
+    rmSync(stage, { force: true });
   }
   return { status: "ready", path };
 }

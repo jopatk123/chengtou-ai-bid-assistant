@@ -186,14 +186,15 @@ function validate(name: string, config: StyleTemplateConfig): Errors {
     if (text !== null && text.length > 500)
       errors[`${key}.text`] = "文字不超过 500 个字";
   }
-  checkNumber(
-    errors,
-    "pageNumber.startAt",
-    config.pageNumber.startAt,
-    STYLE_LIMITS.pageNumberStart,
-    "起始页码需为 1–9999 的整数",
-    true,
-  );
+  if (config.pageNumber.enabled)
+    checkNumber(
+      errors,
+      "pageNumber.startAt",
+      config.pageNumber.startAt,
+      STYLE_LIMITS.pageNumberStart,
+      "起始页码需为 1–9999 的整数",
+      true,
+    );
   return errors;
 }
 
@@ -439,7 +440,14 @@ function TextFormatFields({
           value={value.lineSpacingMode}
           options={LINE_SPACING_OPTIONS}
           onChange={(lineSpacingMode) =>
-            onChange({ ...value, lineSpacingMode })
+            onChange({
+              ...value,
+              lineSpacingMode,
+              lineSpacing:
+                lineSpacingMode === "exact"
+                  ? Math.min(72, Math.round(value.sizePt * 1.5) || 18)
+                  : 1.5,
+            })
           }
         />
         <NumberControl
@@ -676,7 +684,18 @@ function StyleTemplateForm({
             onChange={(enabled) =>
               setConfig((current) => ({
                 ...current,
-                pageNumber: { ...current.pageNumber, enabled },
+                pageNumber: {
+                  ...current.pageNumber,
+                  enabled,
+                  startAt:
+                    Number.isInteger(current.pageNumber.startAt) &&
+                    current.pageNumber.startAt >=
+                      STYLE_LIMITS.pageNumberStart.min &&
+                    current.pageNumber.startAt <=
+                      STYLE_LIMITS.pageNumberStart.max
+                      ? current.pageNumber.startAt
+                      : 1,
+                },
               }))
             }
           />

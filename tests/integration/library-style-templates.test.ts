@@ -1,5 +1,9 @@
 import {
   existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+  symlinkSync,
   mkdtempSync,
   readdirSync,
   rmSync,
@@ -259,4 +263,39 @@ test("复制模板不带预览，复制后按自己的版号生成", async () =>
   expect(readdirSync(previewFolder()).sort()).toEqual(
     [`${builtin.id}-v1.docx`, `${copied.style.id}-v1.docx`].sort(),
   );
+});
+
+test("并发预览返回同一完整文件，手改预览后按模板恢复", async () => {
+  const results = await Promise.all(
+    Array.from({ length: 3 }, () =>
+      previewLibraryStyleTemplate(file, builtin.id),
+    ),
+  );
+  const first = results[0];
+  if (first.status !== "ready") throw new Error("预览失败");
+  expect(
+    results.every((r) => r.status === "ready" && r.path === first.path),
+  ).toBe(true);
+  const original = readFileSync(first.path);
+  writeFileSync(first.path, Buffer.alloc(original.length));
+  await previewLibraryStyleTemplate(file, builtin.id);
+  expect(readFileSync(first.path)).toEqual(original);
+  expect(readdirSync(previewFolder())).toHaveLength(1);
+});
+
+test("预览目录指向外部时拒绝打开和清理，模板仍可正常删除", async () => {
+  const result = copyLibraryStyleTemplate(file, builtin.id);
+  if (result.status !== "copied") throw new Error("复制失败");
+  const external = join(folder, "external");
+  mkdirSync(external);
+  symlinkSync(external, previewFolder(), "dir");
+  const path = join(external, result.style.id + "-v1.docx");
+  writeFileSync(path, "保留");
+  await expect(
+    previewLibraryStyleTemplate(file, result.style.id),
+  ).rejects.toThrow("预览目录无效");
+  expect(deleteLibraryStyleTemplate(file, result.style.id)).toEqual({
+    status: "deleted",
+  });
+  expect(readFileSync(path, "utf8")).toBe("保留");
 });
