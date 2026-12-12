@@ -25,7 +25,8 @@ const methodRules: Record<PlanFigureMethod, string> = {
   html_image: "html_image 写页面内容与布局说明。",
 };
 
-function figureRule(methods: readonly PlanFigureMethod[]): string {
+/** 配图规则段；v5 在同一段之后追加知识规则。 */
+export function figureRule(methods: readonly PlanFigureMethod[]): string {
   return (
     "计划 wantsImage 为 true 时在正文合适的位置写配图块，数量不超过 plan.figureQuota，生成方式只用 plan.figureMethods 里列出的值。" +
     "配图块：先单独一行写「图：图注」，随后「生成：方式」「尺寸：square|wide|tall|panorama」「适应：contain|cover」「提示：提示词」各占一行，顺序不限、不重复，块前块后各留空行；图注同时作为图片说明。" +

@@ -147,9 +147,12 @@ export function readSectionLengthMaterialFromDatabase(
   chapterId: string,
   direction: SectionLengthDirection,
 ): SectionLengthMaterial {
-  const generation = readSectionGenerationInputFromDatabase(db, chapterId);
+  const generation = readSectionGenerationInputFromDatabase(db, chapterId, {
+    includeKnowledge: false,
+  });
   if (generation.status !== "ready")
     return { status: "blocked", reason: generation.status };
+  // 调整篇幅只使用当前正文，不发送知识片段，也不把它们计入本次材料限额。
   const base = prepareSectionModelMaterial(generation);
   if (base.status !== "ready")
     return { status: "blocked", reason: base.status };

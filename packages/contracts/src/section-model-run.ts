@@ -18,6 +18,8 @@ export type SectionModelRunFailure =
         | "size"
         | "citation"
         | "fact"
+        /** 引用了材料之外的知识片段编号。 */
+        | "knowledge"
         | "missing_table"
         | "unexpected_table"
         /** 没有计划配图却写了配图块。 */

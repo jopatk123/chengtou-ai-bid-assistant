@@ -8,7 +8,12 @@ type Row = Record<string, SQLOutputValue>;
 export type DependencyOwnerType = "fact_item" | "section_adoption";
 
 /** 上游类型；新增取值须同步迁移里的 CHECK。 */
-export type DependencyType = "analysis" | "fact";
+export type DependencyType = "analysis" | "fact" | "knowledge";
+
+/** 知识文档当前版号；资料库不在项目库里，由调用方提供查询。 */
+export type KnowledgeVersionLookup = (documentId: string) => number | null;
+
+export type DependencyUpstream = { knowledgeVersion?: KnowledgeVersionLookup };
 
 export type DependencyOwner = { type: DependencyOwnerType; id: string };
 
@@ -26,7 +31,19 @@ export type DependencyRef = {
 export function currentDependencyVersion(
   db: DatabaseSync,
   dep: { type: DependencyType; id: string },
+  upstream?: DependencyUpstream,
 ): number | null {
+  // 知识在资料库里，文档删除或索引未完成时视为不可用。
+  if (dep.type === "knowledge") {
+    const version = upstream?.knowledgeVersion?.(dep.id);
+    if (!version || !hasTable(db, "knowledge_reference")) return null;
+    const reference = db
+      .prepare(
+        "SELECT document_version FROM knowledge_reference WHERE document_id=?",
+      )
+      .get(dep.id);
+    return reference?.document_version === version ? version : null;
+  }
   if (dep.type === "fact") {
     const row = db
       .prepare("SELECT version FROM fact_item WHERE id=?")
@@ -100,14 +117,18 @@ export function readDependencies(
 export function dependenciesAreCurrent(
   db: DatabaseSync,
   deps: readonly DependencyRef[],
+  upstream?: DependencyUpstream,
 ): boolean {
-  return deps.every((dep) => currentDependencyVersion(db, dep) === dep.version);
+  return deps.every(
+    (dep) => currentDependencyVersion(db, dep, upstream) === dep.version,
+  );
 }
 
 /** 上游版本已变或上游已不可用的 owner；读取时据此推导待复核。 */
 export function staleOwners(
   db: DatabaseSync,
   ownerType: DependencyOwnerType,
+  upstream?: DependencyUpstream,
 ): string[] {
   if (!hasTable(db, "dependency")) return [];
   const rows = db
@@ -124,7 +145,7 @@ export function staleOwners(
     };
     const key = depKey(dep);
     if (!versions.has(key))
-      versions.set(key, currentDependencyVersion(db, dep));
+      versions.set(key, currentDependencyVersion(db, dep, upstream));
     if (versions.get(key) !== Number(row.dep_version))
       stale.add(String(row.owner_id));
   }
@@ -138,6 +159,7 @@ export function staleOwners(
 export function rebaseDependencies(
   db: DatabaseSync,
   ownerType: DependencyOwnerType,
+  upstream?: DependencyUpstream,
 ): void {
   if (!hasTable(db, "dependency")) return;
   const rows = db
@@ -159,7 +181,7 @@ export function rebaseDependencies(
     };
     const key = depKey(dep);
     if (!versions.has(key))
-      versions.set(key, currentDependencyVersion(db, dep));
+      versions.set(key, currentDependencyVersion(db, dep, upstream));
     const version = versions.get(key) ?? null;
     const ownerId = String(row.owner_id);
     if (version === null) remove.run(ownerType, ownerId, dep.type, dep.id);

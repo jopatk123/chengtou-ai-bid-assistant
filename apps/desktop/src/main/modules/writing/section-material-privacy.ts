@@ -22,5 +22,9 @@ export function containsLabeledSensitiveValue(
       value,
     ]),
     ...data.excerpts.map(({ text }) => text),
+    // 标签可能在标题里，值在下一行正文里。
+    ...(data.knowledge ?? []).map(({ documentTitle, heading, text }) =>
+      [documentTitle, heading, text].join("\n"),
+    ),
   ]);
 }

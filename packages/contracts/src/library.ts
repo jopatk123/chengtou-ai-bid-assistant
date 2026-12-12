@@ -7,6 +7,19 @@ import type {
   SaveStyleTemplateResult,
   StyleTemplate,
 } from "./style-template";
+import type {
+  AddProjectKnowledgeResult,
+  DeleteKnowledgeResult,
+  ImportKnowledgeRequest,
+  ImportKnowledgeResult,
+  KnowledgeDetail,
+  KnowledgeDocument,
+  KnowledgeSearchHit,
+  KnowledgeUsage,
+  ProjectKnowledgeReference,
+  RemoveProjectKnowledgeResult,
+  SearchKnowledgeRequest,
+} from "./knowledge";
 
 /** 资料库敏感字段只回传脱敏值（FR-LIB-10）：界面与技术写作都不接触原值。 */
 export interface LibrarySensitive {
@@ -259,6 +272,26 @@ export interface LibraryBridge {
   addAssets(request: AddLibraryAssetRequest): Promise<AddLibraryAssetsResult>;
   deleteAsset(assetId: string): Promise<DeleteLibraryAssetResult>;
   openAsset(assetId: string): Promise<void>;
+  listKnowledge(): Promise<KnowledgeDocument[]>;
+  searchKnowledge(
+    request: SearchKnowledgeRequest,
+  ): Promise<KnowledgeSearchHit[]>;
+  getKnowledge(documentId: string): Promise<KnowledgeDetail | null>;
+  importKnowledge(
+    request: ImportKnowledgeRequest,
+  ): Promise<ImportKnowledgeResult>;
+  knowledgeUsage(documentId: string): Promise<KnowledgeUsage>;
+  deleteKnowledge(documentId: string): Promise<DeleteKnowledgeResult>;
+  openKnowledge(documentId: string): Promise<void>;
+  listProjectKnowledge(projectId: string): Promise<ProjectKnowledgeReference[]>;
+  addProjectKnowledge(
+    projectId: string,
+    documentId: string,
+  ): Promise<AddProjectKnowledgeResult>;
+  removeProjectKnowledge(
+    projectId: string,
+    documentId: string,
+  ): Promise<RemoveProjectKnowledgeResult>;
   listStyles(): Promise<StyleTemplate[]>;
   /** 主进程弹出文件选择后读出版式，返回待核对的草稿，不直接入库。 */
   importStyle(): Promise<ImportStyleTemplateResult>;

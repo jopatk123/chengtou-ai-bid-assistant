@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import type { PlanFigureMethod, SectionBatchState } from "@chengtou/contracts";
 import { vi } from "vitest";
 import {
@@ -55,7 +56,11 @@ import {
 export type Completion = Awaited<ReturnType<typeof completeText>>;
 
 /** 一次成功的模型回复，正文内容由调用方给出。 */
-export function reply(body: string, factIds: string[] = []): Completion {
+export function reply(
+  body: string,
+  factIds: string[] = [],
+  knowledgeIds?: string[],
+): Completion {
   return {
     ok: true,
     content: JSON.stringify({
@@ -63,6 +68,7 @@ export function reply(body: string, factIds: string[] = []): Completion {
       body,
       citationIds: ["source-1"],
       factIds,
+      ...(knowledgeIds && { knowledgeIds }),
     }),
     elapsedMs: 12,
     usage: { inputTokens: 20, outputTokens: 30 },
@@ -226,6 +232,48 @@ export async function prepareWritingProject() {
 }
 
 export type WritingProject = Awaited<ReturnType<typeof prepareWritingProject>>;
+
+/** 项目引用一篇资料库文档；只记 ID、版号和标题快照。 */
+export function referenceKnowledge(
+  project: { folder: string },
+  documentIds: readonly string[],
+  version = 1,
+) {
+  const db = new DatabaseSync(join(project.folder, "project.db"));
+  try {
+    db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
+    const insert = db.prepare(
+      "INSERT OR REPLACE INTO knowledge_reference (document_id,document_version,title,category,referenced_at) VALUES (?,?,?,?,?)",
+    );
+    for (const id of documentIds)
+      insert.run(
+        id,
+        version,
+        "知识-" + id,
+        "技术方案",
+        new Date().toISOString(),
+      );
+    db.exec("COMMIT");
+  } finally {
+    db.close();
+  }
+}
+
+/** 把当前计划改成引用指定知识文档；调用前项目须已引用这些文档。 */
+export function saveKnowledgePlan(
+  project: { folder: string },
+  chapterId: string,
+  documentIds: readonly string[],
+) {
+  const state = readSectionWritingPlan(project.folder, chapterId);
+  if (state.review.status !== "ready" || !state.saved)
+    throw new Error("样本计划和依据应已就绪");
+  return saveSectionWritingPlan(project.folder, chapterId, {
+    basisKey: state.review.basisKey,
+    expectedPlanId: state.saved.id,
+    plan: { ...state.saved.plan, knowledgeIds: [...documentIds] },
+  });
+}
 
 /** 给已起草计划的小节换一版带配图的计划；模型只按计划产出配图。 */
 export function saveFigurePlan(

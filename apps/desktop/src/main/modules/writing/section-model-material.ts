@@ -17,6 +17,9 @@ export const maxSectionMaterialBytes = 64 * 1024;
 /** 模型回复里的事实编号对应的本地事实条目及当时的版本；只留在本地。 */
 export type SectionFactRef = { factId: string; version: number };
 
+/** 模型回复里的知识编号对应的本地文档及当时的版本；只留在本地。 */
+export type SectionKnowledgeRef = { documentId: string; version: number };
+
 type ReadyInput = Extract<SectionGenerationInput, { status: "ready" }>;
 type Source = SectionSourceExcerpt["source"];
 type Unavailable =
@@ -37,6 +40,8 @@ export type SectionModelMaterial =
       sources: { id: string; source: Source }[];
       /** Stays local; the model only sees the aliases. */
       factRefs: { id: string; ref: SectionFactRef }[];
+      /** Stays local; the model only sees the aliases. */
+      knowledgeRefs: { id: string; ref: SectionKnowledgeRef }[];
     };
 
 function sourceKey(kind: SectionSourceExcerpt["kind"], source: Source) {
@@ -86,6 +91,12 @@ export function prepareSectionModelMaterial(
     id: "fact-" + (i + 1),
     ref: { factId: id, version },
   }));
+  const knowledgeRefs = input.knowledge.map(
+    ({ documentId, documentVersion }, i) => ({
+      id: "knowledge-" + (i + 1),
+      ref: { documentId, version: documentVersion },
+    }),
+  );
 
   // Explicit allowlist: don't serialize general analysis, project metadata,
   // business records or private locators.
@@ -109,6 +120,14 @@ export function prepareSectionModelMaterial(
       value,
     })),
     excerpts: dataExcerpts,
+    ...(knowledgeRefs.length > 0 && {
+      knowledge: input.knowledge.map(({ documentTitle, heading, text }, i) => ({
+        id: knowledgeRefs[i].id,
+        documentTitle,
+        ...(heading ? { heading } : {}),
+        text,
+      })),
+    }),
   };
   const materialJson = JSON.stringify(data);
   const materialBytes = Buffer.byteLength(materialJson, "utf8");
@@ -128,6 +147,7 @@ export function prepareSectionModelMaterial(
       .digest("hex"),
     sources,
     factRefs,
+    knowledgeRefs,
   };
 }
 
@@ -146,7 +166,10 @@ export function readSectionModelMaterialReview(
   folder: string,
   chapterId: string,
 ): SectionModelMaterialReview {
-  const material = readSectionModelMaterial(folder, chapterId);
+  const input = readSectionGenerationInput(folder, chapterId);
+  if (input.status !== "ready")
+    return { status: "blocked", reason: input.status };
+  const material = prepareSectionModelMaterial(input);
   if (material.status !== "ready")
     return { status: "blocked", reason: material.status };
   return {
@@ -155,5 +178,18 @@ export function readSectionModelMaterialReview(
     reviewKey: material.reviewKey,
     materialBytes: material.materialBytes,
     sources: material.sources,
+    ...(input.knowledge.length && {
+      knowledgeSources: input.knowledge.map(
+        ({ documentId, documentVersion, location }, i) => ({
+          id: material.knowledgeRefs[i].id,
+          documentId,
+          version: documentVersion,
+          location,
+        }),
+      ),
+    }),
+    ...(input.knowledgeSkipped.length && {
+      knowledgeSkipped: input.knowledgeSkipped,
+    }),
   };
 }

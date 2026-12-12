@@ -33,6 +33,13 @@ export interface SectionModelMaterialData {
   }[];
   /** 编号只是材料内的别名，事实条目 ID 与版本不发送给模型。 */
   facts: { id: string; groupTitle: string; label: string; value: string }[];
+  /** 计划引用的知识分块；没有引用时不出现，旧材料结构保持不变。 */
+  knowledge?: {
+    id: string;
+    documentTitle: string;
+    heading?: string;
+    text: string;
+  }[];
   excerpts: {
     id: string;
     kind: "technical_criterion" | "service_period";
@@ -40,6 +47,9 @@ export interface SectionModelMaterialData {
     truncated: boolean;
   }[];
 }
+
+export type KnowledgeSkipReason =
+  "missing" | "not_ready" | "budget" | "removed" | "changed";
 
 /** Local data review; sources are locators, not part of the material payload. */
 export type SectionModelMaterialReview =
@@ -53,5 +63,12 @@ export type SectionModelMaterialReview =
       data: SectionModelMaterialData;
       reviewKey: string;
       materialBytes: number;
+      knowledgeSources?: {
+        id: string;
+        documentId: string;
+        location: string;
+        version: number;
+      }[];
+      knowledgeSkipped?: { documentId: string; reason: KnowledgeSkipReason }[];
       sources: { id: string; source: ServicePeriodFact["source"] }[];
     };

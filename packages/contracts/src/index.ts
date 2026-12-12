@@ -36,6 +36,7 @@ export * from "./source-role";
 export * from "./addendum";
 export * from "./source-conflict-model";
 export * from "./library";
+export * from "./knowledge";
 export * from "./style-template";
 export * from "./asset";
 export * from "./asset-image-run";

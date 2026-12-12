@@ -5,12 +5,13 @@ import {
   checkReply,
   outputSchema,
   promptId,
-} from "../../../../../../packages/prompts/src/writing.section/v4";
+} from "../../../../../../packages/prompts/src/writing.section/v5";
 import { sectionPreviewBlocks } from "../../infra/content/section-html-blocks";
 import { convertModelSectionMarkdown } from "./model-section-markdown";
 import {
   readSectionModelMaterial,
   type SectionFactRef,
+  type SectionKnowledgeRef,
   type SectionModelMaterial,
 } from "./section-model-material";
 
@@ -28,6 +29,7 @@ type Request = {
   figures: { methods: PlanFigureMethod[]; quota: number };
   sources: Material["sources"];
   factRefs: Material["factRefs"];
+  knowledgeRefs: Material["knowledgeRefs"];
 };
 type Prepared =
   { status: "blocked"; reason: Blocked } | ({ status: "ready" } & Request);
@@ -39,6 +41,7 @@ type Review =
       markdown: string;
       citations: Material["sources"];
       facts: SectionFactRef[];
+      knowledge: SectionKnowledgeRef[];
     }
   | { status: "input_changed" }
   | {
@@ -48,6 +51,7 @@ type Review =
         | "size"
         | "citation"
         | "fact"
+        | "knowledge"
         | "missing_table"
         | "unexpected_table"
         | "figure_unplanned"
@@ -88,7 +92,7 @@ export function prepareSectionModelPreview(
   const requestKey = createHash("sha256")
     .update(
       JSON.stringify([
-        "section-model-preview:v4",
+        "section-model-preview:v5",
         material.reviewKey,
         requestJson,
       ]),
@@ -103,6 +107,7 @@ export function prepareSectionModelPreview(
     figures,
     sources: material.sources,
     factRefs: material.factRefs,
+    knowledgeRefs: material.knowledgeRefs,
   };
 }
 
@@ -136,7 +141,15 @@ export function checkSectionModelReply(
   }
   const sources = new Map(request.sources.map((entry) => [entry.id, entry]));
   const factRefs = new Map(request.factRefs.map((entry) => [entry.id, entry]));
-  const checked = checkReply(value, [...sources.keys()], [...factRefs.keys()]);
+  const knowledgeRefs = new Map(
+    request.knowledgeRefs.map((entry) => [entry.id, entry]),
+  );
+  const checked = checkReply(
+    value,
+    [...sources.keys()],
+    [...factRefs.keys()],
+    [...knowledgeRefs.keys()],
+  );
   if (!checked.ok) return { status: "invalid_output", reason: checked.reason };
 
   const converted = convertModelSectionMarkdown(chapterId, checked.reply.body);
@@ -176,5 +189,8 @@ export function checkSectionModelReply(
     markdown: checked.reply.body,
     citations: checked.reply.citationIds.map((id) => sources.get(id)!),
     facts: checked.reply.factIds.map((id) => factRefs.get(id)!.ref),
+    knowledge: checked.reply.knowledgeIds.map(
+      (id) => knowledgeRefs.get(id)!.ref,
+    ),
   };
 }

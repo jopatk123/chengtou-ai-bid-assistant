@@ -56,7 +56,9 @@ export function readOfflineSectionCandidate(
   const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
   try {
     db.exec("BEGIN");
-    const input = readSectionGenerationInputFromDatabase(db, chapterId);
+    const input = readSectionGenerationInputFromDatabase(db, chapterId, {
+      includeKnowledge: false,
+    });
     const current = latest(db, chapterId);
     const row =
       candidateId === undefined || candidateId === current?.id
@@ -105,7 +107,9 @@ export async function generateAndSaveOfflineSectionCandidate(
     db.exec(
       "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE",
     );
-    const input = readSectionGenerationInputFromDatabase(db, chapterId);
+    const input = readSectionGenerationInputFromDatabase(db, chapterId, {
+      includeKnowledge: false,
+    });
     if (
       input.status !== "ready" ||
       input.inputKey !== preview.inputKey ||

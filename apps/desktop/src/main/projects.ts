@@ -1,3 +1,4 @@
+import { readKnowledgeUsage } from "./modules/library/knowledge-usage";
 import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
 import { readFactSheetFromDatabase } from "./modules/facts/fact-sheet";
 import { readServicePeriodFromDatabase } from "./project-facts";
@@ -126,6 +127,10 @@ export class ProjectStore {
       for (const { id, folder } of readRegistry(this.registryFile))
         if (!found.has(id) || existsSync(folder)) found.set(id, folder);
     return [...found].map(([id, folder]) => ({ id, folder }));
+  }
+
+  knowledgeUsage(documentId: unknown) {
+    return readKnowledgeUsage(this.known(), documentId);
   }
 
   private registry(): string {

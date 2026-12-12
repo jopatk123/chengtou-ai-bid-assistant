@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type {
+  KnowledgeSkipReason,
   OutlineSelectionState,
   SectionFactEvidence,
   SectionGenerationBlocker,
@@ -10,7 +11,13 @@ import type {
   WorkingCopy,
   WritingOutlineNode,
 } from "@chengtou/contracts";
+import { planReferences } from "./plan-knowledge";
 import { readQuotableFacts } from "../facts/quotable-facts";
+import {
+  readKnowledgePassages,
+  type KnowledgePassage,
+} from "../library/knowledge-material";
+import { libraryPath } from "../library/library-location";
 import { readSectionWritingContextFromDatabase } from "./section-context";
 import { readLatestSectionPlanFromDatabase } from "./section-plan";
 import {
@@ -32,6 +39,13 @@ export type SectionGenerationInput =
        * 不让全部计划和候选失效。
        */
       facts: SectionFactEvidence[];
+      /**
+       * 本节计划引用的知识分块，来自资料库当前版。知识不进 `inputKey`：
+       * 文档改版按计划快照和正文依赖分别核对，不影响无关章节。
+       */
+      knowledge: KnowledgePassage[];
+      /** 计划引用了但没进材料的文档：已删除、索引未完成或超出预算。 */
+      knowledgeSkipped: { documentId: string; reason: KnowledgeSkipReason }[];
       plan: { id: string; fields: SectionPlanInput };
     };
 
@@ -39,8 +53,16 @@ export type SectionGenerationInput =
 export function readSectionGenerationInputFromDatabase(
   db: DatabaseSync,
   chapterId: string,
-  outline?: OutlineSelectionState,
-  tree?: WritingOutlineNode[],
+  {
+    outline,
+    tree,
+    includeKnowledge = true,
+  }: {
+    outline?: OutlineSelectionState;
+    tree?: WritingOutlineNode[];
+    /** 核对已有候选、正文或调整篇幅时，不必重新做全文检索。 */
+    includeKnowledge?: boolean;
+  } = {},
 ): SectionGenerationInput {
   const evidence = readSectionWritingContextFromDatabase(
     db,
@@ -70,8 +92,7 @@ export function readSectionGenerationInputFromDatabase(
   }
   if (source.status !== "ready") return source;
 
-  // Evidence and plan IDs refer to immutable versions. A later writer must
-  // compare this key to a fresh read before accepting a result.
+  // 依据、计划和摘录决定候选是否仍有效；知识与事实同口径，只影响材料内容。
   const inputKey = createHash("sha256")
     .update(
       JSON.stringify([
@@ -82,12 +103,21 @@ export function readSectionGenerationInputFromDatabase(
       ]),
     )
     .digest("hex");
+  const knowledge = includeKnowledge
+    ? readKnowledgePassages(
+        libraryPath(),
+        planReferences(db, saved.plan.knowledgeIds, saved.knowledgeVersions),
+        [evidence.chapter.title, ...evidence.scores.map(({ name }) => name)],
+      )
+    : { passages: [], skipped: [] };
   return {
     status: "ready",
     inputKey,
     evidence,
     excerpts: source.excerpts,
     facts: readQuotableFacts(db),
+    knowledge: knowledge.passages,
+    knowledgeSkipped: knowledge.skipped,
     plan: { id: saved.id, fields: saved.plan },
   };
 }

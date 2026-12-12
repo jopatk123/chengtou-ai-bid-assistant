@@ -5,7 +5,10 @@ import type {
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { hasColumn } from "../../infra/db/table-columns";
 import { processAlive } from "../../infra/process";
-import type { SectionFactRef } from "./section-model-material";
+import type {
+  SectionFactRef,
+  SectionKnowledgeRef,
+} from "./section-model-material";
 
 type Row = Record<string, SQLOutputValue>;
 
@@ -20,6 +23,8 @@ export type ModelCandidateBody = {
   markdown: string;
   citations: { id: string; source: ServicePeriodFact["source"] }[];
   facts: SectionFactRef[];
+  /** 模型声明的知识引用；字数调整沿用原正文，不重新声明。 */
+  knowledge?: SectionKnowledgeRef[];
 };
 
 export type ModelRunStart = {
@@ -123,18 +128,6 @@ export function createModelRunStore<F>(
   }
 
   /** Input the latest completed candidate was written for, without loading its body. */
-  function latestCompletedInputKey(
-    db: DatabaseSync,
-    chapterId: string,
-  ): string | null {
-    const row = db
-      .prepare(
-        `SELECT input_key FROM ${table} WHERE chapter_id=? AND status='completed' ORDER BY sequence DESC LIMIT 1`,
-      )
-      .get(chapterId);
-    return row ? String(row.input_key) : null;
-  }
-
   function hasRunning(db: DatabaseSync, chapterId: string): boolean {
     return Boolean(
       db
@@ -234,7 +227,6 @@ export function createModelRunStore<F>(
     readRow,
     latestRow,
     recentRows,
-    latestCompletedInputKey,
     hasRunning,
     finish,
     abandoned,

@@ -2,6 +2,7 @@ import {
   DEFAULT_FIGURE_METHODS,
   defaultFigureQuota,
   MAX_FIGURE_QUOTA,
+  MAX_PLAN_KNOWLEDGE,
   PLAN_FIGURE_METHODS,
   type PlanFigureMethod,
   type SaveSectionPlanRequest,
@@ -16,6 +17,7 @@ import { Button } from "../../../../components/Button";
 import { Dialog } from "../../../../components/Dialog";
 import { Section } from "../../../../components/Panel";
 import { formatDateTime } from "../../../../lib/format";
+import { isDemoMode } from "../../../../queries/dataSource";
 import { sectionPlanOptions } from "../../../../queries/sectionPlan";
 import { GENERATION_META } from "../../../shared/labels";
 
@@ -144,6 +146,12 @@ export function SectionPlanPanel({
                   <dt>表格</dt>
                   <dd>{plan.wantsTable ? "计划使用" : "未计划"}</dd>
                 </div>
+                {plan.knowledgeIds.length > 0 && (
+                  <div className="flex gap-1">
+                    <dt>知识引用</dt>
+                    <dd>{plan.knowledgeIds.length} 篇</dd>
+                  </div>
+                )}
                 <div className="flex gap-1">
                   <dt>配图</dt>
                   <dd>
@@ -161,6 +169,7 @@ export function SectionPlanPanel({
       )}
       {session && (
         <PlanEditor
+          projectId={projectId}
           session={session}
           pending={pending || query.isError}
           outdated={
@@ -181,6 +190,9 @@ export function SectionPlanPanel({
               client.invalidateQueries({
                 queryKey: ["localDraftExport", projectId],
               }),
+              client.invalidateQueries({
+                queryKey: ["section-batch-preview", projectId],
+              }),
               client.invalidateQueries({ queryKey: ["workbench", projectId] }),
               client.invalidateQueries({ queryKey: ["projects"] }),
             ])
@@ -193,6 +205,7 @@ export function SectionPlanPanel({
 }
 
 function PlanEditor({
+  projectId,
   session,
   pending,
   outdated,
@@ -200,6 +213,7 @@ function PlanEditor({
   refresh,
   close,
 }: {
+  projectId: string;
   session: Session;
   pending: boolean;
   outdated: boolean;
@@ -221,8 +235,18 @@ function PlanEditor({
       void refresh();
     },
   });
+  const references = useQuery({
+    queryKey: ["project-knowledge", projectId],
+    queryFn: () => window.library.listProjectKnowledge(projectId),
+    enabled: !isDemoMode,
+  });
+  const invalidKnowledge = fields.knowledgeIds.filter(
+    (id) =>
+      !references.data?.some((ref) => ref.documentId === id && !ref.stale),
+  );
   const dirty =
     fields.focus !== initial.focus ||
+    fields.knowledgeIds.join() !== initial.knowledgeIds.join() ||
     fields.wantsTable !== initial.wantsTable ||
     fields.wantsImage !== initial.wantsImage ||
     fields.figureQuota !== initial.figureQuota ||
@@ -245,6 +269,13 @@ function PlanEditor({
     setFields((previous) => ({ ...previous, ...patch }));
     setDiscard(false);
     mutation.reset();
+  }
+  function toggleKnowledge(documentId: string, on: boolean) {
+    if (on && fields.knowledgeIds.length >= MAX_PLAN_KNOWLEDGE) return;
+    const next = on
+      ? [...fields.knowledgeIds, documentId]
+      : fields.knowledgeIds.filter((item) => item !== documentId);
+    edit({ knowledgeIds: next });
   }
   function toggleMethod(method: PlanFigureMethod, on: boolean) {
     const next = on
@@ -287,6 +318,7 @@ function PlanEditor({
                 pending ||
                 outdated ||
                 mutation.isPending ||
+                invalidKnowledge.length > 0 ||
                 !validWords ||
                 !validFocus ||
                 !validFigures
@@ -318,6 +350,108 @@ function PlanEditor({
             onChange={(event) => edit({ focus: event.currentTarget.value })}
           />
         </label>
+        <div className="space-y-2">
+          <h4 className="text-sm font-medium text-fg">引用知识</h4>
+          {isDemoMode ? (
+            <p className="text-xs text-fg-muted">
+              演示数据不含资料库知识引用。
+            </p>
+          ) : references.isPending ? (
+            <p role="status" className="text-xs text-fg-muted">
+              正在读取项目已引用的知识文档…
+            </p>
+          ) : references.isError ? (
+            <p role="alert" className="text-xs text-stale-fg">
+              暂时无法读取知识引用。
+              <Button size="sm" onClick={() => void references.refetch()}>
+                重新读取
+              </Button>
+            </p>
+          ) : references.data.length || invalidKnowledge.length ? (
+            <fieldset
+              disabled={locked}
+              className="space-y-1.5 rounded-md border border-line bg-subtle p-3"
+            >
+              <legend className="px-1 text-xs text-fg-muted">
+                写作时可引用 {fields.knowledgeIds.length} / {MAX_PLAN_KNOWLEDGE}{" "}
+                篇
+              </legend>
+              {invalidKnowledge.length > 0 && (
+                <div
+                  className="flex flex-wrap items-center gap-2 text-sm text-stale-fg"
+                  role="alert"
+                >
+                  有 {invalidKnowledge.length}{" "}
+                  篇引用已移除或失效，请更新项目引用或清除后保存。
+                  <Button
+                    size="sm"
+                    onClick={() =>
+                      edit({
+                        knowledgeIds: fields.knowledgeIds.filter(
+                          (id) => !invalidKnowledge.includes(id),
+                        ),
+                      })
+                    }
+                  >
+                    清除失效引用
+                  </Button>
+                </div>
+              )}
+              {references.data.map(
+                ({
+                  documentId,
+                  title,
+                  category,
+                  stale,
+                  missing,
+                  documentVersion,
+                }) => {
+                  const checked = fields.knowledgeIds.includes(documentId);
+                  return (
+                    <label
+                      key={documentId}
+                      className="flex items-start gap-2 text-sm"
+                    >
+                      <input
+                        type="checkbox"
+                        className="mt-1"
+                        checked={checked}
+                        disabled={
+                          (!checked && (stale || missing)) ||
+                          (!checked &&
+                            fields.knowledgeIds.length >= MAX_PLAN_KNOWLEDGE)
+                        }
+                        onChange={(event) =>
+                          toggleKnowledge(
+                            documentId,
+                            event.currentTarget.checked,
+                          )
+                        }
+                      />
+                      <span className="min-w-0">
+                        <span className="block break-words text-fg">
+                          {title}
+                        </span>
+                        <span className="block text-xs text-fg-muted">
+                          {category} · v{documentVersion}
+                        </span>
+                      </span>
+                      {missing ? (
+                        <Badge tone="stale">已删除</Badge>
+                      ) : stale ? (
+                        <Badge tone="stale">待复核</Badge>
+                      ) : null}
+                    </label>
+                  );
+                },
+              )}
+            </fieldset>
+          ) : (
+            <p className="text-xs text-fg-muted">
+              项目还没有引用知识文档。可先在工作台「知识库」区引用，再选择本节要用的文档。
+            </p>
+          )}
+        </div>
         <div className="flex flex-wrap gap-3">
           <label className="block max-w-40 space-y-1 text-sm">
             <span>目标字数</span>

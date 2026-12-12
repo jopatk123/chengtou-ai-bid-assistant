@@ -34,6 +34,7 @@ function input(
       fields: {
         focus,
         targetWords: 500,
+        knowledgeIds: [],
         wantsTable: false,
         wantsImage: true,
         figureMethods: ["mermaid"],
@@ -44,6 +45,8 @@ function input(
       { kind: "service_period", text: "12 个月", source, truncated: true },
     ],
     facts: [],
+    knowledge: [],
+    knowledgeSkipped: [],
   };
 }
 
@@ -81,6 +84,44 @@ test("事实只以材料内编号进入材料，条目编号和版本留在本�
     status: "ready",
     reviewKey: expect.not.stringMatching(material.reviewKey),
   });
+});
+
+test("知识只以材料内编号进入材料，文档编号和版号留在本机", () => {
+  const data = input();
+  data.knowledge = [
+    {
+      documentId: "local-document-id",
+      documentVersion: 7,
+      documentTitle: "巡检作业指导书",
+      heading: "巡检频次",
+      text: "每日巡检一次，每周汇总。",
+      location: "第 3 段",
+    },
+  ];
+  const material = prepareSectionModelMaterial(data);
+  if (material.status !== "ready") throw new Error("样本应可准备材料");
+  expect(JSON.parse(material.materialJson).knowledge).toEqual([
+    {
+      id: "knowledge-1",
+      documentTitle: "巡检作业指导书",
+      heading: "巡检频次",
+      text: "每日巡检一次，每周汇总。",
+    },
+  ]);
+  expect(material.materialJson).not.toMatch(/local-document-id|第 3 段/);
+  expect(material.knowledgeRefs).toEqual([
+    {
+      id: "knowledge-1",
+      ref: { documentId: "local-document-id", version: 7 },
+    },
+  ]);
+});
+
+test("计划没有引用知识时材料结构与旧版一致", () => {
+  const material = prepareSectionModelMaterial(input());
+  if (material.status !== "ready") throw new Error("样本应可准备材料");
+  expect(JSON.parse(material.materialJson)).not.toHaveProperty("knowledge");
+  expect(material.knowledgeRefs).toEqual([]);
 });
 
 test("待核对的材料文本与本机出处分开，指纹绑定材料和依据", () => {
@@ -181,5 +222,28 @@ test("项目编号、期限、分值和普通报价不被当成敏感值", () =>
   expect(result).toMatchObject({
     status: "ready",
     data: { plan: { focus: text } },
+  });
+});
+
+test.each([
+  { documentTitle: "联系电话：13800000000" },
+  { heading: "银行账号：0000000000000000" },
+  { text: "电子邮箱：sample@example.invalid" },
+  { heading: "身份证号：", text: "90000000000000000X" },
+])("知识的标题、小标题和正文都通过发送前检查（%#）", (fields) => {
+  const data = input();
+  data.knowledge = [
+    {
+      documentId: "local-document-id",
+      documentVersion: 1,
+      documentTitle: "巡检指南",
+      heading: null,
+      text: "每日巡检一次。",
+      location: "第 1 行",
+      ...fields,
+    },
+  ];
+  expect(prepareSectionModelMaterial(data)).toEqual({
+    status: "sensitive_material",
   });
 });

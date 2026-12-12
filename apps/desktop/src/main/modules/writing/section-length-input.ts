@@ -39,6 +39,7 @@ export function readSectionLengthInputFromDatabase(
   input: SectionGenerationInput = readSectionGenerationInputFromDatabase(
     db,
     chapterId,
+    { includeKnowledge: false },
   ),
 ): SectionLengthInput {
   if (input.status !== "ready") return input;

@@ -19,11 +19,17 @@ import {
   replaceDependencies,
 } from "./modules/dependencies/dependency";
 import { factRefsAreCurrent } from "./modules/writing/section-fact-refs";
+import { knowledgeRefsAreCurrent } from "./modules/writing/section-knowledge-refs";
+import { libraryPath } from "./modules/library/library-location";
+import { withKnowledgeVersions } from "./modules/library/knowledge-versions";
 import {
   bindSectionFigures,
   canReuseFigures,
 } from "./modules/writing/section-figure-binding";
-import type { SectionFactRef } from "./modules/writing/section-model-material";
+import type {
+  SectionFactRef,
+  SectionKnowledgeRef,
+} from "./modules/writing/section-model-material";
 import {
   readSectionGenerationInputFromDatabase,
   type SectionGenerationInput,
@@ -32,6 +38,7 @@ import { readWritingOutlineFromDatabase } from "./modules/outline/writing-outlin
 import { convertModelSectionMarkdown } from "./modules/writing/model-section-markdown";
 import {
   latestModelCandidate,
+  modelCandidateIsCurrent,
   type ModelCandidateBody,
 } from "./modules/writing/section-model-runs";
 import { assertDocumentText } from "./document-text";
@@ -178,22 +185,21 @@ function adoptionIsCurrent(
   if (candidate.origin !== "text_model")
     return adoption.basisKey === localBasis;
   if (!localBasis) return false;
-  // 采用时记下的事实引用变了，正文里引用的取值就不再是当前事实。
-  if (
-    !dependenciesAreCurrent(
-      db,
-      readDependencies(db, {
-        type: "section_adoption",
-        id: adoption.adopted.id,
-      }),
-    )
-  )
-    return false;
+  // 采用时记下的事实和知识引用变了，正文里引用的取值就不再是当前依据。
+  const deps = readDependencies(db, {
+    type: "section_adoption",
+    id: adoption.adopted.id,
+  });
+  const current = deps.some(({ type }) => type === "knowledge")
+    ? withKnowledgeVersions(libraryPath(), (knowledgeVersion) =>
+        dependenciesAreCurrent(db, deps, { knowledgeVersion }),
+      )
+    : dependenciesAreCurrent(db, deps);
+  if (!current) return false;
   const input = readSectionGenerationInputFromDatabase(
     db,
     candidate.chapterId,
-    outline,
-    tree,
+    { outline, tree, includeKnowledge: false },
   );
   return input.status === "ready" && input.inputKey === candidate.inputKey;
 }
@@ -208,22 +214,30 @@ function writeAdoption(db: DatabaseSync, candidate: SectionDraftCandidate) {
   return initialAdoption(id, adoptedAt, candidate);
 }
 
-/** 采用模型正文并记下它引用的事实；事实随后变化时该正文待复核。 */
+/** 采用模型正文并记下它引用的事实和知识；上游随后变化时该正文待复核。 */
 function writeModelAdoption(
   db: DatabaseSync,
   candidate: SectionDraftCandidate,
   facts: readonly SectionFactRef[],
+  knowledge: readonly SectionKnowledgeRef[],
 ): AdoptedSectionDraft {
   const adopted = writeAdoption(db, candidate);
-  replaceDependencies(
-    db,
-    { type: "section_adoption", id: adopted.id },
-    facts.map(({ factId, version }) => ({
+  // 候选按分块声明引用，依赖表按文档记账，同一篇的多个分块只写一行。
+  const documents = new Map(
+    knowledge.map(({ documentId, version }) => [documentId, version]),
+  );
+  replaceDependencies(db, { type: "section_adoption", id: adopted.id }, [
+    ...facts.map(({ factId, version }) => ({
       type: "fact" as const,
       id: factId,
       version,
     })),
-  );
+    ...Array.from(documents, ([documentId, version]) => ({
+      type: "knowledge" as const,
+      id: documentId,
+      version,
+    })),
+  ]);
   return adopted;
 }
 
@@ -372,7 +386,9 @@ export function adoptModelSectionCandidate(
     throw new Error("模型候选编号无效。");
   return withProject(folder, (db) => {
     const stored = latestModelCandidate(db, chapterId);
-    const input = readSectionGenerationInputFromDatabase(db, chapterId);
+    const input = readSectionGenerationInputFromDatabase(db, chapterId, {
+      includeKnowledge: false,
+    });
     if (
       !stored ||
       stored.id !== request.candidateId ||
@@ -382,6 +398,8 @@ export function adoptModelSectionCandidate(
       throw new Error("模型候选或写作依据已变化，请重新核对。");
     if (!factRefsAreCurrent(db, stored.body.facts))
       throw new Error("事实已变化，请重新生成并核对。");
+    if (!knowledgeRefsAreCurrent(db, stored.body.knowledge ?? []))
+      throw new Error("知识文档已变化，请重新生成并核对。");
     const adopted = adoptStoredModelBody(
       db,
       folder,
@@ -389,6 +407,7 @@ export function adoptModelSectionCandidate(
       stored,
       input,
       request.expectedBodyId,
+      "generation",
     );
     return adopted;
   });
@@ -414,6 +433,7 @@ export function adoptStoredModelBody(
   stored: StoredModelBody,
   input: Extract<SectionGenerationInput, { status: "ready" }>,
   expectedBodyId: string | null,
+  origin: "generation" | "length",
 ): AdoptedSectionDraft {
   const latest = latestAdoption(db, chapterId);
   if (
@@ -423,6 +443,18 @@ export function adoptStoredModelBody(
     return latest.adopted;
   if (expectedBodyId !== (latest?.adopted.body.id ?? null))
     throw new Error("当前正文已变化，请重新核对后采用。");
+
+  // 字数调整只改篇幅：模型不重新声明知识，沿用当前正文记下的知识依赖。
+  const inherited =
+    origin === "length" && latest
+      ? readDependencies(db, {
+          type: "section_adoption",
+          id: latest.adopted.id,
+        })
+          .filter((dep) => dep.type === "knowledge")
+          .map((dep) => ({ documentId: dep.id, version: dep.version }))
+      : [];
+  const knowledge = stored.body.knowledge ?? inherited;
 
   const source = stored.body.citations[0]?.source;
   if (!source) throw new Error("模型候选没有可用的出处。");
@@ -438,7 +470,7 @@ export function adoptStoredModelBody(
   if (row) {
     const prior = JSON.parse(String(row.content_json)) as SectionDraftCandidate;
     if (prior.origin === "text_model" && canReuseFigures(db, prior.contentHtml))
-      return writeModelAdoption(db, prior, stored.body.facts);
+      return writeModelAdoption(db, prior, stored.body.facts, knowledge);
   }
   const bound = bindSectionFigures(db, folder, chapterId, {
     html: stored.body.html,
@@ -474,7 +506,7 @@ export function adoptStoredModelBody(
     JSON.stringify(candidate),
     candidate.createdAt,
   );
-  return writeModelAdoption(db, candidate, stored.body.facts);
+  return writeModelAdoption(db, candidate, stored.body.facts, knowledge);
 }
 
 export function readWritingProgress(
@@ -508,13 +540,15 @@ export function readWritingProgress(
     if (local.candidate && !local.candidateNeedsReview) continue;
     const model = latestModelCandidate(db, chapterId);
     if (!model) return "stale";
-    const input = readSectionGenerationInputFromDatabase(
-      db,
-      chapterId,
+    const input = readSectionGenerationInputFromDatabase(db, chapterId, {
       outline,
       tree,
-    );
-    if (input.status !== "ready" || input.inputKey !== model.inputKey)
+      includeKnowledge: false,
+    });
+    if (
+      input.status !== "ready" ||
+      !modelCandidateIsCurrent(db, model, input.inputKey)
+    )
       return "stale";
   }
   return "in_progress";

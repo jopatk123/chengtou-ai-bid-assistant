@@ -212,7 +212,7 @@ test("保存计划时配图方式与数量不合法即拒绝，未开配图时�
   }
 });
 
-test("旧计划没有配图字段时读出默认方式和每千字一张的配额", async () => {
+test("旧计划没有配图与知识字段时读出默认方式和每千字一张的配额", async () => {
   const project = await prepareWritingProject();
   try {
     const [chapterId] = project.chapters;
@@ -239,7 +239,12 @@ test("旧计划没有配图字段时读出默认方式和每千字一张的配�
 
     expect(
       readSectionWritingPlan(project.folder, chapterId).saved?.plan,
-    ).toEqual({ ...legacy, figureMethods: ["mermaid"], figureQuota: 3 });
+    ).toEqual({
+      ...legacy,
+      knowledgeIds: [],
+      figureMethods: ["mermaid"],
+      figureQuota: 3,
+    });
   } finally {
     project.cleanup();
   }

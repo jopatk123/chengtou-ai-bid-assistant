@@ -5,6 +5,7 @@ import type {
 } from "@chengtou/contracts";
 import { adoptStoredModelBody } from "../../section-draft";
 import { factRefsAreCurrent } from "./section-fact-refs";
+import { knowledgeRefsAreCurrent } from "./section-knowledge-refs";
 import { readSectionGenerationInputFromDatabase } from "./section-generation-input";
 import { readSectionLengthInputFromDatabase } from "./section-length-input";
 import { latestLengthCandidate } from "./section-length-runs";
@@ -27,7 +28,9 @@ export function adoptSectionLength(
     throw new Error("调整候选编号无效。");
   return withProject(folder, (db) => {
     const stored = latestLengthCandidate(db, chapterId);
-    const input = readSectionGenerationInputFromDatabase(db, chapterId);
+    const input = readSectionGenerationInputFromDatabase(db, chapterId, {
+      includeKnowledge: false,
+    });
     const length = readSectionLengthInputFromDatabase(db, chapterId, input);
     if (
       !stored ||
@@ -39,6 +42,8 @@ export function adoptSectionLength(
       throw new Error("调整候选或当前正文已变化，请重新调整并核对。");
     if (!factRefsAreCurrent(db, stored.body.facts))
       throw new Error("事实已变化，请重新调整并核对。");
+    if (!knowledgeRefsAreCurrent(db, stored.body.knowledge ?? []))
+      throw new Error("知识文档已变化，请重新调整并核对。");
     const adopted = adoptStoredModelBody(
       db,
       folder,
@@ -46,6 +51,7 @@ export function adoptSectionLength(
       stored,
       input,
       request.expectedBodyId,
+      "length",
     );
     return adopted;
   });
