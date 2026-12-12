@@ -23,7 +23,13 @@ export function SectionLayoutPanel({
   const [open, setOpen] = useState(false);
   const region = useId();
   const query = useQuery({
-    queryKey: ["section-layout", projectId, chapterId, outlineConfirmationId],
+    queryKey: [
+      "sectionDraft",
+      projectId,
+      chapterId,
+      "layout",
+      outlineConfirmationId,
+    ],
     queryFn: () => window.projects.readSectionLayout(projectId, chapterId),
     enabled: open && !refreshingOutline,
   });

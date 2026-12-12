@@ -14,7 +14,10 @@ import {
   RefreshCw,
   TriangleAlert,
 } from "lucide-react";
-import { useState } from "react";
+import {
+  selectDraftStyle,
+  useDraftStyleId,
+} from "../../../../stores/draftStyle";
 import { Badge } from "../../../../components/Badge";
 import { Button } from "../../../../components/Button";
 import { Select } from "../../../../components/Input";
@@ -24,9 +27,6 @@ import { formatDateTime, formatNumber } from "../../../../lib/format";
 
 import { StepFrame } from "../StepFrame";
 
-/** 新导出默认套用内置的「技术标通用」。 */
-const DEFAULT_STYLE_ID = "builtin-technical-standard";
-
 export function LocalDraftExportStep({
   projectId,
   status,
@@ -34,7 +34,7 @@ export function LocalDraftExportStep({
   projectId: string;
   status: StepStatus;
 }) {
-  const [styleId, setStyleId] = useState(DEFAULT_STYLE_ID);
+  const styleId = useDraftStyleId(projectId);
   const library = useQuery({
     queryKey: ["library", "styles"],
     queryFn: () => window.library.listStyles(),
@@ -135,7 +135,7 @@ export function LocalDraftExportStep({
                   onChange={(event) => {
                     preview.reset();
                     publish.reset();
-                    setStyleId(event.currentTarget.value);
+                    selectDraftStyle(projectId, event.currentTarget.value);
                   }}
                 >
                   {!hasStyle && (

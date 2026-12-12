@@ -14,6 +14,7 @@ import { Section } from "../../../../components/Panel";
 import { formatDateTime } from "../../../../lib/format";
 import { sectionPlanOptions } from "../../../../queries/sectionPlan";
 import { useOutlineSelection } from "../../../../queries/outlineSelection";
+import { useDraftStyleId } from "../../../../stores/draftStyle";
 import { useNavigation } from "../../../../stores/navigation";
 import { SourceRef } from "../../SourceRef";
 import { StepFrame } from "../StepFrame";
@@ -264,9 +265,10 @@ function SectionDraftPanel({
       client.invalidateQueries({ queryKey: ["projects"] }),
       client.invalidateQueries({ queryKey: ["localDraftExport", projectId] }),
     ]);
-  // 钩子必须在提前返回之前声明，否则正文读取到数据前后钩子数量会变。
+  const styleId = useDraftStyleId(projectId);
   const previewWord = useMutation({
-    mutationFn: () => window.projects.previewSectionWord(projectId, chapterId),
+    mutationFn: () =>
+      window.projects.previewSectionWord(projectId, chapterId, styleId),
   });
   const mutation = useMutation({
     mutationFn: (
@@ -394,7 +396,7 @@ function SectionDraftPanel({
       </Section>
       <Section
         title="已采用正文"
-        description="手工编辑仅修改当前正文，不会改动候选或已导出的 Word。"
+        description="手工编辑仅修改当前正文。预览沿用「复核与导出」所选模板，省略目录页，再次预览会覆盖本节预览文件。"
         actions={
           adopted ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -467,7 +469,7 @@ function SectionDraftPanel({
                 ? "目录或服务期限待复核，请先复核后再预览。"
                 : previewWord.data.status === "chapter_excluded"
                   ? "本节已不在当前写作目录里。"
-                  : "导出样式模板不存在，请重新选择。"}
+                  : "导出样式模板不存在，请在「复核与导出」重新选择。"}
         </p>
       )}
       {previewWord.isError && (

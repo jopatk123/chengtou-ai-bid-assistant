@@ -556,17 +556,14 @@ app.whenReady().then(async () => {
     async (_, id: string, chapterId: string, styleId?: string) => {
       const style = resolveDraftExportStyle({ libraryFile, styleId });
       if (style === null) return { status: "style_required" as const };
+      const folder = projects.projectFolder(id);
       const preview = await buildSectionWordPreview(
-        projects.projectFolder(id),
+        folder,
         chapterId,
         style ?? null,
       );
       if (preview.status !== "ready") return preview;
-      const path = writeSectionWordPreview(
-        projects.projectFolder(id),
-        chapterId,
-        preview.contents,
-      );
+      const path = writeSectionWordPreview(folder, chapterId, preview.contents);
       // 预览件交给系统默认的办公软件打开，打不开时给出路径。
       return (await shell.openPath(path)) === ""
         ? { status: "opened" as const }

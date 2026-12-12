@@ -11,7 +11,11 @@ import {
   adoptSectionCandidate,
   generateSectionCandidate,
 } from "../../apps/desktop/src/main/section-draft";
-import { prepareWritingProject } from "./support/writing-project";
+import {
+  runModelBody,
+  saveFigurePlan,
+  prepareWritingProject,
+} from "./support/writing-project";
 
 test("单节预览只排这一节，采用正文后才生成", async () => {
   const project = await prepareWritingProject();
@@ -94,6 +98,31 @@ test("预览件写进项目 previews 目录，同一节重复预览覆盖同一�
     expect(() =>
       writeSectionWordPreview(project.folder, "", preview.contents),
     ).toThrow("章节编号无效");
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("一级目录的第二章保留原编号，改计划后预览只含待复核占位", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const chapterId = project.chapters[1];
+    const run = await runModelBody(project, chapterId, "第二章专属内容。");
+    run.adopt();
+    const xml = async () => {
+      const preview = await buildSectionWordPreview(project.folder, chapterId);
+      if (preview.status !== "ready") throw new Error(preview.status);
+      const zip = await JSZip.loadAsync(preview.contents);
+      return zip.file("word/document.xml")!.async("string");
+    };
+    const current = await xml();
+    expect(current).toContain("2. ");
+    expect(current).toContain("第二章专属内容。");
+    expect(current).not.toContain(" TOC ");
+    saveFigurePlan(project, chapterId);
+    const stale = await xml();
+    expect(stale).toContain("【待复核】");
+    expect(stale).not.toContain("第二章专属内容。");
   } finally {
     project.cleanup();
   }

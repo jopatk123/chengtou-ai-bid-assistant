@@ -1,23 +1,17 @@
-import { createHash } from "node:crypto";
-import { mkdirSync, lstatSync, unlinkSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import {
+  mkdirSync,
+  lstatSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type {
-  DraftExportChapter,
-  DraftExportStyle,
-  TechnicalDraftSnapshot,
-} from "@chengtou/contracts";
+import type { DraftExportStyle } from "@chengtou/contracts";
 import { buildTechnicalDraftDocx } from "./draft-docx";
-import { assertUniqueBlockIds } from "./infra/content/section-html-assembly";
-import { validateSectionHtml } from "./infra/content/section-html";
-import { readWritingOutlineFromDatabase } from "./modules/outline/writing-outline";
-import {
-  lockExportAssets,
-  snapshotImageReader,
-} from "./modules/writing/export-assets";
-import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
-import { readServicePeriodFromDatabase } from "./project-facts";
-import { readSectionDraftFromDatabase } from "./section-draft";
+import { assembleDraftSnapshot } from "./draft-snapshot";
+import { snapshotImageReader } from "./modules/writing/export-assets";
 
 /**
  * 单节 Word 预览（M1-07-07）：只把这一节的已采用正文按当前样式排成 DOCX。
@@ -29,92 +23,35 @@ export type SectionWordPreview =
   | { status: "no_body" }
   | { status: "ready"; fileName: string; contents: Buffer };
 
-/** 正文里已绑定的配图资源编号，按出现顺序。 */
-function figureAssetIds(html: string): string[] {
-  const checked = validateSectionHtml(html);
-  if (!checked.ok) throw new Error("正文格式无效，无法读取配图引用。");
-  return checked.blocks.flatMap((block) => block.figure?.assetRef ?? []);
-}
-
 export async function buildSectionWordPreview(
   folder: string,
   chapterId: string,
   style: DraftExportStyle | null = null,
 ): Promise<SectionWordPreview> {
-  const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
-  try {
-    db.exec("BEGIN");
-    const outline = readOutlineSelectionFromDatabase(db);
-    if (!outline.confirmation || outline.needsReview)
-      return { status: "evidence_required" };
-    const period = readServicePeriodFromDatabase(db, outline);
-    if (!period.confirmation || period.needsReview)
-      return { status: "evidence_required" };
-    const tree = readWritingOutlineFromDatabase(db, outline);
-    const node = tree.find((entry) => entry.id === chapterId && entry.isLeaf);
-    if (!node) return { status: "chapter_excluded" };
-    const section = readSectionDraftFromDatabase(
-      db,
-      chapterId,
-      outline,
-      period,
-      tree,
-    );
-    if (!section.adopted) return { status: "no_body" };
-    const { body, candidate } = section.adopted;
-    const hierarchical = tree.some(({ depth }) => depth > 1);
-    const heading = {
-      id: node.id,
-      title: node.title,
-      ...(hierarchical && { depth: node.depth, number: node.number }),
-    };
-    // 待复核的正文在预览里同样按占位处理，避免看着像当前有效正文。
-    const chapter: DraftExportChapter = section.adoptedNeedsReview
-      ? { ...heading, status: "stale" }
-      : {
-          ...heading,
-          status: "ready",
-          adoptedId: section.adopted.id,
-          ...(body.origin === "manual" ? { bodyVersionId: body.id } : {}),
-          paragraphs: body.paragraphs,
-          source: candidate.source,
-          ...(body.contentHtml !== undefined && {
-            contentHtml: body.contentHtml,
-          }),
-        };
-    const html = chapter.status === "ready" ? chapter.contentHtml : undefined;
-    if (html !== undefined)
-      assertUniqueBlockIds([{ id: chapter.id, title: chapter.title, html }]);
-    const locked = lockExportAssets(
-      folder,
-      db,
-      html === undefined ? [] : figureAssetIds(html),
-    );
-    const snapshot: TechnicalDraftSnapshot = {
-      format: "technical-draft-v1",
-      ...(style && { style, styleLayout: "template-v3" as const }),
-      projectName: String(
-        db.prepare("SELECT name FROM project").get()?.name ?? "",
-      ),
-      scopeVersion: outline.confirmation.snapshot.scopeVersion,
-      outlineConfirmationId: outline.confirmation.id,
-      factConfirmationId: period.confirmation.id,
-      chapters: [chapter],
-      assets: locked.assets,
-      ...(locked.assets.length && { imageLayout: "inline-v1" as const }),
-    };
-    const contents = await buildTechnicalDraftDocx(
-      snapshot,
-      snapshotImageReader(folder, snapshot),
-    );
-    return {
-      status: "ready",
-      fileName: chapterFileName(node.title),
-      contents,
-    };
-  } finally {
-    db.close();
-  }
+  if (!chapterId) return { status: "chapter_excluded" };
+  const assembled = (() => {
+    const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
+    try {
+      db.exec("BEGIN");
+      return assembleDraftSnapshot(db, folder, style, chapterId);
+    } finally {
+      db.close();
+    }
+  })();
+  if (assembled.status !== "ready") return { status: "evidence_required" };
+  const { snapshot } = assembled;
+  const [chapter] = snapshot.chapters;
+  if (!chapter) return { status: "chapter_excluded" };
+  if (chapter.status === "missing") return { status: "no_body" };
+  const contents = await buildTechnicalDraftDocx(
+    snapshot,
+    snapshotImageReader(folder, snapshot),
+  );
+  return {
+    status: "ready",
+    fileName: chapterFileName(chapter.title),
+    contents,
+  };
 }
 
 /**
@@ -138,8 +75,13 @@ export function writeSectionWordPreview(
   const path = join(directory, name + ".docx");
   const existing = lstatSync(path, { throwIfNoEntry: false });
   if (existing && !existing.isFile()) throw new Error("预览文件无效。");
-  if (existing) unlinkSync(path);
-  writeFileSync(path, contents, { mode: 0o600 });
+  const temporary = join(directory, randomUUID() + ".tmp");
+  try {
+    writeFileSync(temporary, contents, { mode: 0o600, flag: "wx" });
+    renameSync(temporary, path);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
   return path;
 }
 

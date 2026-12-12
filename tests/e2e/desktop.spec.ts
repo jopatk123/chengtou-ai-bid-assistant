@@ -1231,7 +1231,13 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       page.getByRole("button", { name: "导出 Word 草稿" }),
     ).toHaveCount(0);
     await openWriting();
+    const layout = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "版式检查", exact: true }),
+    });
+    await layout.getByRole("button", { name: "检查版式" }).click();
+    await expect(layout).toContainText("本节尚未采用正文");
     await candidate.getByRole("button", { name: "采用此候选" }).click();
+    await expect(layout).toContainText("未发现版式问题");
     await expect(
       adopted.getByText("本项目服务期限：自开工通知之日起十二个月"),
     ).toBeVisible();
@@ -1532,7 +1538,21 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       ),
     ).toBeVisible();
 
+    await stylePicker.selectOption("builtin-official-fangsong");
     await openWriting();
+    await adopted.getByRole("button", { name: "Word 预览" }).click();
+    const previewError = page.getByText("预览件已生成，但系统没能打开", {
+      exact: false,
+    });
+    await expect(previewError).toBeVisible();
+    const previewPath = (await previewError.innerText()).split("：").at(-1)!;
+    expect(dirname(previewPath)).toBe(
+      resolve(profile, "projects", directories[0], "previews"),
+    );
+    const previewZip = await JSZip.loadAsync(await readFile(previewPath));
+    expect(await previewZip.file("word/styles.xml")!.async("string")).toContain(
+      "仿宋",
+    );
     await materialPanel.getByRole("button", { name: "查看材料" }).click();
     await materialPanel
       .getByRole("button", { name: "采用模型候选", exact: true })
@@ -1609,6 +1629,9 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       candidate.getByText("本项目服务期限：自开工通知之日起十二个月"),
     ).toBeVisible();
     await openExport();
+    await expect(stylePicker).toHaveValue("builtin-official-fangsong");
+    // 重启后沿用产品默认模板，先将后续重开校验的草稿用默认模板保存。
+    await stylePicker.selectOption("builtin-technical-standard");
     await page.getByRole("button", { name: "导出 Word 草稿" }).click();
     await expect(
       page.getByRole("button", { name: "当前草稿已保存" }),
