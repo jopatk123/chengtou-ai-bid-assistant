@@ -53,8 +53,8 @@ export function FactImport({
     <details className="rounded-md border border-line p-3 text-sm">
       <summary className="cursor-pointer font-medium">批量导入公司资料</summary>
       <p className="my-2 text-fg-muted">
-        本地读取 Markdown
-        两列表格，例如「字段」和「内容」。选中项将加入新分组，保存并确认后才用于写作。人员、业绩等多列表格不导入。
+        支持 Markdown
+        键值表、人员、业绩和证书登记表。只取指定列，忽略金额、占位图及评分列。加入草稿后须保存并确认，证书仍需核对原件。
       </p>
       <input
         type="file"
@@ -78,7 +78,7 @@ export function FactImport({
             <p>已识别为模拟资料，取值将保留模拟和待复核标记。</p>
           )}
           {!preview.items.length && !preview.skipped.length && (
-            <p role="alert">未找到可识别的两列表格，请检查表头与分隔行。</p>
+            <p role="alert">未找到可识别的公司资料表格，请检查表头与分隔行。</p>
           )}
           {!!preview.skipped.length && (
             <details>

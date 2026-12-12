@@ -1,3 +1,4 @@
+import { companyRecordReader } from "./company-record";
 import { FACT_SHEET_LIMITS as limits, FACT_PLACEHOLDER } from "./facts";
 import { containsLabeledSensitiveText } from "./labeled-sensitive";
 
@@ -17,7 +18,6 @@ function cells(line: string) {
     .map((c) => c.trim().replace(/\\\|/gu, "|"));
 }
 
-/** 只取明确的键值表，人员、报价和材料清单等表不能直接当作企业事实。 */
 export function previewFactImport(
   text: string,
   fileName: string,
@@ -40,21 +40,25 @@ export function previewFactImport(
     }
     if (fence) continue;
     const h = cells(lines[i]);
-    if (
-      h.length !== 2 ||
-      !["字段", "项", "事实名"].includes(h[0]) ||
-      !["内容", "取值", "统一口径"].includes(h[1])
-    )
-      continue;
+    const read = companyRecordReader(h);
+    if (!read) continue;
     const divider = cells(lines[i + 1]);
-    if (divider.length !== 2 || !divider.every((v) => /^:?-{3,}:?$/u.test(v)))
+    if (
+      divider.length !== h.length ||
+      !divider.every((v) => /^:?-{3,}:?$/u.test(v))
+    )
       continue;
     i++;
     while (lines[i + 1]?.trim().startsWith("|")) {
       const parts = cells(lines[++i]);
-      const [label, raw] = parts;
+      const [label, raw] = parts.length === h.length ? read(parts) : [];
       const line = i + 1;
-      if (parts.length !== 2 || !label || !raw || raw === FACT_PLACEHOLDER) {
+      if (
+        !label ||
+        !raw ||
+        label.includes(FACT_PLACEHOLDER) ||
+        raw === FACT_PLACEHOLDER
+      ) {
         skipped.push({ line, reason: "格式或取值不完整" });
         continue;
       }
