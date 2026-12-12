@@ -36,7 +36,13 @@ async function importKnowledge(tag = "A"): Promise<string> {
   const path = join(root, `作业指导书-${tag}.md`);
   writeFileSync(
     path,
-    ["# 巡检频次", "", `每日巡检一次，每周汇总巡检记录（${tag}）。`].join("\n"),
+    [
+      "# 巡检频次",
+      "",
+      `每日巡检一次，每周汇总巡检记录（${tag}）。`,
+      "# 汇总",
+      "每周复核一次。",
+    ].join("\n"),
   );
   const result = await importKnowledgeDocuments(
     libraryFile,
@@ -102,7 +108,9 @@ async function adoptWithKnowledge(
   if (material.status !== "ready") throw new Error("样本材料应可准备");
   const send = vi
     .fn<typeof completeText>()
-    .mockResolvedValue(reply("每日巡检一次。", [], ["knowledge-1"]));
+    .mockResolvedValue(
+      reply("每日巡检一次，每周复核一次。", [], ["knowledge-1", "knowledge-2"]),
+    );
   const runner = new SectionModelRunner(project.config, send);
   const runId = randomUUID();
   await expect(
@@ -119,7 +127,7 @@ async function adoptWithKnowledge(
   return { adopted, material, knowledgeId };
 }
 
-test("采用模型正文时记下它引用的知识，文档改版后该正文待复核", async () => {
+test("同篇知识引用两块时只记一条正文依赖，文档改版后该正文待复核", async () => {
   const project = await prepareWritingProject();
   try {
     const documentId = await importKnowledge();

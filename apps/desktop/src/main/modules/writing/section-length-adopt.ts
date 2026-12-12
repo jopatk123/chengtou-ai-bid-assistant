@@ -49,6 +49,7 @@ export function adoptSectionLength(
       stored,
       input,
       request.expectedBodyId,
+      "length",
     );
     return adopted;
   });

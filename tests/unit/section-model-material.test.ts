@@ -224,3 +224,26 @@ test("项目编号、期限、分值和普通报价不被当成敏感值", () =>
     data: { plan: { focus: text } },
   });
 });
+
+test.each([
+  { documentTitle: "联系电话：13800000000" },
+  { heading: "银行账号：0000000000000000" },
+  { text: "电子邮箱：sample@example.invalid" },
+  { heading: "身份证号：", text: "90000000000000000X" },
+])("知识的标题、小标题和正文都通过发送前检查（%#）", (fields) => {
+  const data = input();
+  data.knowledge = [
+    {
+      documentId: "local-document-id",
+      documentVersion: 1,
+      documentTitle: "巡检指南",
+      heading: null,
+      text: "每日巡检一次。",
+      location: "第 1 行",
+      ...fields,
+    },
+  ];
+  expect(prepareSectionModelMaterial(data)).toEqual({
+    status: "sensitive_material",
+  });
+});

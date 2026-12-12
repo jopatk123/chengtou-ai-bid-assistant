@@ -225,13 +225,17 @@ function writeModelAdoption(
   knowledge: readonly SectionKnowledgeRef[],
 ): AdoptedSectionDraft {
   const adopted = writeAdoption(db, candidate);
+  // 候选按分块声明引用，依赖表按文档记账，同一篇的多个分块只写一行。
+  const documents = new Map(
+    knowledge.map(({ documentId, version }) => [documentId, version]),
+  );
   replaceDependencies(db, { type: "section_adoption", id: adopted.id }, [
     ...facts.map(({ factId, version }) => ({
       type: "fact" as const,
       id: factId,
       version,
     })),
-    ...knowledge.map(({ documentId, version }) => ({
+    ...Array.from(documents, ([documentId, version]) => ({
       type: "knowledge" as const,
       id: documentId,
       version,
@@ -404,6 +408,7 @@ export function adoptModelSectionCandidate(
       stored,
       input,
       request.expectedBodyId,
+      "generation",
     );
     return adopted;
   });
@@ -429,6 +434,7 @@ export function adoptStoredModelBody(
   stored: StoredModelBody,
   input: Extract<SectionGenerationInput, { status: "ready" }>,
   expectedBodyId: string | null,
+  origin: "generation" | "length",
 ): AdoptedSectionDraft {
   const latest = latestAdoption(db, chapterId);
   if (
@@ -440,11 +446,15 @@ export function adoptStoredModelBody(
     throw new Error("当前正文已变化，请重新核对后采用。");
 
   // 字数调整只改篇幅：模型不重新声明知识，沿用当前正文记下的知识依赖。
-  const inherited = latest
-    ? readDependencies(db, { type: "section_adoption", id: latest.adopted.id })
-        .filter((dep) => dep.type === "knowledge")
-        .map((dep) => ({ documentId: dep.id, version: dep.version }))
-    : [];
+  const inherited =
+    origin === "length" && latest
+      ? readDependencies(db, {
+          type: "section_adoption",
+          id: latest.adopted.id,
+        })
+          .filter((dep) => dep.type === "knowledge")
+          .map((dep) => ({ documentId: dep.id, version: dep.version }))
+      : [];
   const knowledge = stored.body.knowledge ?? inherited;
 
   const source = stored.body.citations[0]?.source;
