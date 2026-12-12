@@ -213,8 +213,21 @@ export async function buildFromBlank(
       (chapter) => ordinal >= chapter.startBlock && ordinal < chapter.endBlock,
     )?.id;
 
-  // 同章同原句可能重复出现，按顺序逐个占位，不把多个值写进同一段。
-  const used = new Set<number>();
+  // 从后往前建索引，按文档顺序取出。留白字段也要占位，否则后面的值会串行。
+  const positions = new Map<string, number[]>();
+  const positionKey = (chapter: string, context: string) =>
+    JSON.stringify([chapter, context.trim()]);
+  for (let index = ranges.length - 1; index >= 0; index--) {
+    const range = ranges[index];
+    const block = blocks[index];
+    const chapter = chapterAt(index);
+    if (!chapter || range.kind !== "paragraph" || block.kind === "table")
+      continue;
+    const key = positionKey(chapter, block.text);
+    const group = positions.get(key) ?? [];
+    group.push(index);
+    positions.set(key, group);
+  }
   const insertions: Insertion[] = [];
   const skipped: BusinessFilledDraftSkip[] = [];
   let filled = 0;
@@ -224,9 +237,13 @@ export async function buildFromBlank(
     const fieldId = String(row.id);
     const status = String(row.status);
     const signature = row.signature === 1;
-    if (status === "na") {
-      na++;
-    } else if (status !== "filled" || !row.value_json) {
+    const ordinal = positions
+      .get(positionKey(String(row.chapter_id), String(row.context ?? "")))
+      ?.pop();
+    if (
+      status !== "na" &&
+      (signature || status !== "filled" || !row.value_json)
+    ) {
       skipped.push({
         fieldId,
         name,
@@ -239,14 +256,18 @@ export async function buildFromBlank(
       continue;
     }
 
-    const context = compact(String(row.context ?? ""));
-    const ordinal = ranges.findIndex((range, index) => {
-      if (used.has(index) || range.kind !== "paragraph") return false;
-      if (chapterAt(index) !== String(row.chapter_id)) return false;
-      const block = blocks[index];
-      return block?.kind !== "table" && compact(block.text.trim()) === context;
-    });
-    if (ordinal < 0) {
+    if (status !== "na" && row.kind === "attachment") {
+      skipped.push({
+        fieldId,
+        name,
+        reason: "底稿暂未嵌入附件，请人工核对并插入图片",
+      });
+      continue;
+    }
+    if (
+      ordinal === undefined ||
+      compact(rangeText(xml, ranges[ordinal])) !== compact(blocks[ordinal].text)
+    ) {
       skipped.push({
         fieldId,
         name,
@@ -254,7 +275,6 @@ export async function buildFromBlank(
       });
       continue;
     }
-    used.add(ordinal);
     const text =
       status === "na"
         ? `不适用（${String(row.na_reason ?? "本项目不要求")}）`
@@ -271,7 +291,8 @@ export async function buildFromBlank(
       continue;
     }
     insertions.push({ at: ranges[ordinal].insertAt, xml: run(text) });
-    if (status !== "na") filled++;
+    if (status === "na") na++;
+    else filled++;
   }
 
   // 从后往前插，前面的偏移量不受影响。
@@ -279,7 +300,10 @@ export async function buildFromBlank(
   for (const insertion of [...insertions].sort((a, b) => b.at - a.at))
     next =
       next.slice(0, insertion.at) + insertion.xml + next.slice(insertion.at);
-  zip.file("word/document.xml", next);
+  zip.file("word/document.xml", next, {
+    date: document.date,
+    createFolders: false,
+  });
   const output = await zip.generateAsync({
     type: "nodebuffer",
     compression: "DEFLATE",

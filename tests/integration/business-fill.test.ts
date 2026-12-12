@@ -584,3 +584,35 @@ test("重放已完成请求及补填未决项都保留已有候选，签章和�
     project.cleanup();
   }
 });
+
+test("同章重复字段留白也占位，人工签章备注和附件说明不写入正文", async () => {
+  const project = await setup(["联系人", "联系人", "盖章", "营业执照"]);
+  try {
+    const { folder } = project;
+    const [, second, seal, asset] = confirmTemplate(folder).fields;
+    setBusinessFieldValue(folder, second.id, "第二人");
+    setBusinessFieldValue(folder, seal.id, "已盖章");
+    setBusinessFieldValue(folder, asset.id, "已附图片");
+    const result = await buildBusinessFilledDraft(folder);
+    expect(result.filled).toBe(1);
+    expect(result.skipped.map((f) => f.name)).toEqual([
+      "联系人",
+      "盖章",
+      "营业执照",
+    ]);
+    const bytes = readFileSync(join(folder, result.path));
+    const zip = await JSZip.loadAsync(bytes);
+    const xml = await zip.file("word/document.xml")!.async("string");
+    const matches = xml.split("</w:p>").filter((p) => p.includes("联系人"));
+    expect(matches[0]).not.toContain("第二人");
+    expect(matches[1]).toContain("第二人");
+    expect(xml).not.toMatch(/已盖章|已附图片/);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2032-01-01"));
+    await buildBusinessFilledDraft(folder);
+    expect(readFileSync(join(folder, result.path)).equals(bytes)).toBe(true);
+  } finally {
+    vi.useRealTimers();
+    project.cleanup();
+  }
+});

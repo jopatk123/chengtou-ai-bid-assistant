@@ -51,7 +51,12 @@ export function BusinessFillPanel({ projectId, demo, onChanged }: Props) {
   const [confirming, setConfirming] = useState(false);
   const [manual, setManual] = useState(false);
   const [editing, setEditing] = useState<BusinessEditableField | null>(null);
-  const [draft, setDraft] = useState<BusinessFilledDraftResult | null>(null);
+  const [generated, setGenerated] = useState<{
+    result: BusinessFilledDraftResult;
+    snapshot: string;
+  } | null>(null);
+  const snapshot = JSON.stringify(state.data?.values);
+  const draft = generated?.snapshot === snapshot ? generated.result : null;
   const [draftError, setDraftError] = useState("");
   const material = useQuery({
     ...businessFillMaterialOptions(projectId),
@@ -77,9 +82,15 @@ export function BusinessFillPanel({ projectId, demo, onChanged }: Props) {
     onSettled: refresh,
   });
   const draftBuild = useMutation({
-    mutationFn: () => window.projects.buildBusinessFilledDraft(projectId),
+    mutationFn: async () => ({
+      snapshot,
+      result: await window.projects.buildBusinessFilledDraft(projectId),
+    }),
+    onMutate() {
+      setGenerated(null);
+    },
     onSuccess(result) {
-      setDraft(result);
+      setGenerated(result);
       setDraftError("");
     },
     onError(cause) {
@@ -133,7 +144,13 @@ export function BusinessFillPanel({ projectId, demo, onChanged }: Props) {
           <Button
             size="sm"
             icon={FileDown}
-            disabled={demo || draftBuild.isPending}
+            disabled={
+              demo ||
+              draftBuild.isPending ||
+              running ||
+              authority.isPending ||
+              !data
+            }
             unavailable={demo ? "演示模式仅供预览" : undefined}
             onClick={() => draftBuild.mutate()}
           >
@@ -164,6 +181,11 @@ export function BusinessFillPanel({ projectId, demo, onChanged }: Props) {
           {draftError}
         </div>
       )}
+      {generated && !draft && (
+        <p className="text-xs text-fg-subtle">
+          字段已变化，请重新生成回填底稿。
+        </p>
+      )}
       {draft && (
         <div className="space-y-1 rounded-md border border-line bg-subtle px-3 py-2 text-xs">
           <div className="flex flex-wrap items-center gap-2">
@@ -175,23 +197,25 @@ export function BusinessFillPanel({ projectId, demo, onChanged }: Props) {
             <Button
               size="sm"
               className="ml-auto"
-              onClick={() =>
-                void window.projects.openBusinessFilledDraft(projectId)
-              }
+              onClick={async () => {
+                const opened = await window.projects
+                  .openBusinessFilledDraft(projectId)
+                  .catch(() => false);
+                setDraftError(
+                  opened ? "" : "无法打开回填底稿，请核对文件或重新生成。",
+                );
+              }}
             >
               打开回填底稿
             </Button>
           </div>
           {draft.skipped.length > 0 && (
-            <ul className="text-fg-subtle">
-              {draft.skipped.slice(0, 4).map((item) => (
+            <ul className="max-h-48 overflow-y-auto text-fg-subtle">
+              {draft.skipped.map((item) => (
                 <li key={item.fieldId}>
                   {item.name}：{item.reason}
                 </li>
               ))}
-              {draft.skipped.length > 4 && (
-                <li>…共 {draft.skipped.length} 项留白，详见人工事项清单</li>
-              )}
             </ul>
           )}
         </div>
