@@ -22,6 +22,10 @@ import {
   type ProjectAsset,
   type ReplaceAssetResult,
 } from "@chengtou/contracts";
+import {
+  withProject,
+  afterProjectCommit,
+} from "../../infra/db/project-transaction";
 import { readImageInfo } from "../../infra/files/image-info";
 import { deleteImageRunsForAsset } from "./asset-image-runs";
 import { countAssetReferences } from "./asset-references";
@@ -131,8 +135,20 @@ export function storedAssetFile(
  */
 function releaseAssetFile(db: DatabaseSync, folder: string, relative: string) {
   const path = storedAssetFile(folder, relative);
-  if (path && !snapshotLocksAssetFile(db, relative))
-    rmSync(path, { force: true });
+  if (!path) return;
+  afterProjectCommit(db, () => {
+    // 重新持有写锁，防止同一资源在提交间隙又换回旧文件。
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      if (
+        !db.prepare("SELECT 1 FROM asset WHERE file_path=?").get(relative) &&
+        !snapshotLocksAssetFile(db, relative)
+      )
+        rmSync(path, { force: true });
+    } finally {
+      db.exec("COMMIT");
+    }
+  });
 }
 
 /**
@@ -159,6 +175,13 @@ function writeAssetFile(
     throw error;
   }
   return relative;
+}
+
+/** 即使同一毫秒连续修改，生成任务也能区分资源版本。 */
+function nextUpdate(current: ProjectAsset) {
+  return new Date(
+    Math.max(Date.now(), Date.parse(current.updatedAt) + 1),
+  ).toISOString();
 }
 
 function mustRead(db: DatabaseSync, assetId: string): ProjectAsset {
@@ -236,7 +259,7 @@ export function storeAssetBytes(
     bytes.length,
     sha256,
     generationMode ?? null,
-    new Date().toISOString(),
+    nextUpdate(current),
     current.id,
   );
   if (current.filePath && current.filePath !== relative)
@@ -246,7 +269,7 @@ export function storeAssetBytes(
 
 /** 清掉内容记录时的列：状态与内容必须同一条语句改，表约束要求「有文件」与「已就绪」同时成立。 */
 const CLEARED =
-  "file_path=NULL, format=NULL, width=NULL, height=NULL, size_bytes=0, sha256=NULL";
+  "file_path=NULL, format=NULL, width=NULL, height=NULL, size_bytes=0, sha256=NULL, generation_mode=NULL";
 
 /** 记下生成失败的原因；失败的资源不带文件，正文按缺图处理。调用方负责提交事务。 */
 export function failAsset(
@@ -258,7 +281,7 @@ export function failAsset(
   const current = mustRead(db, assetId);
   db.prepare(
     `UPDATE asset SET status='failed', ${CLEARED}, failure=?, updated_at=? WHERE id=?`,
-  ).run(reason, new Date().toISOString(), current.id);
+  ).run(reason, nextUpdate(current), current.id);
   if (current.filePath) releaseAssetFile(db, folder, current.filePath);
   return mustRead(db, current.id);
 }
@@ -276,7 +299,7 @@ export function restateAssetPrompt(
   const current = mustRead(db, assetId);
   db.prepare(
     `UPDATE asset SET status='pending', ${CLEARED}, prompt=?, failure=NULL, updated_at=? WHERE id=?`,
-  ).run(prompt, new Date().toISOString(), current.id);
+  ).run(prompt, nextUpdate(current), current.id);
   if (current.filePath) releaseAssetFile(db, folder, current.filePath);
   return mustRead(db, current.id);
 }
@@ -336,70 +359,30 @@ export function replaceProjectAsset(
   if (!readImageInfo(bytes))
     return { status: "invalid", reason: "unsupported_file" };
 
-  const db = new DatabaseSync(join(folder, "project.db"));
-  try {
-    db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
+  return withProject<ReplaceAssetResult>(folder, (db) => {
     const current = readProjectAssetFromDatabase(db, assetId);
-    if (!current) {
-      db.exec("COMMIT");
-      return { status: "not_found" };
-    }
-    const asset = storeAssetBytes(db, folder, current.id, bytes);
+    if (!current) return { status: "not_found" };
+    const asset = storeAssetBytes(db, folder, current.id, bytes, "local-file");
     db.prepare("UPDATE project SET updated_at=?").run(asset.updatedAt);
-    db.exec("COMMIT");
     return { status: "replaced", asset };
-  } finally {
-    db.close();
-  }
-}
-
-function deleteAssetRecord(
-  folder: string,
-  assetId: unknown,
-):
-  | { status: "deleted"; filePath: string | null; locked: boolean }
-  | { status: "referenced"; references: number }
-  | { status: "not_found" } {
-  const db = new DatabaseSync(join(folder, "project.db"));
-  try {
-    db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
-    const current = readProjectAssetFromDatabase(db, assetId);
-    if (!current) {
-      db.exec("COMMIT");
-      return { status: "not_found" };
-    }
-    // 仍在当前正文里的资源不能删：删了正文就引用悬空。
-    const references = countAssetReferences(db, current.id);
-    if (references > 0) {
-      db.exec("COMMIT");
-      return { status: "referenced", references };
-    }
-    // 生成记录随资源一起清理，不留指向已删资源的记录。
-    deleteImageRunsForAsset(db, current.id);
-    db.prepare("DELETE FROM asset WHERE id=?").run(current.id);
-    db.prepare("UPDATE project SET updated_at=?").run(new Date().toISOString());
-    // 锁定状态与删除同事务判定；文件等提交后再动。
-    const locked =
-      current.filePath !== null && snapshotLocksAssetFile(db, current.filePath);
-    db.exec("COMMIT");
-    return { status: "deleted", filePath: current.filePath, locked };
-  } finally {
-    db.close();
-  }
+  });
 }
 
 export function deleteProjectAsset(
   folder: string,
   assetId: unknown,
 ): DeleteAssetResult {
-  const removed = deleteAssetRecord(folder, assetId);
-  if (removed.status !== "deleted") return removed;
-  // 记录提交后才删文件：提交失败时记录和文件仍然成对。
-  if (removed.filePath && !removed.locked) {
-    const path = storedAssetFile(folder, removed.filePath);
-    if (path) rmSync(path, { force: true });
-  }
-  return { status: "deleted" };
+  return withProject<DeleteAssetResult>(folder, (db) => {
+    const current = readProjectAssetFromDatabase(db, assetId);
+    if (!current) return { status: "not_found" };
+    const references = countAssetReferences(db, current.id);
+    if (references > 0) return { status: "referenced", references };
+    deleteImageRunsForAsset(db, current.id);
+    db.prepare("DELETE FROM asset WHERE id=?").run(current.id);
+    db.prepare("UPDATE project SET updated_at=?").run(new Date().toISOString());
+    if (current.filePath) releaseAssetFile(db, folder, current.filePath);
+    return { status: "deleted" };
+  });
 }
 
 /** 打开图片用的本机路径；资源没有文件或文件已不在时返回 `null`。 */

@@ -9,6 +9,9 @@ import {
   storeAssetBytes,
 } from "../../apps/desktop/src/main/modules/writing/assets";
 import {
+  adoptModelSectionCandidate,
+  adoptSectionCandidate,
+  generateSectionCandidate,
   readSectionDraft,
   saveSectionBodyEdit,
 } from "../../apps/desktop/src/main/section-draft";
@@ -248,6 +251,19 @@ test("编辑改写配图提示词时资源记下新提示词并回到待生成�
     });
     expect(existsSync(path as string)).toBe(true);
 
+    // 前一张已换提示词，后一张引用错误时，旧记录和文件必须一起保留。
+    expect(() =>
+      saveSectionBodyEdit(project.folder, chapterId, {
+        expectedBodyId: bound.body.id,
+        markdown:
+          bound.body.markdown!.replace("B[复核]", "B[整改]") +
+          "\n\n" +
+          referencedFigure(MISSING_ASSET),
+      }),
+    ).toThrow("资源不存在");
+    expect(projectAssetPath(project.folder, asset.id)).toBe(path);
+    expect(listProjectAssets(project.folder)[0].status).toBe("ready");
+
     // 改提示词后保存：资源编号不变，记下新提示词并回到待生成，旧图片不再对应当前图意。
     const changed = saveSectionBodyEdit(project.folder, chapterId, {
       expectedBodyId: bound.body.id,
@@ -329,9 +345,52 @@ test("两个小节引用同一资源时按引用数计数", async () => {
       markdown: ["另见下图。", "", referencedFigure(asset.id)].join("\n"),
     });
 
+    const current = readSectionDraft(project.folder, second).adopted!.body;
+    expect(() =>
+      saveSectionBodyEdit(project.folder, second, {
+        expectedBodyId: current.id,
+        markdown: current.markdown!.replace("复核", "整改"),
+      }),
+    ).toThrow("共用图片");
+    expect(listProjectAssets(project.folder)).toEqual([asset]);
     expect(deleteProjectAsset(project.folder, asset.id)).toEqual({
       status: "referenced",
       references: 2,
+    });
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("切换本地草稿并删除旧图后，再次采用模型正文重新绑定资源", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const [id] = project.chapters;
+    const { folder } = project;
+    saveFigurePlan(project, id);
+    const { adopt, runId } = await runModelBody(
+      project,
+      id,
+      ["巡检。", "", ...figureLines].join("\n"),
+    );
+    const first = adopt();
+    const [old] = listProjectAssets(folder);
+    const { review } = readSectionDraft(folder, id);
+    if (review.status !== "ready") throw new Error("草稿应可用");
+    const local = generateSectionCandidate(folder, id, review.basisKey);
+    const other = adoptSectionCandidate(folder, id, local.id, first.body.id);
+    expect(deleteProjectAsset(folder, old.id)).toEqual({ status: "deleted" });
+    const restored = adoptModelSectionCandidate(folder, id, {
+      candidateId: runId,
+      expectedBodyId: other.body.id,
+    });
+    const [fresh] = listProjectAssets(folder);
+    expect(fresh.id).not.toBe(old.id);
+    expect(restored.body.markdown).toContain(fresh.id);
+    expect(restored.body.contentHtml).toContain(fresh.id);
+    expect(deleteProjectAsset(folder, fresh.id)).toEqual({
+      status: "referenced",
+      references: 1,
     });
   } finally {
     project.cleanup();

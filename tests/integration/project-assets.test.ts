@@ -7,7 +7,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
+import { withProject as transaction } from "../../apps/desktop/src/main/infra/db/project-transaction";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import {
   createPendingAsset,
@@ -32,15 +33,7 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 function withProject<T>(use: (db: DatabaseSync) => T): T {
-  const db = new DatabaseSync(join(folder, "project.db"));
-  try {
-    db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
-    const result = use(db);
-    db.exec("COMMIT");
-    return result;
-  } finally {
-    db.close();
-  }
+  return transaction(folder, use);
 }
 
 /** 合成 PNG：只含识别所需的签名和 IHDR。 */
@@ -243,4 +236,25 @@ test("同一事务内登记的多条资源按登记先后列出", () => {
   expect(
     listProjectAssets(folder, { nodeId: "chapter-1" }).map(({ id }) => id),
   ).toEqual(ids);
+});
+
+test("替换事务回滚时仍可读取原图，同一事务换回原图也不能误删", () => {
+  const asset = pending();
+  const save = (db: DatabaseSync, width: number) =>
+    storeAssetBytes(db, folder, asset.id, png(width, 200));
+  const old = withProject((db) => save(db, 100));
+  const path = projectAssetPath(folder, asset.id);
+  expect(() =>
+    withProject((db) => {
+      save(db, 300);
+      throw new Error("后续写入失败");
+    }),
+  ).toThrow("后续写入失败");
+  expect(listProjectAssets(folder)).toEqual([old]);
+  expect(projectAssetPath(folder, asset.id)).toBe(path);
+  withProject((db) => {
+    save(db, 300);
+    save(db, 100);
+  });
+  expect(projectAssetPath(folder, asset.id)).toBe(path);
 });

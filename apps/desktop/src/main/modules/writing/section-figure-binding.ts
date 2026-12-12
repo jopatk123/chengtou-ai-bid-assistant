@@ -9,6 +9,7 @@ import {
   readMarkdownFigureBlocks,
   writeMarkdownFigureAssets,
 } from "../../infra/content/section-markdown-figure";
+import { countAssetReferences } from "./asset-references";
 import {
   createPendingAsset,
   readProjectAssetFromDatabase,
@@ -46,6 +47,7 @@ export function bindSectionFigures(
     throw new Error("正文与 Markdown 的配图数量不一致。");
 
   const assigned: string[] = [];
+  const prompts = new Map<string, string>();
   const insertions: { at: number; text: string }[] = [];
   for (const [index, figure] of figures.entries()) {
     const line = sources[index].line;
@@ -57,6 +59,16 @@ export function bindSectionFigures(
           `第 ${line} 行：配图引用的资源类型与生成方式不一致；改生成方式时先删掉该配图的「资源：」行。`,
         );
       // 提示词变了，图片就不再对应当前图意：等用户重新生成后再用。
+      const previous = prompts.get(asset.id);
+      if (
+        (previous !== undefined && previous !== figure.prompt) ||
+        (asset.prompt !== figure.prompt &&
+          countAssetReferences(db, asset.id, nodeId) > 0)
+      )
+        throw new Error(
+          `第 ${line} 行：共用图片不能使用不同的提示词，请删掉此图的「资源：」行再保存，以单独生成。`,
+        );
+      prompts.set(asset.id, figure.prompt);
       if (asset.prompt !== figure.prompt)
         restateAssetPrompt(db, folder, asset.id, figure.prompt);
       continue;
@@ -87,4 +99,19 @@ export function bindSectionFigures(
     blocks,
     paragraphs: sectionPreviewParagraphs(blocks),
   };
+}
+
+/** 历史候选的图片可能已删除或改了图意，不能把旧编号直接恢复到当前正文。 */
+export function canReuseFigures(db: DatabaseSync, html: string) {
+  const checked = validateSectionHtml(html);
+  return (
+    checked.ok &&
+    checked.blocks.every(({ figure }) => {
+      if (!figure) return true;
+      const asset = readProjectAssetFromDatabase(db, figure.assetRef);
+      return (
+        asset?.kind === figure.generation && asset.prompt === figure.prompt
+      );
+    })
+  );
 }

@@ -46,10 +46,11 @@ function* currentBodies(
 function* referencingFigures(
   db: DatabaseSync,
   assetId: string,
+  excludeChapterId?: string,
 ): Generator<SectionFigure> {
   for (const { chapterId, html } of currentBodies(db)) {
     // 正文里没有这个编号就不必解析：配图引用只出现在 `data-yb-asset-ref` 里。
-    if (!html.includes(assetId)) continue;
+    if (chapterId === excludeChapterId || !html.includes(assetId)) continue;
     const checked = validateSectionHtml(html);
     if (!checked.ok)
       throw new Error(`小节 ${chapterId} 的正文格式无效，无法核对资源引用。`);
@@ -62,8 +63,9 @@ function* referencingFigures(
 export function countAssetReferences(
   db: DatabaseSync,
   assetId: string,
+  excludeChapterId?: string,
 ): number {
-  return Array.from(referencingFigures(db, assetId)).length;
+  return Array.from(referencingFigures(db, assetId, excludeChapterId)).length;
 }
 
 /**

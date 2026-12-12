@@ -11,6 +11,7 @@ import type {
   SectionDraftState,
   WritingOutlineNode,
 } from "@chengtou/contracts";
+import { withProject } from "./infra/db/project-transaction";
 import { sectionPreviewBlocks } from "./infra/content/section-html-blocks";
 import {
   dependenciesAreCurrent,
@@ -18,7 +19,10 @@ import {
   replaceDependencies,
 } from "./modules/dependencies/dependency";
 import { factRefsAreCurrent } from "./modules/writing/section-fact-refs";
-import { bindSectionFigures } from "./modules/writing/section-figure-binding";
+import {
+  bindSectionFigures,
+  canReuseFigures,
+} from "./modules/writing/section-figure-binding";
 import type { SectionFactRef } from "./modules/writing/section-model-material";
 import {
   readSectionGenerationInputFromDatabase,
@@ -366,11 +370,7 @@ export function adoptModelSectionCandidate(
     !/^[a-f0-9-]{36}$/.test(request.candidateId)
   )
     throw new Error("模型候选编号无效。");
-  const db = new DatabaseSync(join(folder, "project.db"));
-  try {
-    db.exec(
-      "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE",
-    );
+  return withProject(folder, (db) => {
     const stored = latestModelCandidate(db, chapterId);
     const input = readSectionGenerationInputFromDatabase(db, chapterId);
     if (
@@ -390,11 +390,8 @@ export function adoptModelSectionCandidate(
       input,
       request.expectedBodyId,
     );
-    db.exec("COMMIT");
     return adopted;
-  } finally {
-    db.close();
-  }
+  });
 }
 
 /** 一条已完成的模型运行记录；单节写作与字数调整共用同一种正文结构。 */
@@ -432,8 +429,17 @@ export function adoptStoredModelBody(
   const { outlineConfirmation, servicePeriodConfirmation } =
     input.evidence.versions;
   const modelBasis = "text-model:" + stored.id;
-  const prior = latestCandidate(db, chapterId, modelBasis)?.candidate;
-  if (prior) return writeModelAdoption(db, prior, stored.body.facts);
+  // 同一模型结果重新采用时，优先沿用上次有效的绑定，历史版本保持不可变。
+  const row = db
+    .prepare(
+      "SELECT content_json FROM section_candidate WHERE chapter_id=? AND json_extract(content_json,'$.modelRunId')=? ORDER BY sequence DESC LIMIT 1",
+    )
+    .get(chapterId, stored.id);
+  if (row) {
+    const prior = JSON.parse(String(row.content_json)) as SectionDraftCandidate;
+    if (prior.origin === "text_model" && canReuseFigures(db, prior.contentHtml))
+      return writeModelAdoption(db, prior, stored.body.facts);
+  }
   const bound = bindSectionFigures(db, folder, chapterId, {
     html: stored.body.html,
     markdown: stored.body.markdown,
@@ -464,7 +470,7 @@ export function adoptStoredModelBody(
     chapterId,
     outlineConfirmation,
     servicePeriodConfirmation,
-    modelBasis,
+    row ? modelBasis + ":" + candidate.id : modelBasis,
     JSON.stringify(candidate),
     candidate.createdAt,
   );
@@ -575,11 +581,7 @@ export function saveSectionBodyEdit(
   if (typeof request?.expectedBodyId !== "string")
     throw new Error("保存正文需要当前版本。");
   const edited = editedBody(chapterId, request);
-  const db = new DatabaseSync(join(folder, "project.db"));
-  try {
-    db.exec(
-      "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE",
-    );
+  return withProject(folder, (db) => {
     const current = reviewSection(db, chapterId);
     const latest = latestAdoption(db, chapterId);
     if (
@@ -599,7 +601,6 @@ export function saveSectionBodyEdit(
         : JSON.stringify(latest.adopted.body.paragraphs) ===
           JSON.stringify(edited.paragraphs);
     if (unchanged) {
-      db.exec("COMMIT");
       return latest.adopted;
     }
     // 绑定配图资源后正文才落库：资源记录与这一版正文在同一个事务里。
@@ -621,12 +622,9 @@ export function saveSectionBodyEdit(
       body.contentHtml ?? null,
     );
     db.prepare("UPDATE project SET updated_at=?").run(savedAt);
-    db.exec("COMMIT");
     return {
       ...latest.adopted,
       body: { id, origin: "manual", ...body, savedAt },
     };
-  } finally {
-    db.close();
-  }
+  });
 }
