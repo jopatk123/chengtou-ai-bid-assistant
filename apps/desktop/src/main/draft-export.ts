@@ -1,3 +1,4 @@
+import { assembleDraftSnapshot } from "./draft-snapshot";
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -10,19 +11,10 @@ import {
   type FrozenDraftExport,
   type TechnicalDraftSnapshot,
 } from "@chengtou/contracts";
-import { readWritingOutlineFromDatabase } from "./modules/outline/writing-outline";
-import { assertUniqueBlockIds } from "./infra/content/section-html-assembly";
-import { validateSectionHtml } from "./infra/content/section-html";
 import { isFigurePlaceholder } from "./infra/content/section-markdown";
 import { readFactReferencesFromDatabase } from "./modules/facts/fact-references";
 import { readFactSheetFromDatabase } from "./modules/facts/fact-sheet";
-import {
-  lockExportAssets,
-  snapshotImageReader,
-} from "./modules/writing/export-assets";
-import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
-import { readServicePeriodFromDatabase } from "./project-facts";
-import { readSectionDraftFromDatabase } from "./section-draft";
+import { snapshotImageReader } from "./modules/writing/export-assets";
 import {
   buildTechnicalDraftDocx,
   technicalDraftParagraphs,
@@ -59,108 +51,15 @@ function unverifiedFactWarnings(
     .filter((warning) => warning.chapters.length > 0);
 }
 
-/** 正文里已绑定资源的配图引用的资源编号，按配图出现顺序。 */
-function figureAssetIds(html: string): string[] {
-  const checked = validateSectionHtml(html);
-  if (!checked.ok) throw new Error("正文格式无效，无法读取配图引用。");
-  return checked.blocks.flatMap((block) => block.figure?.assetRef ?? []);
-}
-
 function preflight(
   db: DatabaseSync,
   folder: string,
   style: DraftExportStyle | null,
 ): DraftExportReview {
-  const outline = readOutlineSelectionFromDatabase(db);
-  if (!outline.confirmation || outline.needsReview)
-    return { status: "outline_required" };
-  const period = readServicePeriodFromDatabase(db, outline);
-  if (!period.confirmation || period.needsReview)
-    return { status: "fact_required" };
-  const tree = readWritingOutlineFromDatabase(db, outline);
-  const hierarchical = tree.some(({ depth }) => depth > 1);
-  const chapters = tree.map(
-    ({ id, title, isLeaf, needsReview, depth, number }): DraftExportChapter => {
-      const heading = { id, title, ...(hierarchical && { depth, number }) };
-      if (!isLeaf) return { ...heading, status: "container" };
-      if (needsReview) return { ...heading, status: "stale" };
-      const section = readSectionDraftFromDatabase(
-        db,
-        id,
-        outline,
-        period,
-        tree,
-      );
-      if (!section.adopted) return { ...heading, status: "missing" };
-      if (section.adoptedNeedsReview) return { ...heading, status: "stale" };
-      const { body, candidate } = section.adopted;
-      return {
-        ...heading,
-        status: "ready",
-        adoptedId: section.adopted.id,
-        ...(body.origin === "manual" ? { bodyVersionId: body.id } : {}),
-        paragraphs: body.paragraphs,
-        source: candidate.source,
-        ...(body.contentHtml !== undefined && {
-          contentHtml: body.contentHtml,
-        }),
-        ...(candidate.origin === "text_model" && {
-          sourceLabels: [
-            ...new Set(candidate.citations.map(({ source }) => source.label)),
-          ],
-        }),
-      };
-    },
-  );
-  if (!chapters.some(({ status }) => status === "ready"))
-    return { status: "no_current_body", chapters };
-  const figures = chapters.flatMap((chapter) =>
-    chapter.status === "ready" && chapter.contentHtml !== undefined
-      ? [
-          {
-            chapterId: chapter.id,
-            title: chapter.title,
-            assetIds: figureAssetIds(chapter.contentHtml),
-          },
-        ]
-      : [],
-  );
-  const locked = lockExportAssets(
-    folder,
-    db,
-    figures.flatMap(({ assetIds }) => assetIds),
-  );
-  const snapshot: TechnicalDraftSnapshot = {
-    format: "technical-draft-v1",
-    // 样式连同配置一起进入快照和预检指纹：换样式或改模板都要求重新确认导出依据。
-    ...(style && { style, styleLayout: "template-v2" as const }),
-    projectName: String(
-      db.prepare("SELECT name FROM project").get()?.name ?? "",
-    ),
-    scopeVersion: outline.confirmation.snapshot.scopeVersion,
-    outlineConfirmationId: outline.confirmation.id,
-    factConfirmationId: period.confirmation.id,
-    chapters,
-    assets: locked.assets,
-    // 旧版桌面保存遗漏了媒体部件，带图草稿重新预检时须分配新快照，保留旧文件。
-    ...(locked.assets.length && { imageLayout: "inline-v1" as const }),
-    // 目录页、章节书签和页码引用域随本次导出写入；页码由目标办公软件更新域得到。
-    toc: "front-matter-v1" as const,
-  };
-  // Validate paragraph text and cross-section block ids before offering a lockable preview.
-  assertUniqueBlockIds(
-    chapters.flatMap((chapter) =>
-      chapter.status === "ready" && chapter.contentHtml !== undefined
-        ? [
-            {
-              id: chapter.id,
-              title: chapter.title,
-              html: chapter.contentHtml,
-            },
-          ]
-        : [],
-    ),
-  );
+  const assembled = assembleDraftSnapshot(db, folder, style);
+  if (assembled.status !== "ready") return assembled;
+  const { snapshot, figures, unavailable } = assembled;
+  const { chapters } = snapshot;
   technicalDraftParagraphs(snapshot);
   const warnings: DraftExportWarning[] = [
     ...chapters.flatMap((chapter) => {
@@ -179,14 +78,14 @@ function preflight(
         : [];
     }),
     ...figures.flatMap(({ chapterId, title, assetIds }) => {
-      const unavailable = assetIds.filter((id) => locked.unavailable.has(id));
-      return unavailable.length > 0
+      const missing = assetIds.filter((id) => unavailable.has(id));
+      return missing.length > 0
         ? [
             {
               kind: "figure_unavailable" as const,
               chapterId,
               title,
-              figures: unavailable.length,
+              figures: missing.length,
             },
           ]
         : [];

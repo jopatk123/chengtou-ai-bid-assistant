@@ -63,6 +63,24 @@ function stateFromDatabase(db: DatabaseSync): FactDraftState {
       },
     }),
     excludedSensitive: basis.status === "ready" ? basis.excludedSensitive : 0,
+    ...(basis.status === "ready" && {
+      libraryReview: {
+        ...basis.evidence.library,
+        knowledge: basis.evidence.knowledge.map(
+          ({ documentTitle, heading, text, location, documentVersion }) => ({
+            documentTitle,
+            heading,
+            text,
+            location,
+            documentVersion,
+          }),
+        ),
+      },
+    }),
+    librarySummary:
+      basis.status === "ready"
+        ? basis.librarySummary
+        : { company: false, certificates: 0, performances: 0 },
   };
 }
 
@@ -96,7 +114,11 @@ function finishResponse(
   const basis = readFactDraftBasis(db);
   if (basis.status !== "ready" || basis.basisKey !== request.basisKey)
     return { ...timing, status: "input_changed", responseText: reply.content };
-  const checked = checkFactDraftReply(reply.content, basis.strategy);
+  const checked = checkFactDraftReply(
+    reply.content,
+    basis.strategy,
+    basis.evidence,
+  );
   if (checked.status !== "ready")
     return {
       ...timing,

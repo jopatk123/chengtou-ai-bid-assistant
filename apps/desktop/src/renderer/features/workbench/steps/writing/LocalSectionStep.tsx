@@ -5,7 +5,7 @@ import {
   type StepStatus,
 } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, FileText, Pencil, TriangleAlert } from "lucide-react";
+import { Check, FileText, Pencil, Printer, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "../../../../components/Badge";
 import { Button } from "../../../../components/Button";
@@ -14,6 +14,7 @@ import { Section } from "../../../../components/Panel";
 import { formatDateTime } from "../../../../lib/format";
 import { sectionPlanOptions } from "../../../../queries/sectionPlan";
 import { useOutlineSelection } from "../../../../queries/outlineSelection";
+import { useDraftStyleId } from "../../../../stores/draftStyle";
 import { useNavigation } from "../../../../stores/navigation";
 import { SourceRef } from "../../SourceRef";
 import { StepFrame } from "../StepFrame";
@@ -23,6 +24,7 @@ import { SectionAssets } from "./SectionAssets";
 import { SectionBodyEditor } from "./SectionBodyEditor";
 import { SectionEvidence } from "./SectionEvidence";
 import { SectionLengthAdjustPanel } from "./SectionLengthAdjustPanel";
+import { SectionLayoutPanel } from "./SectionLayoutPanel";
 import { SectionModelMaterialPanel } from "./SectionModelMaterialPanel";
 import { SectionPlanPanel } from "./SectionPlanPanel";
 import { WritingConsistencyPanel } from "./WritingConsistencyPanel";
@@ -206,6 +208,13 @@ export function LocalSectionStep({
               outlineConfirmationId={outline.data?.confirmation?.id}
               refreshingOutline={outline.isFetching}
             />
+            <SectionLayoutPanel
+              key={"layout:" + id}
+              projectId={projectId}
+              chapterId={id}
+              outlineConfirmationId={outline.data?.confirmation?.id}
+              refreshingOutline={outline.isFetching}
+            />
             <SectionLengthAdjustPanel
               key={"length:" + id}
               projectId={projectId}
@@ -256,6 +265,11 @@ function SectionDraftPanel({
       client.invalidateQueries({ queryKey: ["projects"] }),
       client.invalidateQueries({ queryKey: ["localDraftExport", projectId] }),
     ]);
+  const styleId = useDraftStyleId(projectId);
+  const previewWord = useMutation({
+    mutationFn: () =>
+      window.projects.previewSectionWord(projectId, chapterId, styleId),
+  });
   const mutation = useMutation({
     mutationFn: (
       action:
@@ -382,16 +396,27 @@ function SectionDraftPanel({
       </Section>
       <Section
         title="已采用正文"
-        description="手工编辑仅修改当前正文，不会改动候选或已导出的 Word。"
+        description="手工编辑仅修改当前正文。预览沿用「复核与导出」所选模板，省略目录页，再次预览会覆盖本节预览文件。"
         actions={
-          adopted && !adoptedNeedsReview ? (
-            <Button
-              icon={Pencil}
-              disabled={busy}
-              onClick={() => setEditing(adopted.body)}
-            >
-              编辑正文
-            </Button>
+          adopted ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                icon={Printer}
+                disabled={busy || previewWord.isPending}
+                onClick={() => previewWord.mutate()}
+              >
+                Word 预览
+              </Button>
+              {!adoptedNeedsReview && (
+                <Button
+                  icon={Pencil}
+                  disabled={busy}
+                  onClick={() => setEditing(adopted.body)}
+                >
+                  编辑正文
+                </Button>
+              )}
+            </div>
           ) : undefined
         }
       >
@@ -434,6 +459,24 @@ function SectionDraftPanel({
           <p className="text-fg-muted">本节尚无已采用正文。</p>
         )}
       </Section>
+      {previewWord.data && previewWord.data.status !== "opened" && (
+        <p role="status" className="text-sm text-stale-fg">
+          {previewWord.data.status === "open_failed"
+            ? "预览件已生成，但系统没能打开：" + previewWord.data.path
+            : previewWord.data.status === "no_body"
+              ? "本节还没有已采用正文，采用后再预览。"
+              : previewWord.data.status === "evidence_required"
+                ? "目录或服务期限待复核，请先复核后再预览。"
+                : previewWord.data.status === "chapter_excluded"
+                  ? "本节已不在当前写作目录里。"
+                  : "导出样式模板不存在，请在「复核与导出」重新选择。"}
+        </p>
+      )}
+      {previewWord.isError && (
+        <p role="alert" className="text-sm text-stale-fg">
+          无法生成预览，请稍后重试。
+        </p>
+      )}
       <SectionAssets
         key={adopted?.body.id ?? "empty"}
         projectId={projectId}

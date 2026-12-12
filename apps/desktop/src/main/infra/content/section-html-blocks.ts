@@ -26,10 +26,13 @@ export function parseSectionBlocks(
   });
 }
 
-function text(node: Node): string {
+/** 元素或文本节点的可见文字；表格列宽与预览共用同一取字口径。 */
+export function elementText(node: Node): string {
   if ("value" in node) return node.value;
   if (!("tagName" in node)) return "";
-  return node.tagName === "br" ? "\n" : node.childNodes.map(text).join("");
+  return node.tagName === "br"
+    ? "\n"
+    : node.childNodes.map(elementText).join("");
 }
 
 export function attributeText(element: Element, name: string): string {
@@ -39,7 +42,7 @@ export function attributeText(element: Element, name: string): string {
 /** parse5 把 template 的内容放在独立的文档片段里。 */
 function promptText(template: Element): string {
   const { content } = template as DefaultTreeAdapterTypes.Template;
-  return content.childNodes.map(text).join("");
+  return content.childNodes.map(elementText).join("");
 }
 
 /** 配图块的完整签名，按出现顺序；用于核对改写前后的配图没有变化。 */
@@ -53,14 +56,17 @@ export function sectionFigureSignatures(
 
 export function sectionPreviewBlocks(html: string): SectionBodyBlock[] {
   return parseSectionBlocks(html).map(({ block, node }) => {
-    if (block.kind === "p") return { kind: "paragraph", text: text(node) };
+    if (block.kind === "p")
+      return { kind: "paragraph", text: elementText(node) };
     if (block.kind === "table") {
       const [caption, head, body] = childElements(node);
       return {
         kind: "table",
-        caption: text(caption),
-        headings: childElements(childElements(head)[0]).map(text),
-        rows: childElements(body).map((row) => childElements(row).map(text)),
+        caption: elementText(caption),
+        headings: childElements(childElements(head)[0]).map(elementText),
+        rows: childElements(body).map((row) =>
+          childElements(row).map(elementText),
+        ),
       };
     }
     if (block.kind === "figure") {
@@ -72,7 +78,7 @@ export function sectionPreviewBlocks(html: string): SectionBodyBlock[] {
         size,
         fit,
         alt: attributeText(image, "alt"),
-        caption: text(caption),
+        caption: elementText(caption),
         prompt: promptText(template),
         assetId: assetRef,
       };
@@ -80,7 +86,7 @@ export function sectionPreviewBlocks(html: string): SectionBodyBlock[] {
     return {
       kind: "list",
       start: block.kind === "ol" ? (block.listStart ?? 1) : null,
-      items: childElements(node).map(text),
+      items: childElements(node).map(elementText),
     };
   });
 }

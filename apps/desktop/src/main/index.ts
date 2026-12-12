@@ -134,6 +134,11 @@ import {
   readOfflineRehearsal,
   runOfflineRehearsal,
 } from "./modules/writing/section-offline-rehearsal";
+import { readSectionLayoutReport } from "./modules/writing/section-layout-report";
+import {
+  buildSectionWordPreview,
+  writeSectionWordPreview,
+} from "./section-word-preview";
 import { readSectionModelMaterialReview } from "./modules/writing/section-model-material";
 import { readSectionWritingContext } from "./modules/writing/section-context";
 import { readWritingWordCount } from "./modules/writing/section-word-count";
@@ -149,6 +154,7 @@ import {
 import {
   publishDraftExport,
   readDraftExportPage,
+  resolveDraftExportStyle,
   verifiedDraftExportPath,
 } from "./draft-export-file";
 import { readOutlineDraft, saveOutlineDraft } from "./outline-draft";
@@ -544,6 +550,30 @@ app.whenReady().then(async () => {
     "writing.readSectionContext",
     (_, id: string, chapterId: string) =>
       readSectionWritingContext(projects.projectFolder(id), chapterId),
+  );
+  ipcMain.handle(
+    "writing.previewSectionWord",
+    async (_, id: string, chapterId: string, styleId?: string) => {
+      const style = resolveDraftExportStyle({ libraryFile, styleId });
+      if (style === null) return { status: "style_required" as const };
+      const folder = projects.projectFolder(id);
+      const preview = await buildSectionWordPreview(
+        folder,
+        chapterId,
+        style ?? null,
+      );
+      if (preview.status !== "ready") return preview;
+      const path = writeSectionWordPreview(folder, chapterId, preview.contents);
+      // 预览件交给系统默认的办公软件打开，打不开时给出路径。
+      return (await shell.openPath(path)) === ""
+        ? { status: "opened" as const }
+        : { status: "open_failed" as const, path };
+    },
+  );
+  ipcMain.handle(
+    "writing.readSectionLayout",
+    (_, id: string, chapterId: string) =>
+      readSectionLayoutReport(projects.projectFolder(id), chapterId),
   );
   ipcMain.handle(
     "writing.readSectionModelMaterial",

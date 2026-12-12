@@ -51,6 +51,10 @@ const projects: ProjectBridge = {
     ipcRenderer.invoke("export.openDraft", id, snapshotId),
   readSectionContext: (id, chapterId) =>
     ipcRenderer.invoke("writing.readSectionContext", id, chapterId),
+  readSectionLayout: (id, chapterId) =>
+    ipcRenderer.invoke("writing.readSectionLayout", id, chapterId),
+  previewSectionWord: (id, chapterId, styleId) =>
+    ipcRenderer.invoke("writing.previewSectionWord", id, chapterId, styleId),
   readSectionModelMaterial: (id, chapterId) =>
     ipcRenderer.invoke("writing.readSectionModelMaterial", id, chapterId),
   readSectionModelRun: (id, chapterId) =>

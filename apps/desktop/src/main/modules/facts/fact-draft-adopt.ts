@@ -67,12 +67,15 @@ function valueFor(
   candidate: FactDraftCandidate,
   strategy: FactMissingStrategy,
 ): string | null {
+  if (candidate.sourceKind === "ai" && strategy === "placeholder")
+    return FACT_PLACEHOLDER;
   if (candidate.value !== null) return candidate.value;
   return strategy === "placeholder" ? FACT_PLACEHOLDER : null;
 }
 
 type Merge = {
   request: SaveFactSheetRequest;
+  knowledgeRefs: Map<string, NonNullable<FactDraftCandidate["knowledgeRef"]>>;
   added: number;
   filled: number;
   skipped: number;
@@ -92,6 +95,7 @@ function merge(sheet: FactSheet, candidates: FactDraftCandidate[]): Merge {
   }));
   const original = new Map(sheet.items.map((item) => [item.id, item] as const));
   const byTitle = new Map(groups.map((group) => [group.title.trim(), group]));
+  const knowledgeRefs: Merge["knowledgeRefs"] = new Map();
   const seen = new Set<string>();
   let added = 0;
   let filled = 0;
@@ -132,6 +136,8 @@ function merge(sheet: FactSheet, candidates: FactDraftCandidate[]): Merge {
       sourceRef: { note: candidate.sourceNote },
     };
     if (existing) {
+      if (candidate.knowledgeRef)
+        knowledgeRefs.set(existing.id, candidate.knowledgeRef);
       existing.value = valueFor(
         candidate,
         strategyFor(original.get(existing.id), sheet),
@@ -145,8 +151,10 @@ function merge(sheet: FactSheet, candidates: FactDraftCandidate[]): Merge {
       skipped += 1;
       continue;
     }
+    const id = randomUUID();
+    if (candidate.knowledgeRef) knowledgeRefs.set(id, candidate.knowledgeRef);
     items.push({
-      id: randomUUID(),
+      id,
       groupId: group.id,
       label,
       value: valueFor(candidate, sheet.defaultStrategy),
@@ -157,6 +165,7 @@ function merge(sheet: FactSheet, candidates: FactDraftCandidate[]): Merge {
   }
 
   return {
+    knowledgeRefs,
     request: { expectedVersion: sheet.version, groups, items },
     added,
     filled,
@@ -207,7 +216,21 @@ export function adoptFactDraft(
     }));
     for (const item of result.sheet.items) {
       if (before.get(item.id) === item.version) continue;
-      replaceDependencies(db, { type: "fact_item", id: item.id }, deps);
+      const source = merged.knowledgeRefs.get(item.id);
+      replaceDependencies(
+        db,
+        { type: "fact_item", id: item.id },
+        source
+          ? [
+              ...deps,
+              {
+                type: "knowledge",
+                id: source.documentId,
+                version: source.version,
+              },
+            ]
+          : deps,
+      );
     }
     return {
       status: "adopted",

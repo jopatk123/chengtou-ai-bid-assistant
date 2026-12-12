@@ -39,8 +39,11 @@ export interface FactDraftCandidate {
   category: string;
   /** 程序按缺值方式处理后的取值；`null` 为缺值。 */
   value: string | null;
-  sourceKind: "tender" | "ai";
+  /** `credential` 来自资信摘要，`knowledge` 来自知识片段，`tender` 来自招标原文，`ai` 为补全值。 */
+  sourceKind: "tender" | "credential" | "knowledge" | "ai";
   sourceNote: string;
+  /** 程序从已发送的知识片段核得，仅供本地采用时登记依赖。 */
+  knowledgeRef?: { documentId: string; version: number };
   hardRequirement: boolean;
   /** 起草时生效的缺值方式。 */
   strategy: FactMissingStrategy;
@@ -53,7 +56,22 @@ export interface FactDraftCandidateGroup {
   items: FactDraftCandidate[];
 }
 
+/** 只展示经过出站过滤的资料，项目内文档标识不进入提示词。 */
+export interface FactDraftLibraryReview {
+  company: { name: string } | null;
+  certificates: { name: string; category: string | null }[];
+  performances: { projectName: string; completedAt: string | null }[];
+  knowledge: {
+    documentTitle: string;
+    heading: string | null;
+    text: string;
+    location: string;
+    documentVersion: number;
+  }[];
+}
+
 export interface FactDraftState {
+  libraryReview?: FactDraftLibraryReview;
   /** 当前依据的指纹；未确认一级目录或依据待复核时为空。 */
   basisKey: string | null;
   /** 已保存的候选是否对应当前依据。 */
@@ -67,6 +85,12 @@ export interface FactDraftState {
   };
   /** 材料中因含证件号、联系方式或财务信息而被排除的条目数。 */
   excludedSensitive: number;
+  /** 本次材料实际带上的资信库摘要条数，供发送前说明。 */
+  librarySummary: {
+    company: boolean;
+    certificates: number;
+    performances: number;
+  };
 }
 
 export interface RunFactDraftRequest {

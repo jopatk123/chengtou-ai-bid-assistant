@@ -28,12 +28,41 @@ const source: FactDraftSource = {
     { number: "1", title: "项目理解", depth: 1 },
     { number: "1.1", title: "联系方式：13800138000", depth: 2 },
   ],
+  knowledge: [
+    {
+      documentId: "local-document-id",
+      documentVersion: 3,
+      documentTitle: "巡检作业指导书",
+      heading: "巡检频次",
+      text: "每日巡检一次，每周汇总巡检记录。",
+      location: "第 2 段",
+    },
+    {
+      documentId: "local-document-id",
+      documentVersion: 3,
+      documentTitle: "通讯录",
+      heading: null,
+      text: "联系电话：13900139000",
+      location: "第 4 段",
+    },
+  ],
+  library: {
+    company: { name: "杭州城市照明工程有限公司" },
+    certificates: [
+      { name: "市政公用工程施工总承包二级", category: "施工资质" },
+      { name: "联系电话：13900139000", category: "其他" },
+    ],
+    performances: [
+      { projectName: "西湖区路灯改造", completedAt: "2024-06" },
+      { projectName: "营业收入：5000 万元", completedAt: null },
+    ],
+  },
 };
 
 test("起草材料剔除标注了证件号、联系方式和财务值的条目并计数", () => {
   const { materialJson, excludedSensitive } = buildFactDraftMaterial(source);
   const material = JSON.parse(materialJson);
-  expect(excludedSensitive).toBe(3);
+  expect(excludedSensitive).toBe(6);
   expect(material.strategy).toBe("placeholder");
   expect(material.project).toEqual([
     { label: "项目名称", value: "智慧照明改造" },
@@ -50,9 +79,41 @@ test("起草材料剔除标注了证件号、联系方式和财务值的条目�
   expect(material.outline).toEqual([
     { number: "1", title: "项目理解", depth: 1 },
   ]);
+  expect(material.knowledge).toEqual([
+    {
+      id: "knowledge-1",
+      documentTitle: "巡检作业指导书",
+      heading: "巡检频次",
+      text: "每日巡检一次，每周汇总巡检记录。",
+    },
+  ]);
+  expect(materialJson).not.toContain("local-document-id");
+  expect(materialJson).not.toContain("第 2 段");
+  expect(material.library).toEqual({
+    company: { name: "杭州城市照明工程有限公司" },
+    certificates: [
+      { name: "市政公用工程施工总承包二级", category: "施工资质" },
+    ],
+    performances: [{ projectName: "西湖区路灯改造", completedAt: "2024-06" }],
+  });
   expect(materialJson).not.toContain("0571-88886666");
+  expect(materialJson).not.toContain("13900139000");
   expect(materialJson).not.toContain("5000 万元");
 });
+
+test("知识标题和正文拆开的敏感值也会剔除，核对区与外发内容一致", () => {
+  const { materialJson, evidence } = buildFactDraftMaterial({
+    ...source,
+    knowledge: [
+      { ...source.knowledge[0], heading: "联系电话", text: "13900139000" },
+    ],
+  });
+  expect(evidence.knowledge).toEqual([]);
+  expect(JSON.parse(materialJson).knowledge).toEqual([]);
+  expect(evidence.library).toEqual(JSON.parse(materialJson).library);
+});
+
+const { evidence } = buildFactDraftMaterial(source);
 
 const item = {
   label: "项目经理",
@@ -99,6 +160,7 @@ test("人员、资质、业绩、报价和硬性要求不补全，招标文件�
       ],
     },
     "fabricate",
+    evidence,
   );
 
   const blocked = groups[0].items
@@ -130,11 +192,40 @@ test("人员、资质、业绩、报价和硬性要求不补全，招标文件�
   ).toBe(true);
 });
 
+test("资信库摘要的取值按 credential 来源保留，AI 补全仍被拒绝", () => {
+  const groups = toDraftCandidates(
+    {
+      groups: [
+        {
+          title: "企业资质",
+          items: [
+            {
+              label: "资质名称",
+              category: "qualification",
+              value: "市政公用工程施工总承包二级",
+              sourceKind: "credential",
+              sourceNote: "材料 library.certificates 给出已有资质名称。",
+              hardRequirement: false,
+            },
+          ],
+        },
+      ],
+    },
+    "placeholder",
+    evidence,
+  );
+  expect(groups[0].items[0]).toMatchObject({
+    value: "市政公用工程施工总承包二级",
+    sourceKind: "credential",
+  });
+  expect(groups[0].items[0].blockedReason).toBeUndefined();
+});
+
 test("回复校验：格式、超长、条数上限和敏感内容分别拒绝", () => {
   const reply = JSON.stringify({
     groups: [{ title: "服务承诺", items: [{ ...item, value: null }] }],
   });
-  expect(checkFactDraftReply(reply, "omit")).toEqual({
+  expect(checkFactDraftReply(reply, "omit", evidence)).toEqual({
     status: "ready",
     groups: [
       {
@@ -155,16 +246,22 @@ test("回复校验：格式、超长、条数上限和敏感内容分别拒绝",
       },
     ],
   });
-  expect(checkFactDraftReply("不是 JSON", "omit")).toEqual({
-    status: "invalid_output",
-    reason: "schema",
-  });
-  expect(checkFactDraftReply(JSON.stringify({ groups: {} }), "omit")).toEqual({
+  expect(checkFactDraftReply("不是 JSON", "omit", evidence)).toEqual({
     status: "invalid_output",
     reason: "schema",
   });
   expect(
-    checkFactDraftReply(JSON.stringify({ groups: [], extra: 1 }), "omit"),
+    checkFactDraftReply(JSON.stringify({ groups: {} }), "omit", evidence),
+  ).toEqual({
+    status: "invalid_output",
+    reason: "schema",
+  });
+  expect(
+    checkFactDraftReply(
+      JSON.stringify({ groups: [], extra: 1 }),
+      "omit",
+      evidence,
+    ),
   ).toEqual({ status: "invalid_output", reason: "schema" });
   expect(
     checkFactDraftReply(
@@ -175,9 +272,12 @@ test("回复校验：格式、超长、条数上限和敏感内容分别拒绝",
         })),
       }),
       "omit",
+      evidence,
     ),
   ).toEqual({ status: "invalid_output", reason: "limit" });
-  expect(checkFactDraftReply("x".repeat(256 * 1024 + 1), "omit")).toEqual({
+  expect(
+    checkFactDraftReply("x".repeat(256 * 1024 + 1), "omit", evidence),
+  ).toEqual({
     status: "invalid_output",
     reason: "size",
   });
@@ -194,6 +294,7 @@ test("回复校验：格式、超长、条数上限和敏感内容分别拒绝",
         ],
       }),
       "omit",
+      evidence,
     ),
   ).toEqual({ status: "invalid_output", reason: "sensitive_output" });
 });
@@ -212,7 +313,9 @@ test("依据未就绪时不起草，材料过大时按请求上限拒绝", () =>
     status: "ready",
     basisKey: "a".repeat(64),
     materialJson: "{}",
+    evidence: buildFactDraftMaterial(source).evidence,
     excludedSensitive: 0,
+    librarySummary: { company: false, certificates: 0, performances: 0 },
     strategy: "omit",
     analysis: [{ key: "techRequirements", version: 1 }],
   };
@@ -220,7 +323,7 @@ test("依据未就绪时不起草，材料过大时按请求上限拒绝", () =>
   expect(prepared.status).toBe("ready");
   if (prepared.status !== "ready") return;
   expect(prepared.messages[1]).toEqual({ role: "user", content: "{}" });
-  expect(JSON.parse(prepared.requestJson).promptId).toBe("facts.draft:v1");
+  expect(JSON.parse(prepared.requestJson).promptId).toBe("facts.draft:v2");
 
   expect(
     prepareFactDraftRequest({
@@ -228,4 +331,51 @@ test("依据未就绪时不起草，材料过大时按请求上限拒绝", () =>
       materialJson: JSON.stringify({ text: "x".repeat(128 * 1024) }),
     }),
   ).toEqual({ status: "blocked", reason: "request_limit" });
+});
+
+test("知识别名必须对应原文，同文多处且没有别名时不猜来源", () => {
+  const passage = evidence.knowledge[0];
+  const input = {
+    ...item,
+    category: "service" as const,
+    label: "巡检频次",
+    value: "每日巡检一次",
+    sourceKind: "knowledge" as const,
+  };
+  const groups = toDraftCandidates(
+    {
+      groups: [
+        {
+          title: "巡检",
+          items: ["knowledge-2", "knowledge-3", "来自资料库"].map(
+            (sourceNote) => ({ ...input, sourceNote }),
+          ),
+        },
+      ],
+    },
+    "placeholder",
+    {
+      ...evidence,
+      knowledge: [passage, { ...passage, documentId: "another" }],
+    },
+  );
+  const [second, unknown, ambiguous] = groups[0].items;
+  expect(second.knowledgeRef).toEqual({ documentId: "another", version: 3 });
+  expect(unknown.value).toBeNull();
+  expect(ambiguous.value).toBeNull();
+});
+
+test("回复里的标签和值在不同字段也要拦截", () => {
+  const text = JSON.stringify({
+    groups: [
+      {
+        title: "信息",
+        items: [{ ...item, label: "联系电话", value: "13900139000" }],
+      },
+    ],
+  });
+  expect(checkFactDraftReply(text, "omit", evidence)).toEqual({
+    status: "invalid_output",
+    reason: "sensitive_output",
+  });
 });

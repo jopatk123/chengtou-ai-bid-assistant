@@ -47,8 +47,53 @@ function input(
     facts: [],
     knowledge: [],
     knowledgeSkipped: [],
+    neighbors: [],
   };
 }
+
+test("相邻章节提要只带编号、标题和首段，没有邻居时不出现", () => {
+  const empty = prepareSectionModelMaterial(input());
+  if (empty.status !== "ready") throw new Error("材料应可准备");
+  expect(empty.data.neighbors).toBeUndefined();
+
+  const withNeighbors = input();
+  withNeighbors.neighbors = [
+    {
+      position: "previous",
+      number: "1.1",
+      title: "项目理解",
+      excerpt: "本项目为城市道路照明改造。",
+    },
+    {
+      position: "next",
+      number: "1.3",
+      title: "质量保证",
+      excerpt: "巡检记录由复核人核对后归档。",
+      truncated: true,
+    },
+  ];
+  const prepared = prepareSectionModelMaterial(withNeighbors);
+  if (prepared.status !== "ready") throw new Error("材料应可准备");
+  expect(prepared.data.neighbors).toEqual([
+    {
+      position: "previous",
+      number: "1.1",
+      title: "项目理解",
+      excerpt: "本项目为城市道路照明改造。",
+    },
+    {
+      position: "next",
+      number: "1.3",
+      title: "质量保证",
+      excerpt: "巡检记录由复核人核对后归档。",
+      truncated: true,
+    },
+  ]);
+  expect(prepared.data.version).toBe("section-model-material:v5");
+  // 相邻节变化不进指纹：否则每写一节都会让其它节的候选失效。
+  expect(prepared.inputKey).toBe(empty.inputKey);
+  expect(prepared.reviewKey).not.toBe(empty.reviewKey);
+});
 
 test("事实只以材料内编号进入材料，条目编号和版本留在本机", () => {
   const data = input();
@@ -230,6 +275,9 @@ test.each([
   { heading: "银行账号：0000000000000000" },
   { text: "电子邮箱：sample@example.invalid" },
   { heading: "身份证号：", text: "90000000000000000X" },
+  { heading: "联系电话", text: "13900139000" },
+  { text: "| 联系方式 | 13900139000 |" },
+  { text: "营业收入\t400 万元" },
 ])("知识的标题、小标题和正文都通过发送前检查（%#）", (fields) => {
   const data = input();
   data.knowledge = [

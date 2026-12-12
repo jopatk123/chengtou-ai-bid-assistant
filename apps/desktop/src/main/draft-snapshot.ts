@@ -1,0 +1,129 @@
+import type { DatabaseSync } from "node:sqlite";
+import type {
+  DraftExportChapter,
+  DraftExportStyle,
+  TechnicalDraftSnapshot,
+} from "@chengtou/contracts";
+import { readWritingOutlineFromDatabase } from "./modules/outline/writing-outline";
+import { assertUniqueBlockIds } from "./infra/content/section-html-assembly";
+import { validateSectionHtml } from "./infra/content/section-html";
+import { lockExportAssets } from "./modules/writing/export-assets";
+import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
+import { readServicePeriodFromDatabase } from "./project-facts";
+import { readSectionDraftFromDatabase } from "./section-draft";
+
+/** 正文里已绑定资源的配图引用的资源编号，按配图出现顺序。 */
+function figureAssetIds(html: string): string[] {
+  const checked = validateSectionHtml(html);
+  if (!checked.ok) throw new Error("正文格式无效，无法读取配图引用。");
+  return checked.blocks.flatMap((block) => block.figure?.assetRef ?? []);
+}
+
+/** 在同一读事务内组装全文或指定叶子。单节预览保留原编号，省略目录页。 */
+export function assembleDraftSnapshot(
+  db: DatabaseSync,
+  folder: string,
+  style: DraftExportStyle | null,
+  chapterId?: string,
+) {
+  const outline = readOutlineSelectionFromDatabase(db);
+  if (!outline.confirmation || outline.needsReview)
+    return { status: "outline_required" } as const;
+  const period = readServicePeriodFromDatabase(db, outline);
+  if (!period.confirmation || period.needsReview)
+    return { status: "fact_required" } as const;
+  const tree = readWritingOutlineFromDatabase(db, outline);
+  const single = chapterId !== undefined;
+  const nodes = single
+    ? tree.filter((node) => node.isLeaf && node.id === chapterId)
+    : tree;
+  const hierarchical = single || tree.some(({ depth }) => depth > 1);
+  const chapters = nodes.map(
+    ({ id, title, isLeaf, needsReview, depth, number }): DraftExportChapter => {
+      const heading = { id, title, ...(hierarchical && { depth, number }) };
+      if (!isLeaf) return { ...heading, status: "container" };
+      if (needsReview && !single) return { ...heading, status: "stale" };
+      const section = readSectionDraftFromDatabase(
+        db,
+        id,
+        outline,
+        period,
+        tree,
+      );
+      if (!section.adopted) return { ...heading, status: "missing" };
+      if (section.adoptedNeedsReview) return { ...heading, status: "stale" };
+      const { body, candidate } = section.adopted;
+      return {
+        ...heading,
+        status: "ready",
+        adoptedId: section.adopted.id,
+        ...(body.origin === "manual" ? { bodyVersionId: body.id } : {}),
+        paragraphs: body.paragraphs,
+        source: candidate.source,
+        ...(body.contentHtml !== undefined && {
+          contentHtml: body.contentHtml,
+        }),
+        ...(candidate.origin === "text_model" && {
+          sourceLabels: [
+            ...new Set(candidate.citations.map(({ source }) => source.label)),
+          ],
+        }),
+      };
+    },
+  );
+  if (!single && !chapters.some(({ status }) => status === "ready"))
+    return { status: "no_current_body", chapters } as const;
+  const figures = chapters.flatMap((chapter) =>
+    chapter.status === "ready" && chapter.contentHtml !== undefined
+      ? [
+          {
+            chapterId: chapter.id,
+            title: chapter.title,
+            assetIds: figureAssetIds(chapter.contentHtml),
+          },
+        ]
+      : [],
+  );
+  const locked = lockExportAssets(
+    folder,
+    db,
+    figures.flatMap(({ assetIds }) => assetIds),
+  );
+  const snapshot: TechnicalDraftSnapshot = {
+    format: "technical-draft-v1",
+    // 样式连同配置一起进入快照和预检指纹：换样式或改模板都要求重新确认导出依据。
+    ...(style && { style, styleLayout: "template-v3" as const }),
+    projectName: String(
+      db.prepare("SELECT name FROM project").get()?.name ?? "",
+    ),
+    scopeVersion: outline.confirmation.snapshot.scopeVersion,
+    outlineConfirmationId: outline.confirmation.id,
+    factConfirmationId: period.confirmation.id,
+    chapters,
+    assets: locked.assets,
+    // 旧版桌面保存遗漏了媒体部件，带图草稿重新预检时须分配新快照，保留旧文件。
+    ...(locked.assets.length && { imageLayout: "inline-v1" as const }),
+    // 目录页、章节书签和页码引用域随本次导出写入；页码由目标办公软件更新域得到。
+    ...(!single && { toc: "front-matter-v1" as const }),
+  };
+  // Validate paragraph text and cross-section block ids before offering a lockable preview.
+  assertUniqueBlockIds(
+    chapters.flatMap((chapter) =>
+      chapter.status === "ready" && chapter.contentHtml !== undefined
+        ? [
+            {
+              id: chapter.id,
+              title: chapter.title,
+              html: chapter.contentHtml,
+            },
+          ]
+        : [],
+    ),
+  );
+  return {
+    status: "ready",
+    snapshot,
+    figures,
+    unavailable: locked.unavailable,
+  } as const;
+}

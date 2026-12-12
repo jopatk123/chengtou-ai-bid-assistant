@@ -45,6 +45,8 @@ import type {
   OfflineRehearsalResult,
   OfflineRehearsalState,
 } from "./section-offline-rehearsal";
+import type { SectionLayoutReport } from "./section-layout";
+import type { SectionWordPreviewResult } from "./section-word-preview";
 import type { SectionModelMaterialReview } from "./section-model-material";
 import type {
   AdjustSectionLengthRequest,
@@ -266,6 +268,17 @@ export interface ProjectBridge {
     id: string,
     chapterId: string,
   ): Promise<SectionWritingContext>;
+  /** 单节版式报告：只提示，不阻断保存或导出。 */
+  readSectionLayout(
+    id: string,
+    chapterId: string,
+  ): Promise<SectionLayoutReport>;
+  /** 单节 Word 预览：按当前样式只排这一节，交给系统默认程序打开。 */
+  previewSectionWord(
+    id: string,
+    chapterId: string,
+    styleId?: string,
+  ): Promise<SectionWordPreviewResult>;
   readSectionModelMaterial(
     id: string,
     chapterId: string,

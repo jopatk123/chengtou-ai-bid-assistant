@@ -479,3 +479,36 @@ test("已完成的起草可从任务列表清理，记录仍保留", async () =>
     project.cleanup();
   }
 });
+
+test("缺值方式为留占位时，不写入模型擅自给出的示例值", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const { folder, settingsRevision, config } = project;
+    const runner = new FactDraftRunner(config, async () =>
+      draftReply([
+        {
+          title: "服务承诺",
+          items: [
+            candidate({
+              sourceKind: "ai",
+              value: "30 分钟到场",
+              sourceNote: "示例",
+            }),
+          ],
+        },
+      ]),
+    );
+    const runId = randomUUID();
+    await runner.run(folder, {
+      runId,
+      reviewKey: runner.read(folder).basisKey!,
+      settingsRevision,
+    });
+    expect(adoptFactDraft(folder, { runId, expectedVersion: 0 }).status).toBe(
+      "adopted",
+    );
+    expect(readFactSheet(folder).items[0].value).toBe(FACT_PLACEHOLDER);
+  } finally {
+    project.cleanup();
+  }
+});

@@ -5,7 +5,7 @@ import {
   checkReply,
   outputSchema,
   promptId,
-} from "../../../../../../packages/prompts/src/writing.section/v5";
+} from "../../../../../../packages/prompts/src/writing.section/v6";
 import { sectionPreviewBlocks } from "../../infra/content/section-html-blocks";
 import { convertModelSectionMarkdown } from "./model-section-markdown";
 import {
@@ -92,7 +92,7 @@ export function prepareSectionModelPreview(
   const requestKey = createHash("sha256")
     .update(
       JSON.stringify([
-        "section-model-preview:v5",
+        "section-model-preview:v6",
         material.reviewKey,
         requestJson,
       ]),

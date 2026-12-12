@@ -6,10 +6,10 @@ import {
   outputSchema,
   promptId,
   system,
-} from "../../packages/prompts/src/facts.draft/v1";
+} from "../../packages/prompts/src/facts.draft/v2";
 
 test("提示词声明只返回分组，并禁止补全人员、资质、业绩和报价", () => {
-  expect(promptId).toBe("facts.draft:v1");
+  expect(promptId).toBe("facts.draft:v2");
   expect(outputSchema.required).toEqual(["groups"]);
   expect(
     outputSchema.properties.groups.items.properties.items.items.required,
@@ -44,6 +44,14 @@ test("合法回复去掉首尾空白，保留空值和枚举", () => {
               sourceKind: "tender",
               sourceNote: "材料 servicePeriod 给出服务期限。",
               hardRequirement: true,
+            },
+            {
+              label: "资质名称",
+              category: "qualification",
+              value: "市政公用工程施工总承包二级",
+              sourceKind: "credential",
+              sourceNote: "材料 library.certificates 给出已有资质名称。",
+              hardRequirement: false,
             },
             {
               label: "项目经理",
@@ -143,7 +151,7 @@ test("形状、枚举和字段类型不符时判为 schema", () => {
               label: "事实",
               category: "other",
               value: null,
-              sourceKind: "knowledge",
+              sourceKind: "other",
               sourceNote: "说明",
               hardRequirement: false,
             },

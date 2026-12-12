@@ -1,11 +1,14 @@
+import type { TechnicalDraftSnapshot } from "@chengtou/contracts";
 import type { DefaultTreeAdapterTypes } from "parse5";
 import { assertDocumentText } from "../../document-text";
 import { wordNamespaces, wordParagraph, wordRun } from "../../draft-word-ml";
 import {
   attributeText,
   childElements,
+  elementText,
   parseSectionBlocks,
 } from "./section-html-blocks";
+import { tableColumnWidths } from "./table-column-widths";
 
 type Node = DefaultTreeAdapterTypes.ChildNode;
 type Element = DefaultTreeAdapterTypes.Element;
@@ -58,20 +61,37 @@ function runs(nodes: Node[], style: TextStyle = {}): string {
     .join("");
 }
 
-/** 表格按版心宽度等分各列；不传时沿用样式加入之前的 A4 版心。 */
+/**
+ * 新快照按内容分列。历史快照等分，只有 template-v2 把余宽补入末列。
+ * 不传版心宽度时沿用样式加入之前的 A4 版心。
+ */
 const LEGACY_TEXT_WIDTH = 9026;
 
 function tableXml(
   table: Element,
   columns: number,
   textWidth: number,
-  styled: boolean,
+  layout: TechnicalDraftSnapshot["styleLayout"],
 ): string {
+  const styled = layout !== undefined;
   const [caption, header, body] = childElements(table);
   const width = Math.floor(textWidth / columns);
-  const widths = Array.from({ length: columns }, (_, i) =>
-    styled && i === columns - 1 ? textWidth - width * (columns - 1) : width,
-  );
+  const tableRows = [childElements(header)[0], ...childElements(body)];
+  const widths =
+    layout === "template-v3"
+      ? tableColumnWidths(
+          Array.from({ length: columns }, (_, column) =>
+            tableRows.map((row) =>
+              elementText(childElements(row)[column] ?? row),
+            ),
+          ),
+          textWidth,
+        )
+      : Array.from({ length: columns }, (_, i) =>
+          styled && i === columns - 1
+            ? textWidth - width * (columns - 1)
+            : width,
+        );
   const grid = widths.map((w) => `<w:gridCol w:w="${w}"/>`).join("");
   function rowXml(row: Element, heading: boolean) {
     const cells = childElements(row)
@@ -145,19 +165,23 @@ export function sectionWordXml(
   html: string,
   resolveImage?: (assetId: string) => SectionImage | null,
   textWidth: number = LEGACY_TEXT_WIDTH,
-  styled = false,
+  layout?: TechnicalDraftSnapshot["styleLayout"],
 ): string {
   return parseSectionBlocks(html)
     .map(({ block, node }) => {
       if (block.table)
-        return tableXml(node, block.table.columns, textWidth, styled);
+        return tableXml(node, block.table.columns, textWidth, layout);
       if (block.kind === "p") return wordParagraph(runs(node.childNodes));
       if (block.kind === "figure") {
         const [, image, caption] = childElements(node);
         const assetRef = block.figure!.assetRef;
         const embedded = assetRef ? (resolveImage?.(assetRef) ?? null) : null;
         const body = embedded
-          ? imageParagraph(embedded, attributeText(image, "alt"), styled)
+          ? imageParagraph(
+              embedded,
+              attributeText(image, "alt"),
+              layout !== undefined,
+            )
           : wordParagraph(wordRun(FIGURE_PLACEHOLDER), "DraftNote");
         return body + wordParagraph(runs(caption.childNodes), "FigureCaption");
       }

@@ -192,7 +192,14 @@ export function applyFactSheetSave(
   dropDependencies(
     db,
     "fact_item",
-    removedItems.map(({ id }) => id),
+    [
+      ...removedItems,
+      ...changedItems.filter(
+        (item) =>
+          previousItems.get(item.id)?.sourceKind === "knowledge" &&
+          item.sourceKind !== "knowledge",
+      ),
+    ].map(({ id }) => id),
   );
 
   const writeGroup = db.prepare(

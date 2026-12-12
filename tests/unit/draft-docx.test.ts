@@ -269,6 +269,40 @@ test("套用样式模板后按模板排版：纸张、边距、字体、页脚�
   );
 });
 
+test("套用样式后表格按内容分配列宽，序号列不会和内容列等宽", async () => {
+  const chapter = fixture.chapters[0];
+  if (chapter.status !== "ready") throw new Error("测试章节尚未采用");
+  const html = [
+    "<!-- yibiao:block -->\n" +
+      '<table id="rows" data-yb-preset="headerRow">' +
+      "<caption>巡检台账</caption><thead><tr>" +
+      '<th scope="col">序号</th><th scope="col">内容</th>' +
+      "</tr></thead><tbody><tr><td>1</td>" +
+      "<td>每日巡检一次并汇总巡检记录，异常情况当日上报。</td></tr></tbody></table>",
+  ].join("");
+  const grid = async (styleLayout?: TechnicalDraftSnapshot["styleLayout"]) => {
+    const zip = await JSZip.loadAsync(
+      await buildTechnicalDraftDocx({
+        ...styled(),
+        styleLayout,
+        chapters: [{ ...chapter, contentHtml: html }],
+      }),
+    );
+    const document = await zip.file("word/document.xml")!.async("string");
+    return [...document.matchAll(/<w:gridCol w:w="(\d+)"\/>/g)].map((match) =>
+      Number(match[1]),
+    );
+  };
+  // 同一份长短列样本，分别覆盖历史等分、末列补余和按内容分配。
+  expect(await grid()).toEqual([4422, 4422]);
+  expect(await grid("template-v2")).toEqual([4422, 4423]);
+  const widths = await grid("template-v3");
+  expect(widths).toHaveLength(2);
+  expect(widths[0]).toBeLessThan(widths[1]);
+  // 列宽总和仍等于版心，表格不会缩出版心或留缝。
+  expect(widths[0] + widths[1]).toBe(8845);
+});
+
 test("样式预览和套用样式的草稿都能被 DOCX 读取器解析", async () => {
   for (const buffer of [
     await buildStylePreviewDocx(official.config),

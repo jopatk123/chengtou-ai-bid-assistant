@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type {
@@ -18,6 +18,7 @@ import {
   readDependencies,
   replaceDependencies,
 } from "./modules/dependencies/dependency";
+import { readSectionBasisKey } from "./modules/writing/section-basis-key";
 import { factRefsAreCurrent } from "./modules/writing/section-fact-refs";
 import { knowledgeRefsAreCurrent } from "./modules/writing/section-knowledge-refs";
 import { libraryPath } from "./modules/library/library-location";
@@ -31,9 +32,9 @@ import type {
   SectionKnowledgeRef,
 } from "./modules/writing/section-model-material";
 import {
-  readSectionGenerationInputFromDatabase,
-  type SectionGenerationInput,
-} from "./modules/writing/section-generation-input";
+  readSectionGenerationBasis,
+  type SectionGenerationBasis,
+} from "./modules/writing/section-generation-basis";
 import { readWritingOutlineFromDatabase } from "./modules/outline/writing-outline";
 import { convertModelSectionMarkdown } from "./modules/writing/model-section-markdown";
 import {
@@ -44,8 +45,6 @@ import {
 import { assertDocumentText } from "./document-text";
 import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
 import { readServicePeriodFromDatabase } from "./project-facts";
-
-const recipe = "local_service_period:v1";
 
 function reviewSection(
   db: DatabaseSync,
@@ -64,17 +63,12 @@ function reviewSection(
   const period = currentPeriod ?? readServicePeriodFromDatabase(db, outline);
   if (!period.confirmation || period.needsReview)
     return { status: "fact_required" } as const;
-  const basisKey = createHash("sha256")
-    .update(
-      JSON.stringify([
-        recipe,
-        outline.confirmation.id,
-        period.confirmation.id,
-        chapterId,
-        ...(chapter.nodeKey ? [chapter.nodeKey] : []),
-      ]),
-    )
-    .digest("hex");
+  const basisKey = readSectionBasisKey({
+    outlineConfirmationId: outline.confirmation.id,
+    periodConfirmationId: period.confirmation.id,
+    chapterId,
+    ...(chapter.nodeKey ? { nodeKey: chapter.nodeKey } : {}),
+  });
   return {
     status: "ready",
     basisKey,
@@ -196,10 +190,11 @@ function adoptionIsCurrent(
       )
     : dependenciesAreCurrent(db, deps);
   if (!current) return false;
-  const input = readSectionGenerationInputFromDatabase(
+  const input = readSectionGenerationBasis(
     db,
     candidate.chapterId,
-    { outline, tree, includeKnowledge: false },
+    outline,
+    tree,
   );
   return input.status === "ready" && input.inputKey === candidate.inputKey;
 }
@@ -386,9 +381,7 @@ export function adoptModelSectionCandidate(
     throw new Error("模型候选编号无效。");
   return withProject(folder, (db) => {
     const stored = latestModelCandidate(db, chapterId);
-    const input = readSectionGenerationInputFromDatabase(db, chapterId, {
-      includeKnowledge: false,
-    });
+    const input = readSectionGenerationBasis(db, chapterId);
     if (
       !stored ||
       stored.id !== request.candidateId ||
@@ -431,7 +424,10 @@ export function adoptStoredModelBody(
   folder: string,
   chapterId: string,
   stored: StoredModelBody,
-  input: Extract<SectionGenerationInput, { status: "ready" }>,
+  input: Pick<
+    Extract<SectionGenerationBasis, { status: "ready" }>,
+    "inputKey" | "evidence"
+  >,
   expectedBodyId: string | null,
   origin: "generation" | "length",
 ): AdoptedSectionDraft {
@@ -540,11 +536,7 @@ export function readWritingProgress(
     if (local.candidate && !local.candidateNeedsReview) continue;
     const model = latestModelCandidate(db, chapterId);
     if (!model) return "stale";
-    const input = readSectionGenerationInputFromDatabase(db, chapterId, {
-      outline,
-      tree,
-      includeKnowledge: false,
-    });
+    const input = readSectionGenerationBasis(db, chapterId, outline, tree);
     if (
       input.status !== "ready" ||
       !modelCandidateIsCurrent(db, model, input.inputKey)

@@ -1,5 +1,6 @@
 import type {
   AdoptFactDraftRequest,
+  FactDraftLibraryReview,
   FactDraftCandidate,
   FactDraftCandidateGroup,
   RunFactDraftRequest,
@@ -20,6 +21,54 @@ import {
 import { factSheetOptions } from "../../../../queries/factSheet";
 import { textModelSettingsKey } from "../../../../queries/textModel";
 import { FACT_SOURCE_META } from "../../../shared/labels";
+
+function LibraryReview({ review }: { review: FactDraftLibraryReview }) {
+  const { company, certificates, performances, knowledge } = review;
+  return (
+    <>
+      <div>
+        <dt className="font-medium">资信库摘要</dt>
+        <dd className="break-words text-fg-muted">
+          {company?.name ?? "未包含企业名称"} · 资质 {certificates.length} 项 ·
+          业绩 {performances.length} 项
+          {certificates.map(({ name, category }, index) => (
+            <p key={index}>
+              {name}
+              {category && " · " + category}
+            </p>
+          ))}
+          {performances.map(({ projectName, completedAt }, index) => (
+            <p key={index}>
+              {projectName}
+              {completedAt && " · " + completedAt}
+            </p>
+          ))}
+        </dd>
+      </div>
+      <div>
+        <dt className="font-medium">
+          项目引用的知识片段（{knowledge.length}）
+        </dt>
+        <dd className="space-y-2 break-words text-fg-muted">
+          {knowledge.map(
+            (
+              { documentTitle, heading, text, location, documentVersion },
+              index,
+            ) => (
+              <div key={index}>
+                <p>
+                  {documentTitle}
+                  {heading && " · " + heading} · v{documentVersion} · {location}
+                </p>
+                <p className="whitespace-pre-wrap">{text}</p>
+              </div>
+            ),
+          )}
+        </dd>
+      </div>
+    </>
+  );
+}
 
 function keyOf(groupTitle: string, label: string): string {
   return `${groupTitle.trim()}\u0000${label.trim()}`;
@@ -146,6 +195,7 @@ export function FactDraftPanel({ projectId }: { projectId: string }) {
     request: RunFactDraftRequest;
     model: string;
     baseUrl: string;
+    review: FactDraftLibraryReview;
   } | null>(null);
 
   const run = useMutation({
@@ -201,7 +251,7 @@ export function FactDraftPanel({ projectId }: { projectId: string }) {
   const adoptResult = adopt.data;
 
   function openConfirmation() {
-    if (!config || !state?.basisKey) return;
+    if (!config || !state?.basisKey || !state.libraryReview) return;
     setConfirmation({
       request: {
         runId: crypto.randomUUID(),
@@ -210,6 +260,7 @@ export function FactDraftPanel({ projectId }: { projectId: string }) {
       },
       model: config.model.model,
       baseUrl: config.model.baseUrl,
+      review: state.libraryReview,
     });
   }
 
@@ -277,12 +328,12 @@ export function FactDraftPanel({ projectId }: { projectId: string }) {
           )}
           {state.findings === "none" && state.basisKey !== null && (
             <p className="text-sm text-fg-muted">
-              尚未起草。起草时只发送项目信息、服务期限、评分要求和目录，不发送事实表内容。
+              尚未起草。发送前可核对资信库摘要和项目引用的知识片段。已有事实表内容不发送。
             </p>
           )}
           {state.findings === "stale" && (
             <p className="text-sm text-stale-fg">
-              目录、解析结果或缺值方式已变化，之前的候选不再适用，请重新起草。
+              目录、解析结果、资料库材料或缺值方式已变化，之前的候选不再适用，请重新起草。
             </p>
           )}
           {draft && (
@@ -306,6 +357,22 @@ export function FactDraftPanel({ projectId }: { projectId: string }) {
             </>
           )}
           <div className="space-y-1 text-sm text-fg-muted">
+            {state.librarySummary.company ||
+            state.librarySummary.certificates > 0 ||
+            state.librarySummary.performances > 0 ? (
+              <p>
+                材料含资信库摘要：
+                {state.librarySummary.company ? "企业名称" : "未填企业信息"} ·
+                资质 {state.librarySummary.certificates} 项 · 业绩{" "}
+                {state.librarySummary.performances} 项
+              </p>
+            ) : null}
+            {!!state.libraryReview?.knowledge.length && (
+              <p>
+                材料含项目引用的知识片段 {state.libraryReview.knowledge.length}{" "}
+                条。
+              </p>
+            )}
             {state.excludedSensitive > 0 && (
               <p>
                 材料中 {state.excludedSensitive}{" "}
@@ -356,7 +423,8 @@ export function FactDraftPanel({ projectId }: { projectId: string }) {
           if (!open) setConfirmation(null);
         }}
         title="发送招标要求并起草事实"
-        description="将项目信息、服务期限、评分要求和当前目录发送到已配置的模型服务；事实表内容不会发送。"
+        description="将发送项目信息、交货和服务要求、评分要求、响应文件要求、项目概述、目录、缺值方式及下列资料。事实表内容、知识文档版号和原件位置留在本机。"
+        wide
         footer={
           <>
             <Button onClick={() => setConfirmation(null)}>返回核对</Button>
@@ -390,6 +458,7 @@ export function FactDraftPanel({ projectId }: { projectId: string }) {
               <dt className="font-medium">模型</dt>
               <dd className="break-all text-fg-muted">{confirmation.model}</dd>
             </div>
+            <LibraryReview review={confirmation.review} />
           </dl>
         )}
       </Dialog>

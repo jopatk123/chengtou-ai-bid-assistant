@@ -332,6 +332,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       facts: [],
       knowledge: [],
       knowledgeSkipped: [],
+      neighbors: [],
       plan: { id: savedInitial.id, fields: savedInitial.plan },
     });
     expect(readInput(b.id)).toEqual({ status: "plan_required" });
@@ -373,7 +374,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       Buffer.byteLength(material.materialJson),
     );
     expect(JSON.parse(material.materialJson)).toEqual({
-      version: "section-model-material:v4",
+      version: "section-model-material:v5",
       chapterTitle: a.title,
       plan: {
         focus: "优先说明项目核对。",
@@ -427,6 +428,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       facts: [],
       knowledge: [],
       knowledgeSkipped: [],
+      neighbors: [],
       plan: { id: savedSecond.id, fields: savedSecond.plan },
     });
     if (inputInitial.status !== "ready" || inputSecond.status !== "ready")
@@ -448,7 +450,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     expect(preview).toEqual(readPreview());
     expect(preview.requestKey).not.toBe(initialPreview.requestKey);
     const previewPayload = JSON.parse(preview.requestJson);
-    expect(previewPayload.promptId).toBe("writing.section:v5");
+    expect(previewPayload.promptId).toBe("writing.section:v6");
     expect(previewPayload.messages[1]).toEqual({
       role: "user",
       content: material.materialJson,

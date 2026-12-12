@@ -2,3 +2,6 @@
 *.md
 docs/
 package-lock.json
+
+# 写作 golden 样本按产出的受限 HTML 原样保存，逐字比对，不做格式化。
+tests/golden/

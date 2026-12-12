@@ -2,17 +2,29 @@ import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type {
   DeliveryField,
+  FactDraftState,
   FactMissingStrategy,
   InfoField,
   SourcedPassage,
   TechnicalAnalysisKey,
   TechnicalScores,
 } from "@chengtou/contracts";
-import { promptId } from "../../../../../../packages/prompts/src/facts.draft/v1";
+import { promptId } from "../../../../../../packages/prompts/src/facts.draft/v2";
 import { readAnalysisFromDatabase } from "../../analysis-results";
 import { containsLabeledSensitiveText } from "../../infra/privacy/labeled-sensitive";
+import { hasTable } from "../../infra/db/table-columns";
+import { libraryPath } from "../library/library-location";
+import {
+  readKnowledgePassages,
+  type KnowledgePassage,
+} from "../library/knowledge-material";
+import { planReferences } from "../writing/plan-knowledge";
 import { readOutlineSelectionFromDatabase } from "../../outline-confirmation";
 import { readWritingOutlineFromDatabase } from "../outline/writing-outline";
+import {
+  readFactDraftLibrary,
+  type FactDraftLibrary,
+} from "./fact-draft-library";
 import { readFactSheetFromDatabase } from "./fact-sheet";
 
 /** 起草材料只取白名单内的非敏感内容；甲方联系方式和预算金额不进入材料。 */
@@ -27,6 +39,16 @@ export type FactDraftSource = {
   responseRequirements: string[];
   projectOverview: string[];
   outline: { number: string; title: string; depth: number }[];
+  /** 资信库摘要：只有公司名、资质名称和业绩概要，见 `fact-draft-library.ts`。 */
+  library: FactDraftLibrary;
+  /** 项目已引用的知识分块；文档改版或删除后不再进入材料。 */
+  knowledge: KnowledgePassage[];
+};
+
+export type FactDraftEvidence = {
+  library: FactDraftLibrary;
+  knowledge: KnowledgePassage[];
+  tender: string[];
 };
 
 export type FactDraftBasis =
@@ -38,6 +60,10 @@ export type FactDraftBasis =
       /** 发送给模型的材料原文；指纹即由它派生，读取与发送不会各算一份。 */
       materialJson: string;
       excludedSensitive: number;
+      /** 材料里实际带上的资信库摘要条数，供界面在发送前说明。 */
+      librarySummary: FactDraftState["librarySummary"];
+      /** 与外发材料逐项对应，只在本机保留文档来源及版本。 */
+      evidence: FactDraftEvidence;
       strategy: FactMissingStrategy;
       /** 起草所依据的解析项及其版本；采用候选时记为事实项的上游。 */
       analysis: { key: TechnicalAnalysisKey; version: number }[];
@@ -60,7 +86,26 @@ export function buildFactDraftMaterial(source: FactDraftSource) {
     values
       .filter(({ label, value }) => allowed(`${label}：${value}`))
       .map(({ label, value }) => ({ label, value }));
-  const materialJson = JSON.stringify({
+  // 资信库摘要先按敏感标注过滤，再把同一份对象写进材料并回传计数。
+  const library: FactDraftLibrary = {
+    company:
+      source.library.company && allowed(source.library.company.name)
+        ? { name: source.library.company.name }
+        : null,
+    certificates: source.library.certificates
+      .filter(({ name, category }) => allowed([name, category].join("\n")))
+      .map(({ name, category }) => ({ name, category })),
+    performances: source.library.performances
+      .filter(({ projectName, completedAt }) =>
+        allowed([projectName, completedAt].join("\n")),
+      )
+      .map(({ projectName, completedAt }) => ({ projectName, completedAt })),
+  };
+  const knowledge = source.knowledge.filter(
+    ({ documentTitle, heading, text }) =>
+      allowed([documentTitle, heading, text].join("\n")),
+  );
+  const material = {
     strategy: source.strategy,
     project: fields(source.project),
     servicePeriod: fields(source.servicePeriod),
@@ -73,8 +118,27 @@ export function buildFactDraftMaterial(source: FactDraftSource) {
     outline: source.outline
       .filter(({ title }) => allowed(title))
       .map(({ number, title, depth }) => ({ number, title, depth })),
-  });
-  return { materialJson, excludedSensitive };
+    library,
+    knowledge: knowledge.map(({ documentTitle, heading, text }, index) => ({
+      id: "knowledge-" + (index + 1),
+      documentTitle,
+      ...(heading ? { heading } : {}),
+      text,
+    })),
+  };
+  const tender = [
+    ...material.project.map((field) => field.value),
+    ...material.servicePeriod.map((field) => field.value),
+    ...material.scores.flatMap((score) => [score.name, score.criterion]),
+    ...material.scoreRules,
+    ...material.responseRequirements,
+    ...material.projectOverview,
+  ];
+  return {
+    materialJson: JSON.stringify(material),
+    excludedSensitive,
+    evidence: { library, knowledge, tender },
+  };
 }
 
 function current<T>(
@@ -97,6 +161,17 @@ function current<T>(
     payload: result.payload ?? null,
     analysisRevision: state.analysisRevision,
   };
+}
+
+/** 项目已引用的知识文档；按引用时间倒序，材料顺序随引用更新。 */
+function knowledgeIds(db: DatabaseSync): string[] {
+  if (!hasTable(db, "knowledge_reference")) return [];
+  return db
+    .prepare(
+      "SELECT document_id FROM knowledge_reference ORDER BY referenced_at DESC, document_id",
+    )
+    .all()
+    .map((row) => String(row.document_id));
 }
 
 /** 事实起草依据：已确认目录、当前解析结果和项目缺值方式。 */
@@ -141,7 +216,14 @@ export function readFactDraftBasis(db: DatabaseSync): FactDraftBasis {
     return { status: "stale" };
 
   const strategy = readFactSheetFromDatabase(db).defaultStrategy;
-  const { materialJson, excludedSensitive } = buildFactDraftMaterial({
+  const projectName = (info.payload ?? []).find(
+    ({ label }) => label === "项目名称",
+  )?.value;
+  const queries = [
+    ...(projectName ? [projectName] : []),
+    ...nodes.filter(({ depth }) => depth <= 2).map(({ title }) => title),
+  ];
+  const { materialJson, excludedSensitive, evidence } = buildFactDraftMaterial({
     strategy,
     project: (info.payload ?? [])
       .filter(({ label }) => projectLabels.has(label))
@@ -162,14 +244,36 @@ export function readFactDraftBasis(db: DatabaseSync): FactDraftBasis {
       title,
       depth,
     })),
+    library: readFactDraftLibrary(libraryPath()),
+    knowledge: readKnowledgePassages(
+      libraryPath(),
+      planReferences(db, knowledgeIds(db)),
+      queries,
+    ).passages,
   });
+  const { library, knowledge } = evidence;
+  const references = knowledge.map(
+    ({ documentId, documentVersion, location }) => [
+      documentId,
+      documentVersion,
+      location,
+    ],
+  );
   return {
     status: "ready",
+    evidence,
     basisKey: createHash("sha256")
-      .update(JSON.stringify(["facts-draft:v1", promptId, materialJson]))
+      .update(
+        JSON.stringify(["facts-draft:v3", promptId, materialJson, references]),
+      )
       .digest("hex"),
     materialJson,
     excludedSensitive,
+    librarySummary: {
+      company: library.company !== null,
+      certificates: library.certificates.length,
+      performances: library.performances.length,
+    },
     strategy,
     analysis: [info, delivery, scores, response, overview].map(
       ({ key, version }) => ({ key, version }),
