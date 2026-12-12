@@ -1,3 +1,4 @@
+import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -251,6 +252,11 @@ test("移除项目引用后，正文和单节候选均待复核，批量清单�
       true,
     );
     expect(batch.preview(project.folder)[0].hasCandidate).toBe(false);
+    const store = new ProjectStore(project.root);
+    expect(store.knowledgeUsage(id)).toMatchObject({
+      unavailable: 0,
+      projects: [{ chapters: [expect.stringMatching(/^1 /)] }],
+    });
     referenceKnowledge(project, [id]);
     expect(readSectionDraft(project.folder, chapter).adoptedNeedsReview).toBe(
       false,

@@ -278,6 +278,8 @@ const library: LibraryBridge = {
     ipcRenderer.invoke("library.getKnowledge", documentId),
   importKnowledge: (request) =>
     ipcRenderer.invoke("library.importKnowledge", request),
+  knowledgeUsage: (documentId) =>
+    ipcRenderer.invoke("library.knowledgeUsage", documentId),
   deleteKnowledge: (documentId) =>
     ipcRenderer.invoke("library.deleteKnowledge", documentId),
   openKnowledge: (documentId) =>

@@ -3855,6 +3855,13 @@ test("资料库知识文档可导入、检索、查看分块和删除", async ()
       page.getByRole("row").filter({ hasText: "智慧照明" }),
     ).toHaveCount(1);
 
+    await page.getByLabel("知识分类筛选").fill("产品资料");
+    await expect(page.getByText("没有匹配的知识文档")).toBeVisible();
+    await page.getByLabel("知识分类筛选").fill("技术方案");
+    await expect(
+      page.getByRole("row").filter({ hasText: "智慧照明" }),
+    ).toHaveCount(1);
+    await page.getByLabel("知识分类筛选").fill("");
     await page.getByLabel("搜索知识库").fill("远程调光");
     await expect(
       page.getByText("单灯控制器采用 NB-IoT 通信，支持远程调光。"),
@@ -4037,6 +4044,27 @@ test("写作计划可引用资料库知识，材料列出将发送的知识片�
       .click();
     await expect(references).toContainText(documentTitle);
     await expect(materialPanel).not.toContainText("每日巡检一次");
+    await plan.getByRole("button", { name: "编辑写作计划" }).click();
+    await knowledge.check();
+    await editor.getByRole("button", { name: "保存写作计划" }).click();
+    await expect(editor).toHaveCount(0);
+    await page
+      .getByRole("navigation", { name: "主导航" })
+      .getByRole("button", { name: "资料库" })
+      .click();
+    await page.getByRole("tab", { name: /知识库/ }).click();
+    await page
+      .getByRole("row")
+      .filter({ hasText: documentTitle })
+      .getByRole("button", { name: "删除" })
+      .click();
+    const confirm = page.getByRole("dialog", { name: "删除知识文档" });
+    await expect(confirm).toContainText("知识引用测试");
+    await expect(confirm).toContainText(/1 .+/);
+    await confirm.getByRole("button", { name: "取消" }).click();
+    await expect(
+      page.getByRole("row").filter({ hasText: documentTitle }),
+    ).toHaveCount(1);
   } finally {
     await app.close();
   }

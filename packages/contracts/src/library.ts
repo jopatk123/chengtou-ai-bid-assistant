@@ -15,6 +15,7 @@ import type {
   KnowledgeDetail,
   KnowledgeDocument,
   KnowledgeSearchHit,
+  KnowledgeUsage,
   ProjectKnowledgeReference,
   RemoveProjectKnowledgeResult,
   SearchKnowledgeRequest,
@@ -279,6 +280,7 @@ export interface LibraryBridge {
   importKnowledge(
     request: ImportKnowledgeRequest,
   ): Promise<ImportKnowledgeResult>;
+  knowledgeUsage(documentId: string): Promise<KnowledgeUsage>;
   deleteKnowledge(documentId: string): Promise<DeleteKnowledgeResult>;
   openKnowledge(documentId: string): Promise<void>;
   listProjectKnowledge(projectId: string): Promise<ProjectKnowledgeReference[]>;

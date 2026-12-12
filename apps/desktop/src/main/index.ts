@@ -369,6 +369,9 @@ app.whenReady().then(async () => {
     if (canceled || !filePaths.length) return { status: "cancelled" };
     return importKnowledgeDocuments(libraryFile, request, filePaths);
   });
+  ipcMain.handle("library.knowledgeUsage", (_, documentId: unknown) =>
+    projects.knowledgeUsage(documentId),
+  );
   ipcMain.handle("library.deleteKnowledge", (_, documentId: unknown) =>
     deleteKnowledgeDocument(libraryFile, documentId),
   );

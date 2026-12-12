@@ -83,3 +83,9 @@ export type AddProjectKnowledgeResult =
 
 export type RemoveProjectKnowledgeResult =
   { status: "removed" } | { status: "not_found" } | { status: "invalid" };
+
+/** 删除前供用户核对的本机已登记项目及其章节，不返回项目路径。 */
+export interface KnowledgeUsage {
+  projects: { projectId: string; name: string; chapters: string[] }[];
+  unavailable: number;
+}

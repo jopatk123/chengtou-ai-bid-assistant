@@ -88,27 +88,6 @@ export function listKnowledgeDocuments(file: string): KnowledgeDocument[] {
   });
 }
 
-export function knowledgeDocumentVersion(
-  file: string,
-  documentId: unknown,
-): { id: string; version: number; status: KnowledgeDocumentStatus } | null {
-  const id = entryId(documentId);
-  if (!id) return null;
-  return withLibrary(file, (db) => {
-    recoverInterruptedImports(db);
-    const row = db
-      .prepare("SELECT id,version,status FROM knowledge_document WHERE id=?")
-      .get(id);
-    return row
-      ? {
-          id: String(row.id),
-          version: Number(row.version),
-          status: String(row.status) as KnowledgeDocumentStatus,
-        }
-      : null;
-  });
-}
-
 export function knowledgeDocumentMetadata(
   file: string,
   documentId: unknown,

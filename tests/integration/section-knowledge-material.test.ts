@@ -1,3 +1,4 @@
+import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { removeProjectKnowledgeReference } from "../../apps/desktop/src/main/modules/library/knowledge-references";
 import { readSectionWritingPlan } from "../../apps/desktop/src/main/modules/writing/section-plan";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -223,6 +224,39 @@ test("项目更新知识版号不能代替逐章复核，旧计划不会默取�
       knowledge: expect.arrayContaining([
         expect.objectContaining({ documentVersion: 2 }),
       ]),
+    });
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("删除提示列出归档项目和副本，只统计最新计划，移除过的项目不会留下历史误报", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const id = await importKnowledge();
+    configureLibraryPath(libraryFile);
+    const [chapter] = project.chapters;
+    referenceAndPlan(project, chapter, id);
+    const store = new ProjectStore(project.root);
+    const copy = store.copy(project.id);
+    store.archive(copy.id, true);
+    expect(store.knowledgeUsage(id)).toMatchObject({
+      unavailable: 0,
+      projects: [
+        { chapters: [expect.stringMatching(/^1 /)] },
+        { chapters: [expect.stringMatching(/^1 /)] },
+      ],
+    });
+    saveKnowledgePlan(project, chapter, []);
+    expect(
+      store
+        .knowledgeUsage(id)
+        .projects.find((row) => row.projectId === project.id)?.chapters,
+    ).toEqual([]);
+    removeProjectKnowledgeReference(project.folder, id);
+    expect(store.knowledgeUsage(id)).toMatchObject({
+      unavailable: 0,
+      projects: [{ projectId: copy.id }],
     });
   } finally {
     project.cleanup();

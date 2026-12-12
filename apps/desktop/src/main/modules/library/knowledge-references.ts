@@ -55,8 +55,10 @@ export function listProjectKnowledgeReferences(
   return withLibrary(libraryFile, (library) => {
     const current = new Map<string, { version: number; status: string }>();
     for (const row of library
-      .prepare("SELECT id,version,status FROM knowledge_document")
-      .all())
+      .prepare(
+        "SELECT id,version,status FROM knowledge_document WHERE id IN (SELECT value FROM json_each(?))",
+      )
+      .all(JSON.stringify(rows.map((row) => row.document_id))))
       current.set(String(row.id), {
         version: Number(row.version),
         status: String(row.status),
