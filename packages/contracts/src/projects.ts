@@ -150,6 +150,23 @@ import type { StepKey, StepStatus, WorkMode } from "./workflow";
 
 export type StepStates = Partial<Record<StepKey, StepStatus>>;
 
+/**
+ * 切换工作模式前的影响说明（FR-统一步骤集合）。只用于确认弹窗，不改任何数据。
+ * 状态保留但隐藏的步骤不在 `steps` 里出现，恢复模式后按原状态重新显示。
+ */
+export interface ModeSwitchImpact {
+  current: WorkMode;
+  target: WorkMode;
+  /** 目标模式新增的步骤，首次启用为「未开始」。 */
+  addedSteps: StepKey[];
+  /** 目标模式不包含的步骤：状态保留，界面隐藏。 */
+  hiddenSteps: StepKey[];
+  /** 切换前需要先结束的任务数；大于 0 时切换会被拒绝。 */
+  activeTasks: number;
+  /** 目标模式是否停用扩写开关（`business` 不写技术正文）。 */
+  disablesExpansion: boolean;
+}
+
 export type ProjectSummary = {
   id: string;
   name: string;
@@ -593,8 +610,16 @@ export interface ProjectBridge {
   importSource(id: string): Promise<SourceImportOutcome>;
   list(): Promise<ProjectSummary[]>;
   open(id: string): Promise<ProjectSummary | null>;
-  /** 自选保存位置时传入文件夹路径；省略时使用默认项目目录。 */
-  create(name: string, location?: string): Promise<ProjectSummary>;
+  /** 自选保存位置时传入文件夹路径；省略时使用默认项目目录。模式省略时按独立技术标。 */
+  create(
+    name: string,
+    location?: string,
+    mode?: WorkMode,
+  ): Promise<ProjectSummary>;
+  /** 切换模式前的影响说明；不改数据，供界面确认（FR-统一步骤集合）。 */
+  previewModeSwitch(id: string, mode: WorkMode): Promise<ModeSwitchImpact>;
+  /** 切换模式并重算步骤集合；有未结束的任务时拒绝并给出数量。 */
+  switchMode(id: string, mode: WorkMode): Promise<ProjectSummary>;
   /** 由主进程弹出文件夹选择框，返回用户选定的保存位置；取消时为空。 */
   chooseProjectLocation(): Promise<string | null>;
   /** 由主进程弹出文件夹选择框并打开其中的项目；取消时为空。 */

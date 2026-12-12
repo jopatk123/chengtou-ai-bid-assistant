@@ -77,8 +77,6 @@ export function confirmAnalysis(
     const scope = lockedVersion(db);
     if (!scope || scope !== expected?.scopeVersion)
       throw new Error("投标范围已变化，请重新核对。");
-    if (db.prepare("SELECT mode FROM project").get()?.mode !== "technical")
-      throw new Error("当前确认入口仅支持技术标。");
     const { ready, versions } = reviewResults(db, scope);
     if (
       !ready ||

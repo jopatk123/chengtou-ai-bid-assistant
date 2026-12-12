@@ -32,11 +32,22 @@ import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
   stepsForMode,
+  WORK_MODES,
+  type ModeSwitchImpact,
   type OpenFolderResult,
   type ProjectSummary,
+  type StepKey,
+  type WorkMode,
 } from "@chengtou/contracts";
 
 const projectId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/** 工作模式在库里是 TEXT，读写都以契约的枚举为准，避免静默接受未知值。 */
+function readWorkMode(value: unknown): WorkMode {
+  const mode = WORK_MODES.find((candidate) => candidate === value);
+  if (!mode) throw new Error("项目记录的工作模式无效");
+  return mode;
+}
 const folders = [
   "sources/originals",
   "sources/normalized",
@@ -247,9 +258,14 @@ export class ProjectStore {
     }
   }
 
-  create(input: string, location?: string): ProjectSummary {
+  create(
+    input: string,
+    location?: string,
+    mode: WorkMode = "technical",
+  ): ProjectSummary {
     if (typeof input !== "string" || !input.trim())
       throw new Error("请填写项目名称");
+    const workMode = readWorkMode(mode);
     if (location !== undefined) {
       this.registry();
       if (!existsSync(location) || !statSync(location).isDirectory())
@@ -273,19 +289,23 @@ export class ProjectStore {
           CREATE TABLE project (id TEXT PRIMARY KEY, name TEXT NOT NULL, mode TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
           CREATE TABLE step_state (project_id TEXT NOT NULL REFERENCES project(id), step_key TEXT NOT NULL, status TEXT NOT NULL, PRIMARY KEY(project_id, step_key));
           PRAGMA user_version=1;`);
-        db.prepare(
-          "INSERT INTO project VALUES (?, ?, 'technical', 'active', ?, ?)",
-        ).run(id, name, now, now);
+        db.prepare("INSERT INTO project VALUES (?, ?, ?, 'active', ?, ?)").run(
+          id,
+          name,
+          workMode,
+          now,
+          now,
+        );
         const addStep = db.prepare(
           "INSERT INTO step_state VALUES (?, ?, 'not_started')",
         );
-        for (const step of stepsForMode("technical")) addStep.run(id, step);
+        for (const step of stepsForMode(workMode)) addStep.run(id, step);
         db.exec("COMMIT");
         migrateProject(db);
       } finally {
         db.close();
       }
-      writeManifest(staging, id, name, "technical");
+      writeManifest(staging, id, name, workMode);
       const summary = this.read(staging, id);
       const folder = join(parent, id);
       renameSync(staging, folder);
@@ -312,13 +332,17 @@ export class ProjectStore {
           "SELECT name, mode, status, updated_at FROM project WHERE id=?",
         )
         .get(id);
-      if (!row || row.mode !== "technical") throw new Error("项目记录无效");
+      if (!row) throw new Error("项目记录无效");
+      const mode = readWorkMode(row.mode);
+      // 离开模式时步骤状态仍在库里，读出时按当前模式过滤：恢复模式后原状态重新可见。
+      const visible = new Set<StepKey>(stepsForMode(mode));
       const steps = Object.fromEntries(
         db
           .prepare("SELECT step_key,status FROM step_state WHERE project_id=?")
           .all(id)
-          .map((row) => [row.step_key, row.status]),
-      );
+          .filter((step) => visible.has(step.step_key as StepKey))
+          .map((step) => [step.step_key, step.status]),
+      ) as ProjectSummary["steps"];
       let blockingScoreCount = 0;
       // Older projects remain visible in the list before open() migrates them.
       if (version === PROJECT_SCHEMA_VERSION) {
@@ -358,7 +382,7 @@ export class ProjectStore {
       return {
         id,
         name: String(row.name),
-        mode: "technical",
+        mode,
         archived: row.status === "archived",
         updatedAt: String(row.updated_at),
         steps,
@@ -401,6 +425,73 @@ export class ProjectStore {
     if (registered && existsSync(registered.folder)) return registered.folder;
     if (existsSync(folder)) return folder;
     throw new Error("项目目录不存在");
+  }
+
+  /**
+   * 切换模式前的影响说明（FR-PRJ 模式切换规则）：只读。
+   * 活动任务数由调用方补上，只有主进程知道各个运行器的状态。
+   */
+  previewModeSwitch(
+    id: string,
+    mode: WorkMode,
+  ): Omit<ModeSwitchImpact, "activeTasks"> {
+    const target = readWorkMode(mode);
+    const db = new DatabaseSync(join(this.projectFolder(id), "project.db"), {
+      readOnly: true,
+    });
+    try {
+      const row = db.prepare("SELECT mode FROM project WHERE id=?").get(id);
+      if (!row) throw new Error("项目记录无效");
+      const current = readWorkMode(row.mode);
+      const currentSteps = stepsForMode(current);
+      const targetSteps = stepsForMode(target);
+      return {
+        current,
+        target,
+        addedSteps: targetSteps.filter((step) => !currentSteps.includes(step)),
+        hiddenSteps: currentSteps.filter((step) => !targetSteps.includes(step)),
+        disablesExpansion: target === "business",
+      };
+    } finally {
+      db.close();
+    }
+  }
+
+  /**
+   * 切换模式并重算步骤集合（FR-PRJ 模式切换规则）。
+   * 不删除任何数据：离开模式的步骤状态留在 `step_state`，由 `read` 按当前模式隐藏。
+   * 新增步骤写入「未开始」；已有步骤保留原状态，恢复模式时按原状态重新生效。
+   */
+  switchMode(id: string, mode: WorkMode): ProjectSummary {
+    const target = readWorkMode(mode);
+    const folder = this.projectFolder(id);
+    const db = new DatabaseSync(join(folder, "project.db"));
+    try {
+      db.exec(
+        "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE",
+      );
+      const row = db
+        .prepare("SELECT name, mode FROM project WHERE id=?")
+        .get(id);
+      if (!row) throw new Error("项目记录无效");
+      if (readWorkMode(row.mode) !== target) {
+        const now = new Date().toISOString();
+        db.prepare("UPDATE project SET mode=?,updated_at=? WHERE id=?").run(
+          target,
+          now,
+          id,
+        );
+        const addStep = db.prepare(
+          "INSERT OR IGNORE INTO step_state VALUES (?, ?, 'not_started')",
+        );
+        for (const step of stepsForMode(target)) addStep.run(id, step);
+        writeManifest(folder, id, String(row.name), target);
+      }
+      db.exec("COMMIT");
+    } finally {
+      db.close();
+    }
+    return this.read(folder, id);
   }
 
   /** 重命名只改名称和最后修改时间，文件夹与编号不变（FR-PRJ-03）。 */

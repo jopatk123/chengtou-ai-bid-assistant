@@ -186,6 +186,7 @@ import type {
   AnalysisConfirmation,
   ManualConclusionRequest,
   AnalysisRunVersion,
+  WorkMode,
 } from "@chengtou/contracts";
 import { purchaser, runPurchaser } from "./purchaser";
 import { delivery, runDelivery } from "./delivery";
@@ -1080,9 +1081,53 @@ app.whenReady().then(async () => {
   ipcMain.handle("project.delete", (_, id: string, confirm: boolean) =>
     projects.remove(id, confirm),
   );
-  ipcMain.handle("project.create", (_, name: string, location?: string) =>
-    projects.create(name, location),
+  ipcMain.handle(
+    "project.create",
+    (_, name: string, location?: string, mode?: WorkMode) =>
+      projects.create(name, location, mode),
   );
+  ipcMain.handle(
+    "project.previewModeSwitch",
+    (_, id: string, mode: WorkMode) => {
+      const impact = projects.previewModeSwitch(id, mode);
+      return { ...impact, activeTasks: countActiveTasks(id) };
+    },
+  );
+  ipcMain.handle("project.switchMode", (_, id: string, mode: WorkMode) => {
+    const active = countActiveTasks(id);
+    if (active)
+      throw new Error(
+        `还有 ${active} 个任务未结束，请先在任务中心暂停或等待完成后再切换模式。`,
+      );
+    return projects.switchMode(id, mode);
+  });
+  /**
+   * 切换模式前必须没有未结束的任务（FR-PRJ 模式切换规则）。
+   * 各模块自己维护任务记录，这里只按终态判断——终态之外的一律算未结束。
+   */
+  function countActiveTasks(projectId: string): number {
+    const folder = projects.projectFolder(projectId);
+    const finished = new Set([
+      "completed",
+      "failed",
+      "cancelled",
+      "interrupted",
+      "input_changed",
+      "blocked",
+    ]);
+    return [
+      modelRunner.list(folder, projectId),
+      lengthRunner.list(folder, projectId),
+      batchRunner.list(folder, projectId),
+      factDraftRunner.list(folder, projectId),
+      reviewAiRunner.list(folder, projectId),
+      conflictModelRunner.list(folder, projectId),
+      consistencyModelRunner.list(folder, projectId),
+      assetImages.list(folder, projectId),
+    ]
+      .flat()
+      .filter((task) => !finished.has(task.status)).length;
+  }
   ipcMain.handle("project.copy", (_, id: string, location?: string) =>
     projects.copy(id, location),
   );

@@ -235,8 +235,11 @@ const projects: ProjectBridge = {
   importSource: (id) => ipcRenderer.invoke("source.importSource", id),
   list: () => ipcRenderer.invoke("project.list"),
   open: (id) => ipcRenderer.invoke("project.open", id),
-  create: (name, location) =>
-    ipcRenderer.invoke("project.create", name, location),
+  create: (name, location, mode) =>
+    ipcRenderer.invoke("project.create", name, location, mode),
+  previewModeSwitch: (id, mode) =>
+    ipcRenderer.invoke("project.previewModeSwitch", id, mode),
+  switchMode: (id, mode) => ipcRenderer.invoke("project.switchMode", id, mode),
   chooseProjectLocation: () => ipcRenderer.invoke("project.chooseLocation"),
   openProjectFolder: () => ipcRenderer.invoke("project.openFolder"),
   openProjectFolderAsCopy: (folder) =>
