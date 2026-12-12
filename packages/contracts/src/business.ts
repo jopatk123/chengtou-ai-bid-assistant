@@ -35,11 +35,24 @@ export interface BusinessManualItem {
   reason: string;
 }
 
+/** 审核界面左侧的按章统计：整本模版逐章分页，人工只看待处理数。 */
+export interface BusinessChapterState {
+  id: string;
+  title: string;
+  total: number;
+  filled: number;
+  /** 非已填、非不适用的字段数，含无法确定与签章等待人工事项。 */
+  pending: number;
+  na: number;
+}
+
 export interface BusinessFillState {
   /** 模版是否已确认；未确认不能回填。 */
   confirmed: boolean;
   /** 权威数据 + 规则能直接定的字段数。 */
   authorityResolved: number;
+  /** 按底稿章节顺序，含没有字段的章节。 */
+  chapters: BusinessChapterState[];
   values: BusinessFieldValue[];
   /** 签章、人工填写、无法确定与缺附件，集中给人工兜底。 */
   manual: BusinessManualItem[];

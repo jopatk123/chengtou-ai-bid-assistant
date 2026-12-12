@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import type {
+  BusinessChapterState,
   BusinessFieldValue,
   BusinessFillState,
   BusinessManualItem,
@@ -94,7 +95,27 @@ function manualItems(rows: FieldRow[]): BusinessManualItem[] {
     }));
 }
 
-/** 只读状态：值、人工事项、统计与最近一次 AI 运行。 */
+/** 按底稿章节顺序汇总审核用的逐章统计，含没有字段的章节。 */
+function chapterStates(
+  chapters: { id: string; title: string }[],
+  rows: FieldRow[],
+): BusinessChapterState[] {
+  return chapters.map((chapter) => {
+    const own = rows.filter((row) => String(row.chapter_id) === chapter.id);
+    const filled = own.filter((row) => row.status === "filled").length;
+    const na = own.filter((row) => row.status === "na").length;
+    return {
+      id: chapter.id,
+      title: chapter.title,
+      total: own.length,
+      filled,
+      na,
+      pending: own.length - filled - na,
+    };
+  });
+}
+
+/** 只读状态：逐章统计、值、人工事项、统计与最近一次 AI 运行。 */
 export function readBusinessFill(folder: string): BusinessFillState {
   return withProject(folder, (db) => {
     const summary = readTemplateSummaryFromDatabase(db);
@@ -117,6 +138,7 @@ export function readBusinessFill(folder: string): BusinessFillState {
           item.source &&
           ["credential", "tender", "fact"].includes(item.source),
       ).length,
+      chapters: summary ? chapterStates(summary.chapters, rows) : [],
       values,
       manual: manualItems(rows),
       stats: {
@@ -370,6 +392,53 @@ export function setBusinessFieldValue(
       stamp,
     );
     propagateSharedGroups(db, summary.id, stamp);
+    writeFieldsSidecar(db, folder, summary.id);
+  });
+  return readBusinessFill(folder);
+}
+
+/**
+ * 审核时标记「不适用」：须给理由并清掉已有值；撤销时回到待处理，
+ * 让权威取值或 AI 候选能重新填。不需要撤销整份字段清单的确认。
+ */
+export function setBusinessFieldNa(
+  folder: string,
+  fieldId: string,
+  reason: string | null,
+): BusinessFillState {
+  if (reason !== null) {
+    if (
+      typeof reason !== "string" ||
+      !reason.trim() ||
+      reason.trim().length > 200
+    )
+      throw new Error("不适用原因须在 1 到 200 字之间。");
+  }
+  withProject(folder, (db) => {
+    const summary = readTemplateSummaryFromDatabase(db);
+    if (!summary) throw new Error("还没有投标模版。");
+    if (summary.status !== "confirmed")
+      throw new Error("字段清单尚未确认，请先确认字段清单。");
+    const row = db
+      .prepare(
+        "SELECT id,status FROM template_field WHERE id=? AND template_id=?",
+      )
+      .get(fieldId, summary.id) as { id: string; status: string } | undefined;
+    if (!row) throw new Error("字段不存在或已不属于当前模版。");
+    const stamp = new Date().toISOString();
+    db.prepare(
+      `UPDATE template_field
+       SET status=?,na_reason=?,value_json=NULL,value_source=NULL,
+           image_ids_json=NULL,unresolved_reason=NULL,
+           version=version+1,updated_at=? WHERE id=?`,
+    ).run(
+      reason === null ? "pending" : "na",
+      reason === null ? null : reason.trim(),
+      stamp,
+      fieldId,
+    );
+    // 撤销不适用时把共用组里已有的值同步回来，省人工重填。
+    if (reason === null) propagateSharedGroups(db, summary.id, stamp);
     writeFieldsSidecar(db, folder, summary.id);
   });
   return readBusinessFill(folder);

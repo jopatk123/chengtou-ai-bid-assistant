@@ -654,6 +654,12 @@ export interface ProjectBridge {
     fieldId: string,
     value: string | null,
   ): Promise<BusinessFillState>;
+  /** 审核时标记不适用并给理由；reason 为 null 时撤销，回到待处理。 */
+  setBusinessFieldNa(
+    id: string,
+    fieldId: string,
+    reason: string | null,
+  ): Promise<BusinessFillState>;
 
   /** 当前项目的投标模版摘要；尚未导入底稿时为 `null`。 */
   readTemplate(id: string): Promise<TemplateSummary | null>;

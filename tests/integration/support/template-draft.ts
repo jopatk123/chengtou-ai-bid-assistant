@@ -8,10 +8,17 @@ function paragraph(text: string, heading = false): string {
   return `<w:p>${style}<w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
 }
 
+/** 额外造一章带空字段行的底稿内容，供按章分页的审核用例使用。 */
+export interface DraftChapter {
+  heading: string;
+  labels: string[];
+}
+
 /** 造一份含标题、空字段行和表格的商务底稿。 */
 export async function writeTemplateDraft(
   path: string,
   labels: string[] = ["项目名称"],
+  extraChapters: DraftChapter[] = [],
 ): Promise<void> {
   const zip = new JSZip();
   zip.file(
@@ -54,6 +61,14 @@ ${paragraph("投标函", true)}
 ${paragraph("致：采购人")}
 ${paragraph("法定代表人身份证明", true)}
 <w:tbl><w:tr><w:tc>${paragraph("姓名")}</w:tc><w:tc>${paragraph("职务")}</w:tc></w:tr></w:tbl>
+${extraChapters
+  .map(
+    (chapter) =>
+      `${paragraph(chapter.heading, true)}\n${chapter.labels
+        .map((label) => paragraph(`${label}：`))
+        .join("\n")}`,
+  )
+  .join("\n")}
 </w:body></w:document>`,
   );
   writeFileSync(path, await zip.generateAsync({ type: "nodebuffer" }));

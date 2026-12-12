@@ -251,6 +251,8 @@ const projects: ProjectBridge = {
     ipcRenderer.invoke("business.cancelFill", id, runId),
   setBusinessFieldValue: (id, fieldId, value) =>
     ipcRenderer.invoke("business.setFieldValue", id, fieldId, value),
+  setBusinessFieldNa: (id, fieldId, reason) =>
+    ipcRenderer.invoke("business.setFieldNa", id, fieldId, reason),
   readTemplate: (id) => ipcRenderer.invoke("template.get", id),
   importTemplateDraft: (id) => ipcRenderer.invoke("template.importDraft", id),
   scanTemplateFields: (id) => ipcRenderer.invoke("template.scanFields", id),

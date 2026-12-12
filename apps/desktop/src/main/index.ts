@@ -172,6 +172,7 @@ import {
 } from "./modules/template/template-field-edit";
 import {
   resolveBusinessAuthorities,
+  setBusinessFieldNa,
   setBusinessFieldValue,
 } from "./modules/business/business-fill";
 import { BusinessFillRunner } from "./modules/business/business-fill-runner";
@@ -1116,6 +1117,11 @@ app.whenReady().then(async () => {
     "business.setFieldValue",
     (_, id: string, fieldId: string, value: string | null) =>
       setBusinessFieldValue(projects.projectFolder(id), fieldId, value),
+  );
+  ipcMain.handle(
+    "business.setFieldNa",
+    (_, id: string, fieldId: string, reason: string | null) =>
+      setBusinessFieldNa(projects.projectFolder(id), fieldId, reason),
   );
   ipcMain.handle(
     "template.updateField",

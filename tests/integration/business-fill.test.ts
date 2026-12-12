@@ -8,6 +8,7 @@ import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-com
 import { TextModelSettingsStore } from "../../apps/desktop/src/main/infra/config/text-model-settings";
 import {
   readBusinessFill,
+  setBusinessFieldNa,
   setBusinessFieldValue,
 } from "../../apps/desktop/src/main/modules/business/business-fill";
 import { BusinessFillRunner } from "../../apps/desktop/src/main/modules/business/business-fill-runner";
@@ -320,6 +321,72 @@ test("签章位不伪装成已填，集中进人工事项清单", async () => {
     const sealValue = state.values.find((item) => item.name === "盖章");
     expect(sealValue?.status).toBe("pending");
     expect(sealValue?.source).toBeUndefined();
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("逐章统计含空章节，审核时标不适用给理由，撤销后回到待处理", async () => {
+  const project = await setup();
+  try {
+    confirmTemplate(project.folder);
+    const target = field(project.folder, "致函单位");
+    setBusinessFieldValue(project.folder, target.id, "福州市城投集团");
+    const before = readBusinessFill(project.folder);
+    // 底稿切成「封面与前置 / 投标函 / 法定代表人身份证明」，字段都在前置章。
+    expect(before.chapters.map((item) => item.title)).toEqual([
+      "封面与前置",
+      "投标函",
+      "法定代表人身份证明",
+    ]);
+    expect(before.chapters[0]).toMatchObject({ total: 3, filled: 1, na: 0 });
+    expect(before.chapters[0].pending).toBe(2);
+    // 没有字段的章节也要出现在按章分页的清单里。
+    expect(before.chapters.slice(1).every((item) => item.total === 0)).toBe(
+      true,
+    );
+
+    const marked = setBusinessFieldNa(
+      project.folder,
+      target.id,
+      "本项目不要求",
+    );
+    const markedValue = marked.values.find(
+      (item) => item.fieldId === target.id,
+    );
+    expect(markedValue).toMatchObject({
+      status: "na",
+      naReason: "本项目不要求",
+    });
+    expect(markedValue?.value).toBeUndefined();
+    expect(markedValue?.source).toBeUndefined();
+    expect(marked.stats.na).toBe(1);
+    expect(marked.chapters[0]).toMatchObject({ filled: 0, na: 1, pending: 2 });
+    expect(marked.manual.map((item) => item.name)).not.toContain("致函单位");
+    // 撤销要回到待处理，让权威取值或 AI 候选重新有机会填。
+    const reopened = setBusinessFieldNa(project.folder, target.id, null);
+    expect(
+      reopened.values.find((item) => item.fieldId === target.id),
+    ).toMatchObject({ status: "pending" });
+    expect(reopened.stats.na).toBe(0);
+    expect(() => setBusinessFieldNa(project.folder, target.id, "  ")).toThrow(
+      /不适用原因/,
+    );
+    expect(() =>
+      setBusinessFieldNa(project.folder, "不存在的字段", "理由"),
+    ).toThrow(/字段不存在/);
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("未确认字段清单时不让审核界面标不适用", async () => {
+  const project = await setup(["项目编号"]);
+  try {
+    const target = field(project.folder, "项目编号");
+    expect(() =>
+      setBusinessFieldNa(project.folder, target.id, "无需填写"),
+    ).toThrow(/字段清单尚未确认/);
   } finally {
     project.cleanup();
   }
