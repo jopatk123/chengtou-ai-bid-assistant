@@ -41,9 +41,10 @@ const projects: ProjectBridge = {
     ipcRenderer.invoke("asset.replace", id, assetId),
   deleteAsset: (id, assetId) => ipcRenderer.invoke("asset.delete", id, assetId),
   openAsset: (id, assetId) => ipcRenderer.invoke("asset.open", id, assetId),
-  readDraftExportPage: (id) => ipcRenderer.invoke("export.readDraft", id),
-  publishDraftExport: (id, reviewKey) =>
-    ipcRenderer.invoke("export.publishDraft", id, reviewKey),
+  readDraftExportPage: (id, styleId) =>
+    ipcRenderer.invoke("export.readDraft", id, styleId),
+  publishDraftExport: (id, reviewKey, styleId) =>
+    ipcRenderer.invoke("export.publishDraft", id, reviewKey, styleId),
   revealDraftExport: (id, snapshotId) =>
     ipcRenderer.invoke("export.revealDraft", id, snapshotId),
   readSectionContext: (id, chapterId) =>

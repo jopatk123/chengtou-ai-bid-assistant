@@ -1,7 +1,10 @@
 import type { TechnicalDraftSnapshot } from "@chengtou/contracts";
 import { expect, test } from "vitest";
 import JSZip from "jszip";
+import mammoth from "mammoth";
 import { buildTechnicalDraftDocx } from "../../apps/desktop/src/main/draft-docx";
+import { buildStylePreviewDocx } from "../../apps/desktop/src/main/style-preview-docx";
+import { BUILTIN_STYLE_TEMPLATES } from "../../apps/desktop/src/main/modules/library/builtin-style-templates";
 
 const fixture: TechnicalDraftSnapshot = {
   format: "technical-draft-v1",
@@ -217,4 +220,122 @@ test("不传图片读取函数时配图一律写占位段落", async () => {
   const document = await zip.file("word/document.xml")!.async("string");
   expect(document).toContain("【待填写：图片无法导出】");
   expect(document).not.toContain("<w:drawing>");
+});
+
+const official = BUILTIN_STYLE_TEMPLATES[1];
+const styled = (config = official.config): TechnicalDraftSnapshot => ({
+  ...fixture,
+  style: {
+    templateId: official.id,
+    name: official.name,
+    version: 1,
+    config: structuredClone(config),
+  },
+});
+
+test("套用样式模板后按模板排版：纸张、边距、字体、页脚页码，草稿辅助样式随之缩放", async () => {
+  const snapshot = styled();
+  const buffer = await buildTechnicalDraftDocx(snapshot);
+  expect(await buildTechnicalDraftDocx(snapshot)).toEqual(buffer);
+  const zip = await JSZip.loadAsync(buffer, { checkCRC32: true });
+  expect(Object.keys(zip.files).sort()).toEqual([
+    "[Content_Types].xml",
+    "_rels/.rels",
+    "word/_rels/document.xml.rels",
+    "word/document.xml",
+    "word/footer1.xml",
+    "word/styles.xml",
+  ]);
+  const document = await zip.file("word/document.xml")!.async("string");
+  expect(document).toContain(
+    '<w:footerReference w:type="default" r:id="rId2"/>',
+  );
+  expect(document).toContain(
+    '<w:pgMar w:top="2098" w:right="1474" w:bottom="1984" w:left="1587"',
+  );
+  const styles = await zip.file("word/styles.xml")!.async("string");
+  expect(styles).toContain('w:eastAsia="仿宋_GB2312"');
+  expect(styles).toContain('w:line="560" w:lineRule="exact"');
+  expect(styles).toContain('w:styleId="DraftTitle"');
+  // 正文三号（16 磅）：草稿标题放大 6 磅，说明缩小 2 磅，图注缩小 1.5 磅。
+  expect(styles).toContain('<w:sz w:val="44"/>');
+  expect(styles).toContain('<w:sz w:val="28"/>');
+  expect(styles).toContain('<w:sz w:val="29"/>');
+  const footer = await zip.file("word/footer1.xml")!.async("string");
+  expect(footer).toContain("PAGE");
+  // 用真实的 DOCX 读取器解析一遍，确认每个部件都是合法的 XML。
+  expect((await mammoth.extractRawText({ buffer })).value).toContain(
+    "技术标草稿",
+  );
+});
+
+test("样式预览和套用样式的草稿都能被 DOCX 读取器解析", async () => {
+  for (const buffer of [
+    await buildStylePreviewDocx(official.config),
+    await buildTechnicalDraftDocx(styled()),
+    await buildTechnicalDraftDocx({ ...fixture, style: undefined }),
+  ]) {
+    expect((await mammoth.extractRawText({ buffer })).value).not.toBe("");
+  }
+});
+
+test("套用样式后表格和配图按模板版心缩放，页眉页脚关系编号接在图片之后", async () => {
+  const chapter = fixture.chapters[0];
+  if (chapter.status !== "ready") throw new Error("测试章节尚未采用");
+  const html = [
+    "<!-- yibiao:block -->\n" +
+      '<table id="records" data-yb-preset="headerRow">' +
+      "<caption>巡检记录表</caption><thead><tr>" +
+      '<th scope="col">环节</th><th scope="col">记录</th>' +
+      "</tr></thead><tbody><tr><td>巡检</td><td>核对</td></tr></tbody></table>",
+    figureBlock(),
+  ].join("\n\n");
+  const snapshot: TechnicalDraftSnapshot = {
+    ...styled({
+      ...official.config,
+      header: { text: "项目页眉", align: "center" },
+    }),
+    chapters: [{ ...chapter, contentHtml: html }],
+  };
+  const zip = await JSZip.loadAsync(
+    await buildTechnicalDraftDocx(snapshot, () => png(2000, 1000)),
+    { checkCRC32: true },
+  );
+  const document = await zip.file("word/document.xml")!.async("string");
+  // 版心宽 11906 − 1587 − 1474 = 8845 缇，两列等分。
+  expect(document).toContain('<w:tblW w:w="8844" w:type="dxa"/>');
+  expect(document).toContain('<w:gridCol w:w="4422"/>');
+  expect(document).toContain('<wp:extent cx="5616575" cy="2808288"/>');
+  expect(document).toContain('<a:blip r:embed="rId2"/>');
+  expect(document).toContain(
+    '<w:headerReference w:type="default" r:id="rId3"/>',
+  );
+  expect(document).toContain(
+    '<w:footerReference w:type="default" r:id="rId4"/>',
+  );
+  const relations = await zip
+    .file("word/_rels/document.xml.rels")!
+    .async("string");
+  expect(relations).toContain(
+    'Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"',
+  );
+  expect(relations).toContain(
+    'Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"',
+  );
+  expect(await zip.file("word/header1.xml")!.async("string")).toContain(
+    "项目页眉",
+  );
+});
+
+test("没有样式的历史快照仍按内置版式渲染", async () => {
+  const zip = await JSZip.loadAsync(
+    await buildTechnicalDraftDocx({ ...fixture, style: undefined }),
+  );
+  const document = await zip.file("word/document.xml")!.async("string");
+  expect(document).toContain('<w:pgSz w:w="11906" w:h="16838"/>');
+  expect(document).toContain(
+    '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"',
+  );
+  expect(document).not.toContain("footerReference");
+  expect(Object.keys(zip.files)).not.toContain("word/footer1.xml");
 });

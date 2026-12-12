@@ -424,11 +424,16 @@ app.whenReady().then(async () => {
     (_, id: string, request: SaveOutlineScoreMappingRequest) =>
       saveOutlineScoreMapping(projects.projectFolder(id), request),
   );
-  ipcMain.handle("export.readDraft", (_, id: string) =>
-    readDraftExportPage(projects.projectFolder(id)),
+  ipcMain.handle("export.readDraft", (_, id: string, styleId?: string) =>
+    readDraftExportPage(projects.projectFolder(id), { libraryFile, styleId }),
   );
-  ipcMain.handle("export.publishDraft", (_, id: string, reviewKey: string) =>
-    publishDraftExport(projects.projectFolder(id), reviewKey),
+  ipcMain.handle(
+    "export.publishDraft",
+    (_, id: string, reviewKey: string, styleId?: string) =>
+      publishDraftExport(projects.projectFolder(id), reviewKey, {
+        libraryFile,
+        styleId,
+      }),
   );
   ipcMain.handle(
     "export.revealDraft",

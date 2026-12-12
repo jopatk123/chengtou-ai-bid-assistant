@@ -13,6 +13,7 @@ import { DatabaseSync } from "node:sqlite";
 import type {
   DraftExportFileSummary,
   DraftExportPageState,
+  DraftExportStyle,
 } from "@chengtou/contracts";
 import { MAX_DRAFT_BYTES } from "./draft-docx";
 import {
@@ -20,6 +21,32 @@ import {
   previewDraftExport,
   renderFrozenDraftExport,
 } from "./draft-export";
+import { readLibraryStyleTemplate } from "./modules/library/style-templates";
+
+/** 导出套用的样式模板来源；不传时按样式加入快照之前的内置版式。 */
+type StyleOption = { libraryFile?: string; styleId?: string | null };
+
+/**
+ * 解析导出请求指定的样式模板：`undefined` 表示未指定，沿用内置版式；
+ * `null` 表示指定的模板已不存在。
+ */
+function exportStyle({
+  libraryFile,
+  styleId,
+}: StyleOption): DraftExportStyle | null | undefined {
+  if (styleId === null || styleId === undefined) return undefined;
+  const template = libraryFile
+    ? readLibraryStyleTemplate(libraryFile, styleId)
+    : null;
+  return template
+    ? {
+        templateId: template.id,
+        name: template.name,
+        version: template.version,
+        config: template.config,
+      }
+    : null;
+}
 
 const checksum = (contents: Buffer) =>
   createHash("sha256").update(contents).digest("hex");
@@ -73,8 +100,13 @@ function getFileRow(folder: string, id?: string) {
 
 export async function readDraftExportPage(
   folder: string,
+  option: StyleOption = {},
 ): Promise<DraftExportPageState> {
-  const review = previewDraftExport(folder);
+  const style = exportStyle(option);
+  const review =
+    style === null
+      ? { status: "style_required" as const }
+      : previewDraftExport(folder, style ?? null);
   const last = getFileRow(folder);
   if (!last) return { review, latest: null };
   const id = String(last.snapshot_id);
@@ -95,8 +127,11 @@ export async function readDraftExportPage(
 export async function publishDraftExport(
   folder: string,
   reviewKey: string,
+  option: StyleOption = {},
 ): Promise<void> {
-  const { id, snapshot } = freezeDraftExport(folder, reviewKey);
+  const style = exportStyle(option);
+  if (style === null) throw new Error("样式模板不存在，请重新选择。");
+  const { id, snapshot } = freezeDraftExport(folder, reviewKey, style ?? null);
   const directory = await exportFolder(folder);
   const path = join(directory, fileName(id));
   const contents = await renderFrozenDraftExport(folder, id, {

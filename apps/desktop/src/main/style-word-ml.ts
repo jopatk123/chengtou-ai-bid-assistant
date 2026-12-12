@@ -116,8 +116,12 @@ function headerFooterStyle(styleId: "Header" | "Footer", name: string): string {
 /**
  * 样式表：正文为默认样式，三级标题带大纲级别，供目录页按标题生成。
  * 页眉页脚沿用正文字体，只取消缩进和段间距。
+ * `additional` 是调用方追加的样式定义，接在标题样式之后、文档根元素之内。
  */
-export function styleStylesXml(config: StyleTemplateConfig): string {
+export function styleStylesXml(
+  config: StyleTemplateConfig,
+  additional = "",
+): string {
   const headings = config.headings
     .map(
       (format, index) =>
@@ -134,6 +138,7 @@ export function styleStylesXml(config: StyleTemplateConfig): string {
     headings +
     headerFooterStyle("Header", "header") +
     headerFooterStyle("Footer", "footer") +
+    additional +
     "</w:styles>"
   );
 }

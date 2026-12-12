@@ -244,8 +244,15 @@ export interface ProjectBridge {
   replaceAsset(id: string, assetId: string): Promise<ReplaceAssetResult>;
   deleteAsset(id: string, assetId: string): Promise<DeleteAssetResult>;
   openAsset(id: string, assetId: string): Promise<void>;
-  readDraftExportPage(id: string): Promise<DraftExportPageState>;
-  publishDraftExport(id: string, reviewKey: string): Promise<void>;
+  readDraftExportPage(
+    id: string,
+    styleId?: string,
+  ): Promise<DraftExportPageState>;
+  publishDraftExport(
+    id: string,
+    reviewKey: string,
+    styleId?: string,
+  ): Promise<void>;
   revealDraftExport(id: string, snapshotId: string): Promise<void>;
   readSectionContext(
     id: string,

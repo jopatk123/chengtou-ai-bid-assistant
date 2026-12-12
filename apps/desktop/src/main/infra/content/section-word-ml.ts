@@ -58,9 +58,12 @@ function runs(nodes: Node[], style: TextStyle = {}): string {
     .join("");
 }
 
-function tableXml(table: Element, columns: number): string {
+/** 表格按版心宽度等分各列；不传时沿用样式加入之前的 A4 版心。 */
+const LEGACY_TEXT_WIDTH = 9026;
+
+function tableXml(table: Element, columns: number, textWidth: number): string {
   const [caption, header, body] = childElements(table);
-  const width = Math.floor(9026 / columns);
+  const width = Math.floor(textWidth / columns);
   const grid = `<w:gridCol w:w="${width}"/>`.repeat(columns);
   function rowXml(row: Element, heading: boolean) {
     const cells = childElements(row)
@@ -125,10 +128,11 @@ function imageParagraph(image: SectionImage, description: string): string {
 export function sectionWordXml(
   html: string,
   resolveImage?: (assetId: string) => SectionImage | null,
+  textWidth: number = LEGACY_TEXT_WIDTH,
 ): string {
   return parseSectionBlocks(html)
     .map(({ block, node }) => {
-      if (block.table) return tableXml(node, block.table.columns);
+      if (block.table) return tableXml(node, block.table.columns, textWidth);
       if (block.kind === "p") return wordParagraph(runs(node.childNodes));
       if (block.kind === "figure") {
         const [, image, caption] = childElements(node);

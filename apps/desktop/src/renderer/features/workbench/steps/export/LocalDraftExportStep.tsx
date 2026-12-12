@@ -6,13 +6,19 @@ import type {
   UnverifiedFactWarning,
 } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileOutput, FolderOpen, TriangleAlert } from "lucide-react";
+import { Eye, FileOutput, FolderOpen, TriangleAlert } from "lucide-react";
+import { useState } from "react";
 import { Badge } from "../../../../components/Badge";
 import { Button } from "../../../../components/Button";
+import { Select } from "../../../../components/Input";
 import { Notice } from "../../../../components/Notice";
 import { Section } from "../../../../components/Panel";
 import { formatDateTime } from "../../../../lib/format";
+import { useLibrary } from "../../../../queries/library";
 import { StepFrame } from "../StepFrame";
+
+/** 新导出默认套用内置的「技术标通用」。 */
+const DEFAULT_STYLE_ID = "builtin-technical-standard";
 
 export function LocalDraftExportStep({
   projectId,
@@ -21,16 +27,19 @@ export function LocalDraftExportStep({
   projectId: string;
   status: StepStatus;
 }) {
-  const queryKey = ["localDraftExport", projectId] as const;
+  const [styleId, setStyleId] = useState(DEFAULT_STYLE_ID);
+  const library = useLibrary();
+  const styles = library.data?.styles ?? [];
+  const queryKey = ["localDraftExport", projectId, styleId] as const;
   const client = useQueryClient();
   const query = useQuery({
     queryKey,
-    queryFn: () => window.projects.readDraftExportPage(projectId),
+    queryFn: () => window.projects.readDraftExportPage(projectId, styleId),
     refetchOnMount: "always",
   });
   const publish = useMutation({
     mutationFn: (reviewKey: string) =>
-      window.projects.publishDraftExport(projectId, reviewKey),
+      window.projects.publishDraftExport(projectId, reviewKey, styleId),
     onSuccess: () =>
       Promise.all([
         client.invalidateQueries({ queryKey }),
@@ -42,6 +51,9 @@ export function LocalDraftExportStep({
     mutationFn: (id: string) =>
       window.projects.revealDraftExport(projectId, id),
     onError: () => query.refetch(),
+  });
+  const preview = useMutation({
+    mutationFn: () => window.library.previewStyle(styleId),
   });
   const review = query.isError ? undefined : query.data?.review;
   const latest = query.data?.latest;
@@ -88,6 +100,51 @@ export function LocalDraftExportStep({
             </Button>
           }
         >
+          <div className="mb-3 space-y-1">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="w-72 max-w-full space-y-1">
+                <label
+                  htmlFor="draft-export-style"
+                  className="block text-xs font-medium text-fg-muted"
+                >
+                  样式模板
+                </label>
+                <Select
+                  id="draft-export-style"
+                  value={styleId}
+                  onChange={(event) => setStyleId(event.currentTarget.value)}
+                >
+                  {styles.map((style) => (
+                    <option key={style.id} value={style.id}>
+                      {style.name}
+                      {style.builtin ? "（内置）" : ""}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <Button
+                size="sm"
+                icon={Eye}
+                disabled={preview.isPending}
+                onClick={() => preview.mutate()}
+              >
+                预览版式
+              </Button>
+            </div>
+            <p className="text-xs text-fg-subtle">
+              样式决定纸张、标题、正文和页眉页脚，不改动正文；导出时连同配置一起锁定。
+            </p>
+            {preview.isError && (
+              <p role="alert" className="text-xs text-stale-fg">
+                暂时无法生成预览，请重试。
+              </p>
+            )}
+            {preview.data?.status === "open_failed" && (
+              <p role="alert" className="text-xs text-stale-fg">
+                预览已生成，但系统默认程序无法打开。
+              </p>
+            )}
+          </div>
           {query.isError ? (
             <p role="alert">无法读取导出预检，请重试。</p>
           ) : !review ? (
@@ -96,6 +153,8 @@ export function LocalDraftExportStep({
             <p>请先确认当前一级目录。</p>
           ) : review.status === "fact_required" ? (
             <p>请先确认当前服务期限。</p>
+          ) : review.status === "style_required" ? (
+            <p>所选样式模板已不存在，请在资料库重新选择。</p>
           ) : (
             <div className="space-y-3">
               {review.status === "no_current_body" && (

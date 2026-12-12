@@ -1,5 +1,7 @@
 import type { SectionDraftCandidate } from "./section-draft";
 
+import type { StyleTemplateConfig } from "./style-template";
+
 type DraftChapterHeading = {
   id: string;
   title: string;
@@ -33,8 +35,23 @@ export interface DraftExportAsset {
   sha256: string;
 }
 
+/**
+ * 本次导出套用的样式模板：连同配置一起锁定，模板之后被修改或删除都不影响快照重导。
+ */
+export interface DraftExportStyle {
+  templateId: string;
+  name: string;
+  version: number;
+  config: StyleTemplateConfig;
+}
+
 export interface TechnicalDraftSnapshot {
   format: "technical-draft-v1";
+  /**
+   * 套用的样式模板；样式加入快照之前的快照没有该字段，
+   * 重导时沿用当时的内置版式，保证与历史导出件逐字节一致。
+   */
+  style?: DraftExportStyle;
   projectName: string;
   scopeVersion: number;
   outlineConfirmationId: string;
@@ -80,6 +97,8 @@ export type DraftExportWarning =
 
 export type DraftExportReview =
   | { status: "outline_required" | "fact_required" }
+  /** 导出请求指定的样式模板已不存在，需要重新选择。 */
+  | { status: "style_required" }
   | { status: "no_current_body"; chapters: DraftExportChapter[] }
   | {
       status: "ready";
