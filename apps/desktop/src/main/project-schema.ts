@@ -20,7 +20,10 @@ export const BUSINESS_FILL_SCHEMA_VERSION = 50;
 /** 报价分项与汇总从该版本起存在（M2-03）。 */
 export const PRICING_SCHEMA_VERSION = 51;
 
-export const PROJECT_SCHEMA_VERSION = PRICING_SCHEMA_VERSION;
+/** 规则表与放开取值范围的 dependency 表从该版本起存在（M2-02-07 / M2-03-03）。 */
+export const RULE_TABLE_SCHEMA_VERSION = 52;
+
+export const PROJECT_SCHEMA_VERSION = RULE_TABLE_SCHEMA_VERSION;
 
 /** 批量写作表从该版本起存在，旧项目库没有这两张表。 */
 export const SECTION_BATCH_SCHEMA_VERSION = 26;
@@ -1075,6 +1078,41 @@ export function migrateProject(db: DatabaseSync) {
         updated_at TEXT NOT NULL
       );
       PRAGMA user_version=${PRICING_SCHEMA_VERSION};`);
+    }
+    if (
+      typeof version === "number" &&
+      version >= 1 &&
+      version < RULE_TABLE_SCHEMA_VERSION
+    ) {
+      // 依赖表要容纳 template_field / rule_table 等 owner，SQLite 改不了 CHECK，重建搬迁。
+      db.exec(`CREATE TABLE IF NOT EXISTS dependency_m2 (
+        owner_type TEXT NOT NULL,
+        owner_id TEXT NOT NULL,
+        dep_type TEXT NOT NULL,
+        dep_id TEXT NOT NULL,
+        dep_version INTEGER NOT NULL CHECK (dep_version > 0),
+        PRIMARY KEY (owner_type, owner_id, dep_type, dep_id)
+      );`);
+      if (hasTable(db, "dependency"))
+        db.exec(
+          "INSERT OR IGNORE INTO dependency_m2 SELECT owner_type,owner_id,dep_type,dep_id,dep_version FROM dependency",
+        );
+      db.exec("DROP TABLE IF EXISTS dependency");
+      db.exec(`ALTER TABLE dependency_m2 RENAME TO dependency;
+        CREATE INDEX IF NOT EXISTS dependency_dep ON dependency (dep_type, dep_id);
+        CREATE TABLE IF NOT EXISTS rule_table (
+          id TEXT PRIMARY KEY,
+          project_id TEXT NOT NULL REFERENCES project(id),
+          chapter_node_id TEXT NOT NULL,
+          table_key TEXT NOT NULL,
+          config_json TEXT NOT NULL,
+          result_json TEXT NOT NULL,
+          status TEXT NOT NULL CHECK (status IN ('draft','confirmed','stale')),
+          version INTEGER NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS rule_table_chapter ON rule_table (chapter_node_id);
+        PRAGMA user_version=${RULE_TABLE_SCHEMA_VERSION};`);
     }
     if (
       db.prepare("PRAGMA user_version").get()?.user_version !==

@@ -26,6 +26,8 @@ export interface BusinessFieldValue {
   naReason?: string;
   signature: boolean;
   required: boolean;
+  /** 上游（解析项、事实或模版版本）已变化，值仍在但需人工复核（M2-02-07）。 */
+  needsReview?: boolean;
 }
 
 export interface BusinessManualItem {
@@ -56,6 +58,8 @@ export interface BusinessFillState {
   values: BusinessFieldValue[];
   /** 签章、人工填写、无法确定与缺附件，集中给人工兜底。 */
   manual: BusinessManualItem[];
+  /** 上游变化后只列出引用该上游的字段，不整体清空（FR-BIZ-10）。 */
+  reviewFieldIds: string[];
   stats: { total: number; filled: number; unresolved: number; na: number };
   latest: BusinessFillRun | null;
   reviewKey: string | null;

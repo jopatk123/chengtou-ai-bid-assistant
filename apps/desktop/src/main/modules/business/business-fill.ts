@@ -19,6 +19,13 @@ import {
   readAuthorities,
   type AuthorityEntry,
 } from "./business-authorities";
+import {
+  dropDependencies,
+  readDependencies,
+  rebaseOwnerDependencies,
+  replaceDependencies,
+  staleOwners,
+} from "../dependencies/dependency";
 import { libraryPath } from "../library/library-location";
 import {
   readFieldRows,
@@ -52,7 +59,7 @@ function imageIds(row: FieldRow): string[] | undefined {
   }
 }
 
-function value(row: FieldRow): BusinessFieldValue {
+function value(row: FieldRow, reviewIds: Set<string>): BusinessFieldValue {
   return {
     fieldId: String(row.id),
     name: String(row.name),
@@ -71,6 +78,7 @@ function value(row: FieldRow): BusinessFieldValue {
     ...(row.na_reason && { naReason: String(row.na_reason) }),
     signature: row.signature === 1,
     required: row.required === 1,
+    ...(reviewIds.has(String(row.id)) && { needsReview: true }),
   };
 }
 
@@ -129,7 +137,9 @@ export function readBusinessFill(folder: string): BusinessFillState {
         : (completed?.reviewKey ?? null);
     const current = !!reviewKey && completed?.reviewKey === reviewKey;
     const rows = summary ? readFieldRows(db, summary.id) : [];
-    const values = rows.map(value);
+    const reviewFieldIds = staleOwners(db, "template_field");
+    const reviewIds = new Set(reviewFieldIds);
+    const values = rows.map((row) => value(row, reviewIds));
     return {
       confirmed: summary?.status === "confirmed",
       authorityResolved: values.filter(
@@ -141,6 +151,7 @@ export function readBusinessFill(folder: string): BusinessFillState {
       chapters: summary ? chapterStates(summary.chapters, rows) : [],
       values,
       manual: manualItems(rows),
+      reviewFieldIds,
       stats: {
         total: rows.length,
         filled: rows.filter((row) => row.status === "filled").length,
@@ -273,6 +284,8 @@ export function resolveBusinessAuthorities(
           { status: "unresolved", reason: "资信库里没有对应图片" },
           stamp,
         );
+      // 附件来自资料库，不在项目库依赖体系内。
+      replaceDependencies(db, { type: "template_field", id }, []);
       continue;
     }
     const found = authorityFor(name, entries);
@@ -283,9 +296,16 @@ export function resolveBusinessAuthorities(
         { value: found.value, source: found.source, status: "filled" },
         stamp,
       );
+      // 只登记这条值真正引用的上游；资信库等非项目库来源不登记依赖。
+      replaceDependencies(
+        db,
+        { type: "template_field", id },
+        found.dependency ? [found.dependency] : [],
+      );
       resolved++;
       continue;
     }
+    replaceDependencies(db, { type: "template_field", id }, []);
     if (row.fill_by === "rule")
       setValue(
         db,
@@ -334,6 +354,15 @@ export function propagateSharedGroups(
         },
         stamp,
       );
+      // 共用组的其它字段复制同一份上游依赖，值变时复核范围也一致。
+      replaceDependencies(
+        db,
+        { type: "template_field", id: String(row.id) },
+        readDependencies(db, {
+          type: "template_field",
+          id: String(source.id),
+        }),
+      );
     }
   }
 }
@@ -359,6 +388,8 @@ export function applyBusinessFillValues(
         : { value: item.value, source: "ai", status: "filled" },
       stamp,
     );
+    // AI 候选由人工核对，不随解析或事实版本自动失效。
+    dropDependencies(db, "template_field", [item.fieldId]);
     applied++;
   }
   propagateSharedGroups(db, summary.id, stamp);
@@ -398,6 +429,8 @@ export function setBusinessFieldValue(
         : { value: input.trim(), source: "user", status: "filled" },
       stamp,
     );
+    // 人工接管：该字段不再随上游版本待复核。
+    dropDependencies(db, "template_field", [fieldId]);
     propagateSharedGroups(db, summary.id, stamp);
     writeFieldsSidecar(db, folder, summary.id);
   });
@@ -444,9 +477,33 @@ export function setBusinessFieldNa(
       stamp,
       fieldId,
     );
+    dropDependencies(db, "template_field", [fieldId]);
     // 撤销不适用时把共用组里已有的值同步回来，省人工重填。
     if (reason === null) propagateSharedGroups(db, summary.id, stamp);
     writeFieldsSidecar(db, folder, summary.id);
+  });
+  return readBusinessFill(folder);
+}
+
+/**
+ * 人工确认当前值仍可用（M2-02-07）：按上游当前版本重记依赖，
+ * 上游已不可用时解除这条依赖，不改字段值、不清其它字段。
+ */
+export function reviewBusinessField(
+  folder: string,
+  fieldId: string,
+): BusinessFillState {
+  withProject(folder, (db) => {
+    const summary = readTemplateSummaryFromDatabase(db);
+    if (!summary) throw new Error("还没有投标模版。");
+    if (summary.status !== "confirmed")
+      throw new Error("字段清单尚未确认，请先确认字段清单。");
+    const row = db
+      .prepare("SELECT id FROM template_field WHERE id=? AND template_id=?")
+      .get(fieldId, summary.id) as { id: string } | undefined;
+    if (!row) throw new Error("字段不存在或已不属于当前模版。");
+    rebaseOwnerDependencies(db, { type: "template_field", id: fieldId });
+    db.prepare("UPDATE project SET updated_at=?").run(new Date().toISOString());
   });
   return readBusinessFill(folder);
 }

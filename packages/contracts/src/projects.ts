@@ -666,6 +666,8 @@ export interface ProjectBridge {
     fieldId: string,
     reason: string | null,
   ): Promise<BusinessFillState>;
+  /** 按当前上游版本复核某个字段，清掉它的待复核标记，不改值。 */
+  reviewBusinessField(id: string, fieldId: string): Promise<BusinessFillState>;
   /** 以空白底稿幂等生成带字段值的 DOCX；返回项目内相对路径与留白清单。 */
   buildBusinessFilledDraft(id: string): Promise<BusinessFilledDraftResult>;
   /** 用系统默认程序打开最近生成的回填底稿。 */

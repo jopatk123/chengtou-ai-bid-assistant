@@ -174,6 +174,7 @@ import {
 } from "./modules/template/template-field-edit";
 import {
   resolveBusinessAuthorities,
+  reviewBusinessField,
   setBusinessFieldNa,
   setBusinessFieldValue,
 } from "./modules/business/business-fill";
@@ -1133,6 +1134,9 @@ app.whenReady().then(async () => {
     "business.setFieldNa",
     (_, id: string, fieldId: string, reason: string | null) =>
       setBusinessFieldNa(projects.projectFolder(id), fieldId, reason),
+  );
+  ipcMain.handle("business.reviewField", (_, id: string, fieldId: string) =>
+    reviewBusinessField(projects.projectFolder(id), fieldId),
   );
   ipcMain.handle("business.readPricing", (_, id: string) =>
     readPricing(projects.projectFolder(id)),

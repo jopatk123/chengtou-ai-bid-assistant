@@ -6,11 +6,19 @@ import { hasTable } from "../../infra/db/table-columns";
 
 type Row = Record<string, SQLOutputValue>;
 
-/** 依赖方类型；新增取值须同步迁移里的 CHECK。 */
-export type DependencyOwnerType = "fact_item" | "section_adoption";
+/** 依赖方类型；V44 起 dep_type 无 CHECK，owner_type 的 CHECK 也随重建放开。 */
+export type DependencyOwnerType =
+  "fact_item" | "section_adoption" | "template_field" | "rule_table";
 
-/** 上游类型；新增取值须同步迁移里的 CHECK。 */
-export type DependencyType = "analysis" | "fact" | "knowledge";
+/** 上游类型；V52 起依赖表不再用 CHECK 限定取值范围。 */
+export type DependencyType =
+  | "analysis"
+  | "fact"
+  | "knowledge"
+  | "template"
+  | "score"
+  | "outline"
+  | "strategy";
 
 /** 知识文档当前版号；资料库不在项目库里，由调用方提供查询。 */
 export type KnowledgeVersionLookup = (documentId: string) => number | null;
@@ -62,6 +70,16 @@ export function currentDependencyVersion(
       ? Number(row.version)
       : null;
   }
+  if (dep.type === "template") {
+    if (!hasTable(db, "template")) return null;
+    const row = db
+      .prepare("SELECT version FROM template ORDER BY version DESC LIMIT 1")
+      .get();
+    return row ? Number(row.version) : null;
+  }
+  // 目录、评分与策略的当前版本口径随对应功能落地后接入，期间视为上游不可用。
+  if (dep.type === "outline" || dep.type === "score" || dep.type === "strategy")
+    return null;
   const scope = lockedVersion(db);
   const row = db
     .prepare(
@@ -162,6 +180,24 @@ export function staleOwners(
       stale.add(String(row.owner_id));
   }
   return [...stale];
+}
+
+/** 单个 owner 按当前上游重新记录依赖，供「按当前上游复核」入口使用。 */
+export function rebaseOwnerDependencies(
+  db: DatabaseSync,
+  owner: DependencyOwner,
+  upstream?: DependencyUpstream,
+): void {
+  if (!hasTable(db, "dependency")) return;
+  const next = readDependencies(db, owner)
+    .map((dep) => ({
+      ...dep,
+      version: currentDependencyVersion(db, dep, upstream),
+    }))
+    .filter(
+      (dep): dep is DependencyRef => dep.version !== null && dep.version > 0,
+    );
+  replaceDependencies(db, owner, next);
 }
 
 /**

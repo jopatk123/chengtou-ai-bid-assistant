@@ -29,9 +29,13 @@ test("新项目库迁移到报价表，初始状态无分项且不可确认", ()
       readOnly: true,
     });
     try {
-      expect(db.prepare("PRAGMA user_version").get()).toMatchObject({
-        user_version: 51,
-      });
+      // 后续迁移只增版本号，报价表从 51 起存在。
+      expect(
+        Number(
+          (db.prepare("PRAGMA user_version").get() as { user_version: number })
+            .user_version,
+        ),
+      ).toBeGreaterThanOrEqual(51);
     } finally {
       db.close();
     }

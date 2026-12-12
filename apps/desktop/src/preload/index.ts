@@ -253,6 +253,8 @@ const projects: ProjectBridge = {
     ipcRenderer.invoke("business.setFieldValue", id, fieldId, value),
   setBusinessFieldNa: (id, fieldId, reason) =>
     ipcRenderer.invoke("business.setFieldNa", id, fieldId, reason),
+  reviewBusinessField: (id, fieldId) =>
+    ipcRenderer.invoke("business.reviewField", id, fieldId),
   buildBusinessFilledDraft: (id) =>
     ipcRenderer.invoke("business.buildFilledDraft", id),
   openBusinessFilledDraft: (id) =>

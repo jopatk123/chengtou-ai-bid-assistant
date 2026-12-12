@@ -11,6 +11,14 @@ import {
 } from "../../analysis-results";
 import type { InfoField } from "@chengtou/contracts";
 import { hasTable } from "../../infra/db/table-columns";
+import { currentDependencyVersion } from "../dependencies/dependency";
+
+/** 权威值引用的项目库上游，供 M2-02-07 依赖失效标记。 */
+export interface AuthorityDependency {
+  type: "analysis" | "fact";
+  id: string;
+  version: number;
+}
 
 /** 一条权威数据：标签、值和来源，取值优先级由来源决定。 */
 export interface AuthorityEntry {
@@ -18,6 +26,7 @@ export interface AuthorityEntry {
   value: string;
   source: BusinessValueSource;
   localOnly?: boolean;
+  dependency?: AuthorityDependency;
 }
 
 export const SOURCE_PRIORITY: readonly BusinessValueSource[] = [
@@ -89,10 +98,17 @@ function push(
   value: unknown,
   source: BusinessValueSource,
   localOnly = false,
+  dependency?: AuthorityDependency,
 ): void {
   const found = text(value);
   if (found)
-    entries.push({ label: canonical(label), value: found, source, localOnly });
+    entries.push({
+      label: canonical(label),
+      value: found,
+      source,
+      localOnly,
+      ...(dependency ? { dependency } : {}),
+    });
 }
 
 /** 资信库：企业信息、证书、员工与业绩；不存在或版本过旧时按「没有资信库」。 */
@@ -156,8 +172,13 @@ export function readTenderAuthorities(db: DatabaseSync): AuthorityEntry[] {
     !Array.isArray(result.payload)
   )
     return entries;
+  const dependency: AuthorityDependency = {
+    type: "analysis",
+    id: "projectInfo",
+    version: result.version,
+  };
   for (const field of result.payload)
-    push(entries, field.label, field.value, "tender");
+    push(entries, field.label, field.value, "tender", false, dependency);
   return entries;
 }
 
@@ -167,7 +188,7 @@ export function readFactAuthorities(db: DatabaseSync): AuthorityEntry[] {
   if (!hasTable(db, "fact_item")) return entries;
   const rows = db
     .prepare(
-      "SELECT label,value_text,source_kind FROM fact_item WHERE status='confirmed' AND value_strategy='inherit'",
+      "SELECT id,label,value_text,source_kind FROM fact_item WHERE status='confirmed' AND value_strategy='inherit'",
     )
     .all() as Record<string, unknown>[];
   for (const row of rows) {
@@ -178,7 +199,11 @@ export function readFactAuthorities(db: DatabaseSync): AuthorityEntry[] {
       row.source_kind === "credential" || row.source_kind === "tender"
         ? row.source_kind
         : "fact";
-    push(entries, label, value, source);
+    const id = String(row.id);
+    const version = currentDependencyVersion(db, { type: "fact", id });
+    const dependency: AuthorityDependency | undefined =
+      version === null ? undefined : { type: "fact", id, version };
+    push(entries, label, value, source, false, dependency);
   }
   return entries;
 }
