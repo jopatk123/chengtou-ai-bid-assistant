@@ -362,3 +362,15 @@ test("配图块在文末且没有换行符时，新行自带换行", () => {
     { line: 3, end: 8, assetId: assetB },
   ]);
 });
+
+test("表题后可留空行，错误仍按输入行号定位", () => {
+  const lines = [tableLines[0], "", "  ", ...tableLines.slice(1)];
+  expect(convertSectionMarkdown(lines.join("\n"), "demo")).toEqual(
+    convertSectionMarkdown(tableLines.join("\n"), "demo"),
+  );
+  lines[4] = "| --- |";
+  expect(convertSectionMarkdown(lines.join("\n"), "demo")).toMatchObject({
+    ok: false,
+    issue: { line: 5 },
+  });
+});

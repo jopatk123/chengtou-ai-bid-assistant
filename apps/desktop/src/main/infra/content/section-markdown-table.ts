@@ -23,6 +23,7 @@ function cells(line: string | undefined): string[] {
 export function readMarkdownTable(
   lines: string[],
   start: number,
+  headerIndex: number,
   inline: (text: string) => string | null,
 ): Table {
   const fail = (index: number, message: string): Table => ({
@@ -34,21 +35,21 @@ export function readMarkdownTable(
   if (!caption)
     return fail(start, "表题须包含文字，且只使用受支持的行内格式。");
 
-  const header = cells(lines[start + 1]);
+  const header = cells(lines[headerIndex]);
   if (!header.length || header.length > maxTableColumns)
-    return fail(start + 1, "表头须在两端使用竖线，且列数在 1 到 12 之间。");
+    return fail(headerIndex, "表头须在两端使用竖线，且列数在 1 到 12 之间。");
   const headings = header.map(inline);
   if (headings.some((cell) => !cell))
-    return fail(start + 1, "列标题须包含文字，且只使用受支持的行内格式。");
+    return fail(headerIndex, "列标题须包含文字，且只使用受支持的行内格式。");
 
-  const divider = cells(lines[start + 2]);
+  const divider = cells(lines[headerIndex + 1]);
   if (
     divider.length !== header.length ||
     divider.some((cell) => !/^-{3,}$/.test(cell))
   )
-    return fail(start + 2, "每列分隔符须使用至少三个短横线。");
+    return fail(headerIndex + 1, "每列分隔符须使用至少三个短横线。");
 
-  let next = start + 3;
+  let next = headerIndex + 2;
   const rows: string[] = [];
   while (next < lines.length && /[^ \t]/.test(lines[next])) {
     if (rows.length === maxTableRows)

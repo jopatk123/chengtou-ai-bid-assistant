@@ -148,6 +148,56 @@ test("技术评分只能挂到技术或通用属性的章节", async () => {
   }
 });
 
+test("响应表默认制表并标出缺证，普通方案保留段落建议", async () => {
+  const basis = await prepareOutlineBasis();
+  try {
+    const { folder, candidates } = basis;
+    const chapters = candidates.slice(0, 2).map(({ id }, i) => ({
+      id,
+      title: i ? "服务方案" : "技术偏离表（如有）",
+      attribute: "technical" as const,
+      contentMode: "ai" as const,
+    }));
+    saveOutlineDraft(folder, {
+      scopeVersion: basis.version,
+      analysisConfirmedAt: basis.confirmedAt,
+      analysisRevision: basis.analysisRevision,
+      expectedVersion: 0,
+      chapters,
+    });
+    const mappings = readOutlineScoreMappings(folder)!;
+    for (const { scoreId } of mappings.items)
+      saveOutlineScoreMapping(folder, {
+        basisKey: mappings.basisKey,
+        scoreId,
+        decision: { kind: "chapter", chapterId: chapters[0].id },
+      });
+    confirmOutlineSelection(
+      folder,
+      readOutlineSelection(folder).review!.reviewKey,
+    );
+    const period = readServicePeriod(folder).review;
+    if (period.status !== "ready") throw new Error("缺少期限");
+    confirmServicePeriod(folder, period.reviewKey);
+    const plans = chapters.map(
+      ({ id }) => readSectionWritingPlan(folder, id).review,
+    );
+    expect(plans[0]).toMatchObject({
+      status: "ready",
+      suggestion: {
+        wantsTable: true,
+        focus: expect.stringContaining("【待填写】"),
+      },
+    });
+    expect(plans[1]).toMatchObject({
+      status: "ready",
+      suggestion: { wantsTable: false },
+    });
+  } finally {
+    basis.cleanup();
+  }
+});
+
 test("属性改变后保留原映射提示但不再视为覆盖，非 AI 模式不准备模型材料", async () => {
   const basis = await prepareOutlineBasis();
   try {

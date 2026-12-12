@@ -32,6 +32,10 @@ function suggestion(context: ReadyContext): SectionPlanInput {
       characters.slice(0, 60).join("") + (characters.length > 60 ? "…" : "")
     );
   });
+  const table =
+    /(?:一览|响应|偏离|对照|明细|汇总|配置|情况|进度计划)表(?:[（(][^()（）]+[）)])?$/u.test(
+      context.chapter.title.trim(),
+    );
   const count = context.scores.length;
   const scoring = count
     ? "逐项回应本章已映射的技术评分：" +
@@ -42,10 +46,13 @@ function suggestion(context: ReadyContext): SectionPlanInput {
     focus:
       (context.chapter.note ? `本章写作要求：${context.chapter.note}\n` : "") +
       scoring +
-      "\n核对已确认的服务期限，说明起算依据和安排，不增添未经确认的承诺。",
+      "\n直接写投标正文，不复述打分办法或编写过程。只在与本章有关时引用服务期限，避免重复铺陈项目背景。未核实的人员、数量、资质或响应结论用【待填写】标明，不能把招标要求当作已具备的能力。" +
+      (table
+        ? "\n按材料逐条列出，启用表格时直接呈现本章表格。原文条款或佐证不足时明确标出缺项，禁止笼统声称全部满足。"
+        : ""),
     targetWords: 500 + 150 * Math.min(count, 6),
     knowledgeIds: [],
-    wantsTable: false,
+    wantsTable: table,
     wantsImage: false,
     figureMethods: [],
     figureQuota: 0,

@@ -128,9 +128,13 @@ export function convertSectionMarkdown(
       current = undefined;
       continue;
     }
-    if (text.startsWith("表：") && lines[index + 1]?.startsWith("|")) {
+    let header = index + 1;
+    if (text.startsWith("表：")) {
+      while (header < lines.length && /^[ \t]*$/.test(lines[header])) header++;
+    }
+    if (text.startsWith("表：") && lines[header]?.startsWith("|")) {
       if (current) return fail("syntax", line, "表格前须留空行。");
-      const table = readMarkdownTable(lines, index, inlineHtml);
+      const table = readMarkdownTable(lines, index, header, inlineHtml);
       if (!table.ok) return fail("syntax", table.line, table.message);
       blocks.push({ kind: "table", html: table.html });
       index = table.next - 1;
