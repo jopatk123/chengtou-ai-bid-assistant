@@ -15,6 +15,7 @@ import {
   LimitsRows,
   ParsingRows,
 } from "./GeneralSettings";
+import { LocalImageModelSettings } from "./LocalImageModelSettings";
 import { LocalTextModelSettings } from "./LocalTextModelSettings";
 import { ImageModelList, TextModelList } from "./ModelProfiles";
 import { SettingRow } from "./SettingRow";
@@ -95,6 +96,13 @@ const LOCAL_TEXT_MODEL: SettingsSection = {
   body: <LocalTextModelSettings />,
 };
 
+const LOCAL_IMAGE_MODEL: SettingsSection = {
+  id: "image-model",
+  title: "图像模型",
+  description: "AI 配图使用；测试会实际生成一张图并消耗额度。",
+  body: <LocalImageModelSettings />,
+};
+
 const APPEARANCE: SettingsSection = {
   id: "appearance",
   title: "外观",
@@ -117,7 +125,7 @@ export function SettingsPage() {
 function SettingsBody({ settings }: { settings: AppSettings | null }) {
   const sections = settings
     ? [...configSections(settings), APPEARANCE]
-    : [LOCAL_TEXT_MODEL, APPEARANCE];
+    : [LOCAL_TEXT_MODEL, LOCAL_IMAGE_MODEL, APPEARANCE];
   const scroller = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(sections[0].id);
 
@@ -179,6 +187,7 @@ function SettingsBody({ settings }: { settings: AppSettings | null }) {
             >
               <Section
                 title={section.title}
+                titleId={`settings-${section.id}-title`}
                 description={section.description}
                 actions={section.actions}
                 flush

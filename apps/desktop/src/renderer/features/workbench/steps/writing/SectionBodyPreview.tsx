@@ -1,4 +1,5 @@
 import type { SectionBodyBlock } from "@chengtou/contracts";
+import { FIT_LABEL, GENERATION_META, SIZE_LABEL } from "../../../shared/labels";
 
 export function SectionBodyPreview({ blocks }: { blocks: SectionBodyBlock[] }) {
   return (
@@ -63,6 +64,25 @@ export function SectionBodyPreview({ blocks }: { blocks: SectionBodyBlock[] }) {
                   </tbody>
                 </table>
               </div>
+            );
+          case "figure":
+            return (
+              <figure
+                key={index}
+                className="rounded border border-line bg-subtle px-3 py-2"
+              >
+                <div className="text-xs text-muted">
+                  配图 · {GENERATION_META[block.generation].label} ·{" "}
+                  {SIZE_LABEL[block.size]} · {FIT_LABEL[block.fit]} ·{" "}
+                  {block.assetId ? "已绑定资源" : "待生成"}
+                </div>
+                <div className="whitespace-pre-wrap">{block.alt}</div>
+                {block.caption ? (
+                  <figcaption className="mt-1 text-center text-muted">
+                    {block.caption}
+                  </figcaption>
+                ) : null}
+              </figure>
             );
         }
       })}

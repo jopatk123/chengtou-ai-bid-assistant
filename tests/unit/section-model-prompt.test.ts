@@ -109,3 +109,44 @@ test("v3 要求事实编号，且只接受材料内的事实编号", async () =>
     v3.checkReply({ ...v3.examples[0], factIds: [] }, citations, ["fact-1"]),
   ).toMatchObject({ ok: true });
 });
+
+test("v4 按计划启用的方式给出配图规则，固定样例的配图块可转换且不带资源编号", async () => {
+  const v3 = await import("../../packages/prompts/src/writing.section/v3");
+  const v4 = await import("../../packages/prompts/src/writing.section/v4");
+  expect(v4.promptId).toBe("writing.section:v4");
+  const planned = v4.buildMessages({
+    materialJson: "{}",
+    figureMethods: ["mermaid"],
+  });
+  expect(planned).toEqual([
+    { role: "system", content: v4.buildSystem(["mermaid"]) },
+    { role: "user", content: "{}" },
+  ]);
+  expect(planned[0].content).toContain("plan.figureQuota");
+  expect(planned[0].content).toContain("plan.figureMethods");
+  expect(planned[0].content).toContain("不写「资源：」行");
+  expect(planned[0].content).toContain("Mermaid 源码");
+  // 没启用的方式不进入提示词；没有配图计划时与 v3 的系统提示一致。
+  expect(planned[0].content).not.toContain("ai_image");
+  expect(planned[0].content).not.toContain("html_image");
+  const unplanned = v4.buildSystem([]);
+  expect(unplanned).toBe(v3.system);
+  expect(unplanned).not.toContain("配图块");
+
+  const result = v4.checkReply(
+    v4.examples[0],
+    ["source-1", "source-2"],
+    ["fact-1"],
+  );
+  if (!result.ok) throw new Error(result.reason);
+  const converted = convertSectionMarkdown(result.reply.body, "section-test");
+  expect(converted).toMatchObject({
+    ok: true,
+    html: expect.stringContaining(
+      '<template data-yb-role="prompt">graph TD; A[巡检]--&gt;B[复核]; B--&gt;C[归档];</template>',
+    ),
+  });
+  if (!converted.ok) return;
+  expect(converted.html).toContain('<img alt="巡检与复核流程">');
+  expect(converted.html).not.toContain("data-yb-asset-ref");
+});

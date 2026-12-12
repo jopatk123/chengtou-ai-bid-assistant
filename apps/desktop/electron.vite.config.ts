@@ -31,5 +31,14 @@ export default defineConfig({
     resolve: {
       alias: { "@brand": resolve(__dirname, "../../resources/brand") },
     },
+    build: {
+      rollupOptions: {
+        input: {
+          index: resolve(__dirname, "src/renderer/index.html"),
+          // 隐藏渲染窗口的入口：主进程用它把 Mermaid 源码渲染成 PNG（架构 §11.4）。
+          figure: resolve(__dirname, "src/renderer/figure/index.html"),
+        },
+      },
+    },
   },
 });

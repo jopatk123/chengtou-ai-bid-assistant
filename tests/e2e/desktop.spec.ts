@@ -1,4 +1,5 @@
 import { once } from "node:events";
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import {
   cpSync,
@@ -10,6 +11,7 @@ import {
 } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
 import mammoth from "mammoth";
+import JSZip from "jszip";
 import {
   expect,
   test,
@@ -137,15 +139,16 @@ test("保存文本模型并从正式桌面入口测试连接，重开后密钥�
     app = await launch();
     const page = await app.firstWindow();
     await page.getByRole("button", { name: "设置" }).click();
+    const textModel = page.getByRole("region", { name: "文本模型" });
     const baseUrl = `http://127.0.0.1:${address.port}/v1`;
-    await page.getByLabel("Base URL").fill(baseUrl);
-    await page.getByLabel("模型名").fill("test-model");
-    await page.getByLabel("API Key").fill("e2e-key");
-    await page.getByRole("button", { name: "保存配置" }).click();
-    await expect(page.getByLabel("API Key")).toHaveValue("");
-    await page.getByRole("button", { name: "测试连接" }).click();
+    await textModel.getByLabel("Base URL").fill(baseUrl);
+    await textModel.getByLabel("模型名").fill("test-model");
+    await textModel.getByLabel("API Key").fill("e2e-key");
+    await textModel.getByRole("button", { name: "保存配置" }).click();
+    await expect(textModel.getByLabel("API Key")).toHaveValue("");
+    await textModel.getByRole("button", { name: "测试连接" }).click();
     await expect(
-      page.getByRole("status").filter({ hasText: "连接正常" }),
+      textModel.getByRole("status").filter({ hasText: "连接正常" }),
     ).toBeVisible();
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({
@@ -161,8 +164,11 @@ test("保存文本模型并从正式桌面入口测试连接，重开后密钥�
     app = await launch();
     const reopened = await app.firstWindow();
     await reopened.getByRole("button", { name: "设置" }).click();
-    await expect(reopened.getByLabel("Base URL")).toHaveValue(baseUrl);
-    await expect(reopened.getByLabel("API Key")).toHaveValue("");
+    const reopenedTextModel = reopened.getByRole("region", {
+      name: "文本模型",
+    });
+    await expect(reopenedTextModel.getByLabel("Base URL")).toHaveValue(baseUrl);
+    await expect(reopenedTextModel.getByLabel("API Key")).toHaveValue("");
     const settings = await reopened.evaluate(() =>
       window.settings.readTextModel(),
     );
@@ -171,6 +177,110 @@ test("保存文本模型并从正式桌面入口测试连接，重开后密钥�
       model: { model: "test-model" },
     });
     expect(JSON.stringify(settings)).not.toContain("e2e-key");
+  } finally {
+    await app?.close();
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+test("保存图像模型并从正式桌面入口测试生图，重开后密钥仍隐藏", async () => {
+  const requests: { path?: string; auth?: string; body: string }[] = [];
+  const server = createServer(async (request, response) => {
+    const parts: Buffer[] = [];
+    for await (const part of request) parts.push(Buffer.from(part));
+    if (request.url === "/image.png") {
+      // 只含识别所需签名和 IHDR 的 PNG。
+      const image = Buffer.alloc(24);
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(image);
+      image.write("IHDR", 12, "ascii");
+      image.writeUInt32BE(1080, 16);
+      image.writeUInt32BE(1920, 20);
+      response.writeHead(200, { "content-type": "image/png" });
+      response.end(image);
+      return;
+    }
+    requests.push({
+      path: request.url,
+      auth: request.headers.authorization,
+      body: Buffer.concat(parts).toString("utf8"),
+    });
+    const address = server.address();
+    if (!address || typeof address === "string")
+      throw new Error("图像模型测试服务未启动");
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(
+      JSON.stringify({
+        data: [{ url: `http://127.0.0.1:${address.port}/image.png` }],
+      }),
+    );
+  });
+  server.listen({ host: "127.0.0.1", port: 0 });
+  await once(server, "listening");
+
+  let app: ElectronApplication | undefined;
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string")
+      throw new Error("图像模型测试服务未启动");
+    app = await launch();
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "设置" }).click();
+    const imageModel = page.getByRole("region", { name: "图像模型" });
+    const baseUrl = `http://127.0.0.1:${address.port}/v1`;
+    await expect(
+      imageModel.getByRole("button", { name: "测试生图" }),
+    ).toBeDisabled();
+    await imageModel.getByLabel("Base URL").fill(baseUrl);
+    await imageModel.getByLabel("模型名").fill("test-image-model");
+    await imageModel.getByLabel("API Key").fill("e2e-image-key");
+    await imageModel.getByLabel("默认比例").selectOption("tall");
+    await imageModel.getByLabel("并发").selectOption("3");
+    await imageModel.getByRole("button", { name: "保存配置" }).click();
+    await expect(imageModel.getByLabel("API Key")).toHaveValue("");
+    await imageModel.getByRole("button", { name: "测试生图" }).click();
+    await expect(
+      imageModel
+        .getByRole("status")
+        .filter({ hasText: "生成 1080×1920 的 PNG（24 字节）" }),
+    ).toBeVisible();
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      path: "/v1/images/generations",
+      auth: "Bearer e2e-image-key",
+    });
+    expect(JSON.parse(requests[0].body)).toMatchObject({
+      model: "test-image-model",
+      size: "1080x1920",
+      n: 1,
+      response_format: "url",
+      watermark: false,
+    });
+
+    await app.close();
+    app = await launch();
+    const reopened = await app.firstWindow();
+    await reopened.getByRole("button", { name: "设置" }).click();
+    const reopenedImageModel = reopened.getByRole("region", {
+      name: "图像模型",
+    });
+    await expect(reopenedImageModel.getByLabel("Base URL")).toHaveValue(
+      baseUrl,
+    );
+    await expect(reopenedImageModel.getByLabel("默认比例")).toHaveValue("tall");
+    await expect(reopenedImageModel.getByLabel("API Key")).toHaveValue("");
+    const settings = await reopened.evaluate(() =>
+      window.settings.readImageModel(),
+    );
+    expect(settings).toMatchObject({
+      status: "ready",
+      model: {
+        model: "test-image-model",
+        defaultSize: "tall",
+        concurrency: 3,
+      },
+    });
+    expect(JSON.stringify(settings)).not.toContain("e2e-image-key");
   } finally {
     await app?.close();
     server.closeAllConnections();
@@ -948,8 +1058,18 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       ],
     });
     expect(JSON.stringify(proposed)).not.toMatch(
-      /由评委分别打分|wantsImage|materialJson|requestJson|system/,
+      /由评委分别打分|materialJson|requestJson|system/,
     );
+    // 配图计划随材料发送，只含方式和数量，不含任何路径或提示词。
+    expect(proposed).toMatchObject({
+      data: {
+        plan: {
+          wantsImage: false,
+          figureMethods: [],
+          figureQuota: 0,
+        },
+      },
+    });
     const received: string[] = [];
     const provider = createServer(async (request, response) => {
       const parts: Buffer[] = [];
@@ -3075,5 +3195,538 @@ test("项目事实按资格要求从资信库选人，写入人员事实并在�
     await expect(page.getByText("项目负责人：尚未选定人员")).toBeVisible();
   } finally {
     await app.close();
+  }
+});
+
+/**
+ * 准备一个已确认目录和服务期限、已采用带配图正文的项目：文本模型指向 `baseUrl`，
+ * 模型回复的正文带配图块；采用后配图登记为待生成资源。
+ */
+async function prepareFigureProject(
+  app: ElectronApplication,
+  page: Page,
+  options: {
+    baseUrl: string;
+    figureMethods: ("mermaid" | "ai_image")[];
+    figureQuota: number;
+  },
+): Promise<{ projectId: string; chapterId: string }> {
+  await app.evaluate(({ dialog }, file) => {
+    dialog.showOpenDialog = async () => ({
+      canceled: false,
+      filePaths: [file],
+    });
+  }, resolve("resources/fixtures/lot-scores.docx"));
+  return page.evaluate(
+    async ({ baseUrl, runId, figureMethods, figureQuota }) => {
+      const config = await window.settings.readTextModel();
+      if (config.status === "unreadable") throw new Error("模型配置应可读取");
+      const saved = await window.settings.saveTextModel({
+        expectedRevision: config.revision,
+        model: {
+          baseUrl,
+          model: "synthetic-figure",
+          jsonMode: true,
+          timeoutMs: 10_000,
+        },
+        apiKey: "model-fixture-key",
+      });
+      if (saved.status !== "saved") throw new Error("模型配置保存失败");
+      const project = await window.projects.create("配图渲染测试");
+      const id = project.id;
+      if ((await window.projects.importDocx(id)) !== "imported")
+        throw new Error("样本应导入成功");
+      const [source] = await window.projects.sources(id);
+      await window.projects.convertDocx(id, source.id);
+      const scope = await window.projects.scopes(id);
+      await window.projects.confirmScope(
+        id,
+        scope.revision,
+        scope.candidates[1].id,
+      );
+      const scopeVersion = await window.projects.confirmRange(
+        id,
+        (await window.projects.previewRange(id)).token,
+      );
+      await window.projects.runProjectInfo(id, scopeVersion);
+      await window.projects.runProjectOverview(id, scopeVersion);
+      await window.projects.runPurchaser(id, scopeVersion);
+      await window.projects.runDelivery(id, scopeVersion);
+      await window.projects.runResponseRequirements(id, scopeVersion);
+      await window.projects.runTechnicalScores(id, scopeVersion);
+      await window.projects.confirmAnalysis(id, {
+        scopeVersion,
+        versions: {
+          projectInfo: 1,
+          projectOverview: 1,
+          partAInfo: 1,
+          techRequirements: 1,
+          deliveryAndServiceRequirements: 1,
+          responseFileRequirements: 1,
+        },
+      });
+      const scores = await window.projects.technicalScores(id);
+      const [first, second] = await window.projects.outlineCandidates(
+        id,
+        scopeVersion,
+        scores.confirmedAt!,
+      );
+      await window.projects.saveOutlineDraft(id, {
+        scopeVersion,
+        analysisConfirmedAt: scores.confirmedAt!,
+        analysisRevision: scores.analysisRevision!,
+        expectedVersion: 0,
+        candidateIds: [first.id, second.id],
+      });
+      const mappings = (await window.projects.readOutlineScoreMappings(id))!;
+      for (const item of mappings.items)
+        await window.projects.saveOutlineScoreMapping(id, {
+          basisKey: mappings.basisKey,
+          scoreId: item.scoreId,
+          decision: { kind: "chapter", chapterId: first.id },
+        });
+      await window.projects.confirmOutlineSelection(
+        id,
+        (await window.projects.readOutlineSelection(id)).review!.reviewKey,
+      );
+      const period = (await window.projects.readServicePeriod(id)).review;
+      if (period.status !== "ready") throw new Error("样本服务期限应可确认");
+      await window.projects.confirmServicePeriod(id, period.reviewKey);
+
+      // 计划启用 Mermaid 配图；采用模型正文后，两块配图登记为待生成资源。
+      const plan = await window.projects.readSectionPlan(id, first.id);
+      if (plan.review.status !== "ready") throw new Error("样本计划应可起草");
+      await window.projects.saveSectionPlan(id, first.id, {
+        basisKey: plan.review.basisKey,
+        expectedPlanId: null,
+        plan: {
+          ...plan.review.suggestion,
+          wantsImage: true,
+          figureMethods,
+          figureQuota,
+        },
+      });
+      const material = await window.projects.readSectionModelMaterial(
+        id,
+        first.id,
+      );
+      if (material.status !== "ready") throw new Error("样本材料应可准备");
+      const generated = await window.projects.generateSectionModel(
+        id,
+        first.id,
+        {
+          runId,
+          reviewKey: material.reviewKey,
+          settingsRevision: saved.settings.revision,
+        },
+      );
+      if (generated.status !== "stored" || generated.run.status !== "completed")
+        throw new Error("模型候选应已落库");
+      await window.projects.adoptSectionModel(id, first.id, {
+        candidateId: runId,
+        expectedBodyId: null,
+      });
+      return { projectId: id, chapterId: first.id };
+    },
+    { ...options, runId: randomUUID() },
+  );
+}
+
+async function openFigureWriting(page: Page) {
+  await page.reload();
+  await openProjectList(page);
+  await page.getByRole("row").filter({ hasText: "配图渲染测试" }).click();
+  await page
+    .getByRole("navigation", { name: "主流程步骤" })
+    .getByRole("button", { name: /写作与回填/ })
+    .click();
+  return page.getByRole("region", { name: "本节配图" });
+}
+
+test("Mermaid 配图在本地渲染成 PNG，源码有误时记下原因并保留源码", async () => {
+  test.setTimeout(120_000);
+  // 模型回复里带两块配图：一块源码正确，一块源码有误。
+  const figureBody = [
+    "服务期限为十二个月。",
+    "",
+    "图：巡检路线示意",
+    "生成：mermaid",
+    "尺寸：wide",
+    "适应：contain",
+    "提示：graph TD; A[巡检]-->B[复核];",
+    "",
+    "图：未写完的流程",
+    "生成：mermaid",
+    "尺寸：square",
+    "适应：contain",
+    "提示：graph TD; A-->",
+  ].join("\n");
+  const provider = createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(
+      JSON.stringify({
+        usage: { prompt_tokens: 17, completion_tokens: 11 },
+        choices: [
+          {
+            finish_reason: "stop",
+            message: {
+              content: JSON.stringify({
+                format: "markdown",
+                body: figureBody,
+                citationIds: ["source-1"],
+                factIds: [],
+              }),
+            },
+          },
+        ],
+      }),
+    );
+  });
+  provider.listen({ host: "127.0.0.1", port: 0 });
+  await once(provider, "listening");
+  const address = provider.address();
+  if (!address || typeof address === "string")
+    throw new Error("模型测试服务未启动");
+  const baseUrl = `http://127.0.0.1:${address.port}/v1`;
+
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const { projectId, chapterId } = await prepareFigureProject(app, page, {
+      baseUrl,
+      figureMethods: ["mermaid"],
+      figureQuota: 2,
+    });
+
+    const assets = await page.evaluate(
+      ([id, nodeId]) => window.projects.listAssets(id, { nodeId }),
+      [projectId, chapterId],
+    );
+    expect(assets).toHaveLength(2);
+    const [good, broken] = assets;
+    expect(assets.map(({ status }) => status)).toEqual(["pending", "pending"]);
+
+    const panel = await openFigureWriting(page);
+    const diagram = panel.getByRole("article", { name: "巡检路线示意" });
+    await diagram.getByRole("button", { name: "本地渲染" }).click();
+    await expect(diagram).toContainText("已就绪", { timeout: 30000 });
+    const [rendered] = await page.evaluate(
+      ([id, nodeId]) => window.projects.listAssets(id, { nodeId }),
+      [projectId, chapterId],
+    );
+    expect(rendered).toMatchObject({
+      id: good.id,
+      status: "ready",
+      format: "png",
+      generationMode: "mermaid-local",
+      failure: null,
+    });
+    // 按 3 倍像素落盘：按设计尺寸截取只会得到三分之一宽的图片。
+    expect(rendered.width).toBeGreaterThan(400);
+    expect(rendered.height).toBeGreaterThan(150);
+    expect(rendered.sizeBytes).toBeGreaterThan(1_000);
+    const file = readFileSync(
+      join(
+        test.info().outputPath("profile"),
+        "projects",
+        projectId,
+        rendered.filePath!,
+      ),
+    );
+    expect(file.subarray(0, 8)).toEqual(
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    );
+    expect(file.readUInt32BE(16)).toBe(rendered.width);
+    expect(file.readUInt32BE(20)).toBe(rendered.height);
+
+    const invalid = panel.getByRole("article", { name: "未写完的流程" });
+    await invalid.getByRole("button", { name: "本地渲染" }).click();
+    await expect(invalid).toContainText("生成失败", { timeout: 30000 });
+    const [, failed] = await page.evaluate(
+      ([id, nodeId]) => window.projects.listAssets(id, { nodeId }),
+      [projectId, chapterId],
+    );
+    expect(failed).toMatchObject({
+      id: broken.id,
+      status: "failed",
+      filePath: null,
+      prompt: "graph TD; A-->",
+    });
+    expect(failed.failure).not.toContain("渲染页");
+    expect(failed.failure!.length).toBeGreaterThan(0);
+    await expect(invalid).toContainText(failed.failure!);
+
+    await diagram.getByRole("button", { name: "删除图片" }).click();
+    await page.getByRole("button", { name: "确认删除" }).click();
+    await expect(diagram).toContainText("仍有 1 处引用");
+    // 核对真实保存的 DOCX 嵌入正确的图，坏图只占位。
+    await page
+      .getByRole("navigation", { name: "主流程步骤" })
+      .getByRole("button", { name: /复核与导出/ })
+      .click();
+    await expect(
+      page.getByText("部分配图无法导出，将按占位保留"),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "保留占位并导出草稿" }).click();
+    const name = await page.getByText(/^技术标草稿-.*[.]docx$/).textContent();
+    const zip = await JSZip.loadAsync(
+      await readFile(
+        join(
+          test.info().outputPath("profile"),
+          "projects",
+          projectId,
+          "exports",
+          name!,
+        ),
+      ),
+    );
+    expect(
+      (await zip.file(`word/media/${good.id}.png`)!.async("nodebuffer")).equals(
+        file,
+      ),
+    ).toBe(true);
+    const xml = await zip.file("word/document.xml")!.async("string");
+    expect(xml.match(/<w:drawing>/g)).toHaveLength(1);
+    expect(xml.match(/【待填写：图片无法导出】/g)).toHaveLength(1);
+    await page
+      .getByRole("navigation", { name: "主流程步骤" })
+      .getByRole("button", { name: /写作与回填/ })
+      .click();
+    await app.evaluate(
+      ({ dialog }, path) => {
+        dialog.showOpenDialog = async () => ({
+          canceled: false,
+          filePaths: [path],
+        });
+      },
+      join(
+        test.info().outputPath("profile"),
+        "projects",
+        projectId,
+        rendered.filePath!,
+      ),
+    );
+    await invalid.getByRole("button", { name: "替换图片" }).click();
+    await expect(invalid).toContainText("本地替换");
+    await expect(
+      invalid.getByRole("button", { name: "查看图片" }),
+    ).toBeEnabled();
+    // 源码有误不影响渲染窗口。
+    expect(
+      await page.evaluate(
+        ([id, assetId]) => window.projects.generateAsset(id, assetId),
+        [projectId, good.id],
+      ),
+    ).toMatchObject({ status: "generated", asset: { id: good.id } });
+  } finally {
+    await app.close();
+    provider.closeAllConnections();
+    provider.close();
+  }
+});
+
+test("AI 图片经正式桌面入口落盘，并出现在任务中心且可清理", async () => {
+  test.setTimeout(120_000);
+  const figureBody = [
+    "服务期限为十二个月。",
+    "",
+    "图：厂区鸟瞰",
+    "生成：ai_image",
+    "尺寸：tall",
+    "适应：cover",
+    "提示：厂区鸟瞰，傍晚",
+  ].join("\n");
+  const imageRequests: { path?: string; auth?: string; body: string }[] = [];
+  // 同一个本机服务同时充当文本模型和图像模型：文本回复带配图的正文，图像回复给出图片地址。
+  const provider = createServer(async (request, response) => {
+    const parts: Buffer[] = [];
+    for await (const part of request) parts.push(Buffer.from(part));
+    const address = provider.address();
+    if (!address || typeof address === "string")
+      throw new Error("模型测试服务未启动");
+    if (request.url === "/image.png") {
+      // 只含识别所需签名和 IHDR 的 PNG。
+      const image = Buffer.alloc(24);
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(image);
+      image.write("IHDR", 12, "ascii");
+      image.writeUInt32BE(1080, 16);
+      image.writeUInt32BE(1920, 20);
+      response.writeHead(200, { "content-type": "image/png" });
+      response.end(image);
+      return;
+    }
+    if (request.url === "/v1/images/generations") {
+      imageRequests.push({
+        path: request.url,
+        auth: request.headers.authorization,
+        body: Buffer.concat(parts).toString("utf8"),
+      });
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({
+          data: [{ url: `http://127.0.0.1:${address.port}/image.png` }],
+        }),
+      );
+      return;
+    }
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(
+      JSON.stringify({
+        usage: { prompt_tokens: 17, completion_tokens: 11 },
+        choices: [
+          {
+            finish_reason: "stop",
+            message: {
+              content: JSON.stringify({
+                format: "markdown",
+                body: figureBody,
+                citationIds: ["source-1"],
+                factIds: [],
+              }),
+            },
+          },
+        ],
+      }),
+    );
+  });
+  provider.listen({ host: "127.0.0.1", port: 0 });
+  await once(provider, "listening");
+  const address = provider.address();
+  if (!address || typeof address === "string")
+    throw new Error("模型测试服务未启动");
+  const baseUrl = `http://127.0.0.1:${address.port}/v1`;
+
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const { projectId, chapterId } = await prepareFigureProject(app, page, {
+      baseUrl,
+      figureMethods: ["ai_image"],
+      figureQuota: 1,
+    });
+    await page.evaluate(async (baseUrl) => {
+      const config = await window.settings.readImageModel();
+      if (config.status === "unreadable")
+        throw new Error("图像模型配置应可读取");
+      const saved = await window.settings.saveImageModel({
+        expectedRevision: config.revision,
+        model: {
+          baseUrl,
+          model: "synthetic-image",
+          defaultSize: "wide",
+          timeoutMs: 10_000,
+          concurrency: 2,
+        },
+        apiKey: "image-fixture-key",
+      });
+      if (saved.status !== "saved") throw new Error("图像模型配置保存失败");
+      return saved.settings.revision;
+    }, baseUrl);
+
+    const assets = await page.evaluate(
+      ([id, nodeId]) => window.projects.listAssets(id, { nodeId }),
+      [projectId, chapterId],
+    );
+    expect(assets).toMatchObject([
+      { kind: "ai_image", status: "pending", prompt: "厂区鸟瞰，傍晚" },
+    ]);
+    const [asset] = assets;
+
+    const panel = await openFigureWriting(page);
+    const generate = panel.getByRole("button", { name: "生成 AI 图片" });
+    await generate.click();
+    const dialog = page.getByRole("dialog", { name: "确认生成 AI 图片" });
+    await expect(dialog).toContainText(baseUrl);
+    await expect(dialog).toContainText("厂区鸟瞰，傍晚");
+    await expect(dialog).toContainText("synthetic-image · 1080x1920");
+    await expect(dialog).not.toContainText("image-fixture-key");
+    await dialog.getByRole("button", { name: "取消" }).click();
+    expect(imageRequests).toHaveLength(0);
+    await generate.click();
+    await dialog.getByRole("button", { name: "确认发送并生成" }).click();
+    await expect(panel).toContainText("已就绪");
+    const [generated] = await page.evaluate(
+      (id) => window.projects.listAssetImageTasks(id),
+      projectId,
+    );
+    expect(generated).toMatchObject({
+      assetId: asset.id,
+      status: "completed",
+      model: "synthetic-image",
+      size: "1080x1920",
+      output: { format: "png", width: 1080, height: 1920, sizeBytes: 24 },
+    });
+    expect(imageRequests).toHaveLength(1);
+    expect(imageRequests[0]).toMatchObject({
+      path: "/v1/images/generations",
+      auth: "Bearer image-fixture-key",
+    });
+    expect(JSON.parse(imageRequests[0].body)).toMatchObject({
+      model: "synthetic-image",
+      prompt: "厂区鸟瞰，傍晚",
+      size: "1080x1920",
+    });
+
+    const [stored] = await page.evaluate(
+      ([id, nodeId]) => window.projects.listAssets(id, { nodeId }),
+      [projectId, chapterId],
+    );
+    expect(stored).toMatchObject({
+      id: asset.id,
+      status: "ready",
+      format: "png",
+      width: 1080,
+      height: 1920,
+      generationMode: "synthetic-image",
+      failure: null,
+    });
+    const file = readFileSync(
+      join(
+        test.info().outputPath("profile"),
+        "projects",
+        projectId,
+        stored.filePath!,
+      ),
+    );
+    expect(file.subarray(0, 8)).toEqual(
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    );
+
+    // 任务中心：图片生成记录可查看，清理后不再出现，资源本身不受影响。
+    await page
+      .getByRole("navigation", { name: "主导航" })
+      .getByRole("button", { name: "任务中心" })
+      .click();
+    const row = page.getByRole("row").filter({ hasText: "AI 图片生成" });
+    await expect(row).toContainText("已完成");
+    await row.click();
+    const detail = page.getByRole("complementary").filter({
+      has: page.getByText("任务详情", { exact: true }),
+    });
+    await expect(detail).toContainText("厂区鸟瞰，傍晚");
+    await expect(detail).toContainText("已生成 1080×1920 的 PNG（24 字节）。");
+    await expect(detail).not.toContainText("image-fixture-key");
+
+    await page.getByRole("button", { name: "清理已完成记录" }).click();
+    await page.getByRole("button", { name: "清理", exact: true }).click();
+    await expect(
+      page.getByRole("row").filter({ hasText: "AI 图片生成" }),
+    ).toHaveCount(0);
+    expect(
+      await page.evaluate(
+        (id) => window.projects.listAssetImageTasks(id),
+        projectId,
+      ),
+    ).toMatchObject([{ assetId: asset.id, status: "completed" }]);
+    expect(
+      await page.evaluate(
+        ([id, nodeId]) => window.projects.listAssets(id, { nodeId }),
+        [projectId, chapterId],
+      ),
+    ).toMatchObject([{ id: asset.id, status: "ready" }]);
+  } finally {
+    await app.close();
+    provider.closeAllConnections();
+    provider.close();
   }
 });

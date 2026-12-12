@@ -16,7 +16,8 @@ export {
 
 export const promptId = "writing.lengthAdjust:v1";
 
-const adjustRules = [
+/** 调整长度的通用规则；v2 起配图保留规则另行规定。 */
+export const adjustRules = [
   "本次只在已采用正文的基础上调整长度，返回调整后的整节正文；不输出说明、对比、批注或删改标记。",
   "material.adjust.direction 为 expand 时补充材料能够支持的内容使正文变长；为 compress 时删去重复和次要表述使正文变短。",
   "material.adjust.targetWords 是目标字数，只作参考；调整后的字数必须与当前正文字数同向变化。",
@@ -24,7 +25,7 @@ const adjustRules = [
   "原文有表格时保留一张表格，原文没有表格时不新增表格。",
 ].join("\n");
 
-const factRule =
+export const factRule =
   "factIds 只填调整后正文实际引用的事实编号，可以为空数组，不重复；不把编号写入正文，也不引用材料之外的事实。";
 
 export const system = [

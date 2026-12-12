@@ -42,6 +42,14 @@ export function modelFailureMessage(failure: SectionModelRunFailure): string {
     return "候选缺少本章计划要求的表格。可重新生成。";
   if (failure.reason === "unexpected_table")
     return "候选表格与本章计划不一致。可重新生成。";
+  if (failure.reason === "figure_unplanned")
+    return "候选写了本章计划之外的配图。可重新生成。";
+  if (failure.reason === "figure_method")
+    return "候选配图用了计划未允许的生成方式。可重新生成。";
+  if (failure.reason === "figure_quota")
+    return "候选配图数量超过本章计划上限。可重新生成。";
+  if (failure.reason === "figure_bound")
+    return "候选配图自带资源编号，资源编号由程序绑定。可重新生成。";
   if (failure.reason === "credential_echo")
     return "模型返回了凭据内容，本次候选已丢弃。";
   return "候选未通过格式校验。可重新生成。";

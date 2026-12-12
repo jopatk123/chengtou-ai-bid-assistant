@@ -6,6 +6,7 @@ import type { AppSettings } from "./settings";
 import type { TaskRecord } from "./tasks";
 import { toBatchTaskRecord } from "./batchTasks";
 import { toDraftAiCall, toDraftTaskRecord } from "./factDraft";
+import { toImageAiCall, toImageTaskRecord } from "./imageTasks";
 import { toLengthAiCall, toLengthTaskRecord } from "./lengthTasks";
 import { toAiCall, toTaskRecord } from "./modelTasks";
 import { toReviewAiCall, toReviewTaskRecord } from "./outlineReviewAi";
@@ -60,6 +61,7 @@ const localSource: UiDataSource = {
       draftTasks,
       consistencyTasks,
       conflictTasks,
+      imageTasks,
       addenda,
       personSelection,
     ] = await Promise.all([
@@ -75,6 +77,7 @@ const localSource: UiDataSource = {
       window.projects.listFactDraftTasks(id),
       window.projects.listConsistencyModelTasks(id),
       window.projects.listConflictTasks(id),
+      window.projects.listAssetImageTasks(id),
       window.projects.listAddenda(id),
       window.projects.readPersonSelection(id),
     ]);
@@ -256,6 +259,9 @@ const localSource: UiDataSource = {
         ...conflictTasks
           .filter((task) => !task.dismissedAt)
           .map(toConflictTaskRecord),
+        ...imageTasks
+          .filter((task) => !task.dismissedAt)
+          .map(toImageTaskRecord),
       ],
       todos: toPersonTodos(personSelection),
       // 调用追溯不随任务列表清理，章节仍能查到生成时的调用。
@@ -266,6 +272,7 @@ const localSource: UiDataSource = {
         ...draftTasks.flatMap(toDraftAiCall),
         ...consistencyTasks.flatMap(toConsistencyAiCall),
         ...conflictTasks.flatMap(toConflictAiCall),
+        ...imageTasks.flatMap(toImageAiCall),
       ],
     };
   },
@@ -283,6 +290,7 @@ const localSource: UiDataSource = {
       draftTasks,
       consistencyTasks,
       conflictTasks,
+      imageTasks,
     ] = await Promise.all([
       window.projects.listModelTasks(),
       window.projects.listLengthTasks(),
@@ -291,6 +299,7 @@ const localSource: UiDataSource = {
       window.projects.listFactDraftTasks(),
       window.projects.listConsistencyModelTasks(),
       window.projects.listConflictTasks(),
+      window.projects.listAssetImageTasks(),
     ]);
     return [
       ...modelTasks.filter((task) => !task.dismissedAt).map(toTaskRecord),
@@ -308,6 +317,7 @@ const localSource: UiDataSource = {
       ...conflictTasks
         .filter((task) => !task.dismissedAt)
         .map(toConflictTaskRecord),
+      ...imageTasks.filter((task) => !task.dismissedAt).map(toImageTaskRecord),
     ].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   },
   getLibrary: async () => {

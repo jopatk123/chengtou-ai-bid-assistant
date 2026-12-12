@@ -8,6 +8,7 @@ import { Section } from "../../../../components/Panel";
 import { sectionModelMaterialKey } from "../../../../queries/sectionModelMaterial";
 import { sectionBlockerMessages } from "../../../../queries/sectionBlockers";
 import { SourceRef } from "../../SourceRef";
+import { GENERATION_META } from "../../../shared/labels";
 import { SectionModelRunPanel } from "./SectionModelRunPanel";
 
 type Ready = Extract<SectionModelMaterialReview, { status: "ready" }>;
@@ -129,6 +130,16 @@ function MaterialDetails({ result }: { result: Ready }) {
           <dt className="text-xs text-fg-muted">数据表格</dt>
           <dd className="mt-1 text-sm text-fg">
             {plan.wantsTable ? "需要" : "无需"}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs text-fg-muted">配图</dt>
+          <dd className="mt-1 text-sm text-fg">
+            {plan.wantsImage
+              ? `最多 ${plan.figureQuota} 张 · ${plan.figureMethods
+                  .map((method) => GENERATION_META[method].label)
+                  .join("、")}`
+              : "无需"}
           </dd>
         </div>
         <div className="min-w-0">

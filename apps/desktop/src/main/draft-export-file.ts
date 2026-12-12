@@ -14,8 +14,12 @@ import type {
   DraftExportFileSummary,
   DraftExportPageState,
 } from "@chengtou/contracts";
-import { buildTechnicalDraftDocx } from "./draft-docx";
-import { freezeDraftExport, previewDraftExport } from "./draft-export";
+import { MAX_DRAFT_BYTES } from "./draft-docx";
+import {
+  freezeDraftExport,
+  previewDraftExport,
+  renderFrozenDraftExport,
+} from "./draft-export";
 
 const checksum = (contents: Buffer) =>
   createHash("sha256").update(contents).digest("hex");
@@ -46,7 +50,7 @@ async function verifyFile(
   try {
     const path = join(await exportFolder(folder), fileName(id));
     const info = await lstat(path);
-    if (!info.isFile() || info.size > 64 * 1024 * 1024) return "changed";
+    if (!info.isFile() || info.size > MAX_DRAFT_BYTES) return "changed";
     return checksum(await readFile(path)) === sha ? "verified" : "changed";
   } catch (error) {
     if (missing(error)) return "missing";
@@ -95,12 +99,14 @@ export async function publishDraftExport(
   const { id, snapshot } = freezeDraftExport(folder, reviewKey);
   const directory = await exportFolder(folder);
   const path = join(directory, fileName(id));
-  const contents = await buildTechnicalDraftDocx(snapshot);
+  const contents = await renderFrozenDraftExport(folder, id, {
+    publishing: true,
+  });
   const sha = checksum(contents);
   const prior = getFileRow(folder, id);
   if (prior && prior.sha256 !== sha)
     throw new Error("此次组装与原导出不一致，未覆盖旧文档。");
-  if (contents.length > 64 * 1024 * 1024)
+  if (contents.length > MAX_DRAFT_BYTES)
     throw new Error("草稿超过当前导出大小限制。");
   const status = await verifyFile(folder, id, sha);
   if (status === "changed") throw new Error("同名导出件已被修改，未覆盖。");

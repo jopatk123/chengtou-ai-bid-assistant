@@ -32,6 +32,8 @@ export function PanelHeader({
 
 type SectionProps = {
   title: ReactNode;
+  /** 给出标题的 id 后，本节成为以标题命名的区域，供辅助技术区分同名控件。 */
+  titleId?: string;
   description?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
@@ -41,6 +43,7 @@ type SectionProps = {
 
 export function Section({
   title,
+  titleId,
   description,
   actions,
   children,
@@ -49,11 +52,14 @@ export function Section({
 }: SectionProps) {
   return (
     <section
+      aria-labelledby={titleId}
       className={cn("rounded-lg border border-line bg-surface", className)}
     >
       <header className="flex min-h-11 items-center gap-3 border-b border-line px-4 py-2">
         <div className="min-w-0">
-          <h3 className="text-md font-semibold text-fg">{title}</h3>
+          <h3 id={titleId} className="text-md font-semibold text-fg">
+            {title}
+          </h3>
           {description && (
             <p className="text-xs text-fg-subtle">{description}</p>
           )}

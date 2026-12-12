@@ -178,3 +178,295 @@ test.each([
     issue: { code: "table" },
   });
 });
+
+const assetId = "0f1c2d3e-4a5b-6c7d-8e9f-0a1b2c3d4e5f";
+const figureAttributes =
+  'id="route" data-yb-generation="mermaid" data-yb-size="wide" data-yb-fit="contain"';
+const figureContent =
+  '<template data-yb-role="prompt">graph TD; A--&gt;B;</template>' +
+  `<img alt="巡检路线" data-yb-asset-ref="${assetId}">` +
+  "<figcaption>图 1 巡检路线</figcaption>";
+const figure = (attributes = figureAttributes, content = figureContent) =>
+  marker + "\n<figure " + attributes + ">" + content + "</figure>";
+
+test("验证独立配图并保留区块范围，资源编号可由程序后补", () => {
+  const content = figure();
+  const input = block("intro", "路线见下图。") + "\n\n" + content;
+  const result = validateSectionHtml(input);
+  expect(result).toMatchObject({
+    ok: true,
+    blocks: [
+      { kind: "p", id: "intro" },
+      {
+        kind: "figure",
+        id: "route",
+        figure: {
+          generation: "mermaid",
+          size: "wide",
+          fit: "contain",
+          assetRef: assetId,
+        },
+      },
+    ],
+  });
+  if (!result.ok) return;
+  const { start, end } = result.blocks[1];
+  expect(input.slice(start, end)).toBe(content.slice(marker.length + 1));
+
+  const unbound = figure(
+    figureAttributes,
+    figureContent.replace(` data-yb-asset-ref="${assetId}"`, ""),
+  );
+  expect(validateSectionHtml(unbound)).toMatchObject({
+    ok: true,
+    blocks: [{ kind: "figure", figure: { assetRef: null } }],
+  });
+});
+
+test("配图解析给出提示词原文和图片属性区的位置，程序可在该处写入资源编号", () => {
+  const unbound = figure(
+    figureAttributes,
+    figureContent.replace(` data-yb-asset-ref="${assetId}"`, ""),
+  );
+  const result = validateSectionHtml(unbound);
+  expect(result).toMatchObject({
+    ok: true,
+    blocks: [{ figure: { prompt: "graph TD; A-->B;", assetRef: null } }],
+  });
+  if (!result.ok) return;
+  const { imageStart } = result.blocks[0].figure!;
+  expect(unbound.slice(imageStart, imageStart + 5)).toBe(" alt=");
+  const bound =
+    unbound.slice(0, imageStart) +
+    ` data-yb-asset-ref="${assetId}"` +
+    unbound.slice(imageStart);
+  expect(validateSectionHtml(bound)).toMatchObject({
+    ok: true,
+    blocks: [{ figure: { assetRef: assetId } }],
+  });
+});
+
+test("配图允许属性乱序、子元素间换行、自闭合图片和空图注", () => {
+  const content = figure(
+    'data-yb-fit="cover" data-yb-size="square" id="route" data-yb-generation="ai_image"',
+    '\n  <template data-yb-role="prompt">厂区鸟瞰 &lt;示意&gt;</template>\n' +
+      '  <img alt="厂区 &quot;鸟瞰&quot; &apos;A&apos;" />\n' +
+      "  <figcaption></figcaption>\n",
+  );
+  expect(validateSectionHtml(content)).toMatchObject({
+    ok: true,
+    blocks: [
+      {
+        kind: "figure",
+        figure: {
+          generation: "ai_image",
+          size: "square",
+          fit: "cover",
+          assetRef: null,
+        },
+      },
+    ],
+  });
+});
+
+test.each([
+  ["缺少区块号", "block", figure(figureAttributes.replace('id="route" ', ""))],
+  [
+    "缺少生成方式",
+    "block",
+    figure(figureAttributes.replace(' data-yb-generation="mermaid"', "")),
+  ],
+  [
+    "缺少尺寸",
+    "block",
+    figure(figureAttributes.replace(' data-yb-size="wide"', "")),
+  ],
+  [
+    "缺少适应方式",
+    "block",
+    figure(figureAttributes.replace(' data-yb-fit="contain"', "")),
+  ],
+  [
+    "资信库图片不进技术正文",
+    "block",
+    figure(figureAttributes.replace("mermaid", "library")),
+  ],
+  [
+    "商务附件不进技术正文",
+    "block",
+    figure(figureAttributes.replace("mermaid", "attachment")),
+  ],
+  ["未知的尺寸", "block", figure(figureAttributes.replace("wide", "huge"))],
+  ["重复属性", "block", figure(figureAttributes + ' data-yb-size="tall"')],
+  ["多余属性", "block", figure(figureAttributes + ' class="wide"')],
+  ["区块号重复", "duplicate_id", block("route", "首段") + "\n\n" + figure()],
+  [
+    "缺少提示词",
+    "figure",
+    figure(
+      figureAttributes,
+      figureContent.replace(/<template.*<\/template>/, ""),
+    ),
+  ],
+  [
+    "提示词为空",
+    "figure",
+    figure(
+      figureAttributes,
+      figureContent.replace(/>[^<]*<\/template>/, "> \n </template>"),
+    ),
+  ],
+  [
+    "提示词含标签",
+    "figure",
+    figure(
+      figureAttributes,
+      figureContent.replace("graph TD", "<strong>graph TD</strong>"),
+    ),
+  ],
+  [
+    "提示词角色不对",
+    "figure",
+    figure(
+      figureAttributes,
+      figureContent.replace('data-yb-role="prompt"', 'data-yb-role="caption"'),
+    ),
+  ],
+  [
+    "提示词尖括号未转义",
+    "figure",
+    figure(figureAttributes, figureContent.replace("A--&gt;B", "A--<b>B")),
+  ],
+  [
+    "图片带本地路径",
+    "figure",
+    figure(
+      figureAttributes,
+      figureContent.replace("<img ", '<img src="assets/route.png" '),
+    ),
+  ],
+  [
+    "图片带绝对路径",
+    "figure",
+    figure(
+      figureAttributes,
+      figureContent.replace("<img ", '<img src="/etc/passwd" '),
+    ),
+  ],
+  [
+    "图片带远程链接",
+    "figure",
+    figure(
+      figureAttributes,
+      figureContent.replace("<img ", '<img src="https://example.test/a.png" '),
+    ),
+  ],
+  [
+    "图片带 base64",
+    "figure",
+    figure(
+      figureAttributes,
+      figureContent.replace("<img ", '<img src="data:image/png;base64,AAAA" '),
+    ),
+  ],
+  [
+    "图片缺少说明",
+    "figure",
+    figure(figureAttributes, figureContent.replace(' alt="巡检路线"', "")),
+  ],
+  [
+    "图片说明为空",
+    "figure",
+    figure(
+      figureAttributes,
+      figureContent.replace('alt="巡检路线"', 'alt="  "'),
+    ),
+  ],
+  [
+    "图片说明含尖括号",
+    "figure",
+    figure(
+      figureAttributes,
+      figureContent.replace('alt="巡检路线"', 'alt="A<B"'),
+    ),
+  ],
+  [
+    "重复图片说明",
+    "figure",
+    figure(
+      figureAttributes,
+      figureContent.replace('alt="巡检路线"', 'alt="巡检路线" alt="路线"'),
+    ),
+  ],
+  [
+    "资源编号无效",
+    "figure",
+    figure(figureAttributes, figureContent.replace(assetId, "not-an-id")),
+  ],
+  [
+    "资源编号重复",
+    "figure",
+    figure(
+      figureAttributes,
+      figureContent.replace(
+        `data-yb-asset-ref="${assetId}"`,
+        `data-yb-asset-ref="${assetId}" data-yb-asset-ref="${assetId}"`,
+      ),
+    ),
+  ],
+  [
+    "图片写了结束标签",
+    "figure",
+    figure(
+      figureAttributes,
+      figureContent.replace(
+        `data-yb-asset-ref="${assetId}">`,
+        `data-yb-asset-ref="${assetId}"></img>`,
+      ),
+    ),
+  ],
+  [
+    "缺少图注",
+    "figure",
+    figure(
+      figureAttributes,
+      figureContent.replace(/<figcaption>.*<\/figcaption>/, ""),
+    ),
+  ],
+  [
+    "图注未闭合",
+    "figure",
+    figure(figureAttributes, figureContent.replace("</figcaption>", "")),
+  ],
+  [
+    "图注含不支持的标签",
+    "figure",
+    figure(
+      figureAttributes,
+      figureContent.replace("<figcaption>", '<figcaption><a href="x">'),
+    ),
+  ],
+  [
+    "提示词与图片顺序颠倒",
+    "figure",
+    figure(
+      figureAttributes,
+      figureContent.replace(/<template.*<\/template>/, "") +
+        figureContent.match(/<template.*<\/template>/)![0],
+    ),
+  ],
+  [
+    "两张图片",
+    "figure",
+    figure(
+      figureAttributes,
+      figureContent.replace("<figcaption>", '<img alt="第二张"><figcaption>'),
+    ),
+  ],
+  ["缺少结束标签", "figure", figure().slice(0, -"</figure>".length)],
+])("拒绝配图问题 %s", (_, code, input) => {
+  expect(validateSectionHtml(input)).toMatchObject({
+    ok: false,
+    issue: { code },
+  });
+});

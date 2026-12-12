@@ -7,7 +7,7 @@ import { bodyRule, tableRule } from "./v2";
 
 export const promptId = "writing.section:v3";
 
-const factRule =
+export const factRule =
   "factIds 只填正文实际引用的事实编号，可以为空数组，不重复；不把编号写入正文，也不引用材料之外的事实。";
 
 export const system = [

@@ -30,22 +30,20 @@ function taskLines(
   items: SectionBatchItem[] | undefined,
 ): string[] {
   const { batchTask: batch } = task;
-  // 章节、耗时和用量只有按小节发起的模型请求才有。
-  const model = task.modelTask ?? task.lengthTask;
+  // 章节只有按小节发起的模型请求才有；耗时和用量在图片生成记录里同样有。
+  const run = task.modelTask ?? task.lengthTask ?? task.imageTask;
   const lines = [
     `项目：${task.projectName}`,
     `对象：${task.detail}`,
-    ...(model ? [`章节：${model.chapterId}`] : []),
+    ...(run && "chapterId" in run ? [`章节：${run.chapterId}`] : []),
     `阶段：${task.stage ?? "—"}`,
     `开始：${stamp(task.startedAt)}`,
     ...(task.finishedAt ? [`结束：${stamp(task.finishedAt)}`] : []),
     `AI 调用：${task.aiCalls} 次`,
-    ...(model?.elapsedMs !== undefined
-      ? [`耗时：${model.elapsedMs} 毫秒`]
-      : []),
-    ...(model?.inputTokens !== undefined && model.outputTokens !== undefined
+    ...(run?.elapsedMs !== undefined ? [`耗时：${run.elapsedMs} 毫秒`] : []),
+    ...(run?.inputTokens !== undefined && run.outputTokens !== undefined
       ? [
-          `用量：输入 ${model.inputTokens} tokens，输出 ${model.outputTokens} tokens`,
+          `用量：输入 ${run.inputTokens} tokens，输出 ${run.outputTokens} tokens`,
         ]
       : []),
   ];

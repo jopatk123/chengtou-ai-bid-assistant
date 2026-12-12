@@ -3,7 +3,7 @@ import { headingCandidates, recordScopeCandidates } from "./bid-scopes";
 import { hasColumn } from "./infra/db/table-columns";
 import type { DatabaseSync } from "node:sqlite";
 
-export const PROJECT_SCHEMA_VERSION = 39;
+export const PROJECT_SCHEMA_VERSION = 41;
 
 /** 批量写作表从该版本起存在，旧项目库没有这两张表。 */
 export const SECTION_BATCH_SCHEMA_VERSION = 26;
@@ -46,6 +46,12 @@ export const SOURCE_CONFLICT_MODEL_SCHEMA_VERSION = 38;
 
 /** 人员要求与人员选择从该版本起存在，旧项目库没有这张表。 */
 export const PERSON_SELECTION_SCHEMA_VERSION = 39;
+
+/** 项目内图片资源从该版本起存在，旧项目库没有这张表。 */
+export const ASSET_SCHEMA_VERSION = 40;
+
+/** AI 图片生成的运行记录从该版本起存在，旧项目库没有这张表。 */
+export const ASSET_IMAGE_RUN_SCHEMA_VERSION = 41;
 
 export function migrateProject(db: DatabaseSync) {
   db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
@@ -704,6 +710,68 @@ export function migrateProject(db: DatabaseSync) {
         updated_at TEXT NOT NULL
       );
       PRAGMA user_version=${PERSON_SELECTION_SCHEMA_VERSION};`);
+    }
+    if (
+      typeof version === "number" &&
+      version >= 1 &&
+      version < ASSET_SCHEMA_VERSION
+    ) {
+      // 有文件即就绪；失败必带原因，待生成与失败都没有文件。
+      db.exec(`CREATE TABLE IF NOT EXISTS asset (
+        id TEXT PRIMARY KEY,
+        node_id TEXT,
+        kind TEXT NOT NULL CHECK (kind IN ('ai_image','mermaid','html_image','original','library','attachment')),
+        status TEXT NOT NULL CHECK (status IN ('pending','ready','failed')),
+        file_path TEXT,
+        format TEXT CHECK (format IS NULL OR format IN ('png','jpeg','gif','bmp','webp')),
+        width INTEGER CHECK (width IS NULL OR width > 0),
+        height INTEGER CHECK (height IS NULL OR height > 0),
+        size_bytes INTEGER NOT NULL DEFAULT 0 CHECK (size_bytes >= 0),
+        sha256 TEXT,
+        prompt TEXT,
+        generation_mode TEXT,
+        source_ref TEXT,
+        failure TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        CHECK ((status='ready') = (file_path IS NOT NULL)),
+        CHECK ((status='failed') = (failure IS NOT NULL)),
+        CHECK ((status='ready') = (sha256 IS NOT NULL))
+      );
+      CREATE INDEX IF NOT EXISTS asset_node ON asset (node_id, created_at);
+      PRAGMA user_version=${ASSET_SCHEMA_VERSION};`);
+    }
+    if (
+      typeof version === "number" &&
+      version >= 1 &&
+      version < ASSET_IMAGE_RUN_SCHEMA_VERSION
+    ) {
+      // 一次调用一行：输入是提示词和请求尺寸，输出是落盘后的内容指纹。
+      db.exec(`CREATE TABLE IF NOT EXISTS asset_image_run (
+        sequence INTEGER PRIMARY KEY,
+        id TEXT NOT NULL UNIQUE,
+        asset_id TEXT NOT NULL,
+        worker_id TEXT NOT NULL,
+        worker_pid INTEGER NOT NULL CHECK (worker_pid > 0),
+        expires_at INTEGER NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('running','completed','failed','cancelled','interrupted','input_changed')),
+        model TEXT NOT NULL,
+        size TEXT NOT NULL,
+        prompt TEXT NOT NULL,
+        started_at TEXT NOT NULL,
+        finished_at TEXT,
+        elapsed_ms INTEGER,
+        input_tokens INTEGER,
+        output_tokens INTEGER,
+        failure_json TEXT,
+        output_json TEXT,
+        dismissed_at TEXT,
+        CHECK ((status='running') = (finished_at IS NULL)),
+        CHECK ((status='completed') = (output_json IS NOT NULL))
+      );
+      CREATE INDEX IF NOT EXISTS asset_image_run_latest ON asset_image_run (asset_id, sequence DESC);
+      CREATE UNIQUE INDEX IF NOT EXISTS asset_image_run_active ON asset_image_run (asset_id) WHERE status='running';
+      PRAGMA user_version=${ASSET_IMAGE_RUN_SCHEMA_VERSION};`);
     }
     if (
       db.prepare("PRAGMA user_version").get()?.user_version !==

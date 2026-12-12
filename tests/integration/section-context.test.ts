@@ -284,7 +284,12 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     expect(suggested.focus).toContain("巡检评分");
     expect(suggested.focus).not.toContain("修复评分");
     expect(suggested.focus).not.toContain("测试排除标记");
-    expect(suggested).toMatchObject({ wantsTable: false, wantsImage: false });
+    expect(suggested).toMatchObject({
+      wantsTable: false,
+      wantsImage: false,
+      figureMethods: [],
+      figureQuota: 0,
+    });
     const request = {
       basisKey: first.basisKey,
       expectedPlanId: null,
@@ -366,9 +371,16 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       Buffer.byteLength(material.materialJson),
     );
     expect(JSON.parse(material.materialJson)).toEqual({
-      version: "section-model-material:v3",
+      version: "section-model-material:v4",
       chapterTitle: a.title,
-      plan: { focus: "优先说明项目核对。", targetWords: 800, wantsTable: true },
+      plan: {
+        focus: "优先说明项目核对。",
+        targetWords: 800,
+        wantsTable: true,
+        wantsImage: false,
+        figureMethods: [],
+        figureQuota: 0,
+      },
       servicePeriod: { value: fact.fact.value, sourceId: "source-1" },
       criteria: [
         {
@@ -432,7 +444,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     expect(preview).toEqual(readPreview());
     expect(preview.requestKey).not.toBe(initialPreview.requestKey);
     const previewPayload = JSON.parse(preview.requestJson);
-    expect(previewPayload.promptId).toBe("writing.section:v3");
+    expect(previewPayload.promptId).toBe("writing.section:v4");
     expect(previewPayload.messages[1]).toEqual({
       role: "user",
       content: material.materialJson,
@@ -449,7 +461,11 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       reason: "missing_table",
     });
     expect(
-      checkSectionModelReply(a.id, { ...preview, wantsTable: false }, rawMock),
+      checkSectionModelReply(
+        a.id,
+        { ...preview, wantsTable: false, figures: { methods: [], quota: 0 } },
+        rawMock,
+      ),
     ).toEqual({
       status: "ready",
       requestKey: preview.requestKey,
@@ -490,7 +506,7 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
     expect(
       checkSectionModelReply(
         a.id,
-        { ...preview, wantsTable: false },
+        { ...preview, wantsTable: false, figures: { methods: [], quota: 0 } },
         tableReply,
       ),
     ).toEqual({ status: "invalid_output", reason: "unexpected_table" });

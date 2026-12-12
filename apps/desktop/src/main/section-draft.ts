@@ -4,23 +4,25 @@ import { DatabaseSync } from "node:sqlite";
 import type {
   AdoptedSectionDraft,
   AdoptModelSectionRequest,
+  SectionBodyBlock,
   SectionBodyEditRequest,
-  SectionBodyVersion,
   SectionDraftCandidate,
   SectionDraftReview,
   SectionDraftState,
   WritingOutlineNode,
 } from "@chengtou/contracts";
-import {
-  sectionPreviewBlocks,
-  sectionPreviewParagraphs,
-} from "./infra/content/section-html-blocks";
+import { withProject } from "./infra/db/project-transaction";
+import { sectionPreviewBlocks } from "./infra/content/section-html-blocks";
 import {
   dependenciesAreCurrent,
   readDependencies,
   replaceDependencies,
 } from "./modules/dependencies/dependency";
 import { factRefsAreCurrent } from "./modules/writing/section-fact-refs";
+import {
+  bindSectionFigures,
+  canReuseFigures,
+} from "./modules/writing/section-figure-binding";
 import type { SectionFactRef } from "./modules/writing/section-model-material";
 import {
   readSectionGenerationInputFromDatabase,
@@ -368,11 +370,7 @@ export function adoptModelSectionCandidate(
     !/^[a-f0-9-]{36}$/.test(request.candidateId)
   )
     throw new Error("模型候选编号无效。");
-  const db = new DatabaseSync(join(folder, "project.db"));
-  try {
-    db.exec(
-      "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE",
-    );
+  return withProject(folder, (db) => {
     const stored = latestModelCandidate(db, chapterId);
     const input = readSectionGenerationInputFromDatabase(db, chapterId);
     if (
@@ -386,16 +384,14 @@ export function adoptModelSectionCandidate(
       throw new Error("事实已变化，请重新生成并核对。");
     const adopted = adoptStoredModelBody(
       db,
+      folder,
       chapterId,
       stored,
       input,
       request.expectedBodyId,
     );
-    db.exec("COMMIT");
     return adopted;
-  } finally {
-    db.close();
-  }
+  });
 }
 
 /** 一条已完成的模型运行记录；单节写作与字数调整共用同一种正文结构。 */
@@ -413,6 +409,7 @@ export type StoredModelBody = {
  */
 export function adoptStoredModelBody(
   db: DatabaseSync,
+  folder: string,
   chapterId: string,
   stored: StoredModelBody,
   input: Extract<SectionGenerationInput, { status: "ready" }>,
@@ -432,8 +429,21 @@ export function adoptStoredModelBody(
   const { outlineConfirmation, servicePeriodConfirmation } =
     input.evidence.versions;
   const modelBasis = "text-model:" + stored.id;
-  const prior = latestCandidate(db, chapterId, modelBasis)?.candidate;
-  if (prior) return writeModelAdoption(db, prior, stored.body.facts);
+  // 同一模型结果重新采用时，优先沿用上次有效的绑定，历史版本保持不可变。
+  const row = db
+    .prepare(
+      "SELECT content_json FROM section_candidate WHERE chapter_id=? AND json_extract(content_json,'$.modelRunId')=? ORDER BY sequence DESC LIMIT 1",
+    )
+    .get(chapterId, stored.id);
+  if (row) {
+    const prior = JSON.parse(String(row.content_json)) as SectionDraftCandidate;
+    if (prior.origin === "text_model" && canReuseFigures(db, prior.contentHtml))
+      return writeModelAdoption(db, prior, stored.body.facts);
+  }
+  const bound = bindSectionFigures(db, folder, chapterId, {
+    html: stored.body.html,
+    markdown: stored.body.markdown,
+  });
   const candidate: SectionDraftCandidate = {
     id: randomUUID(),
     chapterId,
@@ -444,11 +454,9 @@ export function adoptStoredModelBody(
     inputKey: input.inputKey,
     modelRunId: stored.id,
     model: stored.model,
-    paragraphs: sectionPreviewParagraphs(
-      sectionPreviewBlocks(stored.body.html),
-    ),
-    contentHtml: stored.body.html,
-    markdown: stored.body.markdown,
+    paragraphs: bound.paragraphs,
+    contentHtml: bound.contentHtml,
+    markdown: bound.markdown,
     citations: stored.body.citations,
     source,
     createdAt: stored.savedAt,
@@ -462,7 +470,7 @@ export function adoptStoredModelBody(
     chapterId,
     outlineConfirmation,
     servicePeriodConfirmation,
-    modelBasis,
+    row ? modelBasis + ":" + candidate.id : modelBasis,
     JSON.stringify(candidate),
     candidate.createdAt,
   );
@@ -512,15 +520,30 @@ export function readWritingProgress(
   return "in_progress";
 }
 
-type BodyContent = Pick<
-  SectionBodyVersion,
-  "paragraphs" | "markdown" | "contentHtml" | "blocks"
->;
+/** 落库的正文：段落正文只有段落，Markdown 正文带预览块和转换出的 HTML。 */
+type BodyContent =
+  | {
+      paragraphs: string[];
+      markdown?: undefined;
+      contentHtml?: undefined;
+      blocks?: undefined;
+    }
+  | {
+      paragraphs: string[];
+      markdown: string;
+      contentHtml: string;
+      blocks: SectionBodyBlock[];
+    };
+
+/** 用户提交的正文：Markdown 原文与转换出的 HTML 成对保存，预览留到绑定资源后生成。 */
+type EditedBody =
+  | { kind: "paragraphs"; paragraphs: string[] }
+  | { kind: "markdown"; markdown: string; html: string };
 
 function editedBody(
   chapterId: string,
   request: SectionBodyEditRequest,
-): BodyContent {
+): EditedBody {
   if (
     typeof request.markdown === "string" &&
     request.paragraphs === undefined
@@ -528,13 +551,7 @@ function editedBody(
     const result = convertModelSectionMarkdown(chapterId, request.markdown);
     if (!result.ok)
       throw new Error(`第 ${result.issue.line} 行：${result.issue.message}`);
-    const blocks = sectionPreviewBlocks(result.html);
-    return {
-      markdown: request.markdown,
-      contentHtml: result.html,
-      paragraphs: sectionPreviewParagraphs(blocks),
-      blocks,
-    };
+    return { kind: "markdown", markdown: request.markdown, html: result.html };
   }
   const paragraphs = request.paragraphs;
   if (
@@ -552,7 +569,7 @@ function editedBody(
     if (length > 50000) throw new Error("本节正文不能超过 50,000 个字符。");
     assertDocumentText(text);
   }
-  return { paragraphs: [...paragraphs] };
+  return { kind: "paragraphs", paragraphs: [...paragraphs] };
 }
 
 export function saveSectionBodyEdit(
@@ -563,12 +580,8 @@ export function saveSectionBodyEdit(
   checkChapterId(chapterId);
   if (typeof request?.expectedBodyId !== "string")
     throw new Error("保存正文需要当前版本。");
-  const body = editedBody(chapterId, request);
-  const db = new DatabaseSync(join(folder, "project.db"));
-  try {
-    db.exec(
-      "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE",
-    );
+  const edited = editedBody(chapterId, request);
+  return withProject(folder, (db) => {
     const current = reviewSection(db, chapterId);
     const latest = latestAdoption(db, chapterId);
     if (
@@ -580,16 +593,21 @@ export function saveSectionBodyEdit(
     if (latest.adopted.body.id !== request.expectedBodyId)
       throw new Error("正文版本已变化，请重新核对后保存。");
     const modelBody = latest.adopted.body.markdown !== undefined;
-    if (modelBody !== (body.markdown !== undefined))
+    if (modelBody !== (edited.kind === "markdown"))
       throw new Error("请沿用当前正文的编辑格式。");
-    const serialized = JSON.stringify(body.paragraphs);
-    const unchanged = modelBody
-      ? latest.adopted.body.markdown === body.markdown
-      : JSON.stringify(latest.adopted.body.paragraphs) === serialized;
+    const unchanged =
+      edited.kind === "markdown"
+        ? latest.adopted.body.markdown === edited.markdown
+        : JSON.stringify(latest.adopted.body.paragraphs) ===
+          JSON.stringify(edited.paragraphs);
     if (unchanged) {
-      db.exec("COMMIT");
       return latest.adopted;
     }
+    // 绑定配图资源后正文才落库：资源记录与这一版正文在同一个事务里。
+    const body: BodyContent =
+      edited.kind === "markdown"
+        ? bindSectionFigures(db, folder, chapterId, edited)
+        : { paragraphs: edited.paragraphs };
     const id = randomUUID();
     const savedAt = new Date().toISOString();
     db.prepare(
@@ -598,18 +616,15 @@ export function saveSectionBodyEdit(
       id,
       latest.adopted.id,
       request.expectedBodyId,
-      serialized,
+      JSON.stringify(body.paragraphs),
       savedAt,
       body.markdown ?? null,
       body.contentHtml ?? null,
     );
     db.prepare("UPDATE project SET updated_at=?").run(savedAt);
-    db.exec("COMMIT");
     return {
       ...latest.adopted,
       body: { id, origin: "manual", ...body, savedAt },
     };
-  } finally {
-    db.close();
-  }
+  });
 }

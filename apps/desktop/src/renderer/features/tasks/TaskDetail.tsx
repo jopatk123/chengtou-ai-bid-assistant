@@ -40,7 +40,9 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
   const draft = task.draftTask;
   const consistency = task.consistencyTask;
   const conflict = task.conflictTask;
-  const run = model ?? length ?? review ?? draft ?? consistency ?? conflict;
+  const image = task.imageTask;
+  const run =
+    model ?? length ?? review ?? draft ?? consistency ?? conflict ?? image;
   const cancel = useMutation({
     mutationFn: async () =>
       model
@@ -69,7 +71,9 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
                       task.projectId,
                       conflict.id,
                     )
-                  : false,
+                  : image
+                    ? window.projects.cancelAssetImage(task.projectId, image.id)
+                    : false,
     onSettled: () => client.invalidateQueries({ queryKey: ["tasks"] }),
   });
   const act = useMutation({
@@ -102,7 +106,7 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
       name: "workbench",
       projectId: task.projectId,
       step:
-        model || length || batch || consistency
+        model || length || batch || consistency || image
           ? "writing"
           : review
             ? "outline"
@@ -136,7 +140,14 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
           <dd className="min-w-0">
             <button
               type="button"
-              onClick={() => openProject(model?.chapterId ?? length?.chapterId)}
+              onClick={() =>
+                openProject(
+                  model?.chapterId ??
+                    length?.chapterId ??
+                    image?.nodeId ??
+                    undefined,
+                )
+              }
               className="flex max-w-full items-center gap-1 text-left text-fg hover:text-accent-text"
             >
               <span className="truncate">{task.projectName}</span>
@@ -239,10 +250,15 @@ export function TaskDetail({ task }: { task: TaskRecord }) {
                   icon={RotateCcw}
                   unavailable={run ? undefined : unavailable}
                   onClick={() =>
-                    openProject(model?.chapterId ?? length?.chapterId)
+                    openProject(
+                      model?.chapterId ??
+                        length?.chapterId ??
+                        image?.nodeId ??
+                        undefined,
+                    )
                   }
                 >
-                  {model || length || consistency
+                  {model || length || consistency || image
                     ? "返回写作台"
                     : review
                       ? "返回目录审核"

@@ -9,8 +9,9 @@ import {
   checkReply,
   outputSchema,
   promptId,
-} from "../../../../../../packages/prompts/src/writing.lengthAdjust/v1";
+} from "../../../../../../packages/prompts/src/writing.lengthAdjust/v2";
 import {
+  sectionFigureSignatures,
   sectionPreviewBlocks,
   sectionPreviewParagraphs,
 } from "../../infra/content/section-html-blocks";
@@ -28,6 +29,8 @@ type Request = {
   sources: Material["sources"];
   factRefs: Material["factRefs"];
   hasTable: boolean;
+  /** 当前正文里的配图签名，按出现顺序。 */
+  figures: string[];
   currentWords: number;
   targetWords: number;
   direction: SectionLengthDirection;
@@ -52,6 +55,7 @@ type Review =
         | "citation"
         | "fact"
         | "table_changed"
+        | "figure_changed"
         | "length_direction";
     }
   | { status: "invalid_output"; reason: "markup"; line: number };
@@ -73,7 +77,7 @@ export function prepareSectionLengthPreview(
     requestKey: createHash("sha256")
       .update(
         JSON.stringify([
-          "section-length-preview:v1",
+          "section-length-preview:v2",
           material.reviewKey,
           requestJson,
         ]),
@@ -84,6 +88,7 @@ export function prepareSectionLengthPreview(
     sources: material.sources,
     factRefs: material.factRefs,
     hasTable: material.hasTable,
+    figures: material.figures,
     currentWords: material.data.currentWords,
     targetWords: material.data.targetWords,
     direction: material.data.direction,
@@ -120,6 +125,12 @@ export function checkSectionLengthReply(
   if (converted.html.includes("<table ") !== request.hasTable)
     return { status: "invalid_output", reason: "table_changed" };
   const blocks = sectionPreviewBlocks(converted.html);
+  // 配图必须逐块保持原样：增删、改提示词或改资源编号都会让图片与正文对不上。
+  if (
+    JSON.stringify(sectionFigureSignatures(blocks)) !==
+    JSON.stringify(request.figures)
+  )
+    return { status: "invalid_output", reason: "figure_changed" };
   const words = countSectionText(sectionPreviewParagraphs(blocks));
   const longer = words > request.currentWords;
   if (longer !== (request.direction === "expand"))

@@ -4,6 +4,7 @@ import type {
 } from "@chengtou/contracts";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { hasColumn } from "../../infra/db/table-columns";
+import { processAlive } from "../../infra/process";
 import type { SectionFactRef } from "./section-model-material";
 
 type Row = Record<string, SQLOutputValue>;
@@ -59,19 +60,6 @@ export type ModelRunSummary<F> = {
 
 const summaryColumns =
   "id,status,started_at,finished_at,model,elapsed_ms,input_tokens,output_tokens,failure_json";
-
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return !(
-      error instanceof Error &&
-      "code" in error &&
-      error.code === "ESRCH"
-    );
-  }
-}
 
 export function createModelRunStore<F>(
   table: ModelRunTable,
@@ -200,7 +188,7 @@ export function createModelRunStore<F>(
     return rows.filter(
       (row) =>
         Number(row.expires_at) <= now ||
-        (row.worker_id !== workerId && !alive(Number(row.worker_pid))),
+        (row.worker_id !== workerId && !processAlive(Number(row.worker_pid))),
     );
   }
 

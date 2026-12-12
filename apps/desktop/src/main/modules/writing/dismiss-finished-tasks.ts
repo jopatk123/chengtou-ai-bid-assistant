@@ -6,6 +6,7 @@ import { dismissFinishedDraftRuns } from "../facts/fact-draft-runs";
 import { dismissFinishedConflictRuns } from "../ingest/conflict-model-runs";
 import { migrateProject } from "../../project-schema";
 import { dismissFinishedConsistencyRuns } from "./consistency-model-runs";
+import { dismissFinishedImageRuns } from "./asset-image-runs";
 import { dismissFinishedBatches } from "./section-batch-store";
 import { dismissFinishedLengthRuns } from "./section-length-runs";
 import { dismissFinishedModelRuns } from "./section-model-runs";
@@ -31,7 +32,8 @@ export function dismissFinishedTasks(folder: string): number {
         dismissFinishedReviewRuns(db, at) +
         dismissFinishedDraftRuns(db, at) +
         dismissFinishedConsistencyRuns(db, at) +
-        dismissFinishedConflictRuns(db, at);
+        dismissFinishedConflictRuns(db, at) +
+        dismissFinishedImageRuns(db, at);
       db.exec("COMMIT");
       return dismissed;
     } catch (error) {

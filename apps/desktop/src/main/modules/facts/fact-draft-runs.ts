@@ -7,6 +7,7 @@ import type {
 } from "@chengtou/contracts";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { hasTable } from "../../infra/db/table-columns";
+import { processAlive } from "../../infra/process";
 
 type Row = Record<string, SQLOutputValue>;
 
@@ -194,19 +195,6 @@ export function finishDraftRun(
   return updated.changes === 1;
 }
 
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return !(
-      error instanceof Error &&
-      "code" in error &&
-      error.code === "ESRCH"
-    );
-  }
-}
-
 export function abandonedDraftRuns(
   db: DatabaseSync,
   workerId: string,
@@ -221,7 +209,7 @@ export function abandonedDraftRuns(
     .filter(
       (row) =>
         Number(row.expires_at) <= now ||
-        (row.worker_id !== workerId && !alive(Number(row.worker_pid))),
+        (row.worker_id !== workerId && !processAlive(Number(row.worker_pid))),
     );
 }
 

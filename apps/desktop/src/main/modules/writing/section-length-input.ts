@@ -6,6 +6,7 @@ import {
   type SectionPlanInput,
 } from "@chengtou/contracts";
 import { readSectionDraftFromDatabase } from "../../section-draft";
+import { sectionFigureSignatures } from "../../infra/content/section-html-blocks";
 import {
   readSectionGenerationInputFromDatabase,
   type SectionGenerationInput,
@@ -26,6 +27,8 @@ export type SectionLengthInput =
         paragraphs: string[];
         words: number;
         hasTable: boolean;
+        /** 当前正文里的配图签名，按出现顺序。 */
+        figures: string[];
       };
     };
 
@@ -59,6 +62,7 @@ export function readSectionLengthInputFromDatabase(
       paragraphs: body.paragraphs,
       words: countSectionText(body.paragraphs),
       hasTable: (body.blocks ?? []).some((block) => block.kind === "table"),
+      figures: sectionFigureSignatures(body.blocks ?? []),
     },
   };
 }

@@ -1,5 +1,10 @@
 import { expect, test } from "vitest";
 import {
+  sectionFigureSignatures,
+  sectionPreviewBlocks,
+} from "../../apps/desktop/src/main/infra/content/section-html-blocks";
+import { convertSectionMarkdown } from "../../apps/desktop/src/main/infra/content/section-markdown";
+import {
   lengthTargetWords,
   type SectionLengthMaterial,
 } from "../../apps/desktop/src/main/modules/writing/section-length-material";
@@ -17,12 +22,20 @@ const source = {
   label: "不对外公开的文件名",
 };
 
+/** 当前正文里的配图签名，按正文实际转换后的预览块计算。 */
+function figuresOf(body: string): string[] {
+  const converted = convertSectionMarkdown(body, "c");
+  if (!converted.ok) throw new Error("测试正文应能转换");
+  return sectionFigureSignatures(sectionPreviewBlocks(converted.html));
+}
+
 function material(
   overrides: {
     direction?: "expand" | "compress";
     currentBody?: string;
     currentWords?: number;
     hasTable?: boolean;
+    figures?: string[];
   } = {},
 ): Ready {
   const data = {
@@ -63,6 +76,7 @@ function material(
     sources: [{ id: "source-1", source }],
     factRefs: [{ id: "fact-1", ref: { factId: "local-fact-id", version: 3 } }],
     hasTable: overrides.hasTable ?? false,
+    figures: overrides.figures ?? [],
     planId: "local-plan-id",
   };
 }
@@ -170,6 +184,57 @@ test("回复须按方向改变字数，表格有无须与当前正文一致", ()
       reply("服务期限为十二个月，按月复核并留存记录。"),
     ),
   ).toEqual({ status: "invalid_output", reason: "table_changed" });
+});
+
+test("配图必须逐块保持原样：增删、改提示词或改资源编号都作废", () => {
+  const figure = [
+    "图：巡检路线示意",
+    "生成：mermaid",
+    "尺寸：wide",
+    "适应：contain",
+    "提示：graph TD; A-->B;",
+  ];
+  const longer = "服务期限为十二个月，按月复核并留存记录。";
+  const withFigure = preview({ figures: figuresOf(figure.join("\n")) });
+  expect(
+    checkSectionLengthReply(
+      "chapter-1",
+      withFigure,
+      reply([longer, "", ...figure].join("\n")),
+    ),
+  ).toMatchObject({ status: "ready" });
+
+  const changed = [
+    ["候选删掉了配图", [longer]],
+    [
+      "候选改了提示词",
+      [longer, "", ...figure.slice(0, 4), "提示：graph TD; A-->C;"],
+    ],
+    [
+      "候选改了资源编号",
+      [
+        longer,
+        "",
+        ...figure.slice(0, 4),
+        "资源：0f1c2d3e-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
+        figure[4],
+      ],
+    ],
+  ] as const;
+  for (const [, body] of changed) {
+    expect(
+      checkSectionLengthReply("chapter-1", withFigure, reply(body.join("\n"))),
+    ).toEqual({ status: "invalid_output", reason: "figure_changed" });
+  }
+
+  // 当前正文没有配图，候选不得新增配图。
+  expect(
+    checkSectionLengthReply(
+      "chapter-1",
+      preview(),
+      reply([longer, "", ...figure].join("\n")),
+    ),
+  ).toEqual({ status: "invalid_output", reason: "figure_changed" });
 });
 
 test("形状、出处、事实编号和标记不合规的回复整份作废", () => {

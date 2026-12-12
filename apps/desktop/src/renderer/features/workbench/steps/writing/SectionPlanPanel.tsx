@@ -1,7 +1,12 @@
-import type {
-  SaveSectionPlanRequest,
-  SectionPlanInput,
-  SectionWritingPlanState,
+import {
+  DEFAULT_FIGURE_METHODS,
+  defaultFigureQuota,
+  MAX_FIGURE_QUOTA,
+  PLAN_FIGURE_METHODS,
+  type PlanFigureMethod,
+  type SaveSectionPlanRequest,
+  type SectionPlanInput,
+  type SectionWritingPlanState,
 } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
@@ -12,6 +17,7 @@ import { Dialog } from "../../../../components/Dialog";
 import { Section } from "../../../../components/Panel";
 import { formatDateTime } from "../../../../lib/format";
 import { sectionPlanOptions } from "../../../../queries/sectionPlan";
+import { GENERATION_META } from "../../../shared/labels";
 
 type Ready = Extract<SectionWritingPlanState["review"], { status: "ready" }>;
 type Session = {
@@ -140,7 +146,13 @@ export function SectionPlanPanel({
                 </div>
                 <div className="flex gap-1">
                   <dt>配图</dt>
-                  <dd>{plan.wantsImage ? "计划使用" : "未计划"}</dd>
+                  <dd>
+                    {plan.wantsImage
+                      ? `最多 ${plan.figureQuota} 张 · ${plan.figureMethods
+                          .map((method) => GENERATION_META[method].label)
+                          .join("、")}`
+                      : "未计划"}
+                  </dd>
                 </div>
               </dl>
             </div>
@@ -213,6 +225,8 @@ function PlanEditor({
     fields.focus !== initial.focus ||
     fields.wantsTable !== initial.wantsTable ||
     fields.wantsImage !== initial.wantsImage ||
+    fields.figureQuota !== initial.figureQuota ||
+    fields.figureMethods.join() !== initial.figureMethods.join() ||
     words !== String(initial.targetWords);
   const focus = fields.focus.trim();
   const targetWords = /^[0-9]+$/.test(words) ? Number(words) : NaN;
@@ -221,6 +235,7 @@ function PlanEditor({
     targetWords >= 100 &&
     targetWords <= 10_000;
   const validFocus = focus.length > 0 && focus.length <= 2_000;
+  const validFigures = !fields.wantsImage || fields.figureMethods.length > 0;
   function askClose() {
     if (mutation.isPending) return;
     if (dirty) setDiscard(true);
@@ -230,6 +245,14 @@ function PlanEditor({
     setFields((previous) => ({ ...previous, ...patch }));
     setDiscard(false);
     mutation.reset();
+  }
+  function toggleMethod(method: PlanFigureMethod, on: boolean) {
+    const next = on
+      ? [...fields.figureMethods, method]
+      : fields.figureMethods.filter((item) => item !== method);
+    edit({
+      figureMethods: PLAN_FIGURE_METHODS.filter((item) => next.includes(item)),
+    });
   }
   const locked = mutation.isPending || discard;
   const input =
@@ -265,7 +288,8 @@ function PlanEditor({
                 outdated ||
                 mutation.isPending ||
                 !validWords ||
-                !validFocus
+                !validFocus ||
+                !validFigures
               }
               onClick={() =>
                 mutation.mutate({
@@ -337,13 +361,79 @@ function PlanEditor({
                 type="checkbox"
                 checked={fields.wantsImage}
                 onChange={(event) =>
-                  edit({ wantsImage: event.currentTarget.checked })
+                  event.currentTarget.checked
+                    ? edit({
+                        wantsImage: true,
+                        figureMethods: [...DEFAULT_FIGURE_METHODS],
+                        figureQuota: Number.isSafeInteger(targetWords)
+                          ? defaultFigureQuota(targetWords)
+                          : 1,
+                      })
+                    : edit({
+                        wantsImage: false,
+                        figureMethods: [],
+                        figureQuota: 0,
+                      })
                 }
               />
               计划使用配图
             </label>
           </fieldset>
         </div>
+        {fields.wantsImage && (
+          <div className="space-y-2 rounded-md border border-line bg-subtle p-3 text-sm">
+            <fieldset
+              disabled={locked}
+              className="flex flex-wrap items-center gap-x-4 gap-y-2"
+            >
+              <legend className="mb-1 text-xs text-fg-muted">
+                允许的生成方式（至少一种）
+              </legend>
+              {PLAN_FIGURE_METHODS.map((method) => (
+                <label key={method} className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    disabled={
+                      method === "html_image" &&
+                      !fields.figureMethods.includes(method)
+                    }
+                    checked={fields.figureMethods.includes(method)}
+                    onChange={(event) =>
+                      toggleMethod(method, event.currentTarget.checked)
+                    }
+                  />
+                  {GENERATION_META[method].label}
+                  {method === "html_image" && "（尚未支持自动生成）"}
+                </label>
+              ))}
+            </fieldset>
+            <label className="flex items-center gap-2">
+              <span>本节最多</span>
+              <select
+                className="rounded-md border border-line-strong bg-surface px-2 py-1 text-fg"
+                value={fields.figureQuota}
+                disabled={locked}
+                onChange={(event) =>
+                  edit({ figureQuota: Number(event.currentTarget.value) })
+                }
+              >
+                {Array.from(
+                  { length: MAX_FIGURE_QUOTA },
+                  (_, index) => index + 1,
+                ).map((quota) => (
+                  <option key={quota} value={quota}>
+                    {quota} 张
+                  </option>
+                ))}
+              </select>
+            </label>
+            {!validFigures && (
+              <p role="alert" className="text-xs text-stale-fg">
+                至少选择一种生成方式。
+              </p>
+            )}
+          </div>
+        )}
         <details className="text-xs text-fg-muted">
           <summary className="cursor-pointer">查看本地建议</summary>
           <p className="mt-1 whitespace-pre-wrap break-words">

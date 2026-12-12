@@ -65,6 +65,18 @@ import type {
 } from "./writing-consistency-model";
 import type { DraftExportPageState } from "./draft-export";
 import type {
+  AssetListFilter,
+  DeleteAssetResult,
+  GenerateAssetResult,
+  ProjectAsset,
+  ReplaceAssetResult,
+} from "./asset";
+import type {
+  AssetImageTask,
+  RegenerateAssetRequest,
+  RegenerateAssetResult,
+} from "./asset-image-run";
+import type {
   AdoptModelSectionRequest,
   AdoptedSectionDraft,
   SectionBodyEditRequest,
@@ -215,6 +227,23 @@ export interface ProjectBridge {
   dismissFinishedTasks(): Promise<DismissFinishedTasksResult>;
   /** 日志内容由渲染层按任务记录拼装；保存位置由主进程询问用户。 */
   exportTaskLogs(contents: string): Promise<ExportTaskLogsResult>;
+  listAssets(id: string, filter?: AssetListFilter): Promise<ProjectAsset[]>;
+  /** 按提示词生成图片内容；已有图片的资源在失败时保留原图。 */
+  generateAsset(id: string, assetId: string): Promise<GenerateAssetResult>;
+  /** AI 图片：按资源记录里的提示词请求图像模型；请求前由渲染层取得用户确认。 */
+  regenerateAsset(
+    id: string,
+    assetId: string,
+    request: RegenerateAssetRequest,
+  ): Promise<RegenerateAssetResult>;
+  /** 取消排队中或进行中的图片生成；没有这次生成时返回 `false`。 */
+  cancelAssetImage(id: string, runId: string): Promise<boolean>;
+  /** 任务中心的图片生成记录；省略项目编号时列出所有项目。 */
+  listAssetImageTasks(projectId?: string): Promise<AssetImageTask[]>;
+  /** 文件由主进程弹出选择框给出；取消选择时返回 `cancelled`。 */
+  replaceAsset(id: string, assetId: string): Promise<ReplaceAssetResult>;
+  deleteAsset(id: string, assetId: string): Promise<DeleteAssetResult>;
+  openAsset(id: string, assetId: string): Promise<void>;
   readDraftExportPage(id: string): Promise<DraftExportPageState>;
   publishDraftExport(id: string, reviewKey: string): Promise<void>;
   revealDraftExport(id: string, snapshotId: string): Promise<void>;

@@ -6,7 +6,8 @@ import type { TaskRecord } from "./tasks";
 import type { AiCallItem, TaskStatus } from "./viewModels";
 import { sectionModelRunMessage } from "./textModel";
 
-const statusMap: Record<SectionModelRunStatus, TaskStatus> = {
+/** 各运行记录表的状态取值相同，映射到任务列表的状态也相同。 */
+export const runStatusMap: Record<SectionModelRunStatus, TaskStatus> = {
   running: "running",
   completed: "succeeded",
   failed: "failed",
@@ -18,7 +19,7 @@ const statusMap: Record<SectionModelRunStatus, TaskStatus> = {
 export function toTaskRecord(modelTask: SectionModelTask): TaskRecord {
   const { id, projectId, projectName, chapterTitle, startedAt, finishedAt } =
     modelTask;
-  const status = statusMap[modelTask.status];
+  const status = runStatusMap[modelTask.status];
   const detail = sectionModelRunMessage(modelTask);
   return {
     id: projectId + ":" + id,

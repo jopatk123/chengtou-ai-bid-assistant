@@ -3,6 +3,10 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test, vi } from "vitest";
 import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
+import {
+  deleteProjectAsset,
+  listProjectAssets,
+} from "../../apps/desktop/src/main/modules/writing/assets";
 import { adoptSectionLength } from "../../apps/desktop/src/main/modules/writing/section-length-adopt";
 import { readSectionLengthMaterialReview } from "../../apps/desktop/src/main/modules/writing/section-length-material";
 import { SectionLengthRunner } from "../../apps/desktop/src/main/modules/writing/section-length-runner";
@@ -20,6 +24,8 @@ import {
   deferred,
   prepareWritingProject,
   reply,
+  runModelBody,
+  saveFigurePlan,
   type Completion,
 } from "./support/writing-project";
 
@@ -32,6 +38,13 @@ const withTable = [
   "| 环节 | 记录内容 |",
   "| --- | --- |",
   "| 巡检 | 记录巡检结果 |",
+].join("\n");
+const mermaidFigure = [
+  "图：巡检路线示意",
+  "生成：mermaid",
+  "尺寸：wide",
+  "适应：contain",
+  "提示：graph TD; A[巡检]-->B[复核];",
 ].join("\n");
 
 function adoptBody(folder: string, chapterId: string, paragraphs: string[]) {
@@ -361,6 +374,90 @@ test("不合规回复记为失败且不保存候选，取消中的请求记为�
     });
     expect(runner.cancel(project.folder, a, randomUUID())).toBe(false);
     expect(runner.read(project.folder, a).candidate).toBeNull();
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("调整保留原文配图：逐块照抄的候选可采用并沿用同一资源，改写或增删配图的回复被拒绝", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const [a] = project.chapters;
+    saveFigurePlan(project, a, ["mermaid"], 2);
+    const first = (
+      await runModelBody(
+        project,
+        a,
+        ["服务期限为十二个月。", "", mermaidFigure].join("\n"),
+      )
+    ).adopt();
+    const [asset] = listProjectAssets(project.folder, { nodeId: a });
+    expect(asset).toMatchObject({ kind: "mermaid", status: "pending" });
+    // 程序绑定后「资源：」行写在配图块的最后一行。
+    const figure = `${mermaidFigure}\n资源：${asset.id}`;
+    expect(first.body.markdown).toContain(figure);
+
+    const review = readyReview(project.folder, a);
+    // 材料把带编号的配图块原样交给模型，模型才可能逐块照抄。
+    expect(review.data.currentBody).toContain(figure);
+    const expanded = [long, "", figure].join("\n");
+    const send = vi
+      .fn<typeof completeText>()
+      // 删掉配图、改图注、丢掉资源编号、多写一块：都只记失败，不留候选。
+      .mockResolvedValueOnce(reply(long))
+      .mockResolvedValueOnce(
+        reply(expanded.replace("图：巡检路线示意", "图：巡检与复核路线")),
+      )
+      .mockResolvedValueOnce(reply([long, "", mermaidFigure].join("\n")))
+      .mockResolvedValueOnce(reply(`${expanded}\n\n${mermaidFigure}`))
+      .mockResolvedValueOnce(reply(expanded));
+    const runner = new SectionLengthRunner(project.config, send);
+    const request = () => ({
+      runId: randomUUID(),
+      reviewKey: review.reviewKey,
+      settingsRevision: project.settingsRevision,
+      direction: "expand" as const,
+    });
+    for (let attempt = 0; attempt < 4; attempt++) {
+      expect(await runner.adjust(project.folder, a, request())).toMatchObject({
+        status: "stored",
+        run: {
+          status: "failed",
+          failure: { phase: "output", reason: "figure_changed" },
+        },
+      });
+      expect(runner.read(project.folder, a).candidate).toBeNull();
+    }
+
+    const runId = randomUUID();
+    expect(
+      await runner.adjust(project.folder, a, { ...request(), runId }),
+    ).toMatchObject({
+      status: "stored",
+      run: { id: runId, status: "completed" },
+    });
+    expect(runner.read(project.folder, a).candidate).toMatchObject({
+      id: runId,
+      needsReview: false,
+    });
+
+    const adopted = adoptSectionLength(project.folder, a, {
+      candidateId: runId,
+      expectedBodyId: first.body.id,
+    });
+    expect(adopted.body.markdown).toContain(figure);
+    expect(adopted.body.contentHtml).toContain(
+      `data-yb-asset-ref="${asset.id}"`,
+    );
+    // 调整不新增资源，正文仍引用原来那张；它仍是当前正文的引用，不能删。
+    expect(
+      listProjectAssets(project.folder, { nodeId: a }).map(({ id }) => id),
+    ).toEqual([asset.id]);
+    expect(deleteProjectAsset(project.folder, asset.id)).toEqual({
+      status: "referenced",
+      references: 1,
+    });
+    expect(send).toHaveBeenCalledTimes(5);
   } finally {
     project.cleanup();
   }

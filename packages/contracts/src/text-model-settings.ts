@@ -51,9 +51,3 @@ export type TextModelTestResult =
       reason: TextModelFailure;
       httpStatus?: number;
     };
-
-export interface SettingsBridge {
-  readTextModel(): Promise<TextModelSettings>;
-  saveTextModel(request: SaveTextModelSettings): Promise<SaveTextModelResult>;
-  testTextModel(expectedRevision: string): Promise<TextModelTestResult>;
-}

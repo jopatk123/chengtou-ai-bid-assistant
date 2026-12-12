@@ -1,5 +1,4 @@
-import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { withProject } from "../../infra/db/project-transaction";
 import type {
   AdoptedSectionDraft,
   AdoptModelSectionRequest,
@@ -26,11 +25,7 @@ export function adoptSectionLength(
     !/^[a-f0-9-]{36}$/.test(request.candidateId)
   )
     throw new Error("调整候选编号无效。");
-  const db = new DatabaseSync(join(folder, "project.db"));
-  try {
-    db.exec(
-      "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE",
-    );
+  return withProject(folder, (db) => {
     const stored = latestLengthCandidate(db, chapterId);
     const input = readSectionGenerationInputFromDatabase(db, chapterId);
     const length = readSectionLengthInputFromDatabase(db, chapterId, input);
@@ -46,14 +41,12 @@ export function adoptSectionLength(
       throw new Error("事实已变化，请重新调整并核对。");
     const adopted = adoptStoredModelBody(
       db,
+      folder,
       chapterId,
       stored,
       input,
       request.expectedBodyId,
     );
-    db.exec("COMMIT");
     return adopted;
-  } finally {
-    db.close();
-  }
+  });
 }

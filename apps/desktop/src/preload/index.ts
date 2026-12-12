@@ -29,6 +29,18 @@ const projects: ProjectBridge = {
     ipcRenderer.invoke("outline.saveReviewDisposition", id, request),
   saveOutlineScoreMapping: (id, request) =>
     ipcRenderer.invoke("outline.saveScoreMapping", id, request),
+  listAssets: (id, filter) => ipcRenderer.invoke("asset.list", id, filter),
+  generateAsset: (id, assetId) =>
+    ipcRenderer.invoke("asset.generate", id, assetId),
+  regenerateAsset: (id, assetId, request) =>
+    ipcRenderer.invoke("asset.regenerate", id, assetId, request),
+  cancelAssetImage: (id, runId) =>
+    ipcRenderer.invoke("asset.cancelImageGeneration", id, runId),
+  listAssetImageTasks: (id) => ipcRenderer.invoke("asset.listImageTasks", id),
+  replaceAsset: (id, assetId) =>
+    ipcRenderer.invoke("asset.replace", id, assetId),
+  deleteAsset: (id, assetId) => ipcRenderer.invoke("asset.delete", id, assetId),
+  openAsset: (id, assetId) => ipcRenderer.invoke("asset.open", id, assetId),
   readDraftExportPage: (id) => ipcRenderer.invoke("export.readDraft", id),
   publishDraftExport: (id, reviewKey) =>
     ipcRenderer.invoke("export.publishDraft", id, reviewKey),
@@ -226,6 +238,11 @@ const settings: SettingsBridge = {
     ipcRenderer.invoke("settings.saveTextModel", request),
   testTextModel: (revision) =>
     ipcRenderer.invoke("settings.testTextModel", revision),
+  readImageModel: () => ipcRenderer.invoke("settings.readImageModel"),
+  saveImageModel: (request) =>
+    ipcRenderer.invoke("settings.saveImageModel", request),
+  testImageModel: (revision) =>
+    ipcRenderer.invoke("settings.testImageModel", revision),
 };
 contextBridge.exposeInMainWorld("settings", settings);
 

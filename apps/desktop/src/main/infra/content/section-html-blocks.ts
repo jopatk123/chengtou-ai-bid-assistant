@@ -32,6 +32,25 @@ function text(node: Node): string {
   return node.tagName === "br" ? "\n" : node.childNodes.map(text).join("");
 }
 
+export function attributeText(element: Element, name: string): string {
+  return element.attrs.find((attr) => attr.name === name)?.value ?? "";
+}
+
+/** parse5 把 template 的内容放在独立的文档片段里。 */
+function promptText(template: Element): string {
+  const { content } = template as DefaultTreeAdapterTypes.Template;
+  return content.childNodes.map(text).join("");
+}
+
+/** 配图块的完整签名，按出现顺序；用于核对改写前后的配图没有变化。 */
+export function sectionFigureSignatures(
+  blocks: readonly SectionBodyBlock[],
+): string[] {
+  return blocks
+    .filter((block) => block.kind === "figure")
+    .map((block) => JSON.stringify(block));
+}
+
 export function sectionPreviewBlocks(html: string): SectionBodyBlock[] {
   return parseSectionBlocks(html).map(({ block, node }) => {
     if (block.kind === "p") return { kind: "paragraph", text: text(node) };
@@ -42,6 +61,20 @@ export function sectionPreviewBlocks(html: string): SectionBodyBlock[] {
         caption: text(caption),
         headings: childElements(childElements(head)[0]).map(text),
         rows: childElements(body).map((row) => childElements(row).map(text)),
+      };
+    }
+    if (block.kind === "figure") {
+      const [template, image, caption] = childElements(node);
+      const { generation, size, fit, assetRef } = block.figure!;
+      return {
+        kind: "figure",
+        generation,
+        size,
+        fit,
+        alt: attributeText(image, "alt"),
+        caption: text(caption),
+        prompt: promptText(template),
+        assetId: assetRef,
       };
     }
     return {
@@ -65,6 +98,8 @@ export function sectionPreviewParagraphs(blocks: readonly SectionBodyBlock[]) {
           block.headings.join(" "),
           ...block.rows.map((row) => row.join(" ")),
         ];
+      case "figure":
+        return block.caption ? [block.caption] : [];
     }
   });
 }

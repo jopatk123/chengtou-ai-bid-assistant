@@ -1,4 +1,5 @@
 import type {
+  AssetImageTask,
   ConsistencyModelTask,
   FactDraftTask,
   OutlineReviewAiTask,
@@ -32,6 +33,7 @@ export type TaskRecord = TaskItem & {
   draftTask?: FactDraftTask;
   consistencyTask?: ConsistencyModelTask;
   conflictTask?: SourceConflictModelTask;
+  imageTask?: AssetImageTask;
 };
 
 export function useTaskCenter() {
@@ -50,6 +52,7 @@ export function useTaskCenter() {
           draftTask,
           consistencyTask,
           conflictTask,
+          imageTask,
         }) =>
           modelTask?.status === "running" ||
           lengthTask?.status === "running" ||
@@ -58,7 +61,8 @@ export function useTaskCenter() {
           reviewTask?.status === "running" ||
           draftTask?.status === "running" ||
           consistencyTask?.status === "running" ||
-          conflictTask?.status === "running",
+          conflictTask?.status === "running" ||
+          imageTask?.status === "running",
       )
         ? 1000
         : false;

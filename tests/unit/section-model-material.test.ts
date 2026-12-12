@@ -31,7 +31,14 @@ function input(
     },
     plan: {
       id: "local-plan-id",
-      fields: { focus, targetWords: 500, wantsTable: false, wantsImage: true },
+      fields: {
+        focus,
+        targetWords: 500,
+        wantsTable: false,
+        wantsImage: true,
+        figureMethods: ["mermaid"],
+        figureQuota: 1,
+      },
     },
     excerpts: [
       { kind: "service_period", text: "12 个月", source, truncated: true },
@@ -80,10 +87,15 @@ test("待核对的材料文本与本机出处分开，指纹绑定材料和依�
   const data = input('参考值："每月"，保留原换行\n不得编造期限');
   const material = prepareSectionModelMaterial(data);
   if (material.status !== "ready") throw new Error("样本应可准备材料");
-  expect(material.materialJson).not.toMatch(/local-|不对外公开|wantsImage/);
-  expect(JSON.parse(material.materialJson).plan.focus).toBe(
-    data.plan.fields.focus,
-  );
+  expect(material.materialJson).not.toMatch(/local-|不对外公开/);
+  expect(JSON.parse(material.materialJson).plan).toEqual({
+    focus: data.plan.fields.focus,
+    targetWords: 500,
+    wantsTable: false,
+    wantsImage: true,
+    figureMethods: ["mermaid"],
+    figureQuota: 1,
+  });
   expect(JSON.parse(material.materialJson).excerpts[0].truncated).toBe(true);
   expect(material.sources[0]?.source.label).toBe("不对外公开的文件名");
   expect(prepareSectionModelMaterial(data)).toEqual(material);

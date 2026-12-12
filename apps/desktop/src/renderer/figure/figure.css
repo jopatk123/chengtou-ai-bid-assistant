@@ -1,0 +1,16 @@
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: #fff;
+}
+
+#figure {
+  box-sizing: border-box;
+  padding: 8px;
+  overflow: hidden;
+}
+
+#figure svg {
+  display: block;
+}

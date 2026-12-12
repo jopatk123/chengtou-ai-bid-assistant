@@ -29,6 +29,7 @@ import {
   readSectionLengthMaterialReview,
 } from "./modules/writing/section-length-material";
 import { TextModelSettingsStore } from "./infra/config/text-model-settings";
+import { ImageModelSettingsStore } from "./infra/config/image-model-settings";
 import {
   getLibraryProfile,
   saveLibraryProfile,
@@ -54,6 +55,18 @@ import {
   listLibraryPerformances,
   saveLibraryPerformance,
 } from "./modules/library/performances";
+import {
+  deleteProjectAsset,
+  listProjectAssets,
+  projectAssetPath,
+  replaceProjectAsset,
+} from "./modules/writing/assets";
+import { AssetGenerationRunner } from "./modules/writing/asset-generation";
+import { AssetImageRunner } from "./modules/writing/asset-image-runner";
+import {
+  closeMermaidRenderer,
+  renderMermaid,
+} from "./infra/render/mermaid-render";
 import type {
   ClearPersonSelectionRequest,
   DeletePersonRequirementRequest,
@@ -71,6 +84,7 @@ import type {
   RunConsistencyModelRequest,
   RunSourceConflictModelRequest,
   SaveFactSheetRequest,
+  SaveImageModelSettings,
   SaveTextModelSettings,
   SourceRole,
   VerifyFactItemsRequest,
@@ -211,6 +225,11 @@ async function openWindow() {
     },
   });
   window.once("ready-to-show", () => window.show());
+  // 隐藏的配图渲染窗口不算可见窗口：主窗口关闭后一并关掉，Windows 和 Linux 上应用才能退出。
+  window.once("closed", () => {
+    if (!BrowserWindow.getAllWindows().some((entry) => entry.isVisible()))
+      closeMermaidRenderer();
+  });
   const devUrl = process.env.ELECTRON_RENDERER_URL;
   if (!app.isPackaged && devUrl) {
     await window.loadURL(devUrl);
@@ -236,6 +255,17 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle("settings.testTextModel", (_, revision: string) =>
     textModelSettings.test(revision),
+  );
+  const imageModelSettings = new ImageModelSettingsStore(
+    join(userData, "config"),
+  );
+  ipcMain.handle("settings.readImageModel", () => imageModelSettings.read());
+  ipcMain.handle(
+    "settings.saveImageModel",
+    (_, request: SaveImageModelSettings) => imageModelSettings.save(request),
+  );
+  ipcMain.handle("settings.testImageModel", (_, revision: string) =>
+    imageModelSettings.test(revision),
   );
   const libraryFile = join(userData, "library", "library.db");
   ipcMain.handle("library.getProfile", () => getLibraryProfile(libraryFile));
@@ -294,6 +324,70 @@ app.whenReady().then(async () => {
     const path = libraryAssetPath(libraryFile, assetId);
     if (!path) throw new Error("图片不存在");
     await shell.openPath(path);
+  });
+  ipcMain.handle("asset.list", (_, id: string, filter: unknown) =>
+    listProjectAssets(projects.projectFolder(id), filter),
+  );
+  const assetGeneration = new AssetGenerationRunner(renderMermaid);
+  ipcMain.handle("asset.generate", (_, id: string, assetId: unknown) =>
+    assetGeneration.generate(projects.projectFolder(id), assetId),
+  );
+  const assetImages = new AssetImageRunner(imageModelSettings);
+  ipcMain.handle(
+    "asset.regenerate",
+    (_, id: string, assetId: unknown, request: unknown) =>
+      assetImages.regenerate(projects.projectFolder(id), assetId, request),
+  );
+  ipcMain.handle(
+    "asset.cancelImageGeneration",
+    (_, id: string, runId: unknown) =>
+      assetImages.cancel(projects.projectFolder(id), runId),
+  );
+  ipcMain.handle("asset.listImageTasks", (_, id?: string) => {
+    if (id !== undefined)
+      return assetImages.list(projects.projectFolder(id), id);
+    return projects
+      .listProjectIds()
+      .flatMap((id) => {
+        try {
+          return assetImages.list(projects.projectFolder(id), id);
+        } catch {
+          console.warn("无法读取项目的图片生成任务", id);
+          return [];
+        }
+      })
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  });
+  ipcMain.handle(
+    "asset.replace",
+    async (event, id: string, assetId: unknown) => {
+      const owner = BrowserWindow.fromWebContents(event.sender);
+      if (!owner) throw new Error("项目窗口已关闭");
+      const { canceled, filePaths } = await dialog.showOpenDialog(owner, {
+        title: "替换图片",
+        properties: ["openFile"],
+        filters: [
+          {
+            name: "图片",
+            extensions: ["png", "jpg", "jpeg", "gif", "bmp", "webp"],
+          },
+        ],
+      });
+      if (canceled || !filePaths.length) return { status: "cancelled" };
+      return replaceProjectAsset(
+        projects.projectFolder(id),
+        assetId,
+        filePaths[0],
+      );
+    },
+  );
+  ipcMain.handle("asset.delete", (_, id: string, assetId: unknown) =>
+    deleteProjectAsset(projects.projectFolder(id), assetId),
+  );
+  ipcMain.handle("asset.open", async (_, id: string, assetId: unknown) => {
+    const path = projectAssetPath(projects.projectFolder(id), assetId);
+    if (!path) throw new Error("图片不存在");
+    if (await shell.openPath(path)) throw new Error("无法打开图片。");
   });
   ipcMain.handle("outline.readScoreMappings", (_, id: string) =>
     readOutlineScoreMappings(projects.projectFolder(id)),
