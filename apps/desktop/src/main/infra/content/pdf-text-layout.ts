@@ -1,4 +1,5 @@
 import type { SourceBlock } from "@chengtou/contracts";
+import { scoreHeader } from "../../score-header";
 import { equivalentIdeographs } from "./ideograph-equivalents";
 
 /**
@@ -21,6 +22,7 @@ export interface PdfTextItem {
 }
 
 export interface PdfLine {
+  cells?: string[];
   text: string;
   x: number;
   right: number;
@@ -100,7 +102,8 @@ export function headingLevel(text: string): number | undefined {
   return undefined;
 }
 
-function joinFragments(items: PdfTextItem[]): string {
+function joinFragments(items: PdfTextItem[]): string[] {
+  const cells: string[] = [];
   let text = "";
   let previousRight = 0;
   for (const item of items) {
@@ -109,9 +112,11 @@ function joinFragments(items: PdfTextItem[]): string {
     const gap = item.x - previousRight;
     const size = item.height || 1;
     if (text) {
-      // 大间隙多是表格单元格或制表位：补一个空格保住边界。
-      if (gap > 1.2 * size) text += " ";
-      else if (
+      // 只按坐标的大间隙分列，单元格原有的空格不拆开。
+      if (gap > 1.2 * size) {
+        cells.push(text.trim());
+        text = "";
+      } else if (
         gap > 0.25 * size &&
         latin.test(text.at(-1) ?? "") &&
         latin.test(value.at(0) ?? "")
@@ -121,7 +126,8 @@ function joinFragments(items: PdfTextItem[]): string {
     text += value;
     previousRight = item.x + item.width;
   }
-  return text;
+  cells.push(text.trim());
+  return cells;
 }
 
 /** 按基线把片段分行；同一行内按横坐标排序。 */
@@ -134,8 +140,10 @@ export function groupLines(items: PdfTextItem[]): PdfLine[] {
   const flush = () => {
     if (!current.length) return;
     const ordered = [...current].sort((a, b) => a.x - b.x);
+    const cells = joinFragments(ordered);
     lines.push({
-      text: joinFragments(ordered).trim(),
+      text: cells.join(" "),
+      ...(cells.length > 1 ? { cells } : {}),
       x: ordered[0].x,
       right: Math.max(...ordered.map((item) => item.x + item.width)),
       y: baseline,
@@ -168,6 +176,21 @@ function joinParagraphLines(parts: string[]): string {
   return text;
 }
 
+/** 仅重建有明确表头且连续等列的评分表，无法判定的行保留原文字。 */
+function scoreRows(lines: PdfLine[], start: number): string[][] | undefined {
+  const cells = lines[start].cells;
+  if (!cells || cells.length < 3) return;
+  const header = scoreHeader([cells]);
+  if (!header || header.pointsCol < 0 || header.criterionCol < 0) return;
+  const rows = [cells];
+  for (let i = start + 1; i < lines.length; i++) {
+    const next = lines[i].cells;
+    if (!next || next.length !== cells.length || scoreHeader([next])) break;
+    rows.push(next);
+  }
+  return rows.length > 1 ? rows : undefined;
+}
+
 /** 行 → 块。页脚页码丢弃，独占一行的编号或章名作为标题。 */
 export function layoutBlocks(lines: PdfLine[], footerTop = 72): SourceBlock[] {
   const content = lines.filter(
@@ -189,7 +212,21 @@ export function layoutBlocks(lines: PdfLine[], footerTop = 72): SourceBlock[] {
     paragraph = [];
     if (text) blocks.push({ ordinal: blocks.length, kind: "paragraph", text });
   };
-  for (const line of content) {
+  for (let i = 0; i < content.length; i++) {
+    const line = content[i];
+    const rows = scoreRows(content, i);
+    if (rows) {
+      flush();
+      blocks.push({
+        ordinal: blocks.length,
+        kind: "table",
+        rows,
+        text: rows.map((row) => row.join(" | ")).join("\n"),
+      });
+      i += rows.length - 1;
+      previous = undefined;
+      continue;
+    }
     const level = headingLevel(line.text);
     if (level) {
       flush();

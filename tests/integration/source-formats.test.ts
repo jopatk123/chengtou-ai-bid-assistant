@@ -52,7 +52,23 @@ test("文本 PDF 拼出标题、段落与标段，页码行和部首码位都被
     expect(texts).toContain(
       "2.2 本项目不接受联合体投标，投标保证金为人民币 5 万元。",
     );
-    expect(texts).toContain("评分项 分值 评分标准");
+    const table = source.blocks.find((block) => block.kind === "table");
+    expect(table).toMatchObject({
+      page: 2,
+      rows: [
+        ["评分项", "分值", "评分标准"],
+        ["巡检方案", "30", "方案完整、巡检频次满足要求"],
+        ["应急响应", "20", "接到通知后 30 分钟内到场"],
+      ],
+    });
+    const scope = projectScopes(folder);
+    confirmScope(folder, scope.revision, scope.candidates[0].id);
+    expect(
+      extractTechnicalScores(previewRange(folder).copy).items,
+    ).toMatchObject([
+      { name: "巡检方案", points: 30, row: 2 },
+      { name: "应急响应", points: 20, row: 3 },
+    ]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

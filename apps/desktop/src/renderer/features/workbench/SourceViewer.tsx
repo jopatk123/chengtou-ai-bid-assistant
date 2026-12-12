@@ -186,7 +186,13 @@ function BlockTable({
   return (
     <table className="w-full border-collapse text-xs">
       <thead>
-        <tr>
+        <tr
+          data-row={1}
+          aria-current={activeRow === 1 ? true : undefined}
+          className={
+            activeRow === 1 ? "font-semibold outline outline-accent" : undefined
+          }
+        >
           {head.map((cell, index) => (
             <th
               key={index}
