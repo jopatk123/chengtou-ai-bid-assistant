@@ -52,3 +52,6 @@ blob-report/
 !.vscode/extensions.json
 *.swp
 
+# Agent 工作区（本地记忆与运行痕迹，不入库）
+.workbuddy/
+
