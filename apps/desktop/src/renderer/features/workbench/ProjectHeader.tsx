@@ -6,12 +6,15 @@ import {
   PanelRight,
   Repeat,
 } from "lucide-react";
+import { useState } from "react";
 import { Badge } from "../../components/Badge";
 import { Button, IconButton } from "../../components/Button";
+import { isDemoMode } from "../../queries/dataSource";
 import { formatTime } from "../../lib/format";
 import type { ProjectSummary } from "../../queries/viewModels";
 import { useNavigation } from "../../stores/navigation";
 import { MODE_LABEL } from "../shared/labels";
+import { ModeSwitchDialog } from "./ModeSwitchDialog";
 
 export type PaneToggles = {
   left: boolean;
@@ -28,6 +31,7 @@ type ProjectHeaderProps = {
 
 export function ProjectHeader({ project, savedAt, panes }: ProjectHeaderProps) {
   const navigate = useNavigation((state) => state.navigate);
+  const [switching, setSwitching] = useState(false);
   return (
     <div className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-subtle px-3">
       <IconButton
@@ -55,9 +59,20 @@ export function ProjectHeader({ project, savedAt, panes }: ProjectHeaderProps) {
           <CheckCircle2 className="size-3.5 text-done-fg" />
           已保存 {formatTime(savedAt)}
         </span>
-        <Button size="sm" icon={Repeat} unavailable="模式切换在 M2 开放">
+        <Button
+          size="sm"
+          icon={Repeat}
+          unavailable={isDemoMode ? "演示模式仅供预览" : undefined}
+          onClick={() => setSwitching(true)}
+        >
           切换模式
         </Button>
+        <ModeSwitchDialog
+          projectId={project.id}
+          current={project.mode}
+          open={switching}
+          onOpenChange={setSwitching}
+        />
         <div className="h-5 w-px bg-line" />
         <div className="flex items-center">
           <IconButton

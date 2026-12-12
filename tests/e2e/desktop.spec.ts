@@ -4576,3 +4576,42 @@ test("资料库样式模板可新建、复制、编辑和删除，内置模板�
     await app.close();
   }
 });
+
+test("新建完整投标项目，切换模式后步骤集合随之变化", async () => {
+  const name = "模式切换测试";
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const steps = page.getByRole("navigation", { name: "主流程步骤" });
+
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    const create = page.getByRole("dialog", { name: "新建投标项目" });
+    await create.getByRole("textbox", { name: "项目名称" }).fill(name);
+    await create.getByRole("radio", { name: /完整投标/ }).click();
+    await create.getByRole("button", { name: "创建项目" }).click();
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+    // 完整投标才有投标模版这一步；技术标没有。
+    await expect(steps.getByRole("button", { name: /投标模版/ })).toBeVisible();
+
+    await page.getByRole("button", { name: "切换模式" }).click();
+    const switching = page.getByRole("dialog", { name: "切换工作模式" });
+    await switching.getByRole("radio", { name: /独立技术标/ }).click();
+    await expect(switching.getByText(/隐藏步骤：投标模版/)).toBeVisible();
+    await switching.getByRole("button", { name: "确认切换" }).click();
+    await expect(steps.getByRole("button", { name: /投标模版/ })).toHaveCount(
+      0,
+    );
+
+    // 切回来时步骤状态保留，投标模版重新出现。
+    await page.getByRole("button", { name: "切换模式" }).click();
+    const back = page.getByRole("dialog", { name: "切换工作模式" });
+    await back.getByRole("radio", { name: /完整投标/ }).click();
+    await expect(back.getByText(/新增步骤：投标模版/)).toBeVisible();
+    await back.getByRole("button", { name: "确认切换" }).click();
+    await expect(steps.getByRole("button", { name: /投标模版/ })).toBeVisible();
+  } finally {
+    await app.close();
+  }
+});

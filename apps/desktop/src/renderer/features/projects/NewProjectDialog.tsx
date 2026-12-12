@@ -4,7 +4,6 @@ import { useNavigation } from "../../stores/navigation";
 import { WORK_MODES, type WorkMode } from "@chengtou/contracts";
 import { Info } from "lucide-react";
 import { useState } from "react";
-import { Badge } from "../../components/Badge";
 import { Button } from "../../components/Button";
 import { Dialog } from "../../components/Dialog";
 import { Field, Input } from "../../components/Input";
@@ -16,11 +15,6 @@ const MODE_DESCRIPTION: Record<WorkMode, string> = {
   full: "按招标文件规定格式整本编制，合并技术与商务章节导出",
   technical: "只编制技术方案，导出时套用样式模板",
   business: "只处理报价、资信和商务响应",
-};
-
-const MODE_MILESTONE: Partial<Record<WorkMode, string>> = {
-  full: "M2 开放",
-  business: "M2 开放",
 };
 
 type NewProjectDialogProps = {
@@ -54,6 +48,7 @@ export function NewProjectDialog({
       const project = await window.projects.create(
         name.trim(),
         location || undefined,
+        mode,
       );
       void queryClient.invalidateQueries({ queryKey: ["projects"] });
       onOpenChange(false);
@@ -113,7 +108,6 @@ export function NewProjectDialog({
           </span>
           <div role="radiogroup" aria-label="工作模式" className="grid gap-2">
             {WORK_MODES.map((value) => {
-              const milestone = MODE_MILESTONE[value];
               const selected = mode === value;
               return (
                 <button
@@ -121,7 +115,6 @@ export function NewProjectDialog({
                   type="button"
                   role="radio"
                   aria-checked={selected}
-                  disabled={Boolean(milestone)}
                   onClick={() => setMode(value)}
                   className={cn(
                     "flex items-start gap-3 rounded-md border px-3 py-2.5 text-left transition-colors",
@@ -149,7 +142,6 @@ export function NewProjectDialog({
                       {MODE_DESCRIPTION[value]}
                     </span>
                   </span>
-                  {milestone && <Badge outline>{milestone}</Badge>}
                 </button>
               );
             })}
