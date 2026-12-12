@@ -1,19 +1,13 @@
-import { draftChapterPending } from "@chengtou/contracts";
+import { draftChapterPending, finalExportBlockers } from "@chengtou/contracts";
 import type {
+  DraftExportMode,
   FigurePlaceholderWarning,
   FigureUnavailableWarning,
   StepStatus,
   UnverifiedFactWarning,
 } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ExternalLink,
-  Eye,
-  FileOutput,
-  FolderOpen,
-  RefreshCw,
-  TriangleAlert,
-} from "lucide-react";
+import { BadgeCheck, Eye, FileOutput, TriangleAlert } from "lucide-react";
 import {
   selectDraftStyle,
   useDraftStyleId,
@@ -23,7 +17,7 @@ import { Button } from "../../../../components/Button";
 import { Select } from "../../../../components/Input";
 import { Notice } from "../../../../components/Notice";
 import { Section } from "../../../../components/Panel";
-import { formatDateTime, formatNumber } from "../../../../lib/format";
+import { LocalExportHistory } from "./LocalExportHistory";
 
 import { StepFrame } from "../StepFrame";
 
@@ -50,29 +44,26 @@ export function LocalDraftExportStep({
     refetchOnMount: "always",
   });
   const publish = useMutation({
-    mutationFn: (reviewKey: string) =>
-      window.projects.publishDraftExport(projectId, reviewKey, styleId),
+    mutationFn: (request: { reviewKey: string; mode: DraftExportMode }) =>
+      window.projects.publishDraftExport(
+        projectId,
+        request.reviewKey,
+        styleId,
+        request.mode,
+      ),
     onSuccess: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: ["localDraftExport", projectId] }),
         client.invalidateQueries({ queryKey: ["projects"] }),
+        client.invalidateQueries({ queryKey: ["workbench", projectId] }),
       ]),
-    onError: () => query.refetch(),
-  });
-  const reveal = useMutation({
-    mutationFn: (id: string) =>
-      window.projects.revealDraftExport(projectId, id),
-    onError: () => query.refetch(),
-  });
-  const open = useMutation({
-    mutationFn: (id: string) => window.projects.openDraftExport(projectId, id),
     onError: () => query.refetch(),
   });
   const preview = useMutation({
     mutationFn: () => window.library.previewStyle(styleId),
   });
   const review = query.isError ? undefined : query.data?.review;
-  const latest = query.data?.latest;
+  const history = query.data?.history ?? [];
   const chapters =
     review?.status === "ready"
       ? review.snapshot.chapters
@@ -93,18 +84,26 @@ export function LocalDraftExportStep({
     (warning): warning is UnverifiedFactWarning =>
       warning.kind === "unverified_fact",
   );
-  const verifiedCurrent =
-    !!latest?.isCurrent && latest.fileStatus === "verified";
+  // 只看该类型最新的一条：当前预检已被导出过才置灰，换回旧模板时允许重导把顺序顶回来。
+  const verifiedFor = (mode: DraftExportMode) => {
+    const record = history.find((entry) => entry.mode === mode);
+    return !!record?.isCurrent && record.fileStatus === "verified";
+  };
+  const verifiedCurrent = verifiedFor("draft");
+  const finalVerified = verifiedFor("final");
+  const blockers =
+    review?.status === "ready" ? finalExportBlockers(review) : [];
+  const finalPending = publish.isPending && publish.variables?.mode === "final";
 
   return (
     <StepFrame
       step="export"
-      status={verifiedCurrent ? "completed" : latest ? "stale" : status}
-      description="只导出可编辑的技术标草稿。保留缺项标记，不生成定稿；目录与页码须在 WPS 更新域后核对。"
+      status={status}
+      description="导出可编辑的技术标草稿或定稿。请在 WPS 更新域后核对目录与页码。"
     >
       <div className="space-y-4 p-5">
         <Section
-          title="草稿导出预检"
+          title="技术标导出预检"
           description="导出会锁定此处看到的目录与已采用正文，文件保存在项目的 exports 文件夹。"
           actions={
             <Button
@@ -275,29 +274,77 @@ export function LocalDraftExportStep({
                   </ul>
                 </Notice>
               )}
-              {review.status === "ready" && (
-                <Button
-                  variant="primary"
-                  icon={FileOutput}
-                  disabled={
-                    query.isFetching ||
-                    publish.isPending ||
-                    verifiedCurrent ||
-                    library.isError ||
-                    !hasStyle
-                  }
-                  onClick={() => publish.mutate(review.reviewKey)}
+              {review.status === "ready" && blockers.length > 0 && (
+                <Notice
+                  tone="stale"
+                  icon={TriangleAlert}
+                  title="定稿前须先处理这些缺项"
                 >
-                  {publish.isPending
-                    ? "正在保存…"
-                    : verifiedCurrent
-                      ? "当前草稿已保存"
-                      : pending ||
-                          unavailableWarnings.length ||
-                          figureWarnings.length
-                        ? "保留占位并导出草稿"
-                        : "导出 Word 草稿"}
-                </Button>
+                  <ul className="mt-1 space-y-0.5">
+                    {blockers.map((blocker, index) => (
+                      <li key={index}>{blocker}</li>
+                    ))}
+                  </ul>
+                </Notice>
+              )}
+              {review.status === "ready" && (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="primary"
+                    icon={FileOutput}
+                    disabled={
+                      query.isFetching ||
+                      publish.isPending ||
+                      verifiedCurrent ||
+                      library.isError ||
+                      !hasStyle
+                    }
+                    onClick={() =>
+                      publish.mutate({
+                        reviewKey: review.reviewKey,
+                        mode: "draft",
+                      })
+                    }
+                  >
+                    {publish.isPending && !finalPending
+                      ? "正在保存…"
+                      : verifiedCurrent
+                        ? "当前草稿已保存"
+                        : pending ||
+                            unavailableWarnings.length ||
+                            figureWarnings.length
+                          ? "保留占位并导出草稿"
+                          : "导出 Word 草稿"}
+                  </Button>
+                  <Button
+                    icon={BadgeCheck}
+                    disabled={
+                      query.isFetching ||
+                      publish.isPending ||
+                      finalVerified ||
+                      blockers.length > 0 ||
+                      library.isError ||
+                      !hasStyle
+                    }
+                    onClick={() =>
+                      publish.mutate({
+                        reviewKey: review.reviewKey,
+                        mode: "final",
+                      })
+                    }
+                  >
+                    {finalPending
+                      ? "正在保存…"
+                      : finalVerified
+                        ? "当前定稿已保存"
+                        : "导出 Word 定稿"}
+                  </Button>
+                </div>
+              )}
+              {review.status === "ready" && (
+                <p className="text-xs text-fg-subtle">
+                  草稿保留缺项标记和出处。处理完缺项后可导出定稿，定稿不含内部核对说明和逐节出处。
+                </p>
               )}
             </div>
           )}
@@ -307,111 +354,12 @@ export function LocalDraftExportStep({
             </p>
           )}
         </Section>
-        {latest && (
-          <Section
-            title="最近一次草稿导出"
-            description={
-              latest.isCurrent ? "来自当前版本" : "历史版本 · 不代表当前正文"
-            }
-          >
-            <div className="flex flex-wrap items-start gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="selectable break-all font-medium text-fg">
-                  {latest.fileName}
-                </p>
-                {latest.style && (
-                  <p className="mt-1 text-xs text-fg-muted">
-                    {latest.style.name} · 版本 {latest.style.version}
-                  </p>
-                )}
-                <p className="mt-1 text-xs text-fg-muted">
-                  {formatDateTime(latest.publishedAt)} 保存
-                  {latest.words !== null &&
-                    ` · ${formatNumber(latest.words)} 字`}
-                  {latest.placeholders !== null &&
-                    ` · 待填写 ${latest.placeholders} 处`}
-                  {latest.pageStatus === "pending_update"
-                    ? " · 页码待更新域"
-                    : " · 页数未核实"}
-                </p>
-                {latest.words !== null && (
-                  <p className="mt-1 text-xs text-fg-subtle">
-                    字数按导出时的文档统计，含标题和说明，不计标点、页眉页脚和域结果，可能与
-                    WPS 显示不同。
-                  </p>
-                )}
-              </div>
-              {latest.fileStatus === "verified" ? (
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    icon={ExternalLink}
-                    disabled={open.isPending}
-                    onClick={() => open.mutate(latest.id)}
-                  >
-                    打开文件
-                  </Button>
-                  <Button
-                    icon={FolderOpen}
-                    disabled={reveal.isPending}
-                    onClick={() => reveal.mutate(latest.id)}
-                  >
-                    在文件夹中显示
-                  </Button>
-                </div>
-              ) : (
-                <Notice
-                  tone="stale"
-                  icon={TriangleAlert}
-                  title={
-                    latest.fileStatus === "missing"
-                      ? "原文件已移走或删除"
-                      : "原文件与保存记录不一致"
-                  }
-                >
-                  {latest.fileStatus === "changed"
-                    ? "请将改动过的文件改名或移走，再重新预检并导出。原文件不会被覆盖。"
-                    : "重新导出可恢复当前版本的文件。"}
-                </Notice>
-              )}
-            </div>
-            {(open.isError || reveal.isError) && (
-              <p role="alert" className="mt-2 text-stale-fg">
-                无法定位原导出件，请重新预检。
-              </p>
-            )}
-            {open.data?.status === "open_failed" &&
-              open.variables === latest.id && (
-                <p role="alert" className="mt-2 text-stale-fg">
-                  系统默认程序无法打开该文件，请到项目导出目录手动打开。
-                </p>
-              )}
-            {latest.pageStatus === "pending_update" &&
-              latest.fileStatus === "verified" && (
-                <Notice
-                  tone="info"
-                  icon={RefreshCw}
-                  title="页码待更新域：需在 WPS 更新域并核对"
-                  className="mt-3"
-                >
-                  <ol className="mt-1 list-decimal space-y-0.5 pl-4">
-                    <li>
-                      打开导出件，菜单「编辑 → 全选」后按 F9（Mac 上 F9
-                      若被系统占用， 请按 fn+F9）。
-                    </li>
-                    <li>
-                      如弹出「更新目录」对话框，选「更新整个目录」。确认目录和正文起始页均已显示页码。
-                    </li>
-                    <li>
-                      目录也可单独用「引用 →
-                      更新目录」更新；正文起始页的页码引用要按 F9 才会更新。
-                    </li>
-                    <li>
-                      核对目录与正文页码。更新后请另存为副本，保留原导出件供校验。
-                    </li>
-                  </ol>
-                </Notice>
-              )}
-          </Section>
+        {history.length > 0 && (
+          <LocalExportHistory
+            projectId={projectId}
+            history={history}
+            onError={() => query.refetch()}
+          />
         )}
       </div>
     </StepFrame>

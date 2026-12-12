@@ -8,7 +8,11 @@ import {
   verifiedDraftExportPath,
 } from "../../apps/desktop/src/main/draft-export-file";
 import { measureDraftExport } from "../../apps/desktop/src/main/draft-export-stats";
-import { PROJECT_SCHEMA_VERSION } from "../../apps/desktop/src/main/project-schema";
+import { previewDraftExport } from "../../apps/desktop/src/main/draft-export";
+import {
+  migrateProject,
+  PROJECT_SCHEMA_VERSION,
+} from "../../apps/desktop/src/main/project-schema";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { prepareWritingProject, runModelBody } from "./support/writing-project";
 
@@ -57,9 +61,17 @@ test("V41 项目的旧导出记录升级后没有统计，新导出照常记录"
   try {
     const db = new DatabaseSync(join(project.folder, "project.db"));
     try {
-      db.exec(`ALTER TABLE draft_export_file DROP COLUMN words;
-        ALTER TABLE draft_export_file DROP COLUMN placeholders;
-        ALTER TABLE draft_export_file ADD COLUMN pending_count INTEGER NOT NULL DEFAULT 0;
+      db.exec(`ALTER TABLE draft_export_file RENAME TO current_file;
+        CREATE TABLE draft_export_file (
+          sequence INTEGER PRIMARY KEY,
+          snapshot_id TEXT NOT NULL UNIQUE REFERENCES draft_export_snapshot(id),
+          sha256 TEXT NOT NULL,
+          published_at TEXT NOT NULL,
+          pending_count INTEGER NOT NULL
+        );
+        INSERT INTO draft_export_file
+          SELECT sequence, snapshot_id, sha256, published_at, 1 FROM current_file;
+        DROP TABLE current_file;
         PRAGMA user_version=41;`);
     } finally {
       db.close();
@@ -83,6 +95,7 @@ test("V41 项目的旧导出记录升级后没有统计，新导出照常记录"
       ).toEqual([
         "sequence",
         "snapshot_id",
+        "mode",
         "sha256",
         "published_at",
         "words",
@@ -91,7 +104,10 @@ test("V41 项目的旧导出记录升级后没有统计，新导出照常记录"
     } finally {
       upgraded.close();
     }
+    // 旧记录都是草稿，重建表后类型按草稿补齐。
     expect((await readDraftExportPage(project.folder)).latest).toMatchObject({
+      mode: "draft",
+      fileStatus: "verified",
       words: null,
       placeholders: null,
     });
@@ -113,6 +129,58 @@ test("V41 项目的旧导出记录升级后没有统计，新导出照常记录"
       placeholders: 0,
     });
     expect(latest?.words).toBeGreaterThan(0);
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("历史只展示最近 20 份，较早的文件和记录仍可校验", async () => {
+  const project = await exportedProject();
+  try {
+    const store = new ProjectStore(project.root);
+    const { latest: first } = await readDraftExportPage(project.folder);
+    if (!first) throw new Error("缺少首份导出");
+    for (let i = 1; i <= 20; i++) {
+      store.rename(project.id, "归档版本" + i);
+      const review = previewDraftExport(project.folder);
+      if (review.status !== "ready") throw new Error("应可导出");
+      await publishDraftExport(project.folder, review.reviewKey);
+    }
+    const { history } = await readDraftExportPage(project.folder);
+    expect(history).toHaveLength(20);
+    expect(
+      history.every(
+        (row) => row.id !== first.id && row.fileStatus === "verified",
+      ),
+    ).toBe(true);
+    expect(history[0].isCurrent).toBe(true);
+    expect(await verifiedDraftExportPath(project.folder, first.id)).toBe(
+      join(project.folder, "exports", first.fileName),
+    );
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("旧记录无法完整迁移时回滚，保留原表和版本", async () => {
+  const project = await exportedProject();
+  try {
+    const db = new DatabaseSync(join(project.folder, "project.db"));
+    try {
+      db.exec(`CREATE TABLE old_file AS
+          SELECT sequence,snapshot_id,sha256,published_at,words,placeholders FROM draft_export_file;
+        DROP TABLE draft_export_file;
+        ALTER TABLE old_file RENAME TO draft_export_file;
+        UPDATE draft_export_file SET words=-1;
+        PRAGMA user_version=44;`);
+      expect(() => migrateProject(db)).toThrow(/CHECK/);
+      expect(db.prepare("PRAGMA user_version").get()?.user_version).toBe(44);
+      expect(db.prepare("SELECT words FROM draft_export_file").all()).toEqual([
+        { words: -1 },
+      ]);
+    } finally {
+      db.close();
+    }
   } finally {
     project.cleanup();
   }

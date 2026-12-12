@@ -2,6 +2,7 @@ import { readKnowledgeUsage } from "./modules/library/knowledge-usage";
 import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
 import { readFactSheetFromDatabase } from "./modules/facts/fact-sheet";
 import { readServicePeriodFromDatabase } from "./project-facts";
+import { readExportProgress } from "./draft-export";
 import { readWritingProgress } from "./section-draft";
 import { recoverWorkingCopies } from "./working-range";
 import {
@@ -340,6 +341,13 @@ export class ProjectStore {
         else if (service.review.status !== "outline_required")
           steps.facts = "in_progress";
         steps.writing = readWritingProgress(db, outline, service);
+        steps.export = readExportProgress(
+          db,
+          folder,
+          String(row.name),
+          outline,
+          service,
+        );
       }
       return {
         id,

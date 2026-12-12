@@ -99,6 +99,7 @@ import type {
   ConfirmSuboutlineRequest,
   ConfirmFactSheetRequest,
   DismissFinishedTasksResult,
+  DraftExportMode,
   ExportTaskLogsResult,
   AdjustSectionLengthRequest,
   GenerateSectionModelRequest,
@@ -517,28 +518,37 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle(
     "export.publishDraft",
-    (_, id: string, reviewKey: string, styleId?: string) =>
+    (
+      _,
+      id: string,
+      reviewKey: string,
+      styleId?: string,
+      mode?: DraftExportMode,
+    ) =>
       publishDraftExport(projects.projectFolder(id), reviewKey, {
         libraryFile,
         styleId,
+        mode,
       }),
   );
   ipcMain.handle(
     "export.revealDraft",
-    async (_, id: string, snapshotId: string) => {
+    async (_, id: string, snapshotId: string, mode?: DraftExportMode) => {
       const path = await verifiedDraftExportPath(
         projects.projectFolder(id),
         snapshotId,
+        mode,
       );
       shell.showItemInFolder(path);
     },
   );
   ipcMain.handle(
     "export.openDraft",
-    async (_, id: string, snapshotId: string) => {
+    async (_, id: string, snapshotId: string, mode?: DraftExportMode) => {
       const path = await verifiedDraftExportPath(
         projects.projectFolder(id),
         snapshotId,
+        mode,
       );
       // 导出件交给系统默认的办公软件打开。
       return (await shell.openPath(path)) === ""

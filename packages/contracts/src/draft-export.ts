@@ -71,6 +71,8 @@ export interface TechnicalDraftSnapshot {
    * 该字段加入前的快照没有目录页，重导时保持当时的渲染结果。
    */
   toc?: "front-matter-v1";
+  /** 区分早期误用草稿说明的定稿，旧快照仍可原样重导。 */
+  finalLayout?: "technical-v1";
 }
 
 export interface FigurePlaceholderWarning {
@@ -98,7 +100,7 @@ export interface UnverifiedFactWarning {
   chapters: string[];
 }
 
-/** 草稿导出的问题清单：只提示并保留占位，不阻止导出。 */
+/** 草稿导出的问题清单：只提示并保留占位，不阻止导出；定稿遇到任一项即阻止。 */
 export type DraftExportWarning =
   FigurePlaceholderWarning | FigureUnavailableWarning | UnverifiedFactWarning;
 
@@ -120,8 +122,14 @@ export interface FrozenDraftExport {
   snapshot: TechnicalDraftSnapshot;
 }
 
+/**
+ * 导出件类型：草稿保留占位、允许带着问题导出；定稿要求预检无问题且导出件没有待填写。
+ */
+export type DraftExportMode = "draft" | "final";
+
 export interface DraftExportFileSummary {
   id: string;
+  mode: DraftExportMode;
   fileName: string;
   publishedAt: string;
   /** 导出时的模板名称和版号；没有套用模板的历史记录为 null。 */
@@ -136,14 +144,64 @@ export interface DraftExportFileSummary {
    */
   pageStatus: "pending_update" | "not_generated";
   isCurrent: boolean;
-  fileStatus: "verified" | "missing" | "changed";
+  fileStatus: "verified" | "missing" | "changed" | "unreadable";
 }
 
 /** 导出件交给系统默认程序打开的结果。 */
 export type OpenDraftExportResult =
   { status: "opened" } | { status: "open_failed" };
 
+export const MAX_DRAFT_EXPORT_HISTORY = 20;
+
 export interface DraftExportPageState {
   review: DraftExportReview;
   latest: DraftExportFileSummary | null;
+  /** 最近的导出记录，按保存顺序倒序；文件状态逐条校验。 */
+  history: DraftExportFileSummary[];
+}
+
+/**
+ * 定稿的阻止项：任一存在就不出定稿件。草稿遇到同样的项只提示并保留占位，
+ * 因此这份清单只用于定稿，界面用它禁用按钮并说明原因。
+ */
+export function finalExportBlockers(review: DraftExportReview): string[] {
+  if (review.status !== "ready") {
+    if (review.status === "style_required")
+      return ["所选样式模板已不存在，请重新选择。"];
+    if (review.status === "no_current_body")
+      return ["至少一节须采用基于当前版本的正文。"];
+    return [
+      review.status === "outline_required"
+        ? "请先确认当前一级目录。"
+        : "请先确认当前服务期限。",
+    ];
+  }
+  const blockers: string[] = [];
+  const { projectName, style, chapters } = review.snapshot;
+  const checkText = (location: string, text: string | null | undefined) => {
+    const marker = text?.match(/【(待填写|待复核)(?:：[^【】]*)?】/u);
+    if (marker) blockers.push(`${location}仍含「${marker[1]}」标记`);
+  };
+  checkText("项目名称", projectName);
+  checkText("模板页眉", style?.config.header.text);
+  checkText("模板页脚", style?.config.footer.text);
+  for (const chapter of chapters) {
+    checkText(`「${chapter.title}」标题`, chapter.title);
+    if (draftChapterPending(chapter))
+      blockers.push(
+        `「${chapter.title}」${chapter.status === "stale" ? "待复核" : "待填写"}`,
+      );
+    if (chapter.status === "ready")
+      checkText(`「${chapter.title}」正文`, chapter.paragraphs.join("\n"));
+  }
+  for (const warning of review.warnings) {
+    if (warning.kind === "figure_placeholder")
+      blockers.push(
+        `「${warning.title}」${warning.figurePlaceholders} 处配图占位`,
+      );
+    else if (warning.kind === "figure_unavailable")
+      blockers.push(`「${warning.title}」${warning.figures} 张配图无法导出`);
+    else blockers.push(`事实「${warning.label}」未核实`);
+  }
+  return blockers;
 }

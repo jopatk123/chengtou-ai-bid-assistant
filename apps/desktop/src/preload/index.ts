@@ -43,12 +43,12 @@ const projects: ProjectBridge = {
   openAsset: (id, assetId) => ipcRenderer.invoke("asset.open", id, assetId),
   readDraftExportPage: (id, styleId) =>
     ipcRenderer.invoke("export.readDraft", id, styleId),
-  publishDraftExport: (id, reviewKey, styleId) =>
-    ipcRenderer.invoke("export.publishDraft", id, reviewKey, styleId),
-  revealDraftExport: (id, snapshotId) =>
-    ipcRenderer.invoke("export.revealDraft", id, snapshotId),
-  openDraftExport: (id, snapshotId) =>
-    ipcRenderer.invoke("export.openDraft", id, snapshotId),
+  publishDraftExport: (id, reviewKey, styleId, mode) =>
+    ipcRenderer.invoke("export.publishDraft", id, reviewKey, styleId, mode),
+  revealDraftExport: (id, snapshotId, mode) =>
+    ipcRenderer.invoke("export.revealDraft", id, snapshotId, mode),
+  openDraftExport: (id, snapshotId, mode) =>
+    ipcRenderer.invoke("export.openDraft", id, snapshotId, mode),
   readSectionContext: (id, chapterId) =>
     ipcRenderer.invoke("writing.readSectionContext", id, chapterId),
   readSectionLayout: (id, chapterId) =>
