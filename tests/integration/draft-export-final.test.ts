@@ -1,10 +1,12 @@
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import JSZip from "jszip";
 import { expect, test } from "vitest";
 import { finalExportBlockers } from "@chengtou/contracts";
 import {
   publishDraftExport,
   readDraftExportPage,
+  verifiedDraftExportPath,
 } from "../../apps/desktop/src/main/draft-export-file";
 import { prepareWritingProject, runModelBody } from "./support/writing-project";
 
@@ -21,13 +23,9 @@ async function partiallyWrittenProject() {
 }
 
 /** 每一节都采用正文：导出件里没有待填写占位，可以出定稿。 */
-async function fullyWrittenProject() {
+async function fullyWrittenProject(body = "修复工序逐项验收。") {
   const project = await partiallyWrittenProject();
-  const { adopt } = await runModelBody(
-    project,
-    project.chapters[1],
-    "修复工序逐项验收。",
-  );
+  const { adopt } = await runModelBody(project, project.chapters[1], body);
   adopt();
   return project;
 }
@@ -73,13 +71,35 @@ test("没有缺项时出定稿件，同一快照的草稿与定稿各留一条�
     const saved = await readDraftExportPage(project.folder);
     expect(saved.history.map(({ mode }) => mode)).toEqual(["final", "draft"]);
     // 两种导出件来自同一快照，文件名按类型区分。
-    const [draft, final] = saved.history.sort((a, b) =>
-      a.mode < b.mode ? -1 : 1,
-    );
+    const [final, draft] = saved.history;
     expect(draft.id).toBe(final.id);
     expect(final.fileName).toBe(`技术标定稿-${final.id}.docx`);
     expect(draft.fileName).toBe(`技术标草稿-${draft.id}.docx`);
     expect(final).toMatchObject({ fileStatus: "verified", placeholders: 0 });
+    const path = await verifiedDraftExportPath(
+      project.folder,
+      final.id,
+      "final",
+    );
+    const bytes = readFileSync(path);
+    const zip = await JSZip.loadAsync(bytes, { checkCRC32: true });
+    const xml = await zip.file("word/document.xml")!.async("string");
+    expect(xml).toContain("技术标");
+    expect(xml).toContain("巡检记录按月归档。");
+    expect(xml).toContain("修复工序逐项验收。");
+    expect(xml).toContain(" TOC ");
+    expect(xml).toContain(" PAGEREF ");
+    expect(xml).not.toMatch(/草稿|不可作为定稿|待补齐或复核|依据：/);
+    const draftPath = await verifiedDraftExportPath(project.folder, draft.id);
+    const draftZip = await JSZip.loadAsync(readFileSync(draftPath));
+    expect(await draftZip.file("word/document.xml")!.async("string")).toContain(
+      "不可作为定稿",
+    );
+    rmSync(path);
+    await publishDraftExport(project.folder, page.review.reviewKey, {
+      mode: "final",
+    });
+    expect(readFileSync(path)).toEqual(bytes);
     // 最近一次是定稿。
     expect(saved.latest?.mode).toBe("final");
   } finally {
@@ -111,6 +131,29 @@ test("导出记录按保存时间倒序，文件被移走后该条标为缺失",
     ]);
     // 缺失的那条仍保留当时的统计，重建文件后可恢复。
     expect(missing.history[0].placeholders).toBe(0);
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("已采用的正文中保留待填写时，预检指明章节且不生成定稿", async () => {
+  const project = await fullyWrittenProject("修复时间为【待填写】。");
+  try {
+    const { review } = await readDraftExportPage(project.folder);
+    if (review.status !== "ready") throw new Error("采用后应可预检");
+    const title = review.snapshot.chapters[1].title;
+    expect(finalExportBlockers(review)).toEqual([
+      expect.stringContaining(title),
+    ]);
+    await expect(
+      publishDraftExport(project.folder, review.reviewKey, { mode: "final" }),
+    ).rejects.toThrow(title);
+    expect(readdirSync(join(project.folder, "exports"))).toEqual([]);
+    expect((await readDraftExportPage(project.folder)).history).toEqual([]);
+    await publishDraftExport(project.folder, review.reviewKey);
+    expect(
+      (await readDraftExportPage(project.folder)).latest?.placeholders,
+    ).toBe(1);
   } finally {
     project.cleanup();
   }

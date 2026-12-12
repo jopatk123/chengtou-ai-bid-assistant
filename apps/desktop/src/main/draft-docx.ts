@@ -1,5 +1,6 @@
 import {
   draftChapterPending,
+  type DraftExportMode,
   type StyleTemplateConfig,
   type TechnicalDraftSnapshot,
 } from "@chengtou/contracts";
@@ -135,9 +136,17 @@ function auxiliaryStyles(config: StyleTemplateConfig, toc: boolean): string {
 function frontMatter(
   snapshot: TechnicalDraftSnapshot,
   anchors: readonly DraftTocAnchor[],
+  mode: DraftExportMode = "draft",
 ): string {
   if (snapshot.format !== "technical-draft-v1")
     throw new Error("不支持的技术草稿快照格式。");
+  if (mode === "final") {
+    return (
+      paragraph("技术标", "DraftTitle") +
+      paragraph(snapshot.projectName) +
+      (snapshot.toc ? tocParagraphs(anchors) : "")
+    );
+  }
   const missing = snapshot.chapters.filter(draftChapterPending).length;
   const blocks = [
     paragraph("技术标草稿", "DraftTitle"),
@@ -163,6 +172,7 @@ function chapterParagraphs(
   resolveImage: ((assetId: string) => SectionImage | null) | undefined,
   textWidth: number,
   anchors: readonly DraftTocAnchor[],
+  mode: DraftExportMode = "draft",
 ): string {
   const blocks: string[] = [];
   snapshot.chapters.forEach((chapter, index) => {
@@ -194,6 +204,8 @@ function chapterParagraphs(
       } else {
         for (const text of chapter.paragraphs) blocks.push(paragraph(text));
       }
+      // 内部核对用的出处保留在快照和草稿中。
+      if (mode === "final") return;
       const label = chapter.bodyVersionId ? "原草稿依据" : "依据";
       const sources = chapter.sourceLabels?.join("、") || chapter.source.label;
       blocks.push(paragraph(`${label}：${sources}`, "DraftNote"));
@@ -240,6 +252,7 @@ type EmbeddedImage = {
 export async function buildTechnicalDraftDocx(
   snapshot: TechnicalDraftSnapshot,
   readImage?: (assetId: string) => Uint8Array | null,
+  mode: DraftExportMode = "draft",
 ): Promise<Buffer> {
   const zip = new JSZip();
   const props = { date: new Date(Date.UTC(2000, 0, 1)), createFolders: false };
@@ -263,7 +276,7 @@ export async function buildTechnicalDraftDocx(
           // STORE 不压缩图片，超出导出上限时无需再读后续图片或组装整包。
           mediaBytes += bytes.byteLength;
           if (mediaBytes > MAX_DRAFT_BYTES)
-            throw new Error("草稿超过当前导出大小限制。");
+            throw new Error("文档超过当前导出大小限制。");
           const part = imageParts[info.format];
           entry = {
             relationshipId: "rId" + (embedded.size + 2),
@@ -284,12 +297,13 @@ export async function buildTechnicalDraftDocx(
         };
       }
     : undefined;
-  const front = frontMatter(snapshot, anchors);
+  const front = frontMatter(snapshot, anchors, mode);
   const content = chapterParagraphs(
     snapshot,
     resolveImage,
     page.textWidth,
     anchors,
+    mode,
   );
   const images = [...embedded.values()];
   const imageTypes = [

@@ -71,6 +71,8 @@ export interface TechnicalDraftSnapshot {
    * 该字段加入前的快照没有目录页，重导时保持当时的渲染结果。
    */
   toc?: "front-matter-v1";
+  /** 区分早期误用草稿说明的定稿，旧快照仍可原样重导。 */
+  finalLayout?: "technical-v1";
 }
 
 export interface FigurePlaceholderWarning {
@@ -173,11 +175,23 @@ export function finalExportBlockers(review: DraftExportReview): string[] {
     ];
   }
   const blockers: string[] = [];
-  for (const chapter of review.snapshot.chapters)
+  const { projectName, style, chapters } = review.snapshot;
+  const checkText = (location: string, text: string | null | undefined) => {
+    const marker = text?.match(/【(待填写|待复核)(?:：[^【】]*)?】/u);
+    if (marker) blockers.push(`${location}仍含「${marker[1]}」标记`);
+  };
+  checkText("项目名称", projectName);
+  checkText("模板页眉", style?.config.header.text);
+  checkText("模板页脚", style?.config.footer.text);
+  for (const chapter of chapters) {
+    checkText(`「${chapter.title}」标题`, chapter.title);
     if (draftChapterPending(chapter))
       blockers.push(
         `「${chapter.title}」${chapter.status === "stale" ? "待复核" : "待填写"}`,
       );
+    if (chapter.status === "ready")
+      checkText(`「${chapter.title}」正文`, chapter.paragraphs.join("\n"));
+  }
   for (const warning of review.warnings) {
     if (warning.kind === "figure_placeholder")
       blockers.push(

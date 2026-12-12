@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
   factNeedsVerification,
+  finalExportBlockers,
+  type DraftExportMode,
   type DraftExportChapter,
   type DraftExportReview,
   type DraftExportStyle,
@@ -118,6 +120,7 @@ export function freezeDraftExport(
   folder: string,
   reviewKey: string,
   style: DraftExportStyle | null = null,
+  mode: DraftExportMode = "draft",
 ): FrozenDraftExport {
   if (typeof reviewKey !== "string" || !/^[a-f0-9]{64}$/.test(reviewKey))
     throw new Error("导出预检无效，请重新预检。");
@@ -127,6 +130,12 @@ export function freezeDraftExport(
     const review = preflight(db, folder, style);
     if (review.status !== "ready" || review.reviewKey !== reviewKey)
       throw new Error("导出依据已变化或尚无可导出的正文，请重新预检。");
+    // 警告并不都进入快照指纹，复用草稿快照时也要按本次事务的预检判断。
+    if (mode === "final") {
+      const blockers = finalExportBlockers(review);
+      if (blockers.length)
+        throw new Error("定稿不予导出：" + blockers.join("；") + "。");
+    }
     const previous = db
       .prepare(
         "SELECT id, frozen_at FROM draft_export_snapshot WHERE review_key=?",
@@ -180,12 +189,13 @@ export function readFrozenDraftExport(
 export function renderFrozenDraftExport(
   folder: string,
   id: string,
-  options?: { publishing: boolean },
+  options?: { publishing: boolean; mode?: DraftExportMode },
 ): Promise<Buffer> {
   const locked = readFrozenDraftExport(folder, id);
   if (!locked) throw new Error("未找到锁定的导出快照。");
   return buildTechnicalDraftDocx(
     locked.snapshot,
     snapshotImageReader(folder, locked.snapshot, options?.publishing),
+    locked.snapshot.finalLayout ? options?.mode : "draft",
   );
 }

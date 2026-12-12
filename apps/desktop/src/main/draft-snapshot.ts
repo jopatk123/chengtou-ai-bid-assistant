@@ -104,7 +104,10 @@ export function assembleDraftSnapshot(
     // 旧版桌面保存遗漏了媒体部件，带图草稿重新预检时须分配新快照，保留旧文件。
     ...(locked.assets.length && { imageLayout: "inline-v1" as const }),
     // 目录页、章节书签和页码引用域随本次导出写入；页码由目标办公软件更新域得到。
-    ...(!single && { toc: "front-matter-v1" as const }),
+    ...(!single && {
+      toc: "front-matter-v1" as const,
+      finalLayout: "technical-v1" as const,
+    }),
   };
   // Validate paragraph text and cross-section block ids before offering a lockable preview.
   assertUniqueBlockIds(

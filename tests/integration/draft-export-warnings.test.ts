@@ -4,6 +4,7 @@ import {
   freezeDraftExport,
   previewDraftExport,
 } from "../../apps/desktop/src/main/draft-export";
+import { publishDraftExport } from "../../apps/desktop/src/main/draft-export-file";
 import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
 import {
   confirmFactSheet,
@@ -148,6 +149,11 @@ test("导出预检列出正文引用的未核实补全值，核实后不再列�
         chapters: [node.title],
       },
     ]);
+
+    await publishDraftExport(project.folder, warned.reviewKey);
+    await expect(
+      publishDraftExport(project.folder, warned.reviewKey, { mode: "final" }),
+    ).rejects.toThrow("事实「响应时间」未核实");
 
     expect(
       verifyFactItems(project.folder, {

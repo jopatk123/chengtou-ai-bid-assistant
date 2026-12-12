@@ -9,7 +9,6 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { finalExportBlockers } from "@chengtou/contracts";
 import type {
   DraftExportFileSummary,
   DraftExportMode,
@@ -206,26 +205,19 @@ export async function publishDraftExport(
   if (!isMode(mode)) throw new Error("导出件类型无效。");
   const style = resolveDraftExportStyle(option);
   if (style === null) throw new Error("样式模板不存在，请重新选择。");
-  if (mode === "final") {
-    // 定稿与草稿用同一份快照，区别只在于定稿不放过任何缺项。
-    const blockers = finalExportBlockers(
-      previewDraftExport(folder, style ?? null),
-    );
-    if (blockers.length > 0)
-      throw new Error("定稿不予导出：" + blockers.join("；") + "。");
-  }
-  const { id } = freezeDraftExport(folder, reviewKey, style ?? null);
+  const { id } = freezeDraftExport(folder, reviewKey, style ?? null, mode);
   const directory = await exportFolder(folder);
   const path = join(directory, fileName(id, mode));
   const contents = await renderFrozenDraftExport(folder, id, {
     publishing: true,
+    mode,
   });
   const sha = checksum(contents);
   const prior = getFileRow(folder, id, mode);
   if (prior && prior.sha256 !== sha)
     throw new Error("此次组装与原导出不一致，未覆盖旧文档。");
   if (contents.length > MAX_DRAFT_BYTES)
-    throw new Error("草稿超过当前导出大小限制。");
+    throw new Error("文档超过当前导出大小限制。");
   const stats = await measureDraftExport(contents);
   // 正文里仍带【待填写】的件不能当定稿：预检没有列出的缺项在这里兜住。
   if (mode === "final" && stats.placeholders > 0)
