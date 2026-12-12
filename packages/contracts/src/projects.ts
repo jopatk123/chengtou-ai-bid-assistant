@@ -146,6 +146,12 @@ import type { PurchaserState } from "./purchaser";
 import type { DeliveryState } from "./delivery";
 import type { TechnicalScoreState } from "./technical-scores";
 import type { ProjectInfoState } from "./project-info";
+import type {
+  BusinessFillMaterialReview,
+  BusinessFillState,
+  RunBusinessFillRequest,
+  RunBusinessFillResult,
+} from "./business";
 import type { StepKey, StepStatus, WorkMode } from "./workflow";
 import type {
   ImportTemplateResult,
@@ -630,6 +636,25 @@ export interface ProjectBridge {
   previewModeSwitch(id: string, mode: WorkMode): Promise<ModeSwitchImpact>;
   /** 切换模式并重算步骤集合；有未结束的任务时拒绝并给出数量。 */
   switchMode(id: string, mode: WorkMode): Promise<ProjectSummary>;
+  /** 商务字段取值状态、人工事项与最近一次回填运行。 */
+  readBusinessFill(id: string): Promise<BusinessFillState>;
+  /** 发给模型的取值材料预览；不改数据。 */
+  readBusinessFillMaterial(id: string): Promise<BusinessFillMaterialReview>;
+  /** 按权威数据幂等取值，不发模型调用。 */
+  resolveBusinessAuthorities(id: string): Promise<BusinessFillState>;
+  /** 运行一次 AI 取值；回复通过校验后才写回字段。 */
+  runBusinessFill(
+    id: string,
+    request: RunBusinessFillRequest,
+  ): Promise<RunBusinessFillResult>;
+  cancelBusinessFill(id: string, runId: string): Promise<boolean>;
+  /** 人工兜底改值；传 null 清空并回到待处理。 */
+  setBusinessFieldValue(
+    id: string,
+    fieldId: string,
+    value: string | null,
+  ): Promise<BusinessFillState>;
+
   /** 当前项目的投标模版摘要；尚未导入底稿时为 `null`。 */
   readTemplate(id: string): Promise<TemplateSummary | null>;
   /** 由主进程弹出文件选择框，导入商务底稿并建立章节范围。 */

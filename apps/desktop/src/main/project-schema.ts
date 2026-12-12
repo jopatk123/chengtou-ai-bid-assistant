@@ -14,7 +14,10 @@ export const TEMPLATE_SCHEMA_VERSION = 48;
 /** 模版字段分类的运行记录从该版本起存在（M2-01-03）。 */
 export const TEMPLATE_CLASSIFY_SCHEMA_VERSION = 49;
 
-export const PROJECT_SCHEMA_VERSION = TEMPLATE_CLASSIFY_SCHEMA_VERSION;
+/** 商务字段回填的运行记录从该版本起存在（M2-02）。 */
+export const BUSINESS_FILL_SCHEMA_VERSION = 50;
+
+export const PROJECT_SCHEMA_VERSION = BUSINESS_FILL_SCHEMA_VERSION;
 
 /** 批量写作表从该版本起存在，旧项目库没有这两张表。 */
 export const SECTION_BATCH_SCHEMA_VERSION = 26;
@@ -1002,6 +1005,39 @@ export function migrateProject(db: DatabaseSync) {
       CREATE UNIQUE INDEX IF NOT EXISTS template_classify_run_active
         ON template_classify_run (status) WHERE status='running';
       PRAGMA user_version=${TEMPLATE_CLASSIFY_SCHEMA_VERSION};`);
+    }
+    if (
+      typeof version === "number" &&
+      version >= 1 &&
+      version < BUSINESS_FILL_SCHEMA_VERSION
+    ) {
+      // 商务回填运行：一次结构化调用，字段值与待复核语义以 template_field 为准。
+      db.exec(`CREATE TABLE IF NOT EXISTS business_fill_run (
+        sequence INTEGER PRIMARY KEY,
+        id TEXT NOT NULL UNIQUE,
+        template_id TEXT NOT NULL REFERENCES template(id),
+        review_key TEXT NOT NULL,
+        worker_id TEXT NOT NULL,
+        worker_pid INTEGER NOT NULL CHECK (worker_pid > 0),
+        expires_at INTEGER NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('running','completed','failed','cancelled','interrupted','input_changed')),
+        model TEXT NOT NULL,
+        request_json TEXT NOT NULL,
+        started_at TEXT NOT NULL,
+        finished_at TEXT,
+        elapsed_ms INTEGER,
+        input_tokens INTEGER,
+        output_tokens INTEGER,
+        failure_json TEXT,
+        response_text TEXT,
+        applied INTEGER,
+        dismissed_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS business_fill_run_latest
+        ON business_fill_run (sequence DESC);
+      CREATE UNIQUE INDEX IF NOT EXISTS business_fill_run_active
+        ON business_fill_run (status) WHERE status='running';
+      PRAGMA user_version=${BUSINESS_FILL_SCHEMA_VERSION};`);
     }
     if (
       db.prepare("PRAGMA user_version").get()?.user_version !==

@@ -170,6 +170,12 @@ import {
   splitTemplateField,
   updateTemplateField,
 } from "./modules/template/template-field-edit";
+import {
+  resolveBusinessAuthorities,
+  setBusinessFieldValue,
+} from "./modules/business/business-fill";
+import { BusinessFillRunner } from "./modules/business/business-fill-runner";
+import { withProject } from "./infra/db/project-transaction";
 import { rescanTemplateFields } from "./modules/template/template-field-store";
 import { TemplateClassifyRunner } from "./modules/template/template-classify-runner";
 import { readTemplateSummary } from "./modules/template/template-read";
@@ -201,6 +207,7 @@ import type {
   AnalysisRunVersion,
   WorkMode,
   RunTemplateClassifyRequest,
+  RunBusinessFillRequest,
   TemplateFieldPatch,
 } from "@chengtou/contracts";
 import { purchaser, runPurchaser } from "./purchaser";
@@ -615,6 +622,7 @@ app.whenReady().then(async () => {
     (_, id: string, chapterId: string) =>
       readSectionModelMaterialReview(projects.projectFolder(id), chapterId),
   );
+  const businessFill = new BusinessFillRunner(textModelSettings);
   const templateClassify = new TemplateClassifyRunner(textModelSettings);
   const modelRunner = new SectionModelRunner(textModelSettings);
   ipcMain.handle("writing.listModelTasks", (_, id?: string) => {
@@ -1085,6 +1093,30 @@ app.whenReady().then(async () => {
   ipcMain.handle("template.scanFields", (_, id: string) =>
     rescanTemplateFields(projects.projectFolder(id)),
   );
+  ipcMain.handle("business.readFill", (_, id: string) =>
+    businessFill.read(projects.projectFolder(id)),
+  );
+  ipcMain.handle("business.readFillMaterial", (_, id: string) =>
+    businessFill.material(projects.projectFolder(id)),
+  );
+  ipcMain.handle("business.resolveAuthorities", (_, id: string) => {
+    const folder = projects.projectFolder(id);
+    withProject(folder, (db) => resolveBusinessAuthorities(folder, db));
+    return businessFill.read(folder);
+  });
+  ipcMain.handle(
+    "business.runFill",
+    (_, id: string, request: RunBusinessFillRequest) =>
+      businessFill.run(projects.projectFolder(id), request),
+  );
+  ipcMain.handle("business.cancelFill", (_, id: string, runId: string) =>
+    businessFill.cancel(projects.projectFolder(id), runId),
+  );
+  ipcMain.handle(
+    "business.setFieldValue",
+    (_, id: string, fieldId: string, value: string | null) =>
+      setBusinessFieldValue(projects.projectFolder(id), fieldId, value),
+  );
   ipcMain.handle(
     "template.updateField",
     (_, id: string, fieldId: string, patch: TemplateFieldPatch) =>
@@ -1212,6 +1244,7 @@ app.whenReady().then(async () => {
       consistencyModelRunner.list(folder, projectId),
       assetImages.list(folder, projectId),
       templateClassify.list(folder),
+      businessFill.list(folder),
     ]
       .flat()
       .filter((task) => !finished.has(task.status)).length;

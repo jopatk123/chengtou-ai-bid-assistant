@@ -240,6 +240,17 @@ const projects: ProjectBridge = {
   previewModeSwitch: (id, mode) =>
     ipcRenderer.invoke("project.previewModeSwitch", id, mode),
   switchMode: (id, mode) => ipcRenderer.invoke("project.switchMode", id, mode),
+  readBusinessFill: (id) => ipcRenderer.invoke("business.readFill", id),
+  readBusinessFillMaterial: (id) =>
+    ipcRenderer.invoke("business.readFillMaterial", id),
+  resolveBusinessAuthorities: (id) =>
+    ipcRenderer.invoke("business.resolveAuthorities", id),
+  runBusinessFill: (id, request) =>
+    ipcRenderer.invoke("business.runFill", id, request),
+  cancelBusinessFill: (id, runId) =>
+    ipcRenderer.invoke("business.cancelFill", id, runId),
+  setBusinessFieldValue: (id, fieldId, value) =>
+    ipcRenderer.invoke("business.setFieldValue", id, fieldId, value),
   readTemplate: (id) => ipcRenderer.invoke("template.get", id),
   importTemplateDraft: (id) => ipcRenderer.invoke("template.importDraft", id),
   scanTemplateFields: (id) => ipcRenderer.invoke("template.scanFields", id),

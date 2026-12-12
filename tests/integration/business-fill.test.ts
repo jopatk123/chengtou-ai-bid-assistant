@@ -1,0 +1,366 @@
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { expect, test, vi } from "vitest";
+import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
+import { TextModelSettingsStore } from "../../apps/desktop/src/main/infra/config/text-model-settings";
+import {
+  readBusinessFill,
+  setBusinessFieldValue,
+} from "../../apps/desktop/src/main/modules/business/business-fill";
+import { BusinessFillRunner } from "../../apps/desktop/src/main/modules/business/business-fill-runner";
+import { configureLibraryPath } from "../../apps/desktop/src/main/modules/library/library-location";
+import { saveLibraryProfile } from "../../apps/desktop/src/main/modules/library/company-profile";
+import {
+  confirmTemplate,
+  reopenTemplate,
+  updateTemplateField,
+} from "../../apps/desktop/src/main/modules/template/template-field-edit";
+import { importTemplateDraft } from "../../apps/desktop/src/main/modules/template/template-import";
+import { readTemplateSummary } from "../../apps/desktop/src/main/modules/template/template-read";
+import { ProjectStore } from "../../apps/desktop/src/main/projects";
+import { writeTemplateDraft } from "./support/template-draft";
+
+type Project = Awaited<ReturnType<typeof setup>>;
+
+async function setup(
+  labels: string[] = ["项目编号", "投标人名称", "致函单位"],
+) {
+  const root = mkdtempSync(join(tmpdir(), "bid-business-fill-"));
+  const libraryFile = join(root, "library.db");
+  configureLibraryPath(libraryFile);
+  const savedProfile = saveLibraryProfile(libraryFile, {
+    name: "测试建设集团",
+    legalRepresentative: "张三",
+    address: "福州市鼓楼区",
+    contactPerson: null,
+  });
+  if (savedProfile.status !== "saved")
+    throw new Error("资信库企业信息保存失败");
+
+  const store = new ProjectStore(root);
+  const { id } = store.create("完整投标", undefined, "full");
+  const folder = join(root, id);
+  const draft = join(root, "底稿.docx");
+  await writeTemplateDraft(draft, labels);
+  await importTemplateDraft(folder, draft);
+
+  // 招标固定信息：已确认解析结果里的项目编号。
+  const db = new DatabaseSync(join(folder, "project.db"));
+  const now = new Date().toISOString();
+  db.exec("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+  db.prepare(
+    "INSERT INTO scope_version(version,token,payload_json,confirmed_at) VALUES(1,?,?,?)",
+  ).run("test-token", "{}", now);
+  db.prepare(
+    `INSERT INTO analysis_result(item_key,version,scope_version,payload_json,error,created_at)
+     VALUES('projectInfo',1,1,?,NULL,?)`,
+  ).run(
+    JSON.stringify({
+      version: 1,
+      scopeVersion: 1,
+      fields: [{ label: "项目编号", value: "CT-2026-001" }],
+    }),
+    now,
+  );
+  db.exec("COMMIT");
+  db.close();
+
+  const config = new TextModelSettingsStore(join(root, "test-config"));
+  const empty = config.read();
+  if (empty.status !== "empty") throw new Error("配置应从空值开始");
+  const saved = config.save({
+    expectedRevision: empty.revision,
+    model: {
+      baseUrl: "https://model.invalid/v1",
+      model: "test-model",
+      jsonMode: true,
+      timeoutMs: 1000,
+    },
+    apiKey: "development-key",
+  });
+  if (saved.status !== "saved") throw new Error("测试配置保存失败");
+  return {
+    root,
+    folder,
+    config,
+    settingsRevision: saved.settings.revision,
+    cleanup: () => {
+      configureLibraryPath(null);
+      rmSync(root, { recursive: true, force: true });
+    },
+  };
+}
+
+function ok(values: unknown[]): Awaited<ReturnType<typeof completeText>> {
+  return {
+    ok: true,
+    content: JSON.stringify({ values }),
+    elapsedMs: 12,
+    usage: { inputTokens: 10, outputTokens: 20 },
+  };
+}
+
+function runner(
+  project: Project,
+  send: ReturnType<typeof vi.fn<typeof completeText>>,
+) {
+  return new BusinessFillRunner(project.config, send);
+}
+
+function request(project: Project, reviewKey: string) {
+  return {
+    runId: randomUUID(),
+    reviewKey,
+    settingsRevision: project.settingsRevision,
+  };
+}
+
+function field(folder: string, name: string) {
+  const found = readTemplateSummary(folder)!.fields.find(
+    (item) => item.name === name,
+  );
+  if (!found) throw new Error(`找不到字段 ${name}`);
+  return found;
+}
+
+test("未确认字段清单时拒绝回填，确认后按权威数据优先级取值", async () => {
+  const project = await setup();
+  try {
+    const send = vi.fn<typeof completeText>().mockResolvedValue(ok([]));
+    const fill = runner(project, send);
+    expect(fill.material(project.folder).status).toBe("blocked");
+    expect(
+      await fill.run(project.folder, request(project, "a".repeat(64))),
+    ).toEqual({ status: "template_unconfirmed" });
+    expect(send).not.toHaveBeenCalled();
+
+    confirmTemplate(project.folder);
+    const prepared = fill.material(project.folder);
+    expect(prepared.status).toBe("ready");
+    if (prepared.status !== "ready") throw new Error("材料应就绪");
+    // 项目编号来自招标文件、投标人名称来自资信库，只有致函单位要问模型。
+    expect(prepared.data.fields.map((item) => item.name)).toEqual(["致函单位"]);
+    expect(
+      prepared.data.authorities.some((a) => a.value === "CT-2026-001"),
+    ).toBe(true);
+
+    const result = await fill.run(
+      project.folder,
+      request(project, prepared.reviewKey),
+    );
+    expect(result).toMatchObject({ status: "stored" });
+    const state = readBusinessFill(project.folder);
+    expect(state.stats.total).toBe(3);
+    expect(state.authorityResolved).toBeGreaterThanOrEqual(2);
+    expect(state.values.find((item) => item.name === "项目编号")).toMatchObject(
+      { value: "CT-2026-001", source: "tender", status: "filled" },
+    );
+    expect(
+      state.values.find((item) => item.name === "投标人名称"),
+    ).toMatchObject({
+      value: "测试建设集团",
+      source: "credential",
+      status: "filled",
+    });
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("AI 只给材料内字段的候选值，无法确定时写入原因并进人工事项", async () => {
+  const project = await setup();
+  try {
+    confirmTemplate(project.folder);
+    const target = field(project.folder, "致函单位");
+    const send = vi
+      .fn<typeof completeText>()
+      .mockResolvedValue(ok([{ id: target.id, value: "福州市城投集团" }]));
+    const fill = runner(project, send);
+    const prepared = fill.material(project.folder);
+    if (prepared.status !== "ready") throw new Error("材料应就绪");
+    const result = await fill.run(
+      project.folder,
+      request(project, prepared.reviewKey),
+    );
+    expect(result).toMatchObject({
+      status: "stored",
+      run: { status: "completed", applied: 1 },
+    });
+    expect(send.mock.calls[0][1][1].content).toContain("致函单位");
+    const state = readBusinessFill(project.folder);
+    expect(state.values.find((item) => item.name === "致函单位")).toMatchObject(
+      {
+        value: "福州市城投集团",
+        source: "ai",
+        status: "filled",
+      },
+    );
+    expect(state.manual).toHaveLength(0);
+    expect(state.suggestions).toBe("current");
+
+    // 模型明确给不出值时留原因，不留空也不静默丢弃。
+    const again = new BusinessFillRunner(
+      project.config,
+      vi
+        .fn<typeof completeText>()
+        .mockResolvedValue(
+          ok([{ id: target.id, value: null, reason: "招标文件未写明" }]),
+        ),
+    );
+    reopenTemplate(project.folder);
+    setBusinessFieldValue(project.folder, target.id, null);
+    updateTemplateField(project.folder, target.id, { name: "收件单位" });
+    confirmTemplate(project.folder);
+    const next = again.material(project.folder);
+    expect(next.status).toBe("ready");
+    if (next.status !== "ready") throw new Error("材料应就绪");
+    await again.run(project.folder, request(project, next.reviewKey));
+    const after = readBusinessFill(project.folder);
+    expect(after.values.find((item) => item.name === "收件单位")).toMatchObject(
+      {
+        status: "unresolved",
+        unresolvedReason: "招标文件未写明",
+      },
+    );
+    expect(after.manual.map((item) => item.reason)).toContain("招标文件未写明");
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("回复里有材料外字段时整批作废，字段值不被改动", async () => {
+  const project = await setup();
+  try {
+    confirmTemplate(project.folder);
+    const send = vi
+      .fn<typeof completeText>()
+      .mockResolvedValue(ok([{ id: "编造的字段", value: "不该写入" }]));
+    const fill = runner(project, send);
+    const prepared = fill.material(project.folder);
+    if (prepared.status !== "ready") throw new Error("材料应就绪");
+    const result = await fill.run(
+      project.folder,
+      request(project, prepared.reviewKey),
+    );
+    expect(result).toMatchObject({
+      status: "stored",
+      run: {
+        status: "failed",
+        failure: { phase: "output", reason: "unknown_field" },
+      },
+    });
+    expect(
+      readBusinessFill(project.folder).values.find(
+        (item) => item.name === "致函单位",
+      )?.value,
+    ).toBeUndefined();
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("人工改值优先级最高，重跑权威取值与回填都不覆盖", async () => {
+  const project = await setup();
+  try {
+    confirmTemplate(project.folder);
+    const target = field(project.folder, "投标人名称");
+    setBusinessFieldValue(project.folder, target.id, "人工核实的公司名称");
+    const state = readBusinessFill(project.folder);
+    expect(
+      state.values.find((item) => item.fieldId === target.id),
+    ).toMatchObject({
+      value: "人工核实的公司名称",
+      source: "user",
+      status: "filled",
+    });
+
+    const fill = runner(
+      project,
+      vi.fn<typeof completeText>().mockResolvedValue(
+        ok([
+          {
+            id: field(project.folder, "致函单位").id,
+            value: "福州市城投集团",
+          },
+        ]),
+      ),
+    );
+    const prepared = fill.material(project.folder);
+    if (prepared.status !== "ready") throw new Error("材料应就绪");
+    await fill.run(project.folder, request(project, prepared.reviewKey));
+    // 再跑一次：幂等，用户值仍在。
+    await fill.run(project.folder, request(project, prepared.reviewKey));
+    expect(
+      readBusinessFill(project.folder).values.find(
+        (item) => item.fieldId === target.id,
+      )?.value,
+    ).toBe("人工核实的公司名称");
+    expect(readBusinessFill(project.folder).suggestions).toBe("current");
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("签章位不伪装成已填，集中进人工事项清单", async () => {
+  const project = await setup(["项目编号", "盖章"]);
+  try {
+    confirmTemplate(project.folder);
+    const fill = runner(
+      project,
+      vi.fn<typeof completeText>().mockResolvedValue(ok([])),
+    );
+    expect(fill.material(project.folder).status).toBe("blocked");
+    const seal = field(project.folder, "盖章");
+    const state = readBusinessFill(project.folder);
+    expect(seal.signature).toBe(true);
+    expect(state.manual.map((item) => item.name)).toContain("盖章");
+    const sealValue = state.values.find((item) => item.name === "盖章");
+    expect(sealValue?.status).toBe("pending");
+    expect(sealValue?.source).toBeUndefined();
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("运行中任务计入活动统计，取消后不落库", async () => {
+  const project = await setup();
+  try {
+    confirmTemplate(project.folder);
+    let resolve!: (value: Awaited<ReturnType<typeof completeText>>) => void;
+    const promise = new Promise<Awaited<ReturnType<typeof completeText>>>(
+      (done) => (resolve = done),
+    );
+    const send = vi.fn<typeof completeText>().mockReturnValue(promise);
+    const fill = runner(project, send);
+    const prepared = fill.material(project.folder);
+    if (prepared.status !== "ready") throw new Error("材料应就绪");
+    const req = request(project, prepared.reviewKey);
+    const running = fill.run(project.folder, req);
+    expect(fill.list(project.folder).map((item) => item.status)).toEqual([
+      "running",
+    ]);
+    expect(fill.cancel(project.folder, req.runId)).toBe(true);
+    resolve(
+      ok([
+        {
+          id: field(project.folder, "致函单位").id,
+          value: "福州市城投集团",
+        },
+      ]),
+    );
+    expect(await running).toMatchObject({
+      status: "stored",
+      run: { status: "cancelled" },
+    });
+    expect(
+      readBusinessFill(project.folder).values.find(
+        (item) => item.name === "致函单位",
+      )?.value,
+    ).toBeUndefined();
+  } finally {
+    project.cleanup();
+  }
+});

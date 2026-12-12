@@ -1,0 +1,388 @@
+import { existsSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import type {
+  BusinessFieldValue,
+  BusinessFillState,
+  BusinessManualItem,
+  BusinessValueSource,
+} from "@chengtou/contracts";
+import { withProject } from "../../infra/db/project-transaction";
+import { hasTable } from "../../infra/db/table-columns";
+import {
+  interruptAbandonedBusinessFillRuns,
+  latestBusinessFillRun,
+  latestCompletedBusinessFillRun,
+} from "./business-fill-runs";
+import {
+  matchKey,
+  readAuthorities,
+  type AuthorityEntry,
+} from "./business-authorities";
+import { libraryPath } from "../library/library-location";
+import {
+  readFieldRows,
+  writeFieldsSidecar,
+  type FieldRow,
+} from "../template/template-field-sidecar";
+import { readTemplateSummaryFromDatabase } from "../template/template-read";
+import { prepareBusinessFillMaterial } from "./business-fill-material";
+
+const workerId = "business-fill-reader";
+
+function valueOf(row: FieldRow): string | undefined {
+  if (!row.value_json) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(String(row.value_json));
+    return typeof parsed === "string" ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function imageIds(row: FieldRow): string[] | undefined {
+  if (!row.image_ids_json) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(String(row.image_ids_json));
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === "string")
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function value(row: FieldRow): BusinessFieldValue {
+  return {
+    fieldId: String(row.id),
+    name: String(row.name),
+    chapterId: String(row.chapter_id),
+    status: String(row.status) as BusinessFieldValue["status"],
+    fillBy: String(row.fill_by),
+    kind: String(row.kind),
+    ...(valueOf(row) !== undefined && { value: valueOf(row) }),
+    ...(row.value_source && {
+      source: String(row.value_source) as BusinessValueSource,
+    }),
+    ...(imageIds(row)?.length && { imageIds: imageIds(row) }),
+    ...(row.unresolved_reason && {
+      unresolvedReason: String(row.unresolved_reason),
+    }),
+    ...(row.na_reason && { naReason: String(row.na_reason) }),
+    signature: row.signature === 1,
+    required: row.required === 1,
+  };
+}
+
+/** 人工事项：签章、人工填写、无法确定与缺附件，集中列出，不伪装成已填。 */
+function manualItems(rows: FieldRow[]): BusinessManualItem[] {
+  return rows
+    .filter((row) => row.status !== "na" && row.status !== "filled")
+    .map((row) => ({
+      fieldId: String(row.id),
+      name: String(row.name),
+      chapterId: String(row.chapter_id),
+      reason:
+        row.signature === 1
+          ? "签章位，需人工在原位盖章或签字"
+          : row.status === "unresolved"
+            ? String(row.unresolved_reason ?? "无法确定取值")
+            : String(row.fill_by) === "manual"
+              ? "人工字段，需人工填写"
+              : String(row.kind) === "attachment"
+                ? "附件字段，需从资信库选择图片"
+                : "待 AI 出候选或人工核对",
+    }));
+}
+
+/** 只读状态：值、人工事项、统计与最近一次 AI 运行。 */
+export function readBusinessFill(folder: string): BusinessFillState {
+  return withProject(folder, (db) => {
+    const summary = readTemplateSummaryFromDatabase(db);
+    interruptAbandonedBusinessFillRuns(db, workerId, Date.now());
+    const prepared = prepareBusinessFillMaterial(folder);
+    const completed = latestCompletedBusinessFillRun(db);
+    // 没有待 AI 处理的字段时沿用上次成功的指纹，已填完的结果不该显示成过期。
+    const reviewKey =
+      prepared.status === "ready"
+        ? prepared.reviewKey
+        : (completed?.reviewKey ?? null);
+    const current = !!reviewKey && completed?.reviewKey === reviewKey;
+    const rows = summary ? readFieldRows(db, summary.id) : [];
+    const values = rows.map(value);
+    return {
+      confirmed: summary?.status === "confirmed",
+      authorityResolved: values.filter(
+        (item) =>
+          item.status === "filled" &&
+          item.source &&
+          ["credential", "tender", "fact"].includes(item.source),
+      ).length,
+      values,
+      manual: manualItems(rows),
+      stats: {
+        total: rows.length,
+        filled: rows.filter((row) => row.status === "filled").length,
+        unresolved: rows.filter((row) => row.status === "unresolved").length,
+        na: rows.filter((row) => row.status === "na").length,
+      },
+      latest: latestBusinessFillRun(db),
+      reviewKey,
+      suggestions: !completed ? "none" : current ? "current" : "stale",
+    };
+  });
+}
+
+/** 从资信库里按字段名挑图片；支持一个字段多张图。 */
+function attachmentImages(fieldName: string): string[] {
+  const file = libraryPath();
+  if (!file || !existsSync(file)) return [];
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    if (!hasTable(db, "credential_asset")) return [];
+    const rows = db
+      .prepare("SELECT id,name,kind FROM credential_asset ORDER BY created_at")
+      .all() as Record<string, unknown>[];
+    const key = matchKey(fieldName);
+    return rows
+      .filter((row) => {
+        const candidate = matchKey(String(row.name ?? ""));
+        return (
+          candidate.length > 0 &&
+          (candidate.includes(key) || key.includes(candidate))
+        );
+      })
+      .map((row) => String(row.id))
+      .slice(0, 8);
+  } finally {
+    db.close();
+  }
+}
+
+/** 最优先的权威条目：readAuthorities 已按优先级排序。 */
+function authorityFor(
+  name: string,
+  entries: AuthorityEntry[],
+): AuthorityEntry | undefined {
+  const key = matchKey(name);
+  return entries.find((entry) => matchKey(entry.label) === key);
+}
+
+function setValue(
+  db: DatabaseSync,
+  id: string,
+  next: {
+    value?: string | null;
+    source?: BusinessValueSource;
+    status?: string;
+    imageIds?: string[];
+    reason?: string | null;
+  },
+  stamp: string,
+): void {
+  db.prepare(
+    `UPDATE template_field
+     SET value_json=?,value_source=?,image_ids_json=?,status=?,unresolved_reason=?,
+         version=version+1,updated_at=? WHERE id=?`,
+  ).run(
+    next.value === undefined || next.value === null
+      ? null
+      : JSON.stringify(next.value),
+    next.source ?? null,
+    next.imageIds?.length ? JSON.stringify(next.imageIds) : null,
+    next.status ?? "pending",
+    next.reason ?? null,
+    stamp,
+    id,
+  );
+}
+
+/**
+ * 幂等取值：先清掉非人工写入的值，再按 user > credential > tender > fact 逐字段对位。
+ * 人工字段、签章位、附件与规则字段分别留待办或交 AI；`na` 字段不动。
+ */
+export function resolveBusinessAuthorities(
+  folder: string,
+  db: DatabaseSync,
+): number {
+  const summary = readTemplateSummaryFromDatabase(db);
+  if (!summary) throw new Error("还没有投标模版，请先导入商务底稿。");
+  if (summary.status !== "confirmed")
+    throw new Error("字段清单尚未确认，请先确认字段清单。");
+  const stamp = new Date().toISOString();
+  const rows = readFieldRows(db, summary.id);
+  // 人工输入的值优先级最高，重跑时保留；其余全部清空再重算，保证不残留旧值。
+  db.prepare(
+    `UPDATE template_field
+     SET value_json=NULL,value_source=NULL,image_ids_json=NULL,unresolved_reason=NULL,
+         status='pending',version=version+1,updated_at=?
+     WHERE template_id=? AND status!='na' AND (value_source IS NULL OR value_source!='user')`,
+  ).run(stamp, summary.id);
+  const kept = new Map(
+    rows
+      .filter((row) => row.value_source === "user" && row.status !== "na")
+      .map((row) => [String(row.id), row]),
+  );
+  const entries = readAuthorities(db, libraryPath());
+  let resolved = 0;
+  for (const row of rows) {
+    const id = String(row.id);
+    if (row.status === "na") continue;
+    if (kept.has(id)) continue;
+    const name = String(row.name);
+    const found = authorityFor(name, entries);
+    if (found) {
+      setValue(
+        db,
+        id,
+        { value: found.value, source: found.source, status: "filled" },
+        stamp,
+      );
+      resolved++;
+      continue;
+    }
+    if (row.signature === 1 || row.fill_by === "manual") continue;
+    if (row.kind === "attachment") {
+      const ids = attachmentImages(name);
+      if (ids.length)
+        setValue(
+          db,
+          id,
+          {
+            value: `【已附 ${ids.length} 张图片】`,
+            source: "credential",
+            status: "filled",
+            imageIds: ids,
+          },
+          stamp,
+        );
+      else
+        setValue(
+          db,
+          id,
+          { status: "unresolved", reason: "资信库里没有对应图片" },
+          stamp,
+        );
+      continue;
+    }
+    if (row.fill_by === "rule")
+      setValue(
+        db,
+        id,
+        { status: "unresolved", reason: "规则来源尚未接入，需人工确认" },
+        stamp,
+      );
+  }
+  propagateSharedGroups(db, summary.id, stamp);
+  writeFieldsSidecar(db, folder, summary.id);
+  return resolved;
+}
+
+/** 同名同义字段共用一个值：组内任一字段有值，就同步到同组其他字段。 */
+export function propagateSharedGroups(
+  db: DatabaseSync,
+  templateId: string,
+  stamp: string,
+): void {
+  const rows = readFieldRows(db, templateId);
+  const groups = new Map<string, FieldRow[]>();
+  for (const row of rows)
+    if (row.shared_group_key)
+      groups.set(String(row.shared_group_key), [
+        ...(groups.get(String(row.shared_group_key)) ?? []),
+        row,
+      ]);
+  for (const group of groups.values()) {
+    const source = group.find((row) => row.value_json && row.status !== "na");
+    if (!source) continue;
+    for (const row of group) {
+      if (row.id === source.id || row.status === "na") continue;
+      if (row.value_source === "user") continue;
+      setValue(
+        db,
+        String(row.id),
+        {
+          value: valueOf(source),
+          source: String(source.value_source) as BusinessValueSource,
+          status: "filled",
+        },
+        stamp,
+      );
+    }
+  }
+}
+
+/** 运行 AI 取值后的写回；只处理本次材料里的字段，不碰人工与权威值。 */
+export function applyBusinessFillValues(
+  db: DatabaseSync,
+  folder: string,
+  values: { fieldId: string; value: string | null; reason: string }[],
+  fieldIds: Set<string>,
+): number {
+  const summary = readTemplateSummaryFromDatabase(db);
+  if (!summary) throw new Error("投标模版已不存在。");
+  const stamp = new Date().toISOString();
+  let applied = 0;
+  for (const item of values) {
+    if (!fieldIds.has(item.fieldId)) continue;
+    setValue(
+      db,
+      item.fieldId,
+      item.value === null
+        ? { status: "unresolved", reason: item.reason }
+        : { value: item.value, source: "ai", status: "filled" },
+      stamp,
+    );
+    applied++;
+  }
+  propagateSharedGroups(db, summary.id, stamp);
+  writeFieldsSidecar(db, folder, summary.id);
+  return applied;
+}
+
+/** 人工兜底：用户直接改一个字段的值；传 null 表示清空并回到待处理。 */
+export function setBusinessFieldValue(
+  folder: string,
+  fieldId: string,
+  input: string | null,
+): BusinessFillState {
+  if (input !== null) {
+    if (typeof input !== "string" || !input.trim() || input.length > 4000)
+      throw new Error("字段值须在 1 到 4000 字之间。");
+  }
+  withProject(folder, (db) => {
+    const summary = readTemplateSummaryFromDatabase(db);
+    if (!summary) throw new Error("还没有投标模版。");
+    const row = db
+      .prepare(
+        "SELECT id,status FROM template_field WHERE id=? AND template_id=?",
+      )
+      .get(fieldId, summary.id) as { id: string; status: string } | undefined;
+    if (!row) throw new Error("字段不存在或已不属于当前模版。");
+    if (row.status === "na")
+      throw new Error("不适用的字段请先撤销不适用标记。");
+    const stamp = new Date().toISOString();
+    setValue(
+      db,
+      fieldId,
+      input === null
+        ? { status: "pending" }
+        : { value: input.trim(), source: "user", status: "filled" },
+      stamp,
+    );
+    propagateSharedGroups(db, summary.id, stamp);
+    writeFieldsSidecar(db, folder, summary.id);
+  });
+  return readBusinessFill(folder);
+}
+
+/** 供界面在发送前展示材料；不改数据。 */
+export function readBusinessFillMaterial(folder: string) {
+  const prepared = prepareBusinessFillMaterial(folder);
+  if (prepared.status !== "ready") return prepared;
+  return {
+    status: "ready" as const,
+    reviewKey: prepared.reviewKey,
+    materialBytes: prepared.materialBytes,
+    data: prepared.data,
+  };
+}
