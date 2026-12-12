@@ -1,5 +1,9 @@
-import type { StepStatus, TemplateSummary } from "@chengtou/contracts";
-import { FileUp } from "lucide-react";
+import type {
+  StepStatus,
+  TemplateField,
+  TemplateSummary,
+} from "@chengtou/contracts";
+import { FileUp, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "../../../../components/Badge";
 import { Button } from "../../../../components/Button";
@@ -30,6 +34,23 @@ export function TemplateStep({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  async function rescan() {
+    setBusy(true);
+    setError("");
+    try {
+      await window.projects.scanTemplateFields(projectId);
+      await queryClient.invalidateQueries({
+        queryKey: ["workbench", projectId],
+      });
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "扫描字段失败，请重试。",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function importDraft() {
     setBusy(true);
     setError("");
@@ -50,14 +71,26 @@ export function TemplateStep({
   }
 
   const action = (
-    <Button
-      icon={FileUp}
-      disabled={busy}
-      unavailable={isDemoMode ? "演示模式仅供预览" : undefined}
-      onClick={importDraft}
-    >
-      {template ? "重新导入底稿" : "导入商务底稿"}
-    </Button>
+    <>
+      {template && (
+        <Button
+          icon={RefreshCw}
+          disabled={busy}
+          unavailable={isDemoMode ? "演示模式仅供预览" : undefined}
+          onClick={rescan}
+        >
+          重新扫描字段
+        </Button>
+      )}
+      <Button
+        icon={FileUp}
+        disabled={busy}
+        unavailable={isDemoMode ? "演示模式仅供预览" : undefined}
+        onClick={importDraft}
+      >
+        {template ? "重新导入底稿" : "导入商务底稿"}
+      </Button>
+    </>
   );
 
   if (!template) {
@@ -116,7 +149,8 @@ export function TemplateStep({
           </div>
         )}
         <Notice tone="info" icon={Info}>
-          字段扫描与分类尚未开放：这里先确认底稿能被切成章节，并与目录对上。
+          字段候选按本地规则生成（标签冒号后留空、表格空单元格、勾选项）。AI
+          分类与字段编辑尚未开放。
         </Notice>
         <div className="overflow-hidden rounded-md border border-line bg-surface">
           <table className="w-full border-collapse text-sm">
@@ -157,7 +191,74 @@ export function TemplateStep({
             </tbody>
           </table>
         </div>
+
+        <div className="overflow-hidden rounded-md border border-line bg-surface">
+          <div className="flex h-9 items-center justify-between border-b border-line bg-subtle px-4">
+            <span className="text-xs font-medium text-fg-muted">
+              字段候选 {template.fields.length}
+            </span>
+            <span className="text-2xs text-fg-subtle">
+              待 AI 分类与人工核对
+            </span>
+          </div>
+          {template.fields.length === 0 ? (
+            <p className="px-4 py-6 text-sm text-fg-subtle">
+              底稿里没有认出待填字段。换一份含「标签：」空位或表格空单元格的底稿，或稍后由
+              AI 分类补充。
+            </p>
+          ) : (
+            <table className="w-full border-collapse text-sm">
+              <thead className="text-xs text-fg-muted">
+                <tr className="h-8 border-b border-line text-left">
+                  <th className="px-4 font-medium">字段</th>
+                  <th className="w-20 px-2 font-medium">类型</th>
+                  <th className="w-20 px-2 font-medium">谁填</th>
+                  <th className="px-2 font-medium">原句</th>
+                </tr>
+              </thead>
+              <tbody>
+                {template.fields.map((field) => (
+                  <FieldRow key={field.id} field={field} />
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
       </div>
     </StepFrame>
+  );
+}
+
+const KIND_LABEL: Record<TemplateField["kind"], string> = {
+  text: "文本",
+  checkbox: "勾选",
+  select: "选择",
+  attachment: "附件",
+  table: "表格",
+};
+
+const FILL_LABEL: Record<TemplateField["fillBy"], string> = {
+  ai: "AI 候选",
+  manual: "人工",
+  rule: "规则",
+};
+
+function FieldRow({ field }: { field: TemplateField }) {
+  return (
+    <tr className="h-9 border-b border-line last:border-b-0">
+      <td className="px-4">
+        <span className="flex items-center gap-2">
+          <span className="truncate text-fg">{field.name}</span>
+          {field.signature && <Badge outline>签章位</Badge>}
+        </span>
+      </td>
+      <td className="px-2 text-xs text-fg-subtle">{KIND_LABEL[field.kind]}</td>
+      <td className="px-2 text-xs text-fg-subtle">
+        {FILL_LABEL[field.fillBy]}
+      </td>
+      <td className="max-w-0 truncate px-2 text-xs text-fg-subtle">
+        {field.context}
+      </td>
+    </tr>
   );
 }

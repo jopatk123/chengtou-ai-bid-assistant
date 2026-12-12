@@ -4706,6 +4706,14 @@ test("完整投标可导入商务底稿并按标题切出章节范围", async ()
       page.getByRole("button", { name: "重新导入底稿" }),
     ).toBeVisible();
 
+    // 导入时已按本地规则扫出「项目名称：」这类空位，重扫不会叠加。
+    await expect(page.getByText("字段候选 1")).toBeVisible();
+    await expect(
+      page.getByRole("cell", { name: "项目名称", exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "重新扫描字段" }).click();
+    await expect(page.getByText("字段候选 1")).toBeVisible();
+
     // 目录未确认时章节按独立编号；重启后模版仍在。
     await app.close();
     const reopened = await launch();
