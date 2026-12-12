@@ -55,8 +55,9 @@ export function BusinessFillPanel({ projectId, demo, onChanged }: Props) {
     result: BusinessFilledDraftResult;
     snapshot: string;
   } | null>(null);
-  const snapshot = JSON.stringify(state.data?.values);
-  const draft = generated?.snapshot === snapshot ? generated.result : null;
+  const snapshot = JSON.stringify(state.data?.values ?? []);
+  const draft =
+    generated && generated.snapshot === snapshot ? generated.result : null;
   const [draftError, setDraftError] = useState("");
   const material = useQuery({
     ...businessFillMaterialOptions(projectId),
