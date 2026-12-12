@@ -1,3 +1,12 @@
+import { extractBlocks } from "../../apps/desktop/src/main/docx-blocks";
+import {
+  freezeDraftExport,
+  previewDraftExport,
+  renderFrozenDraftExport,
+} from "../../apps/desktop/src/main/draft-export";
+import { adoptSectionLength } from "../../apps/desktop/src/main/modules/writing/section-length-adopt";
+import { readSectionLengthMaterialReview } from "../../apps/desktop/src/main/modules/writing/section-length-material";
+import { SectionLengthRunner } from "../../apps/desktop/src/main/modules/writing/section-length-runner";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -6,7 +15,10 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
-import { importKnowledgeDocuments } from "../../apps/desktop/src/main/modules/library/knowledge";
+import {
+  deleteKnowledgeDocument,
+  importKnowledgeDocuments,
+} from "../../apps/desktop/src/main/modules/library/knowledge";
 import { configureLibraryPath } from "../../apps/desktop/src/main/modules/library/library-location";
 import { readSectionModelMaterial } from "../../apps/desktop/src/main/modules/writing/section-model-material";
 import { SectionBatchRunner } from "../../apps/desktop/src/main/modules/writing/section-batch-runner";
@@ -18,6 +30,7 @@ import {
 } from "../../apps/desktop/src/main/section-draft";
 import {
   prepareWritingProject,
+  runModelBody,
   referenceKnowledge,
   reply,
   saveKnowledgePlan,
@@ -261,6 +274,116 @@ test("移除项目引用后，正文和单节候选均待复核，批量清单�
     expect(readSectionDraft(project.folder, chapter).adoptedNeedsReview).toBe(
       false,
     );
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("扩写沿用知识依赖，删除后新导出不含旧正文，历史快照仍能重导", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const {
+      folder,
+      chapters: [chapter],
+    } = project;
+    const id = await importKnowledge();
+    configureLibraryPath(libraryFile);
+    referenceKnowledge(project, [id]);
+    saveKnowledgePlan(project, chapter, [id]);
+    const { adopted } = await adoptWithKnowledge(project, chapter, id);
+    const review = readSectionLengthMaterialReview(folder, chapter, "expand");
+    if (review.status !== "ready") throw new Error("应可扩写");
+    const text = "每日巡检一次，每周汇总巡检记录并进行复核。";
+    const send = vi.fn<typeof completeText>().mockResolvedValue(reply(text));
+    const runner = new SectionLengthRunner(project.config, send);
+    const runId = randomUUID();
+    await expect(
+      runner.adjust(folder, chapter, {
+        runId,
+        direction: "expand",
+        reviewKey: review.reviewKey,
+        settingsRevision: project.settingsRevision,
+      }),
+    ).resolves.toMatchObject({
+      status: "stored",
+      run: { status: "completed" },
+    });
+    expect(JSON.parse(send.mock.calls[0][1][1].content)).not.toHaveProperty(
+      "knowledge",
+    );
+    adoptSectionLength(folder, chapter, {
+      candidateId: runId,
+      expectedBodyId: adopted.body.id,
+    });
+    const freeze = () => {
+      const preview = previewDraftExport(folder);
+      if (preview.status !== "ready") throw new Error("应可导出");
+      return freezeDraftExport(folder, preview.reviewKey).id;
+    };
+    const before = freeze();
+    expect(deleteKnowledgeDocument(libraryFile, id)).toEqual({
+      status: "deleted",
+    });
+    expect(readSectionDraft(folder, chapter).adoptedNeedsReview).toBe(true);
+    expect(previewDraftExport(folder)).toMatchObject({
+      status: "no_current_body",
+    });
+    const other = "仅本章有效的服务说明。";
+    (await runModelBody(project, project.chapters[1], other)).adopt();
+    expect(previewDraftExport(folder)).toMatchObject({
+      status: "ready",
+      snapshot: { chapters: [{ status: "stale" }, { status: "ready" }] },
+    });
+    const after = freeze();
+    const content = async (snapshotId: string) =>
+      (await extractBlocks(await renderFrozenDraftExport(folder, snapshotId)))
+        .map((block) => block.text)
+        .join("\n");
+    const current = await content(after);
+    expect(current).toContain(other);
+    expect(current).not.toContain(text);
+    expect(await content(before)).toContain(text);
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("核对后移除引用或发现知识片段含敏感信息，不创建请求或调用模型", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const id = await importKnowledge();
+    configureLibraryPath(libraryFile);
+    const {
+      folder,
+      chapters: [chapter],
+    } = project;
+    referenceKnowledge(project, [id]);
+    saveKnowledgePlan(project, chapter, [id]);
+    const material = readSectionModelMaterial(folder, chapter);
+    if (material.status !== "ready") throw new Error("应可预览");
+    const send = vi.fn<typeof completeText>();
+    const runner = new SectionModelRunner(project.config, send);
+    const generate = () =>
+      runner.generate(folder, chapter, {
+        runId: randomUUID(),
+        settingsRevision: project.settingsRevision,
+        reviewKey: material.reviewKey,
+      });
+    removeProjectKnowledgeReference(folder, id);
+    await expect(generate()).resolves.toEqual({ status: "input_changed" });
+    referenceKnowledge(project, [id]);
+    const db = new DatabaseSync(libraryFile);
+    try {
+      db.exec("UPDATE knowledge_chunk SET text='联系电话：13800000000'");
+    } finally {
+      db.close();
+    }
+    expect(readSectionModelMaterial(folder, chapter)).toEqual({
+      status: "sensitive_material",
+    });
+    await expect(generate()).resolves.toEqual({ status: "input_changed" });
+    expect(send).not.toHaveBeenCalled();
+    expect(runner.read(folder, chapter).latest).toBeNull();
   } finally {
     project.cleanup();
   }
