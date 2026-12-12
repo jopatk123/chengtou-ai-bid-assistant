@@ -49,7 +49,9 @@ export function recordScopeCandidates(
 
 export function scopeOptions(db: DatabaseSync): ScopeOptions {
   const inputs = db
-    .prepare("SELECT id,generation FROM source_file ORDER BY id")
+    .prepare(
+      "SELECT id,generation FROM source_file WHERE removed_at IS NULL ORDER BY id",
+    )
     .all();
   const revision = createHash("sha256")
     .update(JSON.stringify(inputs))
@@ -57,7 +59,7 @@ export function scopeOptions(db: DatabaseSync): ScopeOptions {
   const candidates = db
     .prepare(
       `SELECT s.id,s.name,s.source_file_id,s.generation,s.ordinal,f.original_name
-    FROM bid_scope s JOIN source_file f ON f.id=s.source_file_id AND f.generation=s.generation
+    FROM bid_scope s JOIN source_file f ON f.id=s.source_file_id AND f.generation=s.generation AND f.removed_at IS NULL
     ORDER BY f.imported_at,f.id,s.ordinal,s.id`,
     )
     .all()

@@ -200,6 +200,7 @@ import type {
   SaveOutlineScoreMappingRequest,
 } from "@chengtou/contracts";
 import { ProjectStore } from "./projects";
+import { removeSource } from "./source-removal";
 import { setSourceRole } from "./project-sources";
 import { SOURCE_EXTENSIONS } from "./source-format";
 import { activateOpenXmlProject, closeOpenXml } from "./infra/openxml/session";
@@ -1170,6 +1171,29 @@ app.whenReady().then(async () => {
     "source.setRole",
     (_, id: string, sourceId: string, role: SourceRole) =>
       setSourceRole(projects.projectFolder(id), sourceId, role),
+  );
+  ipcMain.handle(
+    "source.remove",
+    async (event, id: string, sourceId: string) => {
+      const owner = BrowserWindow.fromWebContents(event.sender);
+      const file = projects
+        .sources(id)
+        .find((source) => source.id === sourceId);
+      if (!owner || !file) throw new Error("窗口已关闭或文件不存在");
+      const { response } = await dialog.showMessageBox(owner, {
+        type: "question",
+        message: `从本次投标中移除「${file.name}」？`,
+        detail: file.generation
+          ? "保留原件和历史出处。请重新核对范围和补遗，已有解析及下游结果需复核。"
+          : "保留原件，移除后可用其余已转换的文件确认范围。",
+        buttons: ["取消", "移除"],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      if (response !== 1) return false;
+      removeSource(projects.projectFolder(id), sourceId, true);
+      return true;
+    },
   );
   ipcMain.handle("source.listAddenda", (_, id: string) =>
     listAddendumConflicts(projects.projectFolder(id)),

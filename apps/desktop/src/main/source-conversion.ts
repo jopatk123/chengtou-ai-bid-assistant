@@ -17,7 +17,9 @@ export async function convertSource(folder: string, id: string) {
   try {
     db.exec("PRAGMA busy_timeout=5000");
     const row = db
-      .prepare("SELECT stored_path, generation FROM source_file WHERE id=?")
+      .prepare(
+        "SELECT stored_path, generation FROM source_file WHERE id=? AND removed_at IS NULL",
+      )
       .get(id);
     if (!row || !/^[a-f0-9-]{36}$/.test(id))
       throw new Error("源文件记录不存在");
@@ -49,15 +51,18 @@ export async function convertSource(folder: string, id: string) {
     }
     if (!blocks) {
       db.prepare(
-        "UPDATE source_file SET conversion_error=? WHERE id=? AND generation=0",
+        "UPDATE source_file SET conversion_error=? WHERE id=? AND generation=0 AND removed_at IS NULL",
       ).run(failure ?? SOURCE_ERROR.unsupported, id);
       return;
     }
     db.exec("BEGIN IMMEDIATE");
     try {
       if (
-        !db.prepare("SELECT generation FROM source_file WHERE id=?").get(id)
-          ?.generation
+        db
+          .prepare(
+            "SELECT generation FROM source_file WHERE id=? AND removed_at IS NULL",
+          )
+          .get(id)?.generation === 0
       ) {
         const dir = join(folder, "sources/normalized", id);
         mkdirSync(dir, { recursive: true });

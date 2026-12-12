@@ -3,6 +3,7 @@ import {
   chmodSync,
   copyFileSync,
   createReadStream,
+  existsSync,
   readdirSync,
   renameSync,
   rmSync,
@@ -16,7 +17,7 @@ import {
   type SourceBlock,
   type SourceRole,
 } from "@chengtou/contracts";
-import { hasTable } from "./infra/db/table-columns";
+import { hasColumn, hasTable } from "./infra/db/table-columns";
 import {
   MAX_SOURCE_BYTES,
   OWNED_SOURCE_NAME,
@@ -29,12 +30,15 @@ import {
 const originals = "sources/originals";
 
 export function listSources(db: DatabaseSync): ImportedSource[] {
+  const active = hasColumn(db, "source_file", "removed_at")
+    ? "WHERE removed_at IS NULL"
+    : "";
   const blocksFor = db.prepare(
     "SELECT content_json FROM source_block WHERE source_file_id=? AND generation=? ORDER BY ordinal",
   );
   return db
     .prepare(
-      "SELECT id, original_name, stored_path, size_bytes, imported_at, generation, conversion_error, role FROM source_file ORDER BY imported_at,id",
+      `SELECT id, original_name, stored_path, size_bytes, imported_at, generation, conversion_error, role FROM source_file ${active} ORDER BY imported_at,id`,
     )
     .all()
     .map((row) => ({
@@ -58,6 +62,13 @@ export function listSources(db: DatabaseSync): ImportedSource[] {
     }));
 }
 
+export function markSourcesChanged(db: DatabaseSync, now: string) {
+  db.exec(
+    "UPDATE step_state SET status=CASE WHEN status IN ('completed','stale') THEN 'stale' ELSE 'in_progress' END WHERE step_key='import'",
+  );
+  db.prepare("UPDATE project SET updated_at=?").run(now);
+}
+
 /** 源文件角色决定补遗对照读哪一份；角色变化后已锁定的工作范围须重新确认。 */
 export function setSourceRole(
   folder: string,
@@ -68,7 +79,11 @@ export function setSourceRole(
   const db = new DatabaseSync(join(folder, "project.db"));
   try {
     db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
-    if (!db.prepare("SELECT 1 FROM source_file WHERE id=?").get(sourceId))
+    if (
+      !db
+        .prepare("SELECT 1 FROM source_file WHERE id=? AND removed_at IS NULL")
+        .get(sourceId)
+    )
       throw new Error("源文件不存在");
     const changed = db
       .prepare("UPDATE source_file SET role=? WHERE id=? AND role<>?")
@@ -79,11 +94,7 @@ export function setSourceRole(
         db.prepare(
           "DELETE FROM addendum_decision WHERE substr(conflict_key,1,?)=?",
         ).run(sourceId.length + 1, sourceId + ":");
-      const now = new Date().toISOString();
-      db.exec(
-        "UPDATE step_state SET status=CASE WHEN status IN ('completed','stale') THEN 'stale' ELSE 'in_progress' END WHERE step_key='import'",
-      );
-      db.prepare("UPDATE project SET updated_at=?").run(now);
+      markSourcesChanged(db, new Date().toISOString());
     }
     db.exec("COMMIT");
   } catch (error) {
@@ -165,28 +176,40 @@ export async function importSource(
       for await (const chunk of createReadStream(staging)) hash.update(chunk);
       const sha = hash.digest("hex");
       const existing = db
-        .prepare("SELECT id FROM source_file WHERE sha256=?")
+        .prepare(
+          "SELECT id,removed_at,generation,stored_path FROM source_file WHERE sha256=?",
+        )
         .get(sha);
       const id = existing ? String(existing.id) : randomUUID();
-      if (!existing) {
-        const path = originals + "/" + id + "." + kind;
-        const now = new Date().toISOString();
-        const size = statSync(staging).size;
-        chmodSync(staging, 0o400);
-        renameSync(staging, join(folder, path));
-        published = join(folder, path);
-        db.prepare(
-          "INSERT INTO source_file(id,original_name,stored_path,size_bytes,sha256,imported_at) VALUES (?,?,?,?,?,?)",
-        ).run(id, basename(file), path, size, sha, now);
-        db.prepare(
-          "UPDATE step_state SET status=CASE WHEN status IN ('completed','stale') THEN 'stale' ELSE 'in_progress' END WHERE step_key='import'",
-        ).run();
-        db.prepare("UPDATE project SET updated_at=?").run(now);
-      } else {
+      const duplicate = existing && !existing.removed_at;
+      if (duplicate) {
         rmSync(staging);
+      } else {
+        const now = new Date().toISOString();
+        const path = existing?.generation
+          ? String(existing.stored_path)
+          : originals + "/" + id + "." + kind;
+        const size = statSync(staging).size;
+        if (existing && existsSync(join(folder, path))) {
+          rmSync(staging);
+        } else {
+          chmodSync(staging, 0o400);
+          renameSync(staging, join(folder, path));
+          published = join(folder, path);
+        }
+        if (existing) {
+          db.prepare(
+            "UPDATE source_file SET removed_at=NULL,conversion_error=NULL,original_name=?,stored_path=?,imported_at=? WHERE id=?",
+          ).run(basename(file), path, now, id);
+        } else {
+          db.prepare(
+            "INSERT INTO source_file(id,original_name,stored_path,size_bytes,sha256,imported_at) VALUES (?,?,?,?,?,?)",
+          ).run(id, basename(file), path, size, sha, now);
+        }
+        markSourcesChanged(db, now);
       }
       db.exec("COMMIT");
-      return { result: existing ? "duplicate" : "imported", sourceId: id };
+      return { result: duplicate ? "duplicate" : "imported", sourceId: id };
     } catch (error) {
       try {
         rmSync(staging, { force: true });

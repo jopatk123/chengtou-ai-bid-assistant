@@ -19,6 +19,7 @@ import {
   FileType2,
   Lock,
   RefreshCw,
+  FileMinus2,
 } from "lucide-react";
 import { Badge } from "../../../../components/Badge";
 import { Button, IconButton } from "../../../../components/Button";
@@ -75,6 +76,21 @@ export function ImportStep({
       await refreshSources();
     } catch {
       setMessage("转换未完成，请检查项目目录后重试。");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function removeFile(sourceId: string) {
+    setBusy(true);
+    setMessage("");
+    try {
+      if (await window.projects.removeSource(data.project.id, sourceId)) {
+        await refreshSources();
+        setMessage("已从当前范围移除文件，原件和历史出处已保留。");
+      }
+    } catch {
+      await refreshSources();
+      setMessage("移除未完成，请核对文件列表后重试。");
     } finally {
       setBusy(false);
     }
@@ -196,7 +212,7 @@ export function ImportStep({
           description={
             isDemoMode
               ? "原件复制进项目文件夹后转换为带块号的标准化原文，原件不会被修改。"
-              : "每次可添加一份 DOCX、PDF 或 XLSX 招标文件，原件按内容去重保存。扫描件 PDF 没有文字层，需要先 OCR。"
+              : "可一次添加多份 DOCX、PDF 或 XLSX 招标文件，原件按内容去重保存。扫描件 PDF 没有文字层，需要先 OCR。"
           }
           flush
         >
@@ -225,9 +241,21 @@ export function ImportStep({
                           className="size-4 shrink-0 text-fg-subtle"
                           strokeWidth={1.5}
                         />
-                        <span className="truncate font-medium text-fg">
+                        <span
+                          title={file.name}
+                          className="truncate font-medium text-fg"
+                        >
                           {file.name}
                         </span>
+                        {!isDemoMode && (
+                          <IconButton
+                            size="sm"
+                            icon={FileMinus2}
+                            label={`移除${file.name}`}
+                            unavailable={busy ? "正在处理文件" : undefined}
+                            onClick={() => void removeFile(file.id)}
+                          />
+                        )}
                       </div>
                       {file.error && (
                         <div className="mt-1 flex items-start gap-1.5 pl-6 text-xs text-failed-fg">

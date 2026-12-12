@@ -407,6 +407,47 @@ test("创建技术标、导入 DOCX 并去重，重启后从同一工作台读�
   }
 });
 
+test("多选导入遇到扫描件时可取消移除或确认移除，再确认其余文件", async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    const create = page.getByRole("dialog");
+    await create
+      .getByRole("textbox", { name: "项目名称" })
+      .fill("移除失败文件");
+    await create.getByRole("button", { name: "创建项目" }).click();
+    await app.evaluate(
+      ({ dialog }, filePaths) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths });
+        let response = 0;
+        dialog.showMessageBox = async () => ({
+          response: response++,
+          checkboxChecked: false,
+        });
+      },
+      ["scanned.pdf", "tender.xlsx"].map((file) =>
+        resolve("resources/fixtures", file),
+      ),
+    );
+    await page.getByRole("button", { name: "添加文件" }).click();
+    const remove = page.getByRole("button", { name: "移除scanned.pdf" });
+    await expect(
+      page.getByRole("row").filter({ hasText: "tender.xlsx" }),
+    ).toContainText("已转换");
+    await remove.click();
+    await expect(remove).toBeVisible();
+    await remove.click();
+    await expect(remove).toHaveCount(0);
+    await page.getByRole("button", { name: "确认整份文件" }).click();
+    await expect(
+      page.getByRole("button", { name: "范围已确认" }),
+    ).toBeVisible();
+  } finally {
+    await app.close();
+  }
+});
+
 test("多标段解析和选章可追溯，旧草稿不会套到新解析或新标段", async () => {
   test.setTimeout(60_000);
   const name = "标段选择测试";

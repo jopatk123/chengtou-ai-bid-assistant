@@ -6,7 +6,8 @@ import type { DatabaseSync } from "node:sqlite";
 /** 投标范围可记为「整份文件」，不再强制先选出一个标段。 */
 export const SINGLE_SCOPE_SCHEMA_VERSION = 46;
 
-export const PROJECT_SCHEMA_VERSION = 46;
+const SOURCE_REMOVAL_SCHEMA_VERSION = 47;
+export const PROJECT_SCHEMA_VERSION = SOURCE_REMOVAL_SCHEMA_VERSION;
 
 /** 批量写作表从该版本起存在，旧项目库没有这两张表。 */
 export const SECTION_BATCH_SCHEMA_VERSION = 26;
@@ -888,6 +889,15 @@ export function migrateProject(db: DatabaseSync) {
       DROP TABLE scope_choice;
       ALTER TABLE scope_choice_single RENAME TO scope_choice;
       PRAGMA user_version=${SINGLE_SCOPE_SCHEMA_VERSION};`);
+    }
+    if (
+      typeof version === "number" &&
+      version >= 1 &&
+      version < SOURCE_REMOVAL_SCHEMA_VERSION
+    ) {
+      if (!hasColumn(db, "source_file", "removed_at"))
+        db.exec("ALTER TABLE source_file ADD COLUMN removed_at TEXT");
+      db.exec(`PRAGMA user_version=${SOURCE_REMOVAL_SCHEMA_VERSION}`);
     }
     if (
       db.prepare("PRAGMA user_version").get()?.user_version !==

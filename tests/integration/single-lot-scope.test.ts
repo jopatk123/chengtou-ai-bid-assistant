@@ -81,7 +81,7 @@ test("原文有编号标段时不提供整份文件选项，必须选段", async
   }
 });
 
-test("旧库的选择在迁移后保留，整份文件的范围也读得回来", async () => {
+test("旧库迁移后保留原件和已选标段", async () => {
   const root = mkdtempSync(join(tmpdir(), "bid-scope-migrate-"));
   try {
     const store = new ProjectStore(root);
@@ -89,11 +89,11 @@ test("旧库的选择在迁移后保留，整份文件的范围也读得回来",
     const folder = store.projectFolder(id);
     const { sourceId } = await importSource(
       folder,
-      resolve("resources/fixtures/tender.docx"),
+      resolve("resources/fixtures/lots.docx"),
     );
     await convertSource(folder, sourceId);
     const options = projectScopes(folder);
-    confirmScope(folder, options.revision, SINGLE_SCOPE_ID);
+    confirmScope(folder, options.revision, options.candidates[1].id);
 
     // 模拟旧库：把范围表退回只能存标段 id 的形态，再打开时迁移应把选择带过来。
     const db = new DatabaseSync(join(folder, "project.db"));
@@ -105,16 +105,16 @@ test("旧库的选择在迁移后保留，整份文件的范围也读得回来",
         INSERT INTO scope_choice_legacy SELECT revision, scope_id FROM scope_choice WHERE whole=0;
         DROP TABLE scope_choice;
         ALTER TABLE scope_choice_legacy RENAME TO scope_choice;
+        ALTER TABLE source_file DROP COLUMN removed_at;
         PRAGMA user_version=45;`);
     } finally {
       db.close();
     }
     store.open(id);
     const migrated = projectScopes(folder);
-    expect(migrated.confirmedId).toBeNull();
-    expect(migrated.single).toBe(true);
-    confirmScope(folder, migrated.revision, SINGLE_SCOPE_ID);
-    expect(projectScopes(folder).confirmedId).toBe(SINGLE_SCOPE_ID);
+    expect(migrated.confirmedId).toBe(options.candidates[1].id);
+    expect(migrated.single).toBe(false);
+    expect(store.sources(id)).toHaveLength(1);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

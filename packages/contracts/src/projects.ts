@@ -563,6 +563,7 @@ export interface ProjectBridge {
   scopes(id: string): Promise<ScopeOptions>;
   confirmScope(id: string, revision: string, scopeId: string): Promise<void>;
   sources(id: string): Promise<ImportedSource[]>;
+  removeSource(id: string, sourceId: string): Promise<boolean>;
   setSourceRole(id: string, sourceId: string, role: SourceRole): Promise<void>;
   listAddenda(id: string): Promise<AddendumConflict[]>;
   decideAddendum(

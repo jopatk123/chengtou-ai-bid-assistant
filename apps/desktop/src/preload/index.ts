@@ -207,6 +207,8 @@ const projects: ProjectBridge = {
   confirmScope: (id, revision, scopeId) =>
     ipcRenderer.invoke("scope.confirm", id, revision, scopeId),
   sources: (id) => ipcRenderer.invoke("source.list", id),
+  removeSource: (id, sourceId) =>
+    ipcRenderer.invoke("source.remove", id, sourceId),
   setSourceRole: (id, sourceId, role) =>
     ipcRenderer.invoke("source.setRole", id, sourceId, role),
   listAddenda: (id) => ipcRenderer.invoke("source.listAddenda", id),

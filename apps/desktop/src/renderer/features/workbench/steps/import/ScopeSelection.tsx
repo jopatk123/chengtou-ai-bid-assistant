@@ -79,7 +79,10 @@ export function ScopeSelection({
           <p className="text-sm text-fg-muted">
             原文中没有编号标段标题，将按整份文件作为本次投标范围。
           </p>
-          <Button onClick={confirm} disabled={saving || chosen === confirmedId}>
+          <Button
+            onClick={confirm}
+            disabled={disabled || saving || chosen === confirmedId}
+          >
             {chosen === confirmedId ? "范围已确认" : "确认整份文件"}
           </Button>
         </div>
