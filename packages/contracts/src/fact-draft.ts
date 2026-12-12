@@ -39,7 +39,8 @@ export interface FactDraftCandidate {
   category: string;
   /** 程序按缺值方式处理后的取值；`null` 为缺值。 */
   value: string | null;
-  sourceKind: "tender" | "ai";
+  /** `credential` 表示取值来自资料库资信摘要，`tender` 来自招标原文，`ai` 为补全值。 */
+  sourceKind: "tender" | "credential" | "ai";
   sourceNote: string;
   hardRequirement: boolean;
   /** 起草时生效的缺值方式。 */
@@ -67,6 +68,12 @@ export interface FactDraftState {
   };
   /** 材料中因含证件号、联系方式或财务信息而被排除的条目数。 */
   excludedSensitive: number;
+  /** 本次材料实际带上的资信库摘要条数，供发送前说明。 */
+  librarySummary: {
+    company: boolean;
+    certificates: number;
+    performances: number;
+  };
 }
 
 export interface RunFactDraftRequest {

@@ -28,12 +28,23 @@ const source: FactDraftSource = {
     { number: "1", title: "项目理解", depth: 1 },
     { number: "1.1", title: "联系方式：13800138000", depth: 2 },
   ],
+  library: {
+    company: { name: "杭州城市照明工程有限公司" },
+    certificates: [
+      { name: "市政公用工程施工总承包二级", category: "施工资质" },
+      { name: "联系电话：13900139000", category: "其他" },
+    ],
+    performances: [
+      { projectName: "西湖区路灯改造", completedAt: "2024-06" },
+      { projectName: "营业收入：5000 万元", completedAt: null },
+    ],
+  },
 };
 
 test("起草材料剔除标注了证件号、联系方式和财务值的条目并计数", () => {
   const { materialJson, excludedSensitive } = buildFactDraftMaterial(source);
   const material = JSON.parse(materialJson);
-  expect(excludedSensitive).toBe(3);
+  expect(excludedSensitive).toBe(5);
   expect(material.strategy).toBe("placeholder");
   expect(material.project).toEqual([
     { label: "项目名称", value: "智慧照明改造" },
@@ -50,7 +61,15 @@ test("起草材料剔除标注了证件号、联系方式和财务值的条目�
   expect(material.outline).toEqual([
     { number: "1", title: "项目理解", depth: 1 },
   ]);
+  expect(material.library).toEqual({
+    company: { name: "杭州城市照明工程有限公司" },
+    certificates: [
+      { name: "市政公用工程施工总承包二级", category: "施工资质" },
+    ],
+    performances: [{ projectName: "西湖区路灯改造", completedAt: "2024-06" }],
+  });
   expect(materialJson).not.toContain("0571-88886666");
+  expect(materialJson).not.toContain("13900139000");
   expect(materialJson).not.toContain("5000 万元");
 });
 
@@ -128,6 +147,34 @@ test("人员、资质、业绩、报价和硬性要求不补全，招标文件�
   expect(
     groups[0].items.every((candidate) => candidate.strategy === "fabricate"),
   ).toBe(true);
+});
+
+test("资信库摘要的取值按 credential 来源保留，AI 补全仍被拒绝", () => {
+  const groups = toDraftCandidates(
+    {
+      groups: [
+        {
+          title: "企业资质",
+          items: [
+            {
+              label: "资质名称",
+              category: "qualification",
+              value: "市政公用工程施工总承包二级",
+              sourceKind: "credential",
+              sourceNote: "材料 library.certificates 给出已有资质名称。",
+              hardRequirement: false,
+            },
+          ],
+        },
+      ],
+    },
+    "placeholder",
+  );
+  expect(groups[0].items[0]).toMatchObject({
+    value: "市政公用工程施工总承包二级",
+    sourceKind: "credential",
+  });
+  expect(groups[0].items[0].blockedReason).toBeUndefined();
 });
 
 test("回复校验：格式、超长、条数上限和敏感内容分别拒绝", () => {
@@ -213,6 +260,7 @@ test("依据未就绪时不起草，材料过大时按请求上限拒绝", () =>
     basisKey: "a".repeat(64),
     materialJson: "{}",
     excludedSensitive: 0,
+    librarySummary: { company: false, certificates: 0, performances: 0 },
     strategy: "omit",
     analysis: [{ key: "techRequirements", version: 1 }],
   };
@@ -220,7 +268,7 @@ test("依据未就绪时不起草，材料过大时按请求上限拒绝", () =>
   expect(prepared.status).toBe("ready");
   if (prepared.status !== "ready") return;
   expect(prepared.messages[1]).toEqual({ role: "user", content: "{}" });
-  expect(JSON.parse(prepared.requestJson).promptId).toBe("facts.draft:v1");
+  expect(JSON.parse(prepared.requestJson).promptId).toBe("facts.draft:v2");
 
   expect(
     prepareFactDraftRequest({

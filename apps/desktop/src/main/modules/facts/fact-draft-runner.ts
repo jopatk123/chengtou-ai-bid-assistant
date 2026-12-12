@@ -63,6 +63,10 @@ function stateFromDatabase(db: DatabaseSync): FactDraftState {
       },
     }),
     excludedSensitive: basis.status === "ready" ? basis.excludedSensitive : 0,
+    librarySummary:
+      basis.status === "ready"
+        ? basis.librarySummary
+        : { company: false, certificates: 0, performances: 0 },
   };
 }
 

@@ -10,7 +10,7 @@ import {
   promptId,
   type FactDraftReply,
   type FactDraftReplyItem,
-} from "../../../../../../packages/prompts/src/facts.draft/v1";
+} from "../../../../../../packages/prompts/src/facts.draft/v2";
 import { containsLabeledSensitiveText } from "../../infra/privacy/labeled-sensitive";
 import type { FactDraftBasis } from "./fact-draft-basis";
 

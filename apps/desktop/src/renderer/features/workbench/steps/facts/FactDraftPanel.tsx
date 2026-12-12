@@ -277,7 +277,7 @@ export function FactDraftPanel({ projectId }: { projectId: string }) {
           )}
           {state.findings === "none" && state.basisKey !== null && (
             <p className="text-sm text-fg-muted">
-              尚未起草。起草时只发送项目信息、服务期限、评分要求和目录，不发送事实表内容。
+              尚未起草。起草时只发送项目信息、服务期限、评分要求、目录和资信库摘要（企业名称、资质名称、业绩概要），不发送证件号、联系方式、财务值和事实表内容。
             </p>
           )}
           {state.findings === "stale" && (
@@ -306,6 +306,16 @@ export function FactDraftPanel({ projectId }: { projectId: string }) {
             </>
           )}
           <div className="space-y-1 text-sm text-fg-muted">
+            {state.librarySummary.company ||
+            state.librarySummary.certificates > 0 ||
+            state.librarySummary.performances > 0 ? (
+              <p>
+                材料含资信库摘要：
+                {state.librarySummary.company ? "企业名称" : "未填企业信息"} ·
+                资质 {state.librarySummary.certificates} 项 · 业绩{" "}
+                {state.librarySummary.performances} 项
+              </p>
+            ) : null}
             {state.excludedSensitive > 0 && (
               <p>
                 材料中 {state.excludedSensitive}{" "}

@@ -8,11 +8,16 @@ import type {
   TechnicalAnalysisKey,
   TechnicalScores,
 } from "@chengtou/contracts";
-import { promptId } from "../../../../../../packages/prompts/src/facts.draft/v1";
+import { promptId } from "../../../../../../packages/prompts/src/facts.draft/v2";
 import { readAnalysisFromDatabase } from "../../analysis-results";
 import { containsLabeledSensitiveText } from "../../infra/privacy/labeled-sensitive";
+import { libraryPath } from "../library/library-location";
 import { readOutlineSelectionFromDatabase } from "../../outline-confirmation";
 import { readWritingOutlineFromDatabase } from "../outline/writing-outline";
+import {
+  readFactDraftLibrary,
+  type FactDraftLibrary,
+} from "./fact-draft-library";
 import { readFactSheetFromDatabase } from "./fact-sheet";
 
 /** 起草材料只取白名单内的非敏感内容；甲方联系方式和预算金额不进入材料。 */
@@ -27,6 +32,8 @@ export type FactDraftSource = {
   responseRequirements: string[];
   projectOverview: string[];
   outline: { number: string; title: string; depth: number }[];
+  /** 资信库摘要：只有公司名、资质名称和业绩概要，见 `fact-draft-library.ts`。 */
+  library: FactDraftLibrary;
 };
 
 export type FactDraftBasis =
@@ -38,6 +45,12 @@ export type FactDraftBasis =
       /** 发送给模型的材料原文；指纹即由它派生，读取与发送不会各算一份。 */
       materialJson: string;
       excludedSensitive: number;
+      /** 材料里实际带上的资信库摘要条数，供界面在发送前说明。 */
+      librarySummary: {
+        company: boolean;
+        certificates: number;
+        performances: number;
+      };
       strategy: FactMissingStrategy;
       /** 起草所依据的解析项及其版本；采用候选时记为事实项的上游。 */
       analysis: { key: TechnicalAnalysisKey; version: number }[];
@@ -60,6 +73,19 @@ export function buildFactDraftMaterial(source: FactDraftSource) {
     values
       .filter(({ label, value }) => allowed(`${label}：${value}`))
       .map(({ label, value }) => ({ label, value }));
+  // 资信库摘要先按敏感标注过滤，再把同一份对象写进材料并回传计数。
+  const library: FactDraftLibrary = {
+    company:
+      source.library.company && allowed(source.library.company.name)
+        ? source.library.company
+        : null,
+    certificates: source.library.certificates
+      .filter(({ name, category }) => allowed(name + (category ?? "")))
+      .map(({ name, category }) => ({ name, category })),
+    performances: source.library.performances
+      .filter(({ projectName }) => allowed(projectName))
+      .map(({ projectName, completedAt }) => ({ projectName, completedAt })),
+  };
   const materialJson = JSON.stringify({
     strategy: source.strategy,
     project: fields(source.project),
@@ -73,8 +99,9 @@ export function buildFactDraftMaterial(source: FactDraftSource) {
     outline: source.outline
       .filter(({ title }) => allowed(title))
       .map(({ number, title, depth }) => ({ number, title, depth })),
+    library,
   });
-  return { materialJson, excludedSensitive };
+  return { materialJson, excludedSensitive, library };
 }
 
 function current<T>(
@@ -141,7 +168,7 @@ export function readFactDraftBasis(db: DatabaseSync): FactDraftBasis {
     return { status: "stale" };
 
   const strategy = readFactSheetFromDatabase(db).defaultStrategy;
-  const { materialJson, excludedSensitive } = buildFactDraftMaterial({
+  const { materialJson, excludedSensitive, library } = buildFactDraftMaterial({
     strategy,
     project: (info.payload ?? [])
       .filter(({ label }) => projectLabels.has(label))
@@ -162,14 +189,20 @@ export function readFactDraftBasis(db: DatabaseSync): FactDraftBasis {
       title,
       depth,
     })),
+    library: readFactDraftLibrary(libraryPath()),
   });
   return {
     status: "ready",
     basisKey: createHash("sha256")
-      .update(JSON.stringify(["facts-draft:v1", promptId, materialJson]))
+      .update(JSON.stringify(["facts-draft:v2", promptId, materialJson]))
       .digest("hex"),
     materialJson,
     excludedSensitive,
+    librarySummary: {
+      company: library.company !== null,
+      certificates: library.certificates.length,
+      performances: library.performances.length,
+    },
     strategy,
     analysis: [info, delivery, scores, response, overview].map(
       ({ key, version }) => ({ key, version }),
