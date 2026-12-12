@@ -29,7 +29,7 @@ function boundedText(
 ): string | null {
   if (text === null || text.length <= MAX_FIELD_LENGTH) return text;
   missing.push(`${label}文字超过 ${MAX_FIELD_LENGTH} 字，已截断`);
-  return text.slice(0, MAX_FIELD_LENGTH);
+  return text.slice(0, MAX_FIELD_LENGTH).replace(/[\uD800-\uDBFF]$/, "");
 }
 
 function draftName(path: string): string {
@@ -45,14 +45,19 @@ function draftName(path: string): string {
 export async function importStyleTemplateFromFile(
   path: string,
 ): Promise<ImportStyleTemplateResult> {
-  let zip: JSZip;
+  if (extname(path).toLowerCase() !== ".docx")
+    return { status: "unsupported", reason: "not_word" };
   try {
-    zip = await JSZip.loadAsync(await readFile(path));
+    return await readDraft(path);
   } catch {
     return { status: "unsupported", reason: "unreadable" };
   }
-  if (!zip.file(DOCUMENT_PART))
-    return { status: "unsupported", reason: "not_word" };
+}
+
+async function readDraft(path: string): Promise<ImportStyleTemplateResult> {
+  const zip = await JSZip.loadAsync(await readFile(path));
+  const document = await partText(zip, DOCUMENT_PART);
+  if (!document.trim()) return { status: "unsupported", reason: "not_word" };
 
   const parts: Record<string, string> = {};
   for (const [name, entry] of Object.entries(zip.files)) {
@@ -61,7 +66,7 @@ export async function importStyleTemplateFromFile(
   }
   const extracted = extractStyleTemplate(
     {
-      document: await partText(zip, DOCUMENT_PART),
+      document,
       styles: await partText(zip, STYLES_PART),
       relationships: await partText(zip, RELATIONSHIPS_PART),
       parts,

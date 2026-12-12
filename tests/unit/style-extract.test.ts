@@ -371,3 +371,68 @@ test("空的页眉部件按留空处理，不提示缺失", () => {
   expect(extracted.config.header).toEqual({ text: null, align: "center" });
   expect(pageNotes(extracted.missing)).toEqual([]);
 });
+
+test("标题只改部分属性时继承余下的字体、间距和首行缩进", () => {
+  const extracted = extractStyleTemplate(
+    source({
+      styles:
+        '<w:styles><w:style w:styleId="Normal"><w:pPr><w:spacing w:after="120" w:line="360"/><w:ind w:firstLineChars="200"/></w:pPr><w:rPr><w:rFonts w:ascii="Calibri" w:eastAsia="仿宋"/></w:rPr></w:style>' +
+        '<w:style w:styleId="2"><w:name w:val="标题 2"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:before="80"/><w:ind w:left="200"/></w:pPr><w:rPr><w:rFonts w:eastAsia="楷体"/></w:rPr></w:style></w:styles>',
+    }),
+    base,
+  );
+  expect(extracted.config.headings[1]).toMatchObject({
+    fontLatin: "Calibri",
+    fontEastAsia: "楷体",
+    lineSpacing: 1.5,
+    spaceAfterPt: 6,
+    spaceBeforePt: 4,
+    firstLineIndentChars: 2,
+  });
+});
+
+test("沿用上节的页眉页码，前置节的空白页脚不掩盖页眉页码", () => {
+  const result = extractStyleTemplate(
+    source({
+      document:
+        '<w:document><w:body><w:p><w:pPr><w:sectPr><w:headerReference r:id="h"/><w:footerReference r:id="f"/></w:sectPr></w:pPr></w:p><w:sectPr><w:pgNumType w:start="5"/></w:sectPr></w:body></w:document>',
+      relationships:
+        '<Relationships><Relationship Id="h" Target="header1.xml"/><Relationship Id="f" Target="footer1.xml"/></Relationships>',
+      parts: {
+        "header1.xml":
+          '<w:hdr><w:p><w:fldSimple w:instr="page"/></w:p></w:hdr>',
+        "footer1.xml": "<w:ftr><w:p/></w:ftr>",
+      },
+    }),
+    base,
+  );
+  expect(result.config.pageNumber).toMatchObject({
+    enabled: true,
+    startAt: 5,
+    frontMatterNumbered: true,
+  });
+});
+
+test("兼容文本框只取一次，保留公司名并提示简化总页数", () => {
+  const box =
+    '<w:txbxContent><w:p><w:r><w:t>公司名称 第 </w:t><w:fldChar w:fldCharType="begin"/><w:instrText> PA</w:instrText><w:instrText>GE </w:instrText><w:fldChar w:fldCharType="end"/><w:t> 页 共 </w:t></w:r><w:fldSimple w:instr="NUMPAGES"/><w:r><w:t> 页</w:t></w:r></w:p></w:txbxContent>';
+  const result = extractStyleTemplate(
+    source({
+      document: SECTION('<w:footerReference r:id="rId1"/>'),
+      relationships:
+        '<Relationships><Relationship Id="rId1" Target="footer1.xml"/></Relationships>',
+      parts: {
+        "footer1.xml":
+          "<w:ftr><w:p><mc:AlternateContent><mc:Choice>" +
+          box +
+          "</mc:Choice><mc:Fallback>" +
+          box +
+          "</mc:Fallback></mc:AlternateContent></w:p></w:ftr>",
+      },
+    }),
+    base,
+  );
+  expect(result.config.footer.text).toBe("公司名称");
+  expect(result.config.pageNumber.enabled).toBe(true);
+  expect(result.missing.join("")).toContain("不保留总页数");
+});

@@ -78,3 +78,12 @@ test("其他页数域不算页码", () => {
     pageField: false,
   });
 });
+
+test("按命名空间识别别名，忽略注释中的伪标签，保留 CDATA", () => {
+  const xml =
+    '<x:document xmlns:x="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><!-- <x:p/> --><x:p x:val="1"><x:t><![CDATA[A & B]]></x:t></x:p></x:document>';
+  const paragraphs = descendants(parseXml(xml), "w:p");
+  expect(paragraphs).toHaveLength(1);
+  expect(attr(paragraphs[0], "w:val")).toBe("1");
+  expect(wordParagraphText(paragraphs[0]).text).toBe("A & B");
+});

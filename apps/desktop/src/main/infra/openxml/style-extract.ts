@@ -62,6 +62,7 @@ interface PartContent {
   text: string | null;
   align: StyleAlignment | undefined;
   pageField: boolean;
+  simplified: boolean;
 }
 
 const PAPERS = Object.entries(STYLE_PAGE_DIMENSIONS_MM) as [
@@ -175,23 +176,47 @@ function textFormat(
   base: StyleTextFormat,
   missing: string[],
 ): StyleTextFormat {
-  const fonts = property(levels, "rPr", "w:rFonts");
+  // 同一元素可只覆盖一个属性，例如标题改中文字体，西文字体仍沿用正文。
+  function inherited(group: "pPr" | "rPr", name: string, keys: string[]) {
+    for (const level of levels) {
+      const node = child(level[group], name);
+      if (node && keys.some((key) => attr(node, key) !== undefined))
+        return node;
+    }
+    return undefined;
+  }
+  const eastAsia = inherited("rPr", "w:rFonts", [
+    "w:eastAsia",
+    "w:eastAsiaTheme",
+  ]);
+  const latin = inherited("rPr", "w:rFonts", [
+    "w:ascii",
+    "w:hAnsi",
+    "w:asciiTheme",
+    "w:hAnsiTheme",
+  ]);
   const size =
     property(levels, "rPr", "w:sz") ?? property(levels, "rPr", "w:szCs");
-  const spacing = property(levels, "pPr", "w:spacing");
-  const indent = property(levels, "pPr", "w:ind");
+  const spacing = (key: string) => inherited("pPr", "w:spacing", [key]);
+  const indent = inherited("pPr", "w:ind", [
+    "w:firstLineChars",
+    "w:firstLine",
+    "w:hangingChars",
+    "w:hanging",
+  ]);
 
   const fontEastAsia = pick(
     missing,
     `${label} · 中文字体`,
     base.fontEastAsia,
-    () => attr(fonts, "w:eastAsia"),
+    () => attr(eastAsia, "w:eastAsia")?.trim() || undefined,
   );
   const fontLatin = pick(
     missing,
     `${label} · 西文字体`,
     base.fontLatin,
-    () => attr(fonts, "w:ascii") ?? attr(fonts, "w:hAnsi"),
+    () =>
+      (attr(latin, "w:ascii") ?? attr(latin, "w:hAnsi"))?.trim() || undefined,
   );
   const sizePt = pick(
     missing,
@@ -205,8 +230,8 @@ function textFormat(
   );
 
   // 行距：倍数按 line/240，固定值按 line/20；没有设置就是单倍行距。
-  const line = numeric(attr(spacing, "w:line"));
-  const rule = attr(spacing, "w:lineRule") ?? "auto";
+  const line = numeric(attr(spacing("w:line"), "w:line"));
+  const rule = attr(spacing("w:lineRule"), "w:lineRule") ?? "auto";
   let lineSpacingMode = base.lineSpacingMode;
   let lineSpacing = base.lineSpacing;
   if (line === undefined) {
@@ -258,14 +283,14 @@ function textFormat(
     spaceBeforePt: spacingPt(
       missing,
       label,
-      spacing,
+      spacing("w:before"),
       "w:before",
       base.spaceBeforePt,
     ),
     spaceAfterPt: spacingPt(
       missing,
       label,
-      spacing,
+      spacing("w:after"),
       "w:after",
       base.spaceAfterPt,
     ),
@@ -303,36 +328,63 @@ function relationshipTargets(relationships: string): Map<string, string> {
   return targets;
 }
 
-/** 读出分节引用的页眉或页脚：文字、对齐和是否含 PAGE 域。 */
+/** 页眉页脚省略默认引用表示沿用上一节。首页、偶数页引用不取代默认引用。 */
 function partContent(
-  section: XmlNode | undefined,
+  sections: XmlNode[],
   reference: "w:headerReference" | "w:footerReference",
   targets: Map<string, string>,
   parts: Record<string, string>,
 ): PartContent | undefined {
-  const references = children(section, reference);
+  const references = sections.flatMap((section) =>
+    children(section, reference),
+  );
   const chosen =
-    references.find((item) => attr(item, "w:type") === "default") ??
+    references
+      .reverse()
+      .find((item) => (attr(item, "w:type") ?? "default") === "default") ??
     references[0];
   const target = targets.get(attr(chosen, "r:id") ?? "");
-  // 关系目标可能是相对路径或包内绝对路径，部件按文件名对应。
-  const source = target === undefined ? undefined : parts[basename(target)];
-  if (source === undefined) return undefined;
-  const paragraphs = descendants(parseXml(source), "w:p");
-  // 没有任何段落的部件就是留空，不是缺失。
-  if (paragraphs.length === 0) return undefined;
-  const texts = paragraphs.map((paragraph) => wordParagraphText(paragraph));
-  const text = texts
-    .map((item) => item.text)
-    .join(" ")
-    .replace(/\s+/g, " ")
-    .trim();
+  if (!target || !Object.hasOwn(parts, basename(target))) return undefined;
+  const paragraphs = descendants(parseXml(parts[basename(target)]), "w:p");
+  if (!paragraphs.length) return undefined;
+
+  // 用 XML 文字不允许的字符暂记域位置，只移除紧挨着页码域的修饰文字。
+  const page = "\u0001";
+  const total = "\u0002";
+  const texts = paragraphs.map((paragraph) =>
+    wordParagraphText(paragraph, (code) => {
+      if (code === "PAGE") return page;
+      if (code === "NUMPAGES" || code === "SECTIONPAGES") return total;
+      return "";
+    }),
+  );
+  const raw = texts.map((item) => item.text).join(" ");
+  const cleaned = raw
+    .replace(
+      new RegExp(
+        "(?:第\\s*|Page\\s*)?" +
+          page +
+          "(?:\\s*页)?(?:\\s*(?:[,，、]?\\s*共|/|of)\\s*" +
+          total +
+          "(?:\\s*页)?)?",
+        "gi",
+      ),
+      "",
+    )
+    .replaceAll(total, "");
+  const text = cleaned.replace(/\s+/g, " ").trim();
+  const index = texts.findIndex((item) => item.pageField || item.text.trim());
   return {
-    text: text === "" ? null : text,
+    text: text || null,
     align: alignmentOf(
-      attr(child(child(paragraphs[0], "w:pPr"), "w:jc"), "w:val"),
+      attr(
+        child(child(paragraphs[Math.max(0, index)], "w:pPr"), "w:jc"),
+        "w:val",
+      ),
     ),
     pageField: texts.some((item) => item.pageField),
+    simplified:
+      raw.includes(total) || cleaned.trim() !== raw.replaceAll(page, "").trim(),
   };
 }
 
@@ -344,6 +396,8 @@ function headerFooter(
 ): StyleHeaderFooter {
   // 没有页眉页脚部件就是留空，不是缺失。
   if (!content) return { text: null, align: base.align };
+  if (content.simplified)
+    missing.push(label + "页码样式已简化，不保留总页数和页码修饰文字");
   if (!content.align) missing.push(`${label}对齐`);
   return { text: content.text, align: content.align ?? base.align };
 }
@@ -420,7 +474,7 @@ export function extractStyleTemplate(
   };
   const body = readFormat(
     byId.get("Normal") ??
-      byName(/^normal$/i) ??
+      byName(/^(normal|正文)$/i) ??
       paragraphs.find((style) => attr(style, "w:default") === "1"),
     "正文",
     base.body,
@@ -428,13 +482,20 @@ export function extractStyleTemplate(
   const headings = [1, 2, 3].map((level) =>
     readFormat(
       byId.get(`Heading${level}`) ??
-        byName(new RegExp(`^heading\\s*${level}$`, "i")),
+        byName(new RegExp(`^(?:heading|标题)\\s*${level}$`, "i")),
       ["一级标题", "二级标题", "三级标题"][level - 1],
       base.headings[level - 1] ?? base.body,
     ),
   );
 
-  const sections = descendants(parseXml(parts.document), "w:sectPr");
+  const document = child(parseXml(parts.document), "w:document");
+  const bodyNode = child(document, "w:body");
+  if (parts.document && !bodyNode) throw new Error("缺少 Word 正文");
+  // 只取段落分节和末节，排除修订记录里的旧分节属性。
+  const sections = descendants(bodyNode, "w:p").flatMap((p) =>
+    children(child(p, "w:pPr"), "w:sectPr"),
+  );
+  sections.push(...children(bodyNode, "w:sectPr"));
   const section = sections.at(-1);
   const paper = child(section, "w:pgSz");
   const width = numeric(attr(paper, "w:w"));
@@ -473,13 +534,13 @@ export function extractStyleTemplate(
 
   const targets = relationshipTargets(parts.relationships);
   const header = partContent(
-    section,
+    sections,
     "w:headerReference",
     targets,
     parts.parts,
   );
   const footer = partContent(
-    section,
+    sections,
     "w:footerReference",
     targets,
     parts.parts,
@@ -495,16 +556,13 @@ export function extractStyleTemplate(
     const start = numeric(attr(numbering, "w:start"));
     if (fmt !== undefined && !PAGE_NUMBER_FORMATS[fmt])
       missing.push("页码格式");
-    const first =
-      sections.length > 1
-        ? (partContent(
-            sections[0],
-            "w:footerReference",
-            targets,
-            parts.parts,
-          ) ??
-          partContent(sections[0], "w:headerReference", targets, parts.parts))
-        : undefined;
+    const front = sections.slice(0, 1);
+    const frontMatterNumbered =
+      sections.length > 1 &&
+      (partContent(front, "w:footerReference", targets, parts.parts)
+        ?.pageField === true ||
+        partContent(front, "w:headerReference", targets, parts.parts)
+          ?.pageField === true);
     pageNumber = {
       enabled: true,
       // 没有编号设置时 Word 按阿拉伯数字、从 1 起编。
@@ -514,7 +572,7 @@ export function extractStyleTemplate(
         Number.isInteger(start) && inRange(start, STYLE_LIMITS.pageNumberStart)
           ? start
           : 1,
-      frontMatterNumbered: first?.pageField === true,
+      frontMatterNumbered,
     };
   } else {
     pageNumber = { ...base.pageNumber, enabled: false };

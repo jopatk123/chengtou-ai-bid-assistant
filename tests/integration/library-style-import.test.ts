@@ -106,3 +106,31 @@ test("页眉文字超过字段上限时截断并提示，文件名空白时用�
     }),
   ).toMatchObject({ status: "saved" });
 });
+
+test("损坏的 Word 部件不能误导入为默认版式", async () => {
+  const path = join(folder, "损坏.docx");
+  for (const part of [
+    "word/document.xml",
+    "word/styles.xml",
+    "word/header1.xml",
+  ]) {
+    const zip = await JSZip.loadAsync(await minimalDocx("测试"));
+    zip.file(part, "<w:document><w:body></w:document>");
+    writeFileSync(path, await zip.generateAsync({ type: "nodebuffer" }));
+    expect(await importStyleTemplateFromFile(path)).toEqual({
+      status: "unsupported",
+      reason: "unreadable",
+    });
+  }
+});
+
+test("截断超长页眉时不拆开扩展汉字，预览仍能生成", async () => {
+  const path = join(folder, "扩展汉字.docx");
+  writeFileSync(path, await minimalDocx("字".repeat(499) + "𠮷"));
+  const imported = await importStyleTemplateFromFile(path);
+  if (imported.status !== "ready") throw new Error("应能导入");
+  expect(imported.draft.config.header.text).toBe("字".repeat(499));
+  await expect(
+    buildStylePreviewDocx(imported.draft.config),
+  ).resolves.toBeInstanceOf(Buffer);
+});

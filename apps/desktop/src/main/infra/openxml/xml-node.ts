@@ -1,7 +1,4 @@
-/**
- * WordML 部件只含元素、属性和叶子元素里的文字（w:t、w:instrText），
- * 没有文本混排；按标签流解析成元素树即可读取样式和分节设置。
- */
+import { SaxesParser } from "saxes";
 
 export interface XmlNode {
   name: string;
@@ -11,33 +8,31 @@ export interface XmlNode {
   children: XmlNode[];
 }
 
-const TAG = /<(?:([!?/])?)([\w:.-]+)((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
-const ATTRIBUTE = /([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
-const ENTITIES: Record<string, string> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'",
+const namespaces = {
+  w: "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+  r: "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+  mc: "http://schemas.openxmlformats.org/markup-compatibility/2006",
 };
 
-const MAX_CODE_POINT = 0x10ffff;
-
-function decode(value: string): string {
-  return value.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (whole, code: string) => {
-    if (code[0] !== "#") return ENTITIES[code.toLowerCase()] ?? whole;
-    const hex = code[1] === "x" || code[1] === "X";
-    const number = Number.parseInt(
-      hex ? code.slice(2) : code.slice(1),
-      hex ? 16 : 10,
-    );
-    return Number.isInteger(number) && number >= 0 && number <= MAX_CODE_POINT
-      ? String.fromCodePoint(number)
-      : whole;
-  });
+/** 同一 WordML 命名空间可以使用不同的前缀。 */
+function qualifiedName(node: { name: string; uri: string; local: string }) {
+  switch (node.uri) {
+    case namespaces.w:
+    case "http://purl.oclc.org/ooxml/wordprocessingml/main":
+      return "w:" + node.local;
+    case namespaces.r:
+    case "http://purl.oclc.org/ooxml/officeDocument/relationships":
+      return "r:" + node.local;
+    case namespaces.mc:
+      return "mc:" + node.local;
+    case "http://schemas.openxmlformats.org/package/2006/relationships":
+      return node.local;
+    default:
+      return node.name;
+  }
 }
 
-/** 解析一个 XML 部件；声明、注释和处理指令被跳过。 */
+/** 缺省部件传空串；存在的部件必须是完整的 XML，不能从截断数据中猜测版式。 */
 export function parseXml(source: string): XmlNode {
   const root: XmlNode = {
     name: "#document",
@@ -45,29 +40,39 @@ export function parseXml(source: string): XmlNode {
     text: "",
     children: [],
   };
-  const stack: XmlNode[] = [root];
-  let cursor = 0;
-  for (const match of source.matchAll(TAG)) {
-    const [, prefix, name, rest = ""] = match;
-    const top = stack[stack.length - 1];
-    top.text += decode(source.slice(cursor, match.index));
-    cursor = match.index + match[0].length;
-    if (prefix === "!" || prefix === "?") continue;
-    if (prefix === "/") {
-      if (stack.length > 1) stack.pop();
-      continue;
+  if (!source) return root;
+  const stack = [root];
+  const parser = new SaxesParser({
+    xmlns: true,
+    additionalNamespaces: namespaces,
+  });
+  parser.on("opentag", (tag) => {
+    const attrs: Record<string, string> = Object.create(null);
+    for (const item of Object.values(tag.attributes))
+      attrs[qualifiedName(item)] = item.value;
+    const node: XmlNode = {
+      name: qualifiedName(tag),
+      attrs,
+      text: "",
+      children: [],
+    };
+    stack[stack.length - 1].children.push(node);
+    stack.push(node);
+  });
+  parser.on("closetag", () => {
+    const node = stack.pop()!;
+    // 同一文本框常同时保存新版绘图和兼容表示，不能把两份文字都读进页脚。
+    if (node.name === "mc:AlternateContent") {
+      const chosen = child(node, "mc:Choice") ?? child(node, "mc:Fallback");
+      node.children = chosen?.children ?? [];
     }
-    const node: XmlNode = { name, attrs: {}, text: "", children: [] };
-    let attributesEnd = 0;
-    for (const attribute of rest.matchAll(ATTRIBUTE)) {
-      node.attrs[attribute[1]] = decode(attribute[2] ?? attribute[3] ?? "");
-      attributesEnd = attribute.index + attribute[0].length;
-    }
-    top.children.push(node);
-    // 自闭合只看最后一个属性之后的部分，属性值以斜杠结尾不会被误判。
-    if (rest.slice(attributesEnd).trim() !== "/") stack.push(node);
-  }
-  stack[stack.length - 1].text += decode(source.slice(cursor));
+  });
+  const append = (text: string) => {
+    stack[stack.length - 1].text += text;
+  };
+  parser.on("text", append);
+  parser.on("cdata", append);
+  parser.write(source).close();
   return root;
 }
 
@@ -115,31 +120,45 @@ export interface WordParagraphText {
  * 按显示顺序读出段落文字。域（fldChar 起止、fldSimple）内部的文字属于域结果，
  * 不计入正文；制表符和换行记为空格。
  */
-export function wordParagraphText(paragraph: XmlNode): WordParagraphText {
+export function wordParagraphText(
+  paragraph: XmlNode,
+  fieldText: (code: string) => string = () => "",
+): WordParagraphText {
   let text = "";
-  let depth = 0;
   let pageField = false;
+  const fields: string[] = [];
+  function addField(instruction: string) {
+    const code = instruction.trim().split(/\s+/, 1)[0].toUpperCase();
+    if (code === "PAGE") pageField = true;
+    text += fieldText(code);
+  }
   const visit = (node: XmlNode) => {
+    // 文本框内的嵌套段落会被调用方单独遍历。
+    if (node !== paragraph && node.name === "w:p") return;
     if (node.name === "w:fldChar") {
       const type = node.attrs["w:fldCharType"];
-      if (type === "begin") depth += 1;
-      else if (type === "end") depth = Math.max(0, depth - 1);
+      if (type === "begin") fields.push("");
+      if (type === "end" && fields.length) {
+        const instruction = fields.pop()!;
+        if (!fields.length) addField(instruction);
+      }
       return;
     }
     if (node.name === "w:fldSimple") {
-      if (/\bPAGE\b/.test(node.attrs["w:instr"] ?? "")) pageField = true;
+      if (!fields.length) addField(node.attrs["w:instr"] ?? "");
       return;
     }
     if (node.name === "w:instrText") {
-      if (/\bPAGE\b/.test(node.text)) pageField = true;
+      if (fields.length) fields[fields.length - 1] += node.text;
+      else addField(node.text);
       return;
     }
     if (node.name === "w:t") {
-      if (depth === 0) text += node.text;
+      if (!fields.length) text += node.text;
       return;
     }
     if (node.name === "w:tab" || node.name === "w:br") {
-      if (depth === 0) text += " ";
+      if (!fields.length) text += " ";
       return;
     }
     for (const item of node.children) visit(item);
