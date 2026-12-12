@@ -45,6 +45,7 @@ import type {
   OfflineRehearsalResult,
   OfflineRehearsalState,
 } from "./section-offline-rehearsal";
+import type { SectionLayoutReport } from "./section-layout";
 import type { SectionModelMaterialReview } from "./section-model-material";
 import type {
   AdjustSectionLengthRequest,
@@ -266,6 +267,11 @@ export interface ProjectBridge {
     id: string,
     chapterId: string,
   ): Promise<SectionWritingContext>;
+  /** 单节版式报告：只提示，不阻断保存或导出。 */
+  readSectionLayout(
+    id: string,
+    chapterId: string,
+  ): Promise<SectionLayoutReport>;
   readSectionModelMaterial(
     id: string,
     chapterId: string,

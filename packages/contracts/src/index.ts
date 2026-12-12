@@ -22,6 +22,7 @@ export * from "./writing-consistency-model";
 export * from "./section-context";
 export * from "./section-plan";
 export * from "./section-model-material";
+export * from "./section-layout";
 export * from "./section-offline-rehearsal";
 export * from "./draft-export";
 export * from "./text-model-settings";

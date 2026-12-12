@@ -23,6 +23,7 @@ import { SectionAssets } from "./SectionAssets";
 import { SectionBodyEditor } from "./SectionBodyEditor";
 import { SectionEvidence } from "./SectionEvidence";
 import { SectionLengthAdjustPanel } from "./SectionLengthAdjustPanel";
+import { SectionLayoutPanel } from "./SectionLayoutPanel";
 import { SectionModelMaterialPanel } from "./SectionModelMaterialPanel";
 import { SectionPlanPanel } from "./SectionPlanPanel";
 import { WritingConsistencyPanel } from "./WritingConsistencyPanel";
@@ -201,6 +202,13 @@ export function LocalSectionStep({
             />
             <SectionDraftPanel
               key={"draft:" + id}
+              projectId={projectId}
+              chapterId={id}
+              outlineConfirmationId={outline.data?.confirmation?.id}
+              refreshingOutline={outline.isFetching}
+            />
+            <SectionLayoutPanel
+              key={"layout:" + id}
               projectId={projectId}
               chapterId={id}
               outlineConfirmationId={outline.data?.confirmation?.id}

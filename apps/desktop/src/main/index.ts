@@ -134,6 +134,7 @@ import {
   readOfflineRehearsal,
   runOfflineRehearsal,
 } from "./modules/writing/section-offline-rehearsal";
+import { readSectionLayoutReport } from "./modules/writing/section-layout-report";
 import { readSectionModelMaterialReview } from "./modules/writing/section-model-material";
 import { readSectionWritingContext } from "./modules/writing/section-context";
 import { readWritingWordCount } from "./modules/writing/section-word-count";
@@ -544,6 +545,11 @@ app.whenReady().then(async () => {
     "writing.readSectionContext",
     (_, id: string, chapterId: string) =>
       readSectionWritingContext(projects.projectFolder(id), chapterId),
+  );
+  ipcMain.handle(
+    "writing.readSectionLayout",
+    (_, id: string, chapterId: string) =>
+      readSectionLayoutReport(projects.projectFolder(id), chapterId),
   );
   ipcMain.handle(
     "writing.readSectionModelMaterial",
