@@ -55,9 +55,24 @@ const counts = header.map((name, i) => [
   name,
   rows.filter((r) => !r[i] || /【待(?:填写|复核)/u.test(r[i])).length,
 ]);
+const responses = rows.map((row) => row[header.indexOf("投标响应")]);
+const blank = responses.filter(
+  (value) => !value || value.includes("【待填写】"),
+).length;
+const review = responses.filter(
+  (value) => value.includes("【待复核】") && !value.includes("【待填写】"),
+).length;
 process.stdout.write(
   JSON.stringify(
-    { rows: rows.length, pendingByColumn: Object.fromEntries(counts) },
+    {
+      rows: rows.length,
+      responseCells: {
+        blank,
+        review,
+        other: responses.length - blank - review,
+      },
+      pendingByColumn: Object.fromEntries(counts),
+    },
     null,
     2,
   ),

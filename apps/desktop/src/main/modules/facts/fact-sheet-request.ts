@@ -1,3 +1,4 @@
+import { FACT_SHEET_LIMITS } from "@chengtou/contracts";
 import type {
   FactMissingStrategy,
   FactSourceKind,
@@ -6,19 +7,16 @@ import type {
   SaveFactSheetRequest,
 } from "@chengtou/contracts";
 
-const MAX_GROUPS = 50;
-const MAX_ITEMS = 500;
-const MAX_TITLE_LENGTH = 40;
-const MAX_LABEL_LENGTH = 60;
-const MAX_VALUE_LENGTH = 4000;
-const MAX_NOTE_LENGTH = 200;
-const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-
-/** 事实表容量上限；起草采用在合并候选时据此提前停止。 */
-export const FACT_SHEET_LIMITS = {
+const {
   groups: MAX_GROUPS,
   items: MAX_ITEMS,
-} as const;
+  title: MAX_TITLE_LENGTH,
+  label: MAX_LABEL_LENGTH,
+  value: MAX_VALUE_LENGTH,
+  note: MAX_NOTE_LENGTH,
+} = FACT_SHEET_LIMITS;
+const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+export { FACT_SHEET_LIMITS };
 
 const MISSING_STRATEGIES: readonly FactMissingStrategy[] = [
   "fabricate",

@@ -1090,11 +1090,34 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       factSheet.getByRole("button", { name: "确认事实" }),
     ).toBeDisabled();
     await factSheet.getByRole("button", { name: "新增分组" }).click();
-    await factSheet.getByLabel("分组标题").fill("公司信息");
+    await factSheet.getByLabel("分组标题").fill("手工录入");
     await factSheet.getByRole("button", { name: "新增条目" }).click();
     await factSheet.getByLabel("事实名").fill("投标人名称");
-    await factSheet.getByLabel("统一口径").fill("福建省二建建设集团有限公司");
-    await factSheet.getByLabel("来源说明").fill("资信库 · 企业基本信息");
+    await factSheet.getByRole("button", { name: "删除分组" }).click();
+    await factSheet.getByText("批量导入公司资料").click();
+    await factSheet.getByLabel("选择公司资料").setInputFiles({
+      name: "公司信息.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from(
+        "| 字段 | 内容 |\n| --- | --- |\n| 投标人名称 | 福建省二建建设集团有限公司 |\n| 联系电话 | 12345678901 |\n| 公司类型 | 集团 |",
+      ),
+    });
+    await expect(factSheet.getByText(/可选 2 项，跳过 1 项/)).toBeVisible();
+    await factSheet.getByRole("checkbox", { name: /公司类型/ }).uncheck();
+    await factSheet
+      .getByRole("button", { name: "加入事实表草稿（1）" })
+      .click();
+    await expect(factSheet.getByLabel("分组标题")).toHaveValue("公司信息");
+    await expect(factSheet.getByLabel("事实名")).toHaveValue("投标人名称");
+    await expect(factSheet.getByLabel("统一口径")).toHaveValue(
+      "福建省二建建设集团有限公司",
+    );
+    await expect(factSheet.getByLabel("来源说明")).toHaveValue(
+      "公司信息.md · 第 3 行",
+    );
+    await expect(
+      factSheet.getByRole("button", { name: "确认事实" }),
+    ).toBeDisabled();
     await factSheet.getByRole("button", { name: "保存事实表" }).click();
     await expect(factSheet.getByText("待确认")).toBeVisible();
     await factSheet.getByRole("button", { name: "确认事实" }).click();

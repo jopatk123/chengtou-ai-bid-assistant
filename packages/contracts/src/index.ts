@@ -12,6 +12,8 @@ export * from "./purchaser";
 
 export * from "./project-facts";
 export * from "./facts";
+export * from "./labeled-sensitive";
+export * from "./fact-import";
 export * from "./person-selection";
 export * from "./fact-draft";
 export * from "./section-draft";

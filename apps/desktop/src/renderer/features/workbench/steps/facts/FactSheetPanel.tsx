@@ -26,6 +26,8 @@ import {
   MISSING_STRATEGY_META,
 } from "../../../shared/labels";
 
+import { FactImport } from "./FactImport";
+
 const TEXTAREA =
   "w-full rounded-md border border-line-strong bg-surface px-2 py-1.5 text-sm text-fg";
 const SELECT =
@@ -237,6 +239,30 @@ export function FactSheetPanel({ projectId }: { projectId: string }) {
               </p>
             </Notice>
           )}
+          <FactImport
+            existing={current.items}
+            groups={current.groups.length}
+            disabled={save.isPending || confirm.isPending || verify.isPending}
+            onAdd={(title, items) => {
+              const groupId = crypto.randomUUID();
+              update({
+                ...current,
+                groups: [...current.groups, { id: groupId, title }],
+                items: [
+                  ...current.items,
+                  ...items.map(({ label, value, sourceNote }): DraftItem => ({
+                    id: crypto.randomUUID(),
+                    groupId,
+                    label,
+                    value,
+                    sourceNote,
+                    sourceKind: "user",
+                    valueStrategy: "inherit",
+                  })),
+                ],
+              });
+            }}
+          />
           <Field label="缺值方式（项目默认）">
             <select
               className={SELECT}

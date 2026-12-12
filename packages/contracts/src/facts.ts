@@ -1,3 +1,12 @@
+export const FACT_SHEET_LIMITS = {
+  groups: 50,
+  items: 500,
+  title: 40,
+  label: 60,
+  value: 4000,
+  note: 200,
+} as const;
+
 /** 事实来源（FR-FCT-02）；`ai` 为 AI 补全值，须经人工核实。 */
 export type FactSourceKind =
   "credential" | "tender" | "knowledge" | "user" | "ai";
