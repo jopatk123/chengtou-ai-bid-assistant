@@ -77,3 +77,23 @@ test("表格里的标签按行取值，缺失时报错", () => {
     extractSourcedText(scope([p(0, "无关段落。")]), ["项目概况"], "项目概述"),
   ).toThrow("未提取");
 });
+
+test("PDF 中文大节内保留被识别成标题的数字条款，同级边界和断点仍有效", () => {
+  const blocks = [
+    "三、响应文件的编制",
+    "10.1.文件须包含技术部分",
+    "19.2.1响应文件要求签名",
+    "四、响应文件的递交",
+    "20.1递交时间",
+  ].map((text, ordinal): SourceBlock => ({
+    ordinal,
+    kind: "heading",
+    page: 2,
+    text,
+  }));
+  expect(
+    extractSourcedText(scope(blocks), ["响应文件的编制"], "响应要求").map(
+      (x) => x.source.ordinal,
+    ),
+  ).toEqual([1, 2]);
+});

@@ -39,7 +39,10 @@ export function extractTechnicalScores(copy: WorkingCopy): TechnicalScores {
       const row = block.rows[index];
       const name = row[nameCol]?.trim(),
         criterion = row[criterionCol]?.trim();
-      const categoryValue = category >= 0 ? row[category]?.trim() : "";
+      const categoryValue =
+        category >= 0
+          ? row[category]?.trim().replace(/[（(]\d+分[）)]$/u, "")
+          : "";
       if (!strictAccepted) {
         // 宽松口径：只要名称像价格/报价就跳过，其余当作技术评分候选。
         if (!name || priceItem.test(name)) continue;

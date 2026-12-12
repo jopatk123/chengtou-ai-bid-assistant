@@ -5,6 +5,8 @@ export const servicePeriodLabels = [
   "服务期",
   "服务时间",
   "运维服务期",
+  "工期",
+  "完工期",
 ] as const;
 
 export const deliveryLabels = [
@@ -17,7 +19,6 @@ export const deliveryLabels = [
   "交付要求",
   "交货要求",
   "服务要求",
-  "工期",
 ] as const;
 export interface DeliveryField {
   label: (typeof deliveryLabels)[number];

@@ -44,6 +44,14 @@ interface TableColumns {
 }
 
 function tableColumns(header: string[]): TableColumns {
+  if (header.join("|") === "评分项目|评分因素|评审内容|分值")
+    return {
+      nameCol: 1,
+      pointsCol: 3,
+      criterionCol: 2,
+      category: 0,
+      explicit: false,
+    };
   const find = (candidates: string[]) =>
     header.findIndex((cell) => candidates.includes(cell));
   const nameCol = find(nameColumns);

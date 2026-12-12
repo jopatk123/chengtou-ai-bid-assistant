@@ -42,7 +42,7 @@ function capture(
   found: Found[],
   row?: number,
 ): boolean {
-  const name = key(label);
+  const name = key(label).replace(/\s+/gu, "");
   if (!value.trim() && buyerSection(name)) return true;
   const explicit = buyer.exec(name);
   if (!explicit && other.test(name)) return false;

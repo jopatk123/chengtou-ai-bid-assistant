@@ -172,6 +172,7 @@ export interface SourceBlock {
   rows?: string[][];
   /** 原件里的页码，取不到时留空（DOCX 没有分页信息，XLSX 按工作表）。 */
   page?: number;
+  pageEnd?: number;
 }
 
 /** 可导入的招标文件格式。三种格式都转成同一套块，下游不再区分来源。 */

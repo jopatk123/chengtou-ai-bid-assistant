@@ -1,3 +1,4 @@
+import { gridEdges, crossPageScores, scoreGridHeader } from "./pdf-score-grid";
 import { createRequire } from "node:module";
 import type { SourceBlock } from "@chengtou/contracts";
 import { SourceReadError } from "../../source-format";
@@ -78,12 +79,66 @@ export async function extractPdfBlocks(buffer: Buffer): Promise<SourceBlock[]> {
   }
   try {
     const blocks: SourceBlock[] = [];
+    let below = Infinity;
     for (let page = 1; page <= document.numPages; page += 1) {
       const proxy = await document.getPage(page);
       const content = await proxy.getTextContent();
-      const lines = groupLines(itemsOfPage(content));
-      proxy.cleanup();
+      const items = itemsOfPage(content);
+      const lines = groupLines(items).filter((l) => l.y < below);
+      below = Infinity;
       const footerTop = proxy.view[1] + (proxy.view[3] - proxy.view[1]) * 0.1;
+      const header = lines.find(
+        (l) => l.text.replace(/\s/gu, "") === scoreGridHeader,
+      );
+      if (header && page < document.numPages) {
+        const next = await document.getPage(page + 1);
+        const nextItems = itemsOfPage(await next.getTextContent());
+        // 边框是可选信息。图形流损坏时，保留已能读取的文字层。
+        const borders = async (page: typeof proxy) => {
+          try {
+            return gridEdges(pdfjs.OPS, await page.getOperatorList());
+          } catch {
+            return [];
+          }
+        };
+        const table = crossPageScores(
+          { items, edges: await borders(proxy) },
+          {
+            items: nextItems,
+            edges: await borders(next),
+          },
+          header.y,
+        );
+        if (table) {
+          const first = layoutBlocks(
+            lines.filter((l) => l.y >= table.top),
+            footerTop,
+          );
+          const end = layoutBlocks(
+            lines.filter((l) => l.y < table.firstBottom),
+            footerTop,
+          );
+          const startNext = layoutBlocks(
+            groupLines(nextItems).filter((l) => l.y >= table.secondTop),
+          );
+          if (!end.length && !startNext.length) {
+            for (const block of first)
+              blocks.push({ ...block, ordinal: blocks.length, page });
+            blocks.push({
+              ordinal: blocks.length,
+              page,
+              pageEnd: page + 1,
+              kind: "table",
+              rows: table.rows,
+              text: table.rows.map((row) => row.join(" | ")).join("\n"),
+            });
+            below = table.bottom;
+            proxy.cleanup();
+            continue;
+          }
+        }
+      }
+      proxy.cleanup();
       for (const block of layoutBlocks(lines, footerTop))
         blocks.push({ ...block, ordinal: blocks.length, page });
     }

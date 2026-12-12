@@ -213,7 +213,20 @@ export function layoutBlocks(lines: PdfLine[], footerTop = 72): SourceBlock[] {
     if (text) blocks.push({ ordinal: blocks.length, kind: "paragraph", text });
   };
   for (let i = 0; i < content.length; i++) {
-    const line = content[i];
+    let line = content[i];
+    // 封面项目名称常被强制换行，只有下一行紧接编号字段时才合并。
+    const continuation = content[i + 1];
+    if (
+      /^项目名称[:：].{8,}$/u.test(line.text) &&
+      continuation &&
+      /^[\p{L}\d（）()·-]{1,32}$/u.test(continuation.text) &&
+      /^项目编号[:：]/u.test(content[i + 2]?.text ?? "") &&
+      Math.abs(line.height - continuation.height) < 1 &&
+      line.y - continuation.y <= line.height * 2.5
+    ) {
+      line = { ...line, text: line.text + continuation.text };
+      i++;
+    }
     const rows = scoreRows(content, i);
     if (rows) {
       flush();

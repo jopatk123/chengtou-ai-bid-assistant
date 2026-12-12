@@ -14,6 +14,7 @@ export function extractOutlineCandidates(
 ): OutlineCandidate[] {
   const candidates: OutlineCandidate[] = [];
   for (const file of copy.files) {
+    let directory = false;
     let section: number | undefined;
     let inChild = false;
     let inIndex = false;
@@ -22,6 +23,7 @@ export function extractOutlineCandidates(
     for (const block of file.blocks) {
       if (block.ordinal !== previous + 1) {
         section = undefined;
+        directory = false;
         inIndex = false;
       }
       previous = block.ordinal;
@@ -47,6 +49,19 @@ export function extractOutlineCandidates(
           },
         });
       };
+      if (/^(?:响应|投标)文件主要目录$/u.test(block.text.trim())) {
+        directory = true;
+        continue;
+      }
+      if (directory) {
+        const text = block.text.trim();
+        if (indexItem.test(text)) {
+          add(text, "index");
+          continue;
+        }
+        if (/^\d+\.\d+/u.test(text)) continue;
+        directory = false;
+      }
       if (block.kind === "heading") {
         const level = block.level ?? 1;
         if (formatHeading.test(block.text.trim())) {

@@ -45,15 +45,42 @@ export function extractSourcedText(
 ): SourcedPassage[] {
   const clauses: SourcedPassage[] = [];
   for (const file of copy.files) {
-    let section = false;
+    let section: false | "standard" | "pdfChinese" = false;
     let previous = -1;
     for (const block of file.blocks) {
       if (previous + 1 !== block.ordinal) section = false;
       previous = block.ordinal;
-      const heading = sectionTitle(block);
+      const chinese =
+        block.page !== undefined &&
+        /^[一二三四五六七八九十]+、/u.test(block.text.trim());
+      // PDF 中编号条文也会被版式识别为标题。中文大节下的数字条款仍是本节内容。
+      const nested =
+        section === "pdfChinese" &&
+        block.kind !== "table" &&
+        /^(?:\d+[.、．]|[（(]\d+[）)])/u.test(block.text.trim());
+      const heading = nested ? undefined : sectionTitle(block);
+      if (
+        block.kind !== "table" &&
+        labels.some(
+          (label) =>
+            block.text.trim().replace(/^[一二三四五六七八九十]+、\s*/u, "") ===
+            label + "：",
+        )
+      ) {
+        section = chinese ? "pdfChinese" : "standard";
+        continue;
+      }
+      if (
+        section === "pdfChinese" &&
+        chinese &&
+        /[:：]$/u.test(block.text.trim())
+      ) {
+        section = false;
+        continue;
+      }
       if (heading !== undefined) {
         if (labels.some((label) => matchesLabel(heading, label))) {
-          section = true;
+          section = chinese ? "pdfChinese" : "standard";
           continue;
         }
         // 括号编号是节内子项，继续收集；其余标题样式或编号小节都结束当前节。
@@ -78,7 +105,7 @@ export function extractSourcedText(
           },
         });
       };
-      if (section && block.kind === "paragraph") {
+      if (section && (block.kind === "paragraph" || nested)) {
         for (const line of block.text.split(/\r?\n/u))
           if (line.trim()) add(line.trim());
       } else {

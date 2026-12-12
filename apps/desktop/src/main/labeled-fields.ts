@@ -34,6 +34,11 @@ export function labeledFields<L extends string>(
     for (const line of block.text.split(/\r?\n/u)) {
       const match = /^\s*([^:：]+?)\s*[:：]\s*(.+?)\s*$/u.exec(line);
       if (match) add(match[1], match[2]);
+      else if (block.page !== undefined) {
+        const field =
+          /^\s*\d+\s+(完工期|工期)\s+(.+?(?:日历日|天|个月).*)$/u.exec(line);
+        if (field) add(field[1], field[2]);
+      }
     }
     return fields;
   }
