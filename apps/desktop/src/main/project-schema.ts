@@ -3,7 +3,7 @@ import { headingCandidates, recordScopeCandidates } from "./bid-scopes";
 import { hasColumn } from "./infra/db/table-columns";
 import type { DatabaseSync } from "node:sqlite";
 
-export const PROJECT_SCHEMA_VERSION = 42;
+export const PROJECT_SCHEMA_VERSION = 43;
 
 /** 批量写作表从该版本起存在，旧项目库没有这两张表。 */
 export const SECTION_BATCH_SCHEMA_VERSION = 26;
@@ -55,6 +55,9 @@ export const ASSET_IMAGE_RUN_SCHEMA_VERSION = 41;
 
 /** 导出件的字数与待填写数量从该版本起存在，旧项目库没有这两列。 */
 export const DRAFT_EXPORT_STATS_SCHEMA_VERSION = 42;
+
+/** 项目对资料库知识条目的引用从该版本起存在，不复制条目正文。 */
+export const KNOWLEDGE_REFERENCE_SCHEMA_VERSION = 43;
 
 export function migrateProject(db: DatabaseSync) {
   db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
@@ -793,6 +796,20 @@ export function migrateProject(db: DatabaseSync) {
       if (hasColumn(db, "draft_export_file", "pending_count"))
         db.exec("ALTER TABLE draft_export_file DROP COLUMN pending_count");
       db.exec(`PRAGMA user_version=${DRAFT_EXPORT_STATS_SCHEMA_VERSION}`);
+    }
+    if (
+      typeof version === "number" &&
+      version >= 1 &&
+      version < KNOWLEDGE_REFERENCE_SCHEMA_VERSION
+    ) {
+      db.exec(`CREATE TABLE IF NOT EXISTS knowledge_reference (
+        document_id TEXT PRIMARY KEY,
+        document_version INTEGER NOT NULL CHECK (document_version > 0),
+        title TEXT NOT NULL,
+        category TEXT NOT NULL,
+        referenced_at TEXT NOT NULL
+      );
+      PRAGMA user_version=${KNOWLEDGE_REFERENCE_SCHEMA_VERSION};`);
     }
     if (
       db.prepare("PRAGMA user_version").get()?.user_version !==

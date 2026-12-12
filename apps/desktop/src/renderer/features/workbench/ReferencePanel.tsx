@@ -1,6 +1,4 @@
-import { Library } from "lucide-react";
 import { ScoreList } from "./ScoreList";
-import { EmptyState } from "../../components/EmptyState";
 import { Tab, Tabs, TabsContent, TabsList } from "../../components/Tabs";
 import type {
   OutlineNode,
@@ -9,6 +7,7 @@ import type {
 } from "../../queries/viewModels";
 import { useWorkbenchUi, type ReferenceTab } from "../../stores/workbench";
 import { FactReferenceList } from "./FactReferenceList";
+import { KnowledgeReferencePanel } from "./KnowledgeReferencePanel";
 import { SourceViewer } from "./SourceViewer";
 
 type ReferencePanelProps = {
@@ -49,12 +48,8 @@ export function ReferencePanel({
       <TabsContent value="facts" className="min-h-0 flex-1 overflow-auto">
         <FactReferenceList projectId={projectId} outline={outline} />
       </TabsContent>
-      <TabsContent value="knowledge" className="flex-1">
-        <EmptyState
-          icon={Library}
-          title="知识库视图尚未开放"
-          description="将按当前章节推荐可引用的知识库条目。"
-        />
+      <TabsContent value="knowledge" className="min-h-0 flex-1">
+        <KnowledgeReferencePanel projectId={projectId} />
       </TabsContent>
     </Tabs>
   );

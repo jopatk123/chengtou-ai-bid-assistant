@@ -188,6 +188,9 @@ test("V3 资料库升级到当前版本，样式模板表建立且资信数据�
   const db = new DatabaseSync(file);
   try {
     db.exec("DROP TABLE style_template");
+    db.exec("DROP TABLE knowledge_fts");
+    db.exec("DROP TABLE knowledge_chunk");
+    db.exec("DROP TABLE knowledge_document");
     db.prepare(
       "UPDATE library_meta SET value='3' WHERE key='schema_version'",
     ).run();

@@ -1,11 +1,10 @@
-import { Building2, Info, Upload } from "lucide-react";
+import { Building2, Info } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
 import { Tab, Tabs, TabsContent, TabsList } from "../../components/Tabs";
 import { isDemoMode } from "../../queries/dataSource";
 import { useLibrary } from "../../queries/library";
-import { notYet } from "../shared/labels";
 import { PageHeader } from "../shared/PageHeader";
 import { AssetPanel } from "./AssetPanel";
 import { CertificatePanel } from "./CertificatePanel";
@@ -13,7 +12,8 @@ import { CompanyEditor } from "./CompanyEditor";
 import { CompanyPanel } from "./CompanyPanel";
 import { EmployeePanel } from "./EmployeePanel";
 import { PerformancePanel } from "./PerformancePanel";
-import { KnowledgeTable, StyleTemplateList } from "./ResourcePanels";
+import { KnowledgePanel } from "./KnowledgePanel";
+import { StyleTemplateList } from "./ResourcePanels";
 
 export function LibraryPage() {
   const { data: library, isPending } = useLibrary();
@@ -23,11 +23,6 @@ export function LibraryPage() {
       <PageHeader
         title="资料库"
         description="跨项目共用的企业资信、知识库和 Word 样式模板；项目只记录引用，不复制条目本体。"
-        actions={
-          <Button icon={Upload} unavailable={notYet("M1-08-03")}>
-            导入知识库文档
-          </Button>
-        }
       />
       {isPending || !library ? null : (
         <Tabs defaultValue="company" className="flex min-h-0 flex-1 flex-col">
@@ -105,7 +100,7 @@ export function LibraryPage() {
             value="knowledge"
             note="按标题与段落分块，保留来源文件和位置，供写作计划检索引用。"
           >
-            <KnowledgeTable rows={library.knowledge} />
+            <KnowledgePanel rows={library.knowledge} />
           </Panel>
           <Panel
             value="styles"

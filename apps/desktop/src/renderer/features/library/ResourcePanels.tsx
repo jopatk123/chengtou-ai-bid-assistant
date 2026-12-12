@@ -16,70 +16,11 @@ import {
 import { useState } from "react";
 import { Badge } from "../../components/Badge";
 import { Button } from "../../components/Button";
-import { DataTable } from "../../components/DataTable";
 import { Dialog } from "../../components/Dialog";
 import { Notice } from "../../components/Notice";
-import { formatDate, formatDateTime, formatNumber } from "../../lib/format";
-import type { KnowledgeDoc } from "../../queries/library";
+import { formatDate } from "../../lib/format";
 import { isDemoMode } from "../../queries/dataSource";
 import { StyleTemplateEditor } from "./StyleTemplateEditor";
-
-const KNOWLEDGE_STATUS = {
-  ready: { label: "可检索", tone: "done" },
-  indexing: { label: "分块中", tone: "running" },
-  failed: { label: "失败", tone: "failed" },
-} as const;
-
-export function KnowledgeTable({ rows }: { rows: KnowledgeDoc[] }) {
-  return (
-    <DataTable
-      rows={rows}
-      rowKey={(row) => row.id}
-      columns={[
-        {
-          key: "name",
-          header: "文档",
-          render: (row) => (
-            <span className="font-medium text-fg">{row.name}</span>
-          ),
-        },
-        {
-          key: "category",
-          header: "分类",
-          width: "w-28",
-          render: (row) => row.category,
-        },
-        {
-          key: "chunks",
-          header: "分块",
-          width: "w-20",
-          align: "right",
-          render: (row) => (row.chunks ? formatNumber(row.chunks) : "—"),
-        },
-        {
-          key: "status",
-          header: "状态",
-          width: "w-24",
-          render: (row) => (
-            <Badge tone={KNOWLEDGE_STATUS[row.status].tone} dot>
-              {KNOWLEDGE_STATUS[row.status].label}
-            </Badge>
-          ),
-        },
-        {
-          key: "imported",
-          header: "导入时间",
-          width: "w-32",
-          render: (row) => (
-            <span className="text-fg-muted tabular-nums">
-              {formatDateTime(row.importedAt)}
-            </span>
-          ),
-        },
-      ]}
-    />
-  );
-}
 
 /** 一行版式摘要：纸张、边距、正文与页码；详细配置在编辑和预览里看。 */
 function describeStyle({ page, body, pageNumber }: StyleTemplateConfig) {

@@ -64,6 +64,19 @@ import {
 } from "./modules/library/style-templates";
 import { importStyleTemplateFromFile } from "./modules/library/style-template-import";
 import {
+  deleteKnowledgeDocument,
+  getKnowledgeDocument,
+  importKnowledgeDocuments,
+  knowledgeDocumentPath,
+  listKnowledgeDocuments,
+  searchKnowledge,
+} from "./modules/library/knowledge";
+import {
+  addProjectKnowledgeReference,
+  listProjectKnowledgeReferences,
+  removeProjectKnowledgeReference,
+} from "./modules/library/knowledge-references";
+import {
   deleteProjectAsset,
   listProjectAssets,
   projectAssetPath,
@@ -333,6 +346,57 @@ app.whenReady().then(async () => {
     if (!path) throw new Error("图片不存在");
     await shell.openPath(path);
   });
+  ipcMain.handle("library.listKnowledge", () =>
+    listKnowledgeDocuments(libraryFile),
+  );
+  ipcMain.handle("library.searchKnowledge", (_, request: unknown) =>
+    searchKnowledge(libraryFile, request),
+  );
+  ipcMain.handle("library.getKnowledge", (_, documentId: unknown) =>
+    getKnowledgeDocument(libraryFile, documentId),
+  );
+  ipcMain.handle("library.importKnowledge", async (event, request: unknown) => {
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    if (!owner) throw new Error("资料库窗口已关闭");
+    const { canceled, filePaths } = await dialog.showOpenDialog(owner, {
+      title: "导入知识库文档",
+      properties: ["openFile", "multiSelections"],
+      filters: [{ name: "知识库文档", extensions: ["docx", "md", "txt"] }],
+    });
+    if (canceled || !filePaths.length) return { status: "cancelled" };
+    return importKnowledgeDocuments(libraryFile, request, filePaths);
+  });
+  ipcMain.handle("library.deleteKnowledge", (_, documentId: unknown) =>
+    deleteKnowledgeDocument(libraryFile, documentId),
+  );
+  ipcMain.handle("library.openKnowledge", async (_, documentId: unknown) => {
+    const path = knowledgeDocumentPath(libraryFile, documentId);
+    if (!path) throw new Error("知识文档不存在");
+    await shell.openPath(path);
+  });
+  ipcMain.handle("library.listProjectKnowledge", (_, projectId: string) =>
+    listProjectKnowledgeReferences(
+      projects.projectFolder(projectId),
+      libraryFile,
+    ),
+  );
+  ipcMain.handle(
+    "library.addProjectKnowledge",
+    (_, projectId: string, documentId: unknown) =>
+      addProjectKnowledgeReference(
+        projects.projectFolder(projectId),
+        libraryFile,
+        documentId,
+      ),
+  );
+  ipcMain.handle(
+    "library.removeProjectKnowledge",
+    (_, projectId: string, documentId: unknown) =>
+      removeProjectKnowledgeReference(
+        projects.projectFolder(projectId),
+        documentId,
+      ),
+  );
   ipcMain.handle("library.listStyles", () =>
     listLibraryStyleTemplates(libraryFile),
   );

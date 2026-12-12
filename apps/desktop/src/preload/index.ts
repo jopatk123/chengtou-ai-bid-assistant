@@ -271,6 +271,23 @@ const library: LibraryBridge = {
   addAssets: (request) => ipcRenderer.invoke("library.addAsset", request),
   deleteAsset: (assetId) => ipcRenderer.invoke("library.deleteAsset", assetId),
   openAsset: (assetId) => ipcRenderer.invoke("library.openAsset", assetId),
+  listKnowledge: () => ipcRenderer.invoke("library.listKnowledge"),
+  searchKnowledge: (request) =>
+    ipcRenderer.invoke("library.searchKnowledge", request),
+  getKnowledge: (documentId) =>
+    ipcRenderer.invoke("library.getKnowledge", documentId),
+  importKnowledge: (request) =>
+    ipcRenderer.invoke("library.importKnowledge", request),
+  deleteKnowledge: (documentId) =>
+    ipcRenderer.invoke("library.deleteKnowledge", documentId),
+  openKnowledge: (documentId) =>
+    ipcRenderer.invoke("library.openKnowledge", documentId),
+  listProjectKnowledge: (projectId) =>
+    ipcRenderer.invoke("library.listProjectKnowledge", projectId),
+  addProjectKnowledge: (projectId, documentId) =>
+    ipcRenderer.invoke("library.addProjectKnowledge", projectId, documentId),
+  removeProjectKnowledge: (projectId, documentId) =>
+    ipcRenderer.invoke("library.removeProjectKnowledge", projectId, documentId),
   listStyles: () => ipcRenderer.invoke("library.listStyles"),
   importStyle: () => ipcRenderer.invoke("library.importStyle"),
   saveStyle: (request) => ipcRenderer.invoke("library.saveStyle", request),

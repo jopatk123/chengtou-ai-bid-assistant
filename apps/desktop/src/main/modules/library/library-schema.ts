@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
-export const LIBRARY_SCHEMA_VERSION = 4;
+export const LIBRARY_SCHEMA_VERSION = 5;
 
 /** 每个版本一条 SQL，按版本号顺序执行；已执行的版本跳过。 */
 const MIGRATIONS: { version: number; sql: string }[] = [
@@ -88,6 +88,43 @@ const MIGRATIONS: { version: number; sql: string }[] = [
       version INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
+    );`,
+  },
+  {
+    version: 5,
+    sql: `CREATE TABLE knowledge_document (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL,
+      tags_json TEXT NOT NULL DEFAULT '[]',
+      source_name TEXT NOT NULL,
+      source_path TEXT NOT NULL,
+      source_sha256 TEXT NOT NULL UNIQUE,
+      version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
+      chunk_count INTEGER NOT NULL DEFAULT 0 CHECK (chunk_count >= 0),
+      status TEXT NOT NULL CHECK (status IN ('indexing','ready','failed')),
+      error TEXT,
+      imported_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE knowledge_chunk (
+      document_id TEXT NOT NULL REFERENCES knowledge_document(id) ON DELETE CASCADE,
+      version INTEGER NOT NULL CHECK (version > 0),
+      ordinal INTEGER NOT NULL CHECK (ordinal > 0),
+      heading TEXT,
+      heading_level INTEGER,
+      text TEXT NOT NULL,
+      location TEXT NOT NULL,
+      PRIMARY KEY (document_id, version, ordinal)
+    );
+    CREATE VIRTUAL TABLE knowledge_fts USING fts5(
+      document_id UNINDEXED,
+      version UNINDEXED,
+      ordinal UNINDEXED,
+      title,
+      heading,
+      text,
+      tokenize='trigram'
     );`,
   },
 ];

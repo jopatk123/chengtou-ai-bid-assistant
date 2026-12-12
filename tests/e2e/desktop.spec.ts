@@ -86,9 +86,11 @@ test("正式构建的外壳：空项目列表、未开放入口明确不可用",
 
     await nav.getByRole("button", { name: "资料库" }).click();
     await expect(page.getByText("还没有企业信息")).toBeVisible();
+    await page.getByRole("tab", { name: /知识库/ }).click();
     await expect(
       page.getByRole("button", { name: "导入知识库文档" }),
-    ).toBeDisabled();
+    ).toBeEnabled();
+    await expect(page.getByText("还没有知识文档")).toBeVisible();
     await page.getByRole("tab", { name: /资质证书/ }).click();
     await expect(page.getByText("还没有资质证书")).toBeVisible();
     expect(new URL(page.url()).hash).toBe("#/library");
@@ -3823,6 +3825,59 @@ async function writeStyleSourceDocx(path: string): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, await zip.generateAsync({ type: "nodebuffer" }));
 }
+
+test("资料库知识文档可导入、检索、查看分块和删除", async () => {
+  const source = test.info().outputPath("智慧照明.md");
+  await writeFile(
+    source,
+    "# 智慧照明\n\n单灯控制器采用 NB-IoT 通信，支持远程调光。\n\n# 运维服务\n\n建立巡检和抢修队伍。\n",
+  );
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page
+      .getByRole("navigation", { name: "主导航" })
+      .getByRole("button", { name: "资料库" })
+      .click();
+    await page.getByRole("tab", { name: /知识库/ }).click();
+    await page.getByLabel("知识导入分类").fill("技术方案");
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [path],
+      });
+    }, source);
+    await page.getByRole("button", { name: "导入知识库文档" }).click();
+    await expect(
+      page.getByText("已导入 1 份，重复 0 份，失败 0 份。"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("row").filter({ hasText: "智慧照明" }),
+    ).toHaveCount(1);
+
+    await page.getByLabel("搜索知识库").fill("远程调光");
+    await expect(
+      page.getByText("单灯控制器采用 NB-IoT 通信，支持远程调光。"),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "查看" }).click();
+    const detail = page.getByRole("dialog", { name: "智慧照明" });
+    await expect(detail).toBeVisible();
+    await expect(detail.getByText("第 2 行")).toBeVisible();
+    await detail.getByRole("button", { name: "关闭" }).click();
+
+    await page.getByLabel("搜索知识库").fill("");
+    await page
+      .getByRole("row")
+      .filter({ hasText: "智慧照明" })
+      .getByRole("button", { name: "删除" })
+      .click();
+    const confirm = page.getByRole("dialog", { name: "删除知识文档" });
+    await confirm.getByRole("button", { name: "删除" }).click();
+    await expect(page.getByText("还没有知识文档")).toBeVisible();
+  } finally {
+    await app.close();
+  }
+});
 
 test("资料库样式模板可新建、复制、编辑和删除，内置模板不可编辑", async () => {
   const app = await launch();
