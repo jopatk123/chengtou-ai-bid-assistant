@@ -33,6 +33,13 @@ export interface SectionModelMaterialData {
   }[];
   /** 编号只是材料内的别名，事实条目 ID 与版本不发送给模型。 */
   facts: { id: string; groupTitle: string; label: string; value: string }[];
+  /** 计划引用的知识分块；没有引用时不出现，旧材料结构保持不变。 */
+  knowledge?: {
+    id: string;
+    documentTitle: string;
+    heading?: string;
+    text: string;
+  }[];
   excerpts: {
     id: string;
     kind: "technical_criterion" | "service_period";

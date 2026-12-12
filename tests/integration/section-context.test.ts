@@ -330,6 +330,8 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
         },
       ],
       facts: [],
+      knowledge: [],
+      knowledgeSkipped: [],
       plan: { id: savedInitial.id, fields: savedInitial.plan },
     });
     expect(readInput(b.id)).toEqual({ status: "plan_required" });
@@ -423,6 +425,8 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
         },
       ]),
       facts: [],
+      knowledge: [],
+      knowledgeSkipped: [],
       plan: { id: savedSecond.id, fields: savedSecond.plan },
     });
     if (inputInitial.status !== "ready" || inputSecond.status !== "ready")

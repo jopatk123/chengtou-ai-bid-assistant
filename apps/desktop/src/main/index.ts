@@ -76,6 +76,7 @@ import {
   listProjectKnowledgeReferences,
   removeProjectKnowledgeReference,
 } from "./modules/library/knowledge-references";
+import { configureLibraryPath } from "./modules/library/library-location";
 import {
   deleteProjectAsset,
   listProjectAssets,
@@ -289,6 +290,8 @@ app.whenReady().then(async () => {
     imageModelSettings.test(revision),
   );
   const libraryFile = join(userData, "library", "library.db");
+  // 写作材料按计划引用从这里取知识分块，资料库跨项目共用一份。
+  configureLibraryPath(libraryFile);
   ipcMain.handle("library.getProfile", () => getLibraryProfile(libraryFile));
   ipcMain.handle("library.saveProfile", (_, request: unknown) =>
     saveLibraryProfile(libraryFile, request),

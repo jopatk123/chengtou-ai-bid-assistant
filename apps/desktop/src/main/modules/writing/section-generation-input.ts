@@ -11,6 +11,12 @@ import type {
   WritingOutlineNode,
 } from "@chengtou/contracts";
 import { readQuotableFacts } from "../facts/quotable-facts";
+import {
+  readKnowledgePassages,
+  type KnowledgePassage,
+  type KnowledgeSkipReason,
+} from "../library/knowledge-material";
+import { libraryPath } from "../library/library-location";
 import { readSectionWritingContextFromDatabase } from "./section-context";
 import { readLatestSectionPlanFromDatabase } from "./section-plan";
 import {
@@ -32,6 +38,13 @@ export type SectionGenerationInput =
        * 不让全部计划和候选失效。
        */
       facts: SectionFactEvidence[];
+      /**
+       * 本节计划引用的知识分块，来自资料库当前版。知识不进 `inputKey`：
+       * 文档改版只让引用它的正文待复核，不让全部计划和候选失效。
+       */
+      knowledge: KnowledgePassage[];
+      /** 计划引用了但没进材料的文档：已删除、索引未完成或超出预算。 */
+      knowledgeSkipped: { documentId: string; reason: KnowledgeSkipReason }[];
       plan: { id: string; fields: SectionPlanInput };
     };
 
@@ -70,8 +83,7 @@ export function readSectionGenerationInputFromDatabase(
   }
   if (source.status !== "ready") return source;
 
-  // Evidence and plan IDs refer to immutable versions. A later writer must
-  // compare this key to a fresh read before accepting a result.
+  // 依据、计划和摘录决定候选是否仍有效；知识与事实同口径，只影响材料内容。
   const inputKey = createHash("sha256")
     .update(
       JSON.stringify([
@@ -82,12 +94,19 @@ export function readSectionGenerationInputFromDatabase(
       ]),
     )
     .digest("hex");
+  const knowledge = readKnowledgePassages(
+    libraryPath(),
+    saved.plan.knowledgeIds,
+    [evidence.chapter.title, ...evidence.scores.map(({ name }) => name)],
+  );
   return {
     status: "ready",
     inputKey,
     evidence,
     excerpts: source.excerpts,
     facts: readQuotableFacts(db),
+    knowledge: knowledge.passages,
+    knowledgeSkipped: knowledge.skipped,
     plan: { id: saved.id, fields: saved.plan },
   };
 }
