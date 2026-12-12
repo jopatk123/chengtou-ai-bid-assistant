@@ -1,6 +1,6 @@
 import type { DraftExportChapter } from "@chengtou/contracts";
 import { wordField, wordParagraph, wordRun } from "./draft-word-ml";
-import { attr, descendants, parseXml } from "./infra/openxml/xml-node";
+import { attr, parseXml, type XmlNode } from "./infra/openxml/xml-node";
 
 /** 目录域：按三级标题生成可点击的目录，页码由办公软件更新域得到（架构 §10.4 路线 A）。 */
 const TOC_CODE = 'TOC \\o "1-3" \\h \\z \\u';
@@ -67,40 +67,66 @@ export function verifyDraftToc(
   const failure = (reason: string) =>
     new Error(`目录与书签组装校验失败：${reason}`);
 
-  const starts = descendants(root, "w:bookmarkStart");
-  const started = starts.map((node) => attr(node, "w:id") ?? "");
-  const ended = descendants(root, "w:bookmarkEnd").map(
-    (node) => attr(node, "w:id") ?? "",
-  );
-  const names = starts.map((node) => attr(node, "w:name") ?? "");
-  if (new Set(names).size !== names.length) throw failure("书签名重复");
-  if (
-    ended.length !== started.length ||
-    started.some((id) => !ended.includes(id))
-  )
-    throw failure("书签起止标记不配对");
-  for (const anchor of anchors) {
-    if (!names.includes(anchor.name))
-      throw failure(`章节书签 ${anchor.name} 缺失`);
+  // 生成器只写不嵌套的章节书签和复杂域。按实际顺序检查，防止起止数量相同却错配。
+  const names = new Set<string>();
+  const ids = new Set<string>();
+  const codes: string[] = [];
+  let bookmark: string | undefined;
+  let field: "instruction" | "result" | undefined;
+  let instruction = "";
+  function visit(node: XmlNode) {
+    if (node.name === "w:bookmarkStart") {
+      const name = attr(node, "w:name");
+      const id = attr(node, "w:id");
+      if (!name || names.has(name)) throw failure("书签名重复或缺失");
+      if (!id || bookmark || ids.has(id)) throw failure("书签起止标记不配对");
+      const expected = anchors[names.size];
+      if (!expected || expected.name !== name || String(expected.id) !== id)
+        throw failure("章节书签编号或顺序不符");
+      names.add(name);
+      ids.add(id);
+      bookmark = id;
+    } else if (node.name === "w:bookmarkEnd") {
+      if (!bookmark || bookmark !== attr(node, "w:id"))
+        throw failure("书签起止标记不配对");
+      bookmark = undefined;
+    } else if (node.name === "w:fldChar") {
+      const type = attr(node, "w:fldCharType");
+      if (type === "begin" && !field) {
+        field = "instruction";
+        instruction = "";
+      } else if (
+        type === "separate" &&
+        field === "instruction" &&
+        instruction.trim()
+      ) {
+        field = "result";
+      } else if (type === "end" && field === "result") {
+        codes.push(instruction.trim());
+        field = undefined;
+      } else throw failure("域起止标记不配对");
+    } else if (node.name === "w:instrText") {
+      if (field !== "instruction") throw failure("域指令位置不正确");
+      instruction += node.text;
+    }
+    for (const item of node.children) visit(item);
   }
-
-  let depth = 0;
-  for (const node of descendants(root, "w:fldChar")) {
-    const type = node.attrs["w:fldCharType"];
-    if (type === "begin") depth += 1;
-    else if (type === "end") depth -= 1;
-    if (depth < 0 || depth > 1) throw failure("域起止标记不配对");
-  }
-  if (depth !== 0) throw failure("域没有结束标记");
-
-  const codes = descendants(root, "w:instrText").map((node) =>
-    node.text.trim(),
-  );
-  if (codes.filter((code) => /^TOC\b/.test(code)).length !== 1)
+  visit(root);
+  if (bookmark) throw failure("书签起止标记不配对");
+  if (names.size !== anchors.length)
+    throw failure("章节书签 " + anchors[names.size].name + " 缺失");
+  if (field) throw failure("域没有结束标记");
+  if (codes.filter((code) => code === TOC_CODE).length !== 1)
     throw failure("目录域缺失或重复");
-  for (const code of codes) {
-    const target = /^PAGEREF\s+(\S+)/.exec(code)?.[1];
-    if (target && !names.includes(target))
-      throw failure(`页码引用指向不存在的书签 ${target}`);
+  const targets = codes
+    .filter((code) => /^PAGEREF\b/.test(code))
+    .map((code) => code.split(/\s+/)[1]);
+  for (const target of targets) {
+    if (!names.has(target)) throw failure("页码引用指向不存在的书签 " + target);
   }
+  if (
+    targets.length !== (anchors.length ? 1 : 0) ||
+    targets[0] !== anchors[0]?.name
+  )
+    throw failure("正文起始页必须且只能引用首章一次");
 }

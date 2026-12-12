@@ -92,3 +92,34 @@ test.each([
 ])("复查拒绝%s的正文", (_, body, reason) => {
   expect(() => verifyDraftToc(document(body), anchors)).toThrow(reason);
 });
+
+test("拒绝缺失、重复或指向第二章的正文起始页引用", () => {
+  const two = draftTocAnchors([{ id: "first" }, { id: "second" }]);
+  const chapters = heading(two[0].name) + heading(two[1].name, "2");
+  for (const ref of [
+    "",
+    pageRef(two[0].name).repeat(2),
+    pageRef(two[1].name),
+  ]) {
+    expect(() =>
+      verifyDraftToc(document(tocField + ref + chapters), two),
+    ).toThrow("只能引用首章一次");
+  }
+});
+
+test("拒绝书签倒序闭合、独立域指令或没有分隔符的目录域", () => {
+  const ref = pageRef(anchors[0].name);
+  const reversed =
+    '<w:bookmarkEnd w:id="1"/><w:bookmarkStart w:id="1" w:name="ch_1_chapter_1"/>';
+  expect(() =>
+    verifyDraftToc(document(tocField + ref + reversed), anchors),
+  ).toThrow("不配对");
+  for (const bad of [
+    "<w:instrText>TOC</w:instrText>",
+    tocField.replace('<w:fldChar w:fldCharType="separate"/>', ""),
+  ]) {
+    expect(() =>
+      verifyDraftToc(document(bad + ref + heading()), anchors),
+    ).toThrow("域");
+  }
+});
