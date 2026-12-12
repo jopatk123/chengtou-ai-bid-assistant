@@ -1460,6 +1460,18 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(page.getByRole("list", { name: "待导出章节" })).toContainText(
       "应急修复方案",
     );
+    // 先单独导出定稿，再用同一快照导出草稿。
+    await page.getByRole("button", { name: "导出 Word 定稿" }).click();
+    await expect(
+      page.getByRole("button", { name: "当前定稿已保存" }),
+    ).toBeDisabled();
+    const historyList = page.getByRole("list", { name: "导出记录" });
+    const finalName = await historyList
+      .getByText(/^技术标定稿-.*[.]docx$/)
+      .innerText();
+    await expect(
+      page.getByRole("heading", { name: "最近一次定稿导出" }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "导出 Word 草稿" }).click();
     await expect(
       page.getByRole("button", { name: "当前草稿已保存" }),
@@ -1522,6 +1534,18 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
         return "";
       };
     });
+    expect(finalName).toBe(nameOnDisk!.replace("草稿", "定稿"));
+    const openFinal = historyList.getByRole("button", {
+      name: "打开 " + finalName,
+    });
+    await openFinal.click();
+    await expect
+      .poll(() =>
+        finalApp.evaluate(
+          () => (process as unknown as { opened?: string }).opened,
+        ),
+      )
+      .toBe(resolve(dirname(exportedPath), finalName));
     await history.getByRole("button", { name: "打开文件" }).click();
     expect(
       await finalApp.evaluate(
@@ -1531,6 +1555,14 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await finalApp.evaluate(({ shell }) => {
       shell.openPath = async () => "没有关联的程序";
     });
+    await openFinal.click();
+    await expect(
+      historyList
+        .getByRole("listitem")
+        .filter({ hasText: finalName })
+        .getByRole("alert"),
+    ).toContainText("系统默认程序无法打开该文件");
+    await expect(history.getByRole("alert")).toHaveCount(0);
     await history.getByRole("button", { name: "打开文件" }).click();
     await expect(
       history.getByText(

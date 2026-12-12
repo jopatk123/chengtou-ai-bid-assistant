@@ -1,5 +1,4 @@
-import { draftChapterPending } from "@chengtou/contracts";
-import { finalExportBlockers } from "@chengtou/contracts";
+import { draftChapterPending, finalExportBlockers } from "@chengtou/contracts";
 import type {
   DraftExportMode,
   FigurePlaceholderWarning,
@@ -8,15 +7,7 @@ import type {
   UnverifiedFactWarning,
 } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  BadgeCheck,
-  ExternalLink,
-  Eye,
-  FileOutput,
-  FolderOpen,
-  RefreshCw,
-  TriangleAlert,
-} from "lucide-react";
+import { BadgeCheck, Eye, FileOutput, TriangleAlert } from "lucide-react";
 import {
   selectDraftStyle,
   useDraftStyleId,
@@ -26,7 +17,7 @@ import { Button } from "../../../../components/Button";
 import { Select } from "../../../../components/Input";
 import { Notice } from "../../../../components/Notice";
 import { Section } from "../../../../components/Panel";
-import { formatDateTime, formatNumber } from "../../../../lib/format";
+import { LocalExportHistory } from "./LocalExportHistory";
 
 import { StepFrame } from "../StepFrame";
 
@@ -65,16 +56,6 @@ export function LocalDraftExportStep({
         client.invalidateQueries({ queryKey: ["localDraftExport", projectId] }),
         client.invalidateQueries({ queryKey: ["projects"] }),
       ]),
-    onError: () => query.refetch(),
-  });
-  const reveal = useMutation({
-    mutationFn: (record: { id: string; mode: DraftExportMode }) =>
-      window.projects.revealDraftExport(projectId, record.id, record.mode),
-    onError: () => query.refetch(),
-  });
-  const open = useMutation({
-    mutationFn: (record: { id: string; mode: DraftExportMode }) =>
-      window.projects.openDraftExport(projectId, record.id, record.mode),
     onError: () => query.refetch(),
   });
   const preview = useMutation({
@@ -117,12 +98,18 @@ export function LocalDraftExportStep({
   return (
     <StepFrame
       step="export"
-      status={verifiedCurrent ? "completed" : latest ? "stale" : status}
-      description="只导出可编辑的技术标草稿。保留缺项标记，不生成定稿；目录与页码须在 WPS 更新域后核对。"
+      status={
+        verifiedCurrent || finalVerified
+          ? "completed"
+          : latest
+            ? "stale"
+            : status
+      }
+      description="导出可编辑的技术标草稿或定稿。请在 WPS 更新域后核对目录与页码。"
     >
       <div className="space-y-4 p-5">
         <Section
-          title="草稿导出预检"
+          title="技术标导出预检"
           description="导出会锁定此处看到的目录与已采用正文，文件保存在项目的 exports 文件夹。"
           actions={
             <Button
@@ -300,8 +287,8 @@ export function LocalDraftExportStep({
                   title="定稿前须先处理这些缺项"
                 >
                   <ul className="mt-1 space-y-0.5">
-                    {blockers.map((blocker) => (
-                      <li key={blocker}>{blocker}</li>
+                    {blockers.map((blocker, index) => (
+                      <li key={index}>{blocker}</li>
                     ))}
                   </ul>
                 </Notice>
@@ -362,7 +349,7 @@ export function LocalDraftExportStep({
               )}
               {review.status === "ready" && (
                 <p className="text-xs text-fg-subtle">
-                  草稿保留缺项标记照常导出；定稿要求先把上面列出的缺项处理完，导出件里不允许再有待填写。
+                  草稿保留缺项标记和出处。处理完缺项后可导出定稿，定稿不含内部核对说明和逐节出处。
                 </p>
               )}
             </div>
@@ -373,174 +360,12 @@ export function LocalDraftExportStep({
             </p>
           )}
         </Section>
-        {latest && (
-          <Section
-            title={
-              latest.mode === "final" ? "最近一次定稿导出" : "最近一次草稿导出"
-            }
-            description={
-              latest.isCurrent ? "来自当前版本" : "历史版本 · 不代表当前正文"
-            }
-          >
-            <div className="flex flex-wrap items-start gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="selectable break-all font-medium text-fg">
-                  {latest.fileName}
-                </p>
-                {latest.style && (
-                  <p className="mt-1 text-xs text-fg-muted">
-                    {latest.style.name} · 版本 {latest.style.version}
-                  </p>
-                )}
-                <p className="mt-1 text-xs text-fg-muted">
-                  {formatDateTime(latest.publishedAt)} 保存
-                  {latest.words !== null &&
-                    ` · ${formatNumber(latest.words)} 字`}
-                  {latest.placeholders !== null &&
-                    ` · 待填写 ${latest.placeholders} 处`}
-                  {latest.pageStatus === "pending_update"
-                    ? " · 页码待更新域"
-                    : " · 页数未核实"}
-                </p>
-                {latest.words !== null && (
-                  <p className="mt-1 text-xs text-fg-subtle">
-                    字数按导出时的文档统计，含标题和说明，不计标点、页眉页脚和域结果，可能与
-                    WPS 显示不同。
-                  </p>
-                )}
-              </div>
-              {latest.fileStatus === "verified" ? (
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    icon={ExternalLink}
-                    disabled={open.isPending}
-                    onClick={() =>
-                      open.mutate({ id: latest.id, mode: latest.mode })
-                    }
-                  >
-                    打开文件
-                  </Button>
-                  <Button
-                    icon={FolderOpen}
-                    disabled={reveal.isPending}
-                    onClick={() =>
-                      reveal.mutate({ id: latest.id, mode: latest.mode })
-                    }
-                  >
-                    在文件夹中显示
-                  </Button>
-                </div>
-              ) : (
-                <Notice
-                  tone="stale"
-                  icon={TriangleAlert}
-                  title={
-                    latest.fileStatus === "missing"
-                      ? "原文件已移走或删除"
-                      : "原文件与保存记录不一致"
-                  }
-                >
-                  {latest.fileStatus === "changed"
-                    ? "请将改动过的文件改名或移走，再重新预检并导出。原文件不会被覆盖。"
-                    : "重新导出可恢复当前版本的文件。"}
-                </Notice>
-              )}
-            </div>
-            {(open.isError || reveal.isError) && (
-              <p role="alert" className="mt-2 text-stale-fg">
-                无法定位原导出件，请重新预检。
-              </p>
-            )}
-            {open.data?.status === "open_failed" &&
-              open.variables?.id === latest.id && (
-                <p role="alert" className="mt-2 text-stale-fg">
-                  系统默认程序无法打开该文件，请到项目导出目录手动打开。
-                </p>
-              )}
-            {latest.pageStatus === "pending_update" &&
-              latest.fileStatus === "verified" && (
-                <Notice
-                  tone="info"
-                  icon={RefreshCw}
-                  title="页码待更新域：需在 WPS 更新域并核对"
-                  className="mt-3"
-                >
-                  <ol className="mt-1 list-decimal space-y-0.5 pl-4">
-                    <li>
-                      打开导出件，菜单「编辑 → 全选」后按 F9（Mac 上 F9
-                      若被系统占用， 请按 fn+F9）。
-                    </li>
-                    <li>
-                      如弹出「更新目录」对话框，选「更新整个目录」。确认目录和正文起始页均已显示页码。
-                    </li>
-                    <li>
-                      目录也可单独用「引用 →
-                      更新目录」更新；正文起始页的页码引用要按 F9 才会更新。
-                    </li>
-                    <li>
-                      核对目录与正文页码。更新后请另存为副本，保留原导出件供校验。
-                    </li>
-                  </ol>
-                </Notice>
-              )}
-          </Section>
-        )}
         {history.length > 0 && (
-          <Section
-            title="导出记录"
-            description="最近 20 条，新的在前；同一快照的草稿与定稿各留一条。"
-          >
-            <ul
-              aria-label="导出记录"
-              className="divide-y divide-line rounded-md border border-line"
-            >
-              {history.map((record) => (
-                <li key={record.mode + record.id} className="space-y-1 p-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge tone={record.mode === "final" ? "done" : "neutral"}>
-                      {record.mode === "final" ? "定稿" : "草稿"}
-                    </Badge>
-                    <span className="selectable break-all text-sm font-medium text-fg">
-                      {record.fileName}
-                    </span>
-                    <Badge tone={record.isCurrent ? "done" : "stale"}>
-                      {record.isCurrent ? "当前正文" : "历史版本"}
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-fg-muted">
-                    {formatDateTime(record.publishedAt)} 保存
-                    {record.style &&
-                      ` · ${record.style.name} 版本 ${record.style.version}`}
-                    {record.words !== null &&
-                      ` · ${formatNumber(record.words)} 字`}
-                    {record.placeholders !== null &&
-                      ` · 待填写 ${record.placeholders} 处`}
-                    {record.pageStatus === "pending_update"
-                      ? " · 页码待更新域"
-                      : " · 页数未核实"}
-                  </p>
-                  {record.fileStatus === "verified" ? (
-                    <Button
-                      size="sm"
-                      aria-label={`打开 ${record.fileName}`}
-                      disabled={open.isPending}
-                      onClick={() =>
-                        open.mutate({ id: record.id, mode: record.mode })
-                      }
-                    >
-                      打开
-                    </Button>
-                  ) : (
-                    <p className="text-xs text-stale-fg">
-                      {record.fileStatus === "missing"
-                        ? "原文件已移走或删除"
-                        : "原文件与保存记录不一致"}
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </Section>
+          <LocalExportHistory
+            projectId={projectId}
+            history={history}
+            onError={() => query.refetch()}
+          />
         )}
       </div>
     </StepFrame>

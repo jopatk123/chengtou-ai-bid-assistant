@@ -1,0 +1,219 @@
+import {
+  MAX_DRAFT_EXPORT_HISTORY,
+  type DraftExportFileSummary,
+} from "@chengtou/contracts";
+import { useMutation } from "@tanstack/react-query";
+import {
+  ExternalLink,
+  FolderOpen,
+  RefreshCw,
+  TriangleAlert,
+} from "lucide-react";
+import { Badge } from "../../../../components/Badge";
+import { Button } from "../../../../components/Button";
+import { Notice } from "../../../../components/Notice";
+import { Section } from "../../../../components/Panel";
+import { formatDateTime, formatNumber } from "../../../../lib/format";
+
+const fileProblem = {
+  missing: "原文件已移走或删除",
+  changed: "原文件与保存记录不一致",
+  unreadable: "暂时无法读取原文件",
+};
+
+function resultStats(record: DraftExportFileSummary) {
+  return [
+    record.words !== null && `${formatNumber(record.words)} 字`,
+    record.placeholders !== null && `待填写 ${record.placeholders} 处`,
+    record.pageStatus === "pending_update" ? "页码待更新域" : "页数未核实",
+  ]
+    .filter(Boolean)
+    .map((item) => " · " + item)
+    .join("");
+}
+
+type Actions = { projectId: string; onError: () => void };
+
+function OpenExport({
+  projectId,
+  record,
+  onError,
+  latest,
+}: Actions & { record: DraftExportFileSummary; latest?: boolean }) {
+  const open = useMutation({
+    mutationFn: () =>
+      window.projects.openDraftExport(projectId, record.id, record.mode),
+    onError,
+  });
+  return (
+    <>
+      <Button
+        size={latest ? "md" : "sm"}
+        icon={latest ? ExternalLink : undefined}
+        aria-label={latest ? undefined : `打开 ${record.fileName}`}
+        disabled={open.isPending}
+        onClick={() => open.mutate()}
+      >
+        {latest ? "打开文件" : "打开"}
+      </Button>
+      {(open.isError || open.data?.status === "open_failed") && (
+        <p role="alert" className="mt-2 text-stale-fg">
+          {open.isError
+            ? "无法定位原导出件，请重新预检。"
+            : "系统默认程序无法打开该文件，请到项目导出目录手动打开。"}
+        </p>
+      )}
+    </>
+  );
+}
+
+export function LocalExportHistory({
+  projectId,
+  history,
+  onError,
+}: Actions & { history: DraftExportFileSummary[] }) {
+  const latest = history[0];
+  const reveal = useMutation({
+    mutationFn: (record: DraftExportFileSummary) =>
+      window.projects.revealDraftExport(projectId, record.id, record.mode),
+    onError,
+  });
+  return (
+    <>
+      <Section
+        title={
+          latest.mode === "final" ? "最近一次定稿导出" : "最近一次草稿导出"
+        }
+        description={
+          latest.isCurrent ? "来自当前版本" : "历史版本 · 不代表当前正文"
+        }
+      >
+        <div className="flex flex-wrap items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="selectable break-all font-medium text-fg">
+              {latest.fileName}
+            </p>
+            {latest.style && (
+              <p className="mt-1 text-xs text-fg-muted">
+                {latest.style.name} · 版本 {latest.style.version}
+              </p>
+            )}
+            <p className="mt-1 text-xs text-fg-muted">
+              {formatDateTime(latest.publishedAt)} 保存
+              {resultStats(latest)}
+            </p>
+            {latest.words !== null && (
+              <p className="mt-1 text-xs text-fg-subtle">
+                字数按导出时的文档统计，含标题和说明，不计标点、页眉页脚和域结果，可能与
+                WPS 显示不同。
+              </p>
+            )}
+          </div>
+          {latest.fileStatus === "verified" ? (
+            <div className="flex flex-wrap gap-2">
+              <OpenExport
+                key={latest.fileName}
+                record={latest}
+                projectId={projectId}
+                onError={onError}
+                latest
+              />
+              <Button
+                icon={FolderOpen}
+                disabled={reveal.isPending}
+                onClick={() => reveal.mutate(latest)}
+              >
+                在文件夹中显示
+              </Button>
+            </div>
+          ) : (
+            <Notice
+              tone="stale"
+              icon={TriangleAlert}
+              title={fileProblem[latest.fileStatus]}
+            >
+              {latest.fileStatus === "unreadable"
+                ? "请检查文件权限或占用情况后重新预检。"
+                : latest.fileStatus === "changed"
+                  ? "请将改动过的文件改名或移走，再重新预检并导出。原文件不会被覆盖。"
+                  : "重新导出可恢复当前版本的文件。"}
+            </Notice>
+          )}
+        </div>
+        {reveal.isError && reveal.variables.fileName === latest.fileName && (
+          <p role="alert" className="mt-2 text-stale-fg">
+            无法定位原导出件，请重新预检。
+          </p>
+        )}
+        {latest.pageStatus === "pending_update" &&
+          latest.fileStatus === "verified" && (
+            <Notice
+              tone="info"
+              icon={RefreshCw}
+              title="页码待更新域：需在 WPS 更新域并核对"
+              className="mt-3"
+            >
+              <ol className="mt-1 list-decimal space-y-0.5 pl-4">
+                <li>
+                  打开导出件，菜单「编辑 → 全选」后按 F9（Mac 上 F9
+                  若被系统占用， 请按 fn+F9）。
+                </li>
+                <li>
+                  如弹出「更新目录」对话框，选「更新整个目录」。确认目录和正文起始页均已显示页码。
+                </li>
+                <li>
+                  目录也可单独用「引用 →
+                  更新目录」更新；正文起始页的页码引用要按 F9 才会更新。
+                </li>
+                <li>
+                  核对目录与正文页码。更新后请另存为副本，保留原导出件供校验。
+                </li>
+              </ol>
+            </Notice>
+          )}
+      </Section>
+      <Section
+        title="导出记录"
+        description={`最近 ${MAX_DRAFT_EXPORT_HISTORY} 条，新的在前。同一快照的草稿与定稿各留一条。`}
+      >
+        <ul
+          aria-label="导出记录"
+          className="divide-y divide-line rounded-md border border-line"
+        >
+          {history.map((record) => (
+            <li key={record.mode + record.id} className="space-y-1 p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone={record.mode === "final" ? "done" : "neutral"}>
+                  {record.mode === "final" ? "定稿" : "草稿"}
+                </Badge>
+                <span className="selectable break-all text-sm font-medium text-fg">
+                  {record.fileName}
+                </span>
+                <Badge tone={record.isCurrent ? "done" : "stale"}>
+                  {record.isCurrent ? "当前正文" : "历史版本"}
+                </Badge>
+              </div>
+              <p className="text-xs text-fg-muted">
+                {formatDateTime(record.publishedAt)} 保存
+                {record.style &&
+                  ` · ${record.style.name} 版本 ${record.style.version}`}
+                {resultStats(record)}
+              </p>
+              {record.fileStatus === "verified" ? (
+                <OpenExport
+                  record={record}
+                  projectId={projectId}
+                  onError={onError}
+                />
+              ) : (
+                <p className="text-xs text-stale-fg">
+                  {fileProblem[record.fileStatus]}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      </Section>
+    </>
+  );
+}

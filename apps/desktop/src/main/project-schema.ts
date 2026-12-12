@@ -849,7 +849,7 @@ export function migrateProject(db: DatabaseSync) {
     ) {
       // 唯一键从快照改成「快照 + 类型」：SQLite 改不了约束，只能重建。
       // 旧记录都是草稿，按草稿搬过去，文件不改名。
-      db.exec(`CREATE TABLE IF NOT EXISTS draft_export_mode (
+      db.exec(`CREATE TABLE draft_export_mode (
         sequence INTEGER PRIMARY KEY,
         snapshot_id TEXT NOT NULL REFERENCES draft_export_snapshot(id),
         mode TEXT NOT NULL CHECK (mode IN ('draft','final')),
@@ -858,15 +858,12 @@ export function migrateProject(db: DatabaseSync) {
         words INTEGER CHECK (words IS NULL OR words >= 0),
         placeholders INTEGER CHECK (placeholders IS NULL OR placeholders >= 0),
         UNIQUE (snapshot_id, mode)
-      );`);
-      if (hasTable(db, "draft_export_file"))
-        db.exec(
-          `INSERT OR IGNORE INTO draft_export_mode
-             (sequence, snapshot_id, mode, sha256, published_at, words, placeholders)
-           SELECT sequence, snapshot_id, 'draft', sha256, published_at, words, placeholders
-           FROM draft_export_file`,
-        );
-      db.exec(`DROP TABLE IF EXISTS draft_export_file;
+      );
+        INSERT INTO draft_export_mode
+          (sequence, snapshot_id, mode, sha256, published_at, words, placeholders)
+        SELECT sequence, snapshot_id, 'draft', sha256, published_at, words, placeholders
+        FROM draft_export_file;
+        DROP TABLE draft_export_file;
         ALTER TABLE draft_export_mode RENAME TO draft_export_file;
         PRAGMA user_version=${DRAFT_EXPORT_MODE_SCHEMA_VERSION};`);
     }

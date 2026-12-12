@@ -144,17 +144,19 @@ export interface DraftExportFileSummary {
    */
   pageStatus: "pending_update" | "not_generated";
   isCurrent: boolean;
-  fileStatus: "verified" | "missing" | "changed";
+  fileStatus: "verified" | "missing" | "changed" | "unreadable";
 }
 
 /** 导出件交给系统默认程序打开的结果。 */
 export type OpenDraftExportResult =
   { status: "opened" } | { status: "open_failed" };
 
+export const MAX_DRAFT_EXPORT_HISTORY = 20;
+
 export interface DraftExportPageState {
   review: DraftExportReview;
   latest: DraftExportFileSummary | null;
-  /** 全部导出记录，按保存时间倒序；文件状态逐条校验。 */
+  /** 最近的导出记录，按保存顺序倒序；文件状态逐条校验。 */
   history: DraftExportFileSummary[];
 }
 

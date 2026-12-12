@@ -1,14 +1,9 @@
 import { createHash } from "node:crypto";
-import {
-  link,
-  lstat,
-  mkdtemp,
-  readFile,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { link, lstat, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { MAX_DRAFT_EXPORT_HISTORY } from "@chengtou/contracts";
 import type {
   DraftExportFileSummary,
   DraftExportMode,
@@ -30,9 +25,6 @@ type StyleOption = { libraryFile?: string; styleId?: string | null };
 
 /** 导出请求：样式之外再指定草稿或定稿。 */
 type PublishOption = StyleOption & { mode?: DraftExportMode };
-
-/** 导出记录列表最多返回的条数，避免一次读取过多导出件。 */
-export const MAX_DRAFT_EXPORT_HISTORY = 20;
 
 /**
  * 解析导出请求指定的样式模板：`undefined` 表示未指定，沿用内置版式；
@@ -97,16 +89,22 @@ async function verifyFile(
     const path = join(await exportFolder(folder), fileName(id, mode));
     const info = await lstat(path);
     if (!info.isFile() || info.size > MAX_DRAFT_BYTES) return "changed";
-    return checksum(await readFile(path)) === sha ? "verified" : "changed";
+    // 列表会同时校验多份文档，只在内存中保留各自的当前分块。
+    const hash = createHash("sha256");
+    for await (const chunk of createReadStream(path)) hash.update(chunk);
+    return hash.digest("hex") === sha ? "verified" : "changed";
   } catch (error) {
     if (missing(error)) return "missing";
+    const code = (error as NodeJS.ErrnoException)?.code;
+    if (code === "EACCES" || code === "EPERM" || code === "EBUSY")
+      return "unreadable";
     throw error;
   }
 }
 
 type FileRow = {
   snapshot_id: string;
-  mode: string;
+  mode: DraftExportMode;
   sha256: string;
   published_at: string;
   words: number | null;
@@ -139,7 +137,7 @@ function getFileRow(
   }
 }
 
-/** 全部导出记录，最新保存的在前；同一快照的草稿与定稿各占一条。 */
+/** 最近的导出记录，最新保存的在前；同一快照的草稿与定稿各占一条。 */
 function getFileRows(folder: string): FileRow[] {
   const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
   try {
@@ -157,7 +155,7 @@ async function summarize(
   review: DraftExportReview,
 ): Promise<DraftExportFileSummary> {
   const id = String(row.snapshot_id);
-  const mode: DraftExportMode = isMode(row.mode) ? row.mode : "draft";
+  const { mode } = row;
   return {
     id,
     mode,
@@ -225,6 +223,8 @@ export async function publishDraftExport(
       `导出件仍有 ${stats.placeholders} 处待填写，定稿不予导出。`,
     );
   const status = await verifyFile(folder, id, sha, mode);
+  if (status === "unreadable")
+    throw new Error("无法读取同名导出件，请检查文件权限或占用情况。");
   if (status === "changed") throw new Error("同名导出件已被修改，未覆盖。");
   if (status === "missing") {
     const tempFolder = await mkdtemp(join(directory, ".draft-"));
