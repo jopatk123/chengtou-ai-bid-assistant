@@ -84,7 +84,6 @@ const MIGRATIONS: { version: number; sql: string }[] = [
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
       config_json TEXT NOT NULL,
-      preview_path TEXT,
       builtin INTEGER NOT NULL DEFAULT 0,
       version INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL,

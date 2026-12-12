@@ -1,4 +1,10 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -12,6 +18,7 @@ import {
   copyLibraryStyleTemplate,
   deleteLibraryStyleTemplate,
   listLibraryStyleTemplates,
+  previewLibraryStyleTemplate,
   saveLibraryStyleTemplate,
 } from "../../apps/desktop/src/main/modules/library/style-templates";
 
@@ -190,4 +197,66 @@ test("V3 资料库升级到当前版本，样式模板表建立且资信数据�
   expect(listLibraryPerformances(file)).toMatchObject([
     { projectName: "旧版录入的业绩" },
   ]);
+});
+
+function previewFolder() {
+  return join(folder, "library", "style-previews");
+}
+
+test("预览按当前版号生成并复用，覆盖保存和删除后清理", async () => {
+  const created = saveLibraryStyleTemplate(file, {
+    style: { name: "自定义样式", config: base },
+  });
+  if (created.status !== "saved") throw new Error("保存失败");
+  const id = created.style.id;
+
+  const first = await previewLibraryStyleTemplate(file, id);
+  expect(first).toEqual({
+    status: "ready",
+    path: join(previewFolder(), `${id}-v1.docx`),
+  });
+  if (first.status !== "ready") return;
+  const generated = statSync(first.path).mtimeMs;
+  await previewLibraryStyleTemplate(file, id);
+  expect(statSync(first.path).mtimeMs).toBe(generated);
+
+  saveLibraryStyleTemplate(file, {
+    style: { id, name: "自定义样式", config: base },
+  });
+  expect(existsSync(first.path)).toBe(false);
+  const second = await previewLibraryStyleTemplate(file, id);
+  expect(second).toEqual({
+    status: "ready",
+    path: join(previewFolder(), `${id}-v2.docx`),
+  });
+
+  deleteLibraryStyleTemplate(file, id);
+  expect(readdirSync(previewFolder())).toEqual([]);
+});
+
+test("内置模板可预览，未知模板和越界路径不生成文件", async () => {
+  expect(await previewLibraryStyleTemplate(file, builtin.id)).toEqual({
+    status: "ready",
+    path: join(previewFolder(), `${builtin.id}-v1.docx`),
+  });
+  for (const styleId of ["不存在的模板", "../etc", " "]) {
+    expect(await previewLibraryStyleTemplate(file, styleId)).toEqual({
+      status: "not_found",
+    });
+  }
+  expect(readdirSync(previewFolder())).toEqual([`${builtin.id}-v1.docx`]);
+});
+
+test("复制模板不带预览，复制后按自己的版号生成", async () => {
+  await previewLibraryStyleTemplate(file, builtin.id);
+  const copied = copyLibraryStyleTemplate(file, builtin.id);
+  if (copied.status !== "copied") throw new Error("复制失败");
+  const result = await previewLibraryStyleTemplate(file, copied.style.id);
+  expect(result).toEqual({
+    status: "ready",
+    path: join(previewFolder(), `${copied.style.id}-v1.docx`),
+  });
+  expect(readdirSync(previewFolder()).sort()).toEqual(
+    [`${builtin.id}-v1.docx`, `${copied.style.id}-v1.docx`].sort(),
+  );
 });

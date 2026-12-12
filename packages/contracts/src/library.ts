@@ -1,6 +1,7 @@
 import type {
   CopyStyleTemplateResult,
   DeleteStyleTemplateResult,
+  PreviewStyleTemplateResult,
   SaveStyleTemplateRequest,
   SaveStyleTemplateResult,
   StyleTemplate,
@@ -263,4 +264,5 @@ export interface LibraryBridge {
   ): Promise<SaveStyleTemplateResult>;
   copyStyle(styleId: string): Promise<CopyStyleTemplateResult>;
   deleteStyle(styleId: string): Promise<DeleteStyleTemplateResult>;
+  previewStyle(styleId: string): Promise<PreviewStyleTemplateResult>;
 }

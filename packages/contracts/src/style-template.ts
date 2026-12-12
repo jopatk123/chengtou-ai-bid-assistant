@@ -112,7 +112,7 @@ export interface StyleTemplate {
   /** 内置模板不可编辑或删除，只能复制成自定义模板。 */
   builtin: boolean;
   config: StyleTemplateConfig;
-  /** 每次保存配置都会递增；导出快照锁定当时的配置与版号。 */
+  /** 每次保存或内置模板随程序更新都会递增；导出快照锁定当时的配置与版号。 */
   version: number;
   updatedAt: string;
 }
@@ -144,3 +144,10 @@ export type DeleteStyleTemplateResult =
   | { status: "not_found" }
   /** 内置模板不能删除。 */
   | { status: "builtin" };
+
+export type PreviewStyleTemplateResult =
+  /** 预览已生成或复用，路径供主进程用系统默认程序打开。 */
+  | { status: "ready"; path: string }
+  /** 预览已生成，但系统默认程序打不开。 */
+  | { status: "open_failed"; path: string }
+  | { status: "not_found" };

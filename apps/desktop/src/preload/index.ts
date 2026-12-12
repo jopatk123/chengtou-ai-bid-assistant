@@ -272,5 +272,7 @@ const library: LibraryBridge = {
   saveStyle: (request) => ipcRenderer.invoke("library.saveStyle", request),
   copyStyle: (styleId) => ipcRenderer.invoke("library.copyStyle", styleId),
   deleteStyle: (styleId) => ipcRenderer.invoke("library.deleteStyle", styleId),
+  previewStyle: (styleId) =>
+    ipcRenderer.invoke("library.previewStyle", styleId),
 };
 contextBridge.exposeInMainWorld("library", library);

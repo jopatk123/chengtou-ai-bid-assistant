@@ -1,9 +1,11 @@
 import type { StyleTemplate, StyleTemplateConfig } from "@chengtou/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Copy, Eye, PencilLine } from "lucide-react";
+import { CircleAlert, Copy, Eye, PencilLine } from "lucide-react";
+import { useState } from "react";
 import { Badge } from "../../components/Badge";
 import { Button } from "../../components/Button";
 import { DataTable } from "../../components/DataTable";
+import { Notice } from "../../components/Notice";
 import { formatDate, formatDateTime, formatNumber } from "../../lib/format";
 import type { KnowledgeDoc } from "../../queries/library";
 import { isDemoMode } from "../../queries/dataSource";
@@ -84,68 +86,96 @@ function describeStyle({ page, body, pageNumber }: StyleTemplateConfig) {
 /** 样式模板（FR-LIB-08）：内置模板只能复制，自定义模板可编辑和删除。 */
 export function StyleTemplateList({ rows }: { rows: StyleTemplate[] }) {
   const client = useQueryClient();
+  const [message, setMessage] = useState<string | null>(null);
   const unavailable = notYet("M1-08-04");
   const copy = useMutation({
     mutationFn: (styleId: string) => window.library.copyStyle(styleId),
     onSuccess(result) {
-      if (result.status === "copied")
-        void client.invalidateQueries({ queryKey: ["library"] });
+      if (result.status !== "copied") {
+        setMessage("模板已不存在，请刷新后重试。");
+        return;
+      }
+      setMessage(null);
+      void client.invalidateQueries({ queryKey: ["library"] });
     },
+    onError: () => setMessage("暂时无法复制模板，请重试。"),
+  });
+  const preview = useMutation({
+    mutationFn: (styleId: string) => window.library.previewStyle(styleId),
+    onSuccess(result) {
+      if (result.status === "ready") setMessage(null);
+      else if (result.status === "not_found")
+        setMessage("模板已不存在，请刷新后重试。");
+      else setMessage("预览已生成，但系统默认程序无法打开。");
+    },
+    onError: () => setMessage("暂时无法生成预览，请重试。"),
   });
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] gap-4">
-      {rows.map((style) => (
-        <article
-          key={style.id}
-          className="flex flex-col rounded-lg border border-line bg-surface"
-        >
-          <div className="flex h-28 items-center justify-center border-b border-line bg-subtle">
-            <PagePreview />
-          </div>
-          <div className="flex flex-1 flex-col gap-1 px-4 py-3">
-            <div className="flex items-center gap-2">
-              <h3 className="min-w-0 flex-1 truncate text-md font-semibold text-fg">
-                {style.name}
-              </h3>
-              <Badge tone={style.builtin ? "neutral" : "accent"}>
-                {style.builtin ? "内置" : "自定义"}
-              </Badge>
+    <div className="space-y-3">
+      {message && (
+        <Notice tone="failed" icon={CircleAlert}>
+          {message}
+        </Notice>
+      )}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] gap-4">
+        {rows.map((style) => (
+          <article
+            key={style.id}
+            className="flex flex-col rounded-lg border border-line bg-surface"
+          >
+            <div className="flex h-28 items-center justify-center border-b border-line bg-subtle">
+              <PagePreview />
             </div>
-            <p className="text-xs leading-relaxed text-fg-muted">
-              {describeStyle(style.config)}
-            </p>
-            <div className="mt-auto flex items-center gap-1.5 pt-2">
-              <span className="text-2xs text-fg-subtle">
-                更新于 {formatDate(style.updatedAt)}
-              </span>
-              {!isDemoMode && (
-                <span className="ml-auto flex gap-1.5">
-                  <Button size="sm" icon={Eye} unavailable={unavailable}>
-                    预览
-                  </Button>
-                  <Button
-                    size="sm"
-                    icon={Copy}
-                    disabled={copy.isPending}
-                    onClick={() => copy.mutate(style.id)}
-                  >
-                    复制
-                  </Button>
-                  {!style.builtin && (
+            <div className="flex flex-1 flex-col gap-1 px-4 py-3">
+              <div className="flex items-center gap-2">
+                <h3 className="min-w-0 flex-1 truncate text-md font-semibold text-fg">
+                  {style.name}
+                </h3>
+                <Badge tone={style.builtin ? "neutral" : "accent"}>
+                  {style.builtin ? "内置" : "自定义"}
+                </Badge>
+              </div>
+              <p className="text-xs leading-relaxed text-fg-muted">
+                {describeStyle(style.config)}
+              </p>
+              <div className="mt-auto flex items-center gap-1.5 pt-2">
+                <span className="text-2xs text-fg-subtle">
+                  更新于 {formatDate(style.updatedAt)}
+                </span>
+                {!isDemoMode && (
+                  <span className="ml-auto flex gap-1.5">
                     <Button
                       size="sm"
-                      icon={PencilLine}
-                      unavailable={unavailable}
+                      icon={Eye}
+                      disabled={preview.isPending}
+                      onClick={() => preview.mutate(style.id)}
                     >
-                      编辑
+                      预览
                     </Button>
-                  )}
-                </span>
-              )}
+                    <Button
+                      size="sm"
+                      icon={Copy}
+                      disabled={copy.isPending}
+                      onClick={() => copy.mutate(style.id)}
+                    >
+                      复制
+                    </Button>
+                    {!style.builtin && (
+                      <Button
+                        size="sm"
+                        icon={PencilLine}
+                        unavailable={unavailable}
+                      >
+                        编辑
+                      </Button>
+                    )}
+                  </span>
+                )}
+              </div>
             </div>
-          </div>
-        </article>
-      ))}
+          </article>
+        ))}
+      </div>
     </div>
   );
 }

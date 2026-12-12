@@ -59,6 +59,7 @@ import {
   copyLibraryStyleTemplate,
   deleteLibraryStyleTemplate,
   listLibraryStyleTemplates,
+  previewLibraryStyleTemplate,
   saveLibraryStyleTemplate,
 } from "./modules/library/style-templates";
 import {
@@ -343,6 +344,14 @@ app.whenReady().then(async () => {
   ipcMain.handle("library.deleteStyle", (_, styleId: unknown) =>
     deleteLibraryStyleTemplate(libraryFile, styleId),
   );
+  ipcMain.handle("library.previewStyle", async (_, styleId: unknown) => {
+    const result = await previewLibraryStyleTemplate(libraryFile, styleId);
+    if (result.status !== "ready") return result;
+    // 预览是本机生成的 DOCX，交给系统默认的办公软件打开。
+    return (await shell.openPath(result.path)) === ""
+      ? result
+      : { status: "open_failed", path: result.path };
+  });
   ipcMain.handle("asset.list", (_, id: string, filter: unknown) =>
     listProjectAssets(projects.projectFolder(id), filter),
   );

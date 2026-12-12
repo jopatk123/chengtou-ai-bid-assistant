@@ -1,22 +1,35 @@
 import { randomUUID } from "node:crypto";
+import { existsSync, readdirSync, rmSync } from "node:fs";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import type {
   CopyStyleTemplateResult,
   DeleteStyleTemplateResult,
+  PreviewStyleTemplateResult,
   SaveStyleTemplateResult,
   StyleTemplate,
   StyleTemplateConfig,
 } from "@chengtou/contracts";
+import { buildStylePreviewDocx } from "../../style-preview-docx";
 import { BUILTIN_STYLE_TEMPLATES } from "./builtin-style-templates";
 import { entryId, MAX_NAME_LENGTH } from "./field-rules";
 import { withLibrary } from "./library-db";
 import { normalizeSaveStyleTemplateRequest } from "./style-template-request";
 
 const COLUMNS =
-  "id, name, config_json, preview_path, builtin, version, created_at, updated_at FROM style_template";
+  "id, name, config_json, builtin, version, created_at, updated_at FROM style_template";
 
 const COPY_SUFFIX = " 副本";
+const PREVIEW_FOLDER = "style-previews";
+/** 模板编号只由内置常量或 UUID 组成；拼路径前再核对一次。 */
+const PREVIEW_ID = /^[A-Za-z0-9-]+$/;
+const PREVIEW_NAME = /^([A-Za-z0-9-]+)-v(\d+)\.docx$/;
+
+type SaveOutcome = SaveStyleTemplateResult & {
+  replacedVersion?: number | null;
+};
 
 function readStyle(row: Record<string, unknown>): StyleTemplate {
   return {
@@ -65,6 +78,22 @@ function syncBuiltinStyleTemplates(db: DatabaseSync) {
   }
 }
 
+/**
+ * 预览文件名带版号：模板每次保存都换新文件，旧文件由保存和删除清理。
+ * 不指定版号时清理该模板的全部预览。
+ */
+function removeStylePreviews(file: string, styleId: string, version?: number) {
+  if (!PREVIEW_ID.test(styleId)) return;
+  const folder = join(dirname(file), PREVIEW_FOLDER);
+  if (!existsSync(folder)) return;
+  for (const name of readdirSync(folder)) {
+    const match = PREVIEW_NAME.exec(name);
+    if (!match || match[1] !== styleId) continue;
+    if (version !== undefined && Number(match[2]) !== version) continue;
+    rmSync(join(folder, name), { force: true });
+  }
+}
+
 /** 内置模板在前，其余按名称排序。 */
 export function listLibraryStyleTemplates(file: string): StyleTemplate[] {
   return withLibrary(file, (db) => {
@@ -73,6 +102,19 @@ export function listLibraryStyleTemplates(file: string): StyleTemplate[] {
       .prepare(`SELECT ${COLUMNS} ORDER BY builtin DESC, name, id`)
       .all()
       .map(readStyle);
+  });
+}
+
+export function readLibraryStyleTemplate(
+  file: string,
+  styleId: unknown,
+): StyleTemplate | null {
+  const id = entryId(styleId);
+  if (!id) return null;
+  return withLibrary(file, (db) => {
+    syncBuiltinStyleTemplates(db);
+    const row = db.prepare(`SELECT ${COLUMNS} WHERE id=?`).get(id);
+    return row ? readStyle(row) : null;
   });
 }
 
@@ -85,15 +127,17 @@ export function saveLibraryStyleTemplate(
   const { style } = normalized;
   const config = JSON.stringify(style.config);
   const now = new Date().toISOString();
-  return withLibrary(file, (db) => {
+  const result: SaveOutcome = withLibrary(file, (db) => {
     syncBuiltinStyleTemplates(db);
     const id = style.id ?? randomUUID();
+    let replacedVersion: number | null = null;
     if (style.id) {
       const existing = db
-        .prepare("SELECT builtin FROM style_template WHERE id=?")
+        .prepare("SELECT builtin, version FROM style_template WHERE id=?")
         .get(style.id);
       if (!existing) return { status: "not_found" };
       if (Number(existing.builtin) === 1) return { status: "builtin" };
+      replacedVersion = Number(existing.version);
       db.prepare(
         "UPDATE style_template SET name=?, config_json=?, version=version+1, updated_at=? WHERE id=?",
       ).run(style.name, config, now, id);
@@ -105,8 +149,12 @@ export function saveLibraryStyleTemplate(
     }
     const saved = db.prepare(`SELECT ${COLUMNS} WHERE id=?`).get(id);
     if (!saved) throw new Error("样式模板保存失败。");
-    return { status: "saved", style: readStyle(saved) };
+    return { status: "saved", style: readStyle(saved), replacedVersion };
   });
+  // 覆盖保存后旧版号的预览不再对应当前配置，事务提交后再清理。
+  if (result.status === "saved" && result.replacedVersion !== null)
+    removeStylePreviews(file, result.style.id, result.replacedVersion);
+  return result;
 }
 
 /** 复制成自定义模板：名称加「副本」，配置与来源一致，版号从 1 起算。 */
@@ -142,7 +190,7 @@ export function deleteLibraryStyleTemplate(
 ): DeleteStyleTemplateResult {
   const id = entryId(styleId);
   if (!id) return { status: "not_found" };
-  return withLibrary(file, (db) => {
+  const result = withLibrary<DeleteStyleTemplateResult>(file, (db) => {
     syncBuiltinStyleTemplates(db);
     const row = db
       .prepare("SELECT builtin FROM style_template WHERE id=?")
@@ -152,4 +200,35 @@ export function deleteLibraryStyleTemplate(
     db.prepare("DELETE FROM style_template WHERE id=?").run(id);
     return { status: "deleted" };
   });
+  if (result.status === "deleted") removeStylePreviews(file, id);
+  return result;
+}
+
+/**
+ * 生成或复用模板当前版号的预览 DOCX。预览与导出共用同一套样式部件，
+ * 因此能直接反映纸张、标题、正文、页眉页脚和页码的设置。
+ */
+export async function previewLibraryStyleTemplate(
+  file: string,
+  styleId: unknown,
+): Promise<PreviewStyleTemplateResult> {
+  const id = entryId(styleId);
+  if (!id || !PREVIEW_ID.test(id)) return { status: "not_found" };
+  const style = readLibraryStyleTemplate(file, id);
+  if (!style) return { status: "not_found" };
+  const folder = join(dirname(file), PREVIEW_FOLDER);
+  const path = join(folder, `${id}-v${style.version}.docx`);
+  if (!existsSync(path)) {
+    const bytes = await buildStylePreviewDocx(style.config);
+    await mkdir(folder, { recursive: true });
+    // 先写临时文件再改名，打开预览时不会读到写了一半的包。
+    const stage = `${path}.${process.pid}.tmp`;
+    try {
+      await writeFile(stage, bytes);
+      await rename(stage, path);
+    } finally {
+      await rm(stage, { force: true });
+    }
+  }
+  return { status: "ready", path };
 }
