@@ -1,8 +1,8 @@
 /**
  * 投标模版（功能需求 §4.3 第 4 步，架构 §7.3.5）。
  *
- * M2 起步只落地「导入 DOCX 底稿 → 定章节块范围 → 边车文件」：
- * 字段扫描、分类与回填随后续工作包补齐，字段类型先按契约定下来。
+ * 已落地「导入 DOCX 底稿 → 定章节块范围 → 边车文件 → 扫字段候选 → AI 判定填法」；
+ * 字段合并拆分、人工确认、商务回填与整本导出随后续工作包补齐。
  */
 
 export type TemplateSourceKind = "tender" | "imported";
@@ -67,3 +67,77 @@ export type ImportTemplateResult =
   | { status: "cancelled" }
   /** 文件不是可读的 DOCX，或复制失败；原因原样展示。 */
   | { status: "invalid"; message: string };
+
+/** 字段分类（M2-01-03）：让模型判断每个候选字段怎么填、是否必填、要不要签章。 */
+export type TemplateClassifyRunStatus =
+  | "running"
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "interrupted"
+  | "input_changed";
+
+export interface TemplateClassifyRun {
+  id: string;
+  status: TemplateClassifyRunStatus;
+  startedAt: string;
+  finishedAt?: string;
+  model: string;
+  elapsedMs?: number;
+  /** 本次实际写回的字段数。 */
+  applied?: number;
+  failure?: {
+    phase: "transport" | "output" | "apply";
+    reason: string;
+    httpStatus?: number;
+  };
+}
+
+/** 发送给模型的材料：只有字段名、原句与章节标题，不含值、证件号和本机路径。 */
+export interface TemplateClassifyMaterial {
+  version: "template-classify-material:v1";
+  chapters: { id: string; title: string }[];
+  fields: { id: string; chapterId: string; name: string; context: string }[];
+}
+
+export type TemplateClassifyMaterialReview =
+  | {
+      status: "blocked";
+      reason: "template_required" | "field_required" | "material_limit";
+    }
+  | {
+      status: "ready";
+      data: TemplateClassifyMaterial;
+      reviewKey: string;
+      materialBytes: number;
+    };
+
+export interface TemplateClassifyState {
+  /** 材料指纹；没有可分类的字段时为空。 */
+  reviewKey: string | null;
+  /** 建议与当前依据的关系：从未生成、仍然适用、依据已变。 */
+  suggestions: "none" | "current" | "stale";
+  latest: TemplateClassifyRun | null;
+  reviewedAt?: string;
+  model?: string;
+}
+
+export interface RunTemplateClassifyRequest {
+  runId: string;
+  reviewKey: string;
+  settingsRevision: string;
+}
+
+export type RunTemplateClassifyResult =
+  | { status: "stored"; run: TemplateClassifyRun }
+  | {
+      status:
+        | "invalid_request"
+        | "template_required"
+        | "field_required"
+        | "input_changed"
+        | "already_running"
+        | "request_limit"
+        | "model_unavailable"
+        | "settings_changed";
+    };

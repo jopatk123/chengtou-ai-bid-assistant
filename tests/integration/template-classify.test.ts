@@ -1,0 +1,352 @@
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, test, vi } from "vitest";
+import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
+import { TextModelSettingsStore } from "../../apps/desktop/src/main/infra/config/text-model-settings";
+import { TemplateClassifyRunner } from "../../apps/desktop/src/main/modules/template/template-classify-runner";
+import { rescanTemplateFields } from "../../apps/desktop/src/main/modules/template/template-field-store";
+import { importTemplateDraft } from "../../apps/desktop/src/main/modules/template/template-import";
+import { readTemplateSummary } from "../../apps/desktop/src/main/modules/template/template-read";
+import { ProjectStore } from "../../apps/desktop/src/main/projects";
+import { deferred, type Completion } from "./support/writing-project";
+import { writeTemplateDraft } from "./support/template-draft";
+
+type Project = Awaited<ReturnType<typeof makeProject>>;
+
+async function makeProject() {
+  const root = mkdtempSync(join(tmpdir(), "bid-template-classify-"));
+  const store = new ProjectStore(root);
+  const { id } = store.create("完整投标", undefined, "full");
+  const folder = join(root, id);
+  const draft = join(root, "商务底稿.docx");
+  await writeTemplateDraft(draft);
+  await importTemplateDraft(folder, draft);
+
+  const config = new TextModelSettingsStore(join(root, "test-config"));
+  const empty = config.read();
+  if (empty.status !== "empty") throw new Error("配置应从空值开始");
+  const saved = config.save({
+    expectedRevision: empty.revision,
+    model: {
+      baseUrl: "https://model.invalid/v1",
+      model: "test-model",
+      jsonMode: true,
+      timeoutMs: 1000,
+    },
+    apiKey: "development-key",
+  });
+  if (saved.status !== "saved") throw new Error("测试配置保存失败");
+  return {
+    root,
+    folder,
+    config,
+    settingsRevision: saved.settings.revision,
+    cleanup: () => rmSync(root, { recursive: true, force: true }),
+  };
+}
+
+function ok(fields: unknown[]): Completion {
+  return {
+    ok: true,
+    content: JSON.stringify({ fields }),
+    elapsedMs: 12,
+    usage: { inputTokens: 10, outputTokens: 20 },
+  };
+}
+
+function suggestion(project: Project, overrides: Record<string, unknown> = {}) {
+  const [field] = readTemplateSummary(project.folder)!.fields;
+  return {
+    id: field.id,
+    fillBy: "rule",
+    kind: "text",
+    required: true,
+    signature: false,
+    instruction: "填招标公告上的项目名称",
+    ...overrides,
+  };
+}
+
+function runner(
+  project: Project,
+  send: ReturnType<typeof vi.fn<typeof completeText>>,
+) {
+  return new TemplateClassifyRunner(project.config, send);
+}
+
+function classifyRequest(project: Project, reviewKey: string) {
+  return {
+    runId: randomUUID(),
+    reviewKey,
+    settingsRevision: project.settingsRevision,
+  };
+}
+
+test("AI 分类建议通过校验后写回字段，状态由未分类变为仍然适用", async () => {
+  const project = await makeProject();
+  try {
+    const send = vi
+      .fn<typeof completeText>()
+      .mockResolvedValue(ok([suggestion(project)]));
+    const classify = runner(project, send);
+    const before = classify.read(project.folder);
+    expect(before.suggestions).toBe("none");
+    expect(before.reviewKey).toMatch(/^[a-f0-9]{64}$/);
+
+    const material = classify.material(project.folder);
+    expect(material.status).toBe("ready");
+    if (material.status !== "ready") throw new Error("材料应就绪");
+    expect(material.data.fields).toHaveLength(1);
+    expect(material.data.fields[0]).not.toHaveProperty("value");
+
+    const result = await classify.run(
+      project.folder,
+      classifyRequest(project, before.reviewKey!),
+    );
+    expect(result).toMatchObject({
+      status: "stored",
+      run: { status: "completed", applied: 1, model: "test-model" },
+    });
+    expect(send.mock.calls[0][1][1].content).toContain("项目名称");
+
+    const [field] = readTemplateSummary(project.folder)!.fields;
+    expect(field).toMatchObject({
+      fillBy: "rule",
+      kind: "text",
+      required: true,
+      signature: false,
+      instruction: "填招标公告上的项目名称",
+      version: 2,
+      status: "pending",
+    });
+    const after = classify.read(project.folder);
+    expect(after.suggestions).toBe("current");
+    expect(after.reviewKey).toBe(before.reviewKey);
+    expect(after.model).toBe("test-model");
+    expect(after.latest?.status).toBe("completed");
+    // 写回只改「怎么填」，不改依据，所以建议不会因为分类本身变成过期。
+    expect(after.reviewedAt).toBeTruthy();
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("回复里有材料外的字段时整批作废，运行记为失败且不改字段", async () => {
+  const project = await makeProject();
+  try {
+    const send = vi
+      .fn<typeof completeText>()
+      .mockResolvedValue(
+        ok([suggestion(project), suggestion(project, { id: "编造的字段" })]),
+      );
+    const classify = runner(project, send);
+    const state = classify.read(project.folder);
+    const result = await classify.run(
+      project.folder,
+      classifyRequest(project, state.reviewKey!),
+    );
+    expect(result).toMatchObject({
+      status: "stored",
+      run: {
+        status: "failed",
+        failure: { phase: "output", reason: "unknown_field" },
+      },
+    });
+    expect(readTemplateSummary(project.folder)!.fields[0].version).toBe(1);
+    expect(classify.read(project.folder).suggestions).toBe("none");
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("签章位即使被模型标成 AI 也按人工写回", async () => {
+  const project = await makeProject();
+  try {
+    const send = vi
+      .fn<typeof completeText>()
+      .mockResolvedValue(
+        ok([suggestion(project, { signature: true, fillBy: "ai" })]),
+      );
+    const classify = runner(project, send);
+    const state = classify.read(project.folder);
+    await classify.run(
+      project.folder,
+      classifyRequest(project, state.reviewKey!),
+    );
+    const [field] = readTemplateSummary(project.folder)!.fields;
+    expect(field.signature).toBe(true);
+    expect(field.fillBy).toBe("manual");
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("字段重扫后依据变化，旧请求被拒且建议标记为过期", async () => {
+  const project = await makeProject();
+  try {
+    const send = vi
+      .fn<typeof completeText>()
+      .mockResolvedValue(ok([suggestion(project)]));
+    const classify = runner(project, send);
+    const first = classify.read(project.folder);
+    await classify.run(
+      project.folder,
+      classifyRequest(project, first.reviewKey!),
+    );
+    expect(classify.read(project.folder).suggestions).toBe("current");
+
+    await rescanTemplateFields(project.folder);
+    const stale = classify.read(project.folder);
+    expect(stale.reviewKey).not.toBe(first.reviewKey);
+    expect(stale.suggestions).toBe("stale");
+    expect(
+      await classify.run(
+        project.folder,
+        classifyRequest(project, first.reviewKey!),
+      ),
+    ).toEqual({ status: "input_changed" });
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("同一时刻只允许一个运行，重复 id 直接返回已有结果", async () => {
+  const project = await makeProject();
+  try {
+    const pending = deferred();
+    const send = vi.fn<typeof completeText>().mockReturnValue(pending.promise);
+    const classify = runner(project, send);
+    const state = classify.read(project.folder);
+    const request = classifyRequest(project, state.reviewKey!);
+    const first = classify.run(project.folder, request);
+
+    // 运行中记录可被活动任务统计读到，模式切换据此拒绝。
+    expect(classify.list(project.folder).map((run) => run.status)).toEqual([
+      "running",
+    ]);
+    expect(
+      await classify.run(project.folder, { ...request, runId: randomUUID() }),
+    ).toEqual({ status: "already_running" });
+
+    pending.resolve(ok([suggestion(project)]));
+    const stored = await first;
+    expect(stored).toMatchObject({ status: "stored" });
+    if (stored.status !== "stored") throw new Error("应已入库");
+    expect(
+      await classify.run(project.folder, {
+        ...request,
+        runId: stored.run.id,
+      }),
+    ).toMatchObject({ status: "stored", run: { status: "completed" } });
+    expect(send).toHaveBeenCalledTimes(1);
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("取消运行只中止本次请求，不把孤儿任务记成完成", async () => {
+  const project = await makeProject();
+  try {
+    const pending = deferred();
+    const send = vi.fn<typeof completeText>().mockReturnValue(pending.promise);
+    const classify = runner(project, send);
+    const state = classify.read(project.folder);
+    const request = classifyRequest(project, state.reviewKey!);
+    const running = classify.run(project.folder, request);
+    expect(classify.cancel(project.folder, request.runId)).toBe(true);
+    expect(classify.cancel(project.folder, randomUUID())).toBe(false);
+    pending.resolve(ok([suggestion(project)]));
+    const result = await running;
+    expect(result).toMatchObject({
+      status: "stored",
+      run: { status: "cancelled" },
+    });
+    expect(readTemplateSummary(project.folder)!.fields[0].version).toBe(1);
+    expect(classify.read(project.folder).suggestions).toBe("none");
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("请求校验：设置版本不符、依据指纹不符、参数不合法", async () => {
+  const project = await makeProject();
+  try {
+    const send = vi
+      .fn<typeof completeText>()
+      .mockResolvedValue(ok([suggestion(project)]));
+    const classify = runner(project, send);
+    const state = classify.read(project.folder);
+    expect(
+      await classify.run(project.folder, {
+        ...classifyRequest(project, state.reviewKey!),
+        settingsRevision: "0".repeat(64),
+      }),
+    ).toEqual({ status: "settings_changed" });
+    expect(
+      await classify.run(project.folder, {
+        ...classifyRequest(project, state.reviewKey!),
+        reviewKey: "a".repeat(64),
+      }),
+    ).toEqual({ status: "input_changed" });
+    expect(
+      await classify.run(project.folder, {
+        ...classifyRequest(project, state.reviewKey!),
+        runId: "不是 uuid",
+      }),
+    ).toEqual({ status: "invalid_request" });
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("传输失败与回显凭据都不落库，原因可查", async () => {
+  const project = await makeProject();
+  try {
+    const classify = runner(
+      project,
+      vi.fn<typeof completeText>().mockResolvedValue({
+        ok: false,
+        reason: "timeout",
+        elapsedMs: 9,
+      }),
+    );
+    const state = classify.read(project.folder);
+    const failed = await classify.run(
+      project.folder,
+      classifyRequest(project, state.reviewKey!),
+    );
+    expect(failed).toMatchObject({
+      status: "stored",
+      run: {
+        status: "failed",
+        failure: { phase: "transport", reason: "timeout" },
+      },
+    });
+
+    const echoed = runner(
+      project,
+      vi.fn<typeof completeText>().mockResolvedValue({
+        ok: true,
+        content: "development-key",
+        elapsedMs: 9,
+      }),
+    );
+    const result = await echoed.run(
+      project.folder,
+      classifyRequest(project, state.reviewKey!),
+    );
+    expect(result).toMatchObject({
+      status: "stored",
+      run: {
+        status: "failed",
+        failure: { phase: "output", reason: "credential_echo" },
+      },
+    });
+    expect(readTemplateSummary(project.folder)!.fields[0].version).toBe(1);
+  } finally {
+    project.cleanup();
+  }
+});

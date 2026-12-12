@@ -243,6 +243,13 @@ const projects: ProjectBridge = {
   readTemplate: (id) => ipcRenderer.invoke("template.get", id),
   importTemplateDraft: (id) => ipcRenderer.invoke("template.importDraft", id),
   scanTemplateFields: (id) => ipcRenderer.invoke("template.scanFields", id),
+  readTemplateClassify: (id) => ipcRenderer.invoke("template.readClassify", id),
+  readTemplateClassifyMaterial: (id) =>
+    ipcRenderer.invoke("template.readClassifyMaterial", id),
+  runTemplateClassify: (id, request) =>
+    ipcRenderer.invoke("template.runClassify", id, request),
+  cancelTemplateClassify: (id, runId) =>
+    ipcRenderer.invoke("template.cancelClassify", id, runId),
   chooseProjectLocation: () => ipcRenderer.invoke("project.chooseLocation"),
   openProjectFolder: () => ipcRenderer.invoke("project.openFolder"),
   openProjectFolderAsCopy: (folder) =>

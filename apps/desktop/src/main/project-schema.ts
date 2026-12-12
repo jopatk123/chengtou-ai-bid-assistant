@@ -11,7 +11,10 @@ const SOURCE_REMOVAL_SCHEMA_VERSION = 47;
 /** 投标模版三张表从该版本起存在，旧项目库没有它们（M2-01）。 */
 export const TEMPLATE_SCHEMA_VERSION = 48;
 
-export const PROJECT_SCHEMA_VERSION = TEMPLATE_SCHEMA_VERSION;
+/** 模版字段分类的运行记录从该版本起存在（M2-01-03）。 */
+export const TEMPLATE_CLASSIFY_SCHEMA_VERSION = 49;
+
+export const PROJECT_SCHEMA_VERSION = TEMPLATE_CLASSIFY_SCHEMA_VERSION;
 
 /** 批量写作表从该版本起存在，旧项目库没有这两张表。 */
 export const SECTION_BATCH_SCHEMA_VERSION = 26;
@@ -966,6 +969,39 @@ export function migrateProject(db: DatabaseSync) {
       CREATE INDEX IF NOT EXISTS template_field_name
         ON template_field(template_id, name);
       PRAGMA user_version=${TEMPLATE_SCHEMA_VERSION};`);
+    }
+    if (
+      typeof version === "number" &&
+      version >= 1 &&
+      version < TEMPLATE_CLASSIFY_SCHEMA_VERSION
+    ) {
+      // 字段分类运行：一次结构化调用，建议按依据指纹判断是否仍然适用。
+      db.exec(`CREATE TABLE IF NOT EXISTS template_classify_run (
+        sequence INTEGER PRIMARY KEY,
+        id TEXT NOT NULL UNIQUE,
+        template_id TEXT NOT NULL REFERENCES template(id),
+        review_key TEXT NOT NULL,
+        worker_id TEXT NOT NULL,
+        worker_pid INTEGER NOT NULL CHECK (worker_pid > 0),
+        expires_at INTEGER NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('running','completed','failed','cancelled','interrupted','input_changed')),
+        model TEXT NOT NULL,
+        request_json TEXT NOT NULL,
+        started_at TEXT NOT NULL,
+        finished_at TEXT,
+        elapsed_ms INTEGER,
+        input_tokens INTEGER,
+        output_tokens INTEGER,
+        failure_json TEXT,
+        response_text TEXT,
+        applied INTEGER,
+        dismissed_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS template_classify_run_latest
+        ON template_classify_run (sequence DESC);
+      CREATE UNIQUE INDEX IF NOT EXISTS template_classify_run_active
+        ON template_classify_run (status) WHERE status='running';
+      PRAGMA user_version=${TEMPLATE_CLASSIFY_SCHEMA_VERSION};`);
     }
     if (
       db.prepare("PRAGMA user_version").get()?.user_version !==

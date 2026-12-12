@@ -162,6 +162,7 @@ import {
 import { readOutlineDraft, saveOutlineDraft } from "./outline-draft";
 import { importTemplateDraft } from "./modules/template/template-import";
 import { rescanTemplateFields } from "./modules/template/template-field-store";
+import { TemplateClassifyRunner } from "./modules/template/template-classify-runner";
 import { readTemplateSummary } from "./modules/template/template-read";
 import {
   readOutlineScoreMappings,
@@ -190,6 +191,7 @@ import type {
   ManualConclusionRequest,
   AnalysisRunVersion,
   WorkMode,
+  RunTemplateClassifyRequest,
 } from "@chengtou/contracts";
 import { purchaser, runPurchaser } from "./purchaser";
 import { delivery, runDelivery } from "./delivery";
@@ -603,6 +605,7 @@ app.whenReady().then(async () => {
     (_, id: string, chapterId: string) =>
       readSectionModelMaterialReview(projects.projectFolder(id), chapterId),
   );
+  const templateClassify = new TemplateClassifyRunner(textModelSettings);
   const modelRunner = new SectionModelRunner(textModelSettings);
   ipcMain.handle("writing.listModelTasks", (_, id?: string) => {
     if (id !== undefined)
@@ -1072,6 +1075,20 @@ app.whenReady().then(async () => {
   ipcMain.handle("template.scanFields", (_, id: string) =>
     rescanTemplateFields(projects.projectFolder(id)),
   );
+  ipcMain.handle("template.readClassify", (_, id: string) =>
+    templateClassify.read(projects.projectFolder(id)),
+  );
+  ipcMain.handle("template.readClassifyMaterial", (_, id: string) =>
+    templateClassify.material(projects.projectFolder(id)),
+  );
+  ipcMain.handle(
+    "template.runClassify",
+    (_, id: string, request: RunTemplateClassifyRequest) =>
+      templateClassify.run(projects.projectFolder(id), request),
+  );
+  ipcMain.handle("template.cancelClassify", (_, id: string, runId: string) =>
+    templateClassify.cancel(projects.projectFolder(id), runId),
+  );
   ipcMain.handle("template.get", (_, id: string) =>
     readTemplateSummary(projects.projectFolder(id)),
   );
@@ -1153,6 +1170,7 @@ app.whenReady().then(async () => {
       conflictModelRunner.list(folder, projectId),
       consistencyModelRunner.list(folder, projectId),
       assetImages.list(folder, projectId),
+      templateClassify.list(folder),
     ]
       .flat()
       .filter((task) => !finished.has(task.status)).length;

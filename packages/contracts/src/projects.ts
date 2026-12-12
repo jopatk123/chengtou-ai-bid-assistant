@@ -147,7 +147,14 @@ import type { DeliveryState } from "./delivery";
 import type { TechnicalScoreState } from "./technical-scores";
 import type { ProjectInfoState } from "./project-info";
 import type { StepKey, StepStatus, WorkMode } from "./workflow";
-import type { ImportTemplateResult, TemplateSummary } from "./template";
+import type {
+  ImportTemplateResult,
+  RunTemplateClassifyRequest,
+  RunTemplateClassifyResult,
+  TemplateClassifyMaterialReview,
+  TemplateClassifyState,
+  TemplateSummary,
+} from "./template";
 
 export type StepStates = Partial<Record<StepKey, StepStatus>>;
 
@@ -627,6 +634,18 @@ export interface ProjectBridge {
   importTemplateDraft(id: string): Promise<ImportTemplateResult>;
   /** 用本地规则重扫当前底稿的字段候选。 */
   scanTemplateFields(id: string): Promise<TemplateSummary>;
+  /** 字段分类的状态与最近一次运行。 */
+  readTemplateClassify(id: string): Promise<TemplateClassifyState>;
+  /** 发送给模型的材料预览；不改数据。 */
+  readTemplateClassifyMaterial(
+    id: string,
+  ): Promise<TemplateClassifyMaterialReview>;
+  /** 运行字段分类；建议通过校验后才写回字段定义。 */
+  runTemplateClassify(
+    id: string,
+    request: RunTemplateClassifyRequest,
+  ): Promise<RunTemplateClassifyResult>;
+  cancelTemplateClassify(id: string, runId: string): Promise<boolean>;
   /** 由主进程弹出文件夹选择框，返回用户选定的保存位置；取消时为空。 */
   chooseProjectLocation(): Promise<string | null>;
   /** 由主进程弹出文件夹选择框并打开其中的项目；取消时为空。 */

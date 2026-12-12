@@ -9,6 +9,7 @@ import type {
   TemplateStatus,
   TemplateSummary,
 } from "@chengtou/contracts";
+import { hasTable } from "../../infra/db/table-columns";
 import { readWritingOutlineFromDatabase } from "../outline/writing-outline";
 
 /**
@@ -18,6 +19,8 @@ import { readWritingOutlineFromDatabase } from "../outline/writing-outline";
 export function readTemplateSummaryFromDatabase(
   db: DatabaseSync,
 ): TemplateSummary | null {
+  // 旧项目库可能还没升到模版表所在的版本，读取时按「尚无模版」处理。
+  if (!hasTable(db, "template")) return null;
   const row = db
     .prepare(
       `SELECT id,version,source_kind,status,created_at
