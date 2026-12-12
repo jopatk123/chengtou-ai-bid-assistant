@@ -17,7 +17,8 @@ const {
   { configFile: false },
 );
 const [source, draft] = process.argv.slice(2);
-if (!source || !draft) throw new Error("请提供原始招标 DOCX 和导出草稿 DOCX。");
+if (!source || !draft || process.argv.length !== 4)
+  throw new Error("请提供原始招标 DOCX 和导出草稿 DOCX。");
 const nodes = (root, name) => descendants(root, "w:" + name);
 const text = (node) =>
   nodes(node, "t")
@@ -56,11 +57,11 @@ const counts = header.map((name, i) => [
   rows.filter((r) => !r[i] || /【待(?:填写|复核)/u.test(r[i])).length,
 ]);
 const responses = rows.map((row) => row[header.indexOf("投标响应")]);
-const blank = responses.filter(
-  (value) => !value || value.includes("【待填写】"),
-).length;
+const missing = /【待填写(?:：[^【】]*)?】/u;
+const needsReview = /【待复核(?:：[^【】]*)?】/u;
+const blank = responses.filter((value) => !value || missing.test(value)).length;
 const review = responses.filter(
-  (value) => value.includes("【待复核】") && !value.includes("【待填写】"),
+  (value) => needsReview.test(value) && !missing.test(value),
 ).length;
 process.stdout.write(
   JSON.stringify(

@@ -39,6 +39,9 @@ test("有缺项的正文不出定稿件，并按章节和缺项说明原因", as
     if (page.review.status !== "ready") throw new Error("采用后应可预检");
     const blockers = finalExportBlockers(page.review);
     expect(blockers.join()).toContain("待填写");
+    expect(page.checklist).toMatchObject([
+      { step: "writing", tasks: ["补充正文"] },
+    ]);
     // 草稿照常导出，草稿侧不受这些缺项影响。
     await publishDraftExport(project.folder, page.review.reviewKey);
 
@@ -65,6 +68,7 @@ test("没有缺项时出定稿件，同一快照的草稿与定稿各留一条�
     const page = await readDraftExportPage(project.folder);
     if (page.review.status !== "ready") throw new Error("采用后应可预检");
     expect(finalExportBlockers(page.review)).toEqual([]);
+    expect(page.checklist).toEqual([]);
     await publishDraftExport(project.folder, page.review.reviewKey);
     await publishDraftExport(project.folder, page.review.reviewKey, {
       mode: "final",

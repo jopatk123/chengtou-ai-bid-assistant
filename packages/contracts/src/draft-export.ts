@@ -24,7 +24,7 @@ export type DraftExportChapter = DraftChapterHeading &
     | { status: "missing" | "stale" | "container" }
   );
 
-const pendingMarker = /【(待填写|待复核)(?:：[^【】]*)?】/u;
+export const pendingMarker = /【(待填写|待复核)(?:：[^【】]*)?】/u;
 
 export function draftChapterNeedsAttention(chapter: DraftExportChapter) {
   return (
@@ -167,7 +167,13 @@ export type OpenDraftExportResult =
 
 export const MAX_DRAFT_EXPORT_HISTORY = 20;
 
+export type DraftChecklistGroup = {
+  title: string;
+  tasks: string[];
+} & ({ step: "facts" } | { step: "writing" | "outline"; chapterId: string });
+
 export interface DraftExportPageState {
+  checklist: DraftChecklistGroup[];
   review: DraftExportReview;
   latest: DraftExportFileSummary | null;
   /** 最近的导出记录，按保存顺序倒序；文件状态逐条校验。 */

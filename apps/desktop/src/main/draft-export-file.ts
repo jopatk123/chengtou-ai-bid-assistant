@@ -1,3 +1,4 @@
+import { draftChecklist } from "./draft-checklist";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { link, lstat, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -191,7 +192,12 @@ export async function readDraftExportPage(
   const history = await Promise.all(
     rows.map((row) => summarize(folder, row, review)),
   );
-  return { review, latest: history[0] ?? null, history };
+  return {
+    review,
+    checklist: draftChecklist(review),
+    latest: history[0] ?? null,
+    history,
+  };
 }
 
 export async function publishDraftExport(

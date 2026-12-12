@@ -1,3 +1,4 @@
+import { DraftChecklist } from "./DraftChecklist";
 import {
   draftChapterNeedsAttention,
   finalExportBlockers,
@@ -197,6 +198,10 @@ export function LocalDraftExportStep({
               {review.status === "no_current_body" && (
                 <p>请先采用至少一节基于当前版本的正文。</p>
               )}
+              <DraftChecklist
+                projectId={projectId}
+                groups={query.data?.checklist ?? []}
+              />
               <ul
                 className="divide-y divide-line rounded-md border border-line"
                 aria-label="待导出章节"

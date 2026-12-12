@@ -3845,6 +3845,11 @@ test("Mermaid 配图在本地渲染成 PNG，源码有误时记下原因并保�
       page.getByRole("button", { name: "导出 Word 定稿" }),
     ).toBeDisabled();
     await expect(page.getByText("定稿前须先处理这些缺项")).toBeVisible();
+    await page.getByText(/^集中复核清单/).click();
+    await expect(
+      page.getByRole("button", { name: "打开章节", exact: true }).first(),
+    ).toBeVisible();
+    await page.getByText(/^集中复核清单/).click();
     await page.getByRole("button", { name: "保留占位并导出草稿" }).click();
     // 文件名在「最近一次」卡片和「导出记录」里各出现一次，取排在前面的那次。
     const name = await page
