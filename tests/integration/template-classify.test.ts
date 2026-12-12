@@ -6,7 +6,10 @@ import { expect, test, vi } from "vitest";
 import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
 import { TextModelSettingsStore } from "../../apps/desktop/src/main/infra/config/text-model-settings";
 import { TemplateClassifyRunner } from "../../apps/desktop/src/main/modules/template/template-classify-runner";
-import { updateTemplateField } from "../../apps/desktop/src/main/modules/template/template-field-edit";
+import {
+  confirmTemplate,
+  updateTemplateField,
+} from "../../apps/desktop/src/main/modules/template/template-field-edit";
 import { rescanTemplateFields } from "../../apps/desktop/src/main/modules/template/template-field-store";
 import { importTemplateDraft } from "../../apps/desktop/src/main/modules/template/template-import";
 import { readTemplateSummary } from "../../apps/desktop/src/main/modules/template/template-read";
@@ -356,6 +359,53 @@ test("传输失败与回显凭据都不落库，原因可查", async () => {
       },
     });
     expect(readTemplateSummary(project.folder)!.fields[0].version).toBe(1);
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("确认清单后拒绝新分类，已在途的分类也不能覆盖人工确认", async () => {
+  const project = await makeProject();
+  try {
+    const pending = deferred();
+    const send = vi.fn<typeof completeText>().mockReturnValue(pending.promise);
+    const classify = runner(project, send);
+    const key = classify.read(project.folder).reviewKey!;
+    const running = classify.run(project.folder, classifyRequest(project, key));
+    const confirmed = confirmTemplate(project.folder);
+    pending.resolve(ok([suggestion(project)]));
+    expect(await running).toMatchObject({ run: { status: "input_changed" } });
+    expect(
+      await classify.run(project.folder, classifyRequest(project, key)),
+    ).toEqual({ status: "input_changed" });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(readTemplateSummary(project.folder)!.fields).toEqual(
+      confirmed.fields,
+    );
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("模型不能取消已有签章标记", async () => {
+  const project = await makeProject();
+  try {
+    updateTemplateField(project.folder, suggestion(project).id, {
+      signature: true,
+    });
+    const classify = runner(
+      project,
+      vi.fn<typeof completeText>().mockResolvedValue(ok([suggestion(project)])),
+    );
+    const key = classify.read(project.folder).reviewKey!;
+    expect(
+      await classify.run(project.folder, classifyRequest(project, key)),
+    ).toMatchObject({ run: { status: "completed" } });
+    expect(readTemplateSummary(project.folder)!.fields[0]).toMatchObject({
+      signature: true,
+      fillBy: "manual",
+      required: true,
+    });
   } finally {
     project.cleanup();
   }

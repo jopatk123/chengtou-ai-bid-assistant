@@ -140,6 +140,9 @@ export async function rescanTemplateFields(
     );
     db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
     try {
+      const current = readTemplateSummaryFromDatabase(db);
+      if (current?.id !== before.id || current.status === "confirmed")
+        throw new Error("扫描期间模版已切换或清单已确认，请刷新后核对。");
       reconcileScannedFields(db, folder, before.id, blocks, before.chapters);
       db.exec("COMMIT");
     } catch (error) {

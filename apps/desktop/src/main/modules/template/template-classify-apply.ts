@@ -14,7 +14,7 @@ export function applyClassifySuggestions(
 ): number {
   const update = db.prepare(
     `UPDATE template_field
-     SET fill_by=?,kind=?,signature=?,required=?,instruction=?,version=version+1,updated_at=?
+     SET fill_by=CASE WHEN signature=1 THEN 'manual' ELSE ? END,kind=?,signature=max(signature,?),required=?,instruction=?,version=version+1,updated_at=?
      WHERE id=?`,
   );
   let applied = 0;

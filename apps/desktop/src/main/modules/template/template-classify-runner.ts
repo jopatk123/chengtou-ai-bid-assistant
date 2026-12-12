@@ -11,6 +11,7 @@ import { completeText } from "../../infra/ai/chat-completions";
 import type { TextModelSettingsStore } from "../../infra/config/text-model-settings";
 import { withProject } from "../../infra/db/project-transaction";
 import { PROJECT_SCHEMA_VERSION } from "../../project-schema";
+import { writeFieldsSidecar } from "./template-field-sidecar";
 import { applyClassifySuggestions } from "./template-classify-apply";
 import {
   checkClassifyReply,
@@ -140,6 +141,8 @@ export class TemplateClassifyRunner {
       const existing = readClassifyRun(db, runId);
       if (existing) return { status: "stored", run: existing } as const;
       const summary = readTemplateSummaryFromDatabase(db);
+      if (summary?.status === "confirmed")
+        return { status: "input_changed" } as const;
       const material = prepareClassifyMaterial(summary);
       if (material.status !== "ready") return blockedResult(material.reason);
       if (material.reviewKey !== reviewKey)
@@ -165,7 +168,17 @@ export class TemplateClassifyRunner {
         requestJson: material.materialJson,
       });
       if (!started) return { status: "already_running" } as const;
-      return { status: "ready", model: selected.model, material } as const;
+      return {
+        status: "ready",
+        model: selected.model,
+        material: {
+          ...material,
+          templateId: summary.id,
+          versions: new Map(
+            summary.fields.map((field) => [field.id, field.version]),
+          ),
+        },
+      } as const;
     });
     if (prepared.status !== "ready") return prepared;
 
@@ -200,6 +213,7 @@ export class TemplateClassifyRunner {
                 finish.finishedAt,
               )
             : undefined;
+        if (applied) writeFieldsSidecar(db, folder, material.templateId);
         finishClassifyRun(db, runId, this.workerId, {
           ...finish,
           ...(applied !== undefined && { applied }),
@@ -216,7 +230,7 @@ export class TemplateClassifyRunner {
 
 function finishResponse(
   db: DatabaseSync,
-  material: ClassifyRequest,
+  material: ClassifyRequest & { versions: Map<string, number> },
   apiKey: string,
   reply: Received,
 ): ClassifyRunFinish {
@@ -242,8 +256,16 @@ function finishResponse(
       failure: { phase: "output", reason: "credential_echo" },
     };
   // 依据在请求期间变化时，结论不再适用。
-  const current = prepareClassifyMaterial(readTemplateSummaryFromDatabase(db));
-  if (current.status !== "ready" || current.reviewKey !== material.reviewKey)
+  const summary = readTemplateSummaryFromDatabase(db);
+  const current = prepareClassifyMaterial(summary);
+  if (
+    summary?.status === "confirmed" ||
+    summary?.fields.some(
+      (field) => material.versions.get(field.id) !== field.version,
+    ) ||
+    current.status !== "ready" ||
+    current.reviewKey !== material.reviewKey
+  )
     return { ...timing, status: "input_changed", responseText: reply.content };
 
   const checked = checkClassifyReply(reply.content, material.fieldIds);

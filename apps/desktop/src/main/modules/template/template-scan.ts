@@ -81,7 +81,7 @@ export function scanTemplateFields(
             chapterId,
             name,
             subject: subjectOf(name),
-            fillBy: "ai",
+            fillBy: SIGNATURE.test(name) ? "manual" : "ai",
             kind: "text",
             signature: SIGNATURE.test(name),
             context: `${header.join(" | ")}（第 ${rowIndex + 1} 行）`,

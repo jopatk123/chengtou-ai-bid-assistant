@@ -155,11 +155,13 @@ export function TemplateStep({
             分类只判定填法与必填，人在清单里核对、合并拆分并确认；确认后由权威数据与
             AI 给出字段候选值，人工只在审核清单里兜底。
           </p>
-          <TemplateClassifyPanel
-            projectId={projectId}
-            demo={isDemoMode}
-            onApplied={refreshWorkbench}
-          />
+          {template.status !== "confirmed" && (
+            <TemplateClassifyPanel
+              projectId={projectId}
+              demo={isDemoMode}
+              onApplied={refreshWorkbench}
+            />
+          )}
         </div>
         <TemplateFieldEditor
           projectId={projectId}
