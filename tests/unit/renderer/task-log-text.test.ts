@@ -129,6 +129,15 @@ describe("任务日志文本（功能需求 FR-TSK-05）", () => {
     expect(text).toContain("1.3 保障 · 未发送 · 请先确认服务期限。");
   });
 
+  it("知识引用校验失败时说明具体原因", () => {
+    const failed: SectionBatchItem = {
+      ...items[1],
+      failure: { phase: "output", reason: "knowledge" },
+    };
+    const text = build([batchRecord], new Map([[batchRecord.id, [failed]]]));
+    expect(text).toContain("无效或重复的知识片段编号");
+  });
+
   it("小节明细读不到时照常导出其余日志并注明", () => {
     const text = build([batchRecord]);
     expect(text).toContain("明细读取失败，未包含小节状态。");
