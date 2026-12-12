@@ -319,9 +319,11 @@ export class ProjectStore {
           .all(id)
           .map((row) => [row.step_key, row.status]),
       );
+      let blockingScoreCount = 0;
       // Older projects remain visible in the list before open() migrates them.
       if (version === PROJECT_SCHEMA_VERSION) {
         const outline = readOutlineSelectionFromDatabase(db);
+        blockingScoreCount = outline.review?.blockingScoreIds.length ?? 0;
         if (outline.needsReview) steps.outline = "stale";
         else if (outline.confirmation) steps.outline = "completed";
         else if (outline.review?.chapters.length)
@@ -360,6 +362,7 @@ export class ProjectStore {
         archived: row.status === "archived",
         updatedAt: String(row.updated_at),
         steps,
+        ...(blockingScoreCount ? { blockingScoreCount } : {}),
         lastStep: "import",
         tenderNo: "",
         purchaser: "",

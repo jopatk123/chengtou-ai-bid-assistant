@@ -9,6 +9,7 @@ import {
   type StepStates,
 } from "@chengtou/contracts";
 import { toPersonTodos } from "./personSelection";
+import type { TaskRecord } from "./tasks";
 import type { TodoItem } from "./viewModels";
 
 /**
@@ -38,7 +39,27 @@ export interface TodoTask {
   step?: StepKey;
 }
 
+/** 任务中心合并展示多种失败，待办保留中断原因和任务所属章节。 */
+export function toTodoTask(task: TaskRecord): TodoTask {
+  const raw =
+    task.modelTask ??
+    task.lengthTask ??
+    task.batchTask ??
+    task.reviewTask ??
+    task.draftTask ??
+    task.consistencyTask ??
+    task.conflictTask ??
+    task.imageTask;
+  return {
+    id: task.id,
+    name: task.detail ? `${task.name} · ${task.detail}` : task.name,
+    step: task.step,
+    status: raw?.status ?? task.status,
+  };
+}
+
 export interface TodoInput {
+  blockingScoreCount?: number;
   steps: StepStates;
   sources: TodoSourceFile[];
   addenda: TodoAddendum[];
@@ -95,13 +116,22 @@ export function buildTodos(input: TodoInput): TodoItem[] {
       });
   }
 
+  if (input.blockingScoreCount)
+    todos.push({
+      id: "outline-uncovered",
+      kind: "missing",
+      title: `${input.blockingScoreCount} 项技术评分未覆盖`,
+      origin: "目录 · 分配主响应章节或填写不适用理由",
+      step: "outline",
+    });
+
   for (const file of input.sources)
     if (file.status === "failed")
       todos.push({
         id: `source-failed-${file.id}`,
         kind: "failed",
         title: `${file.name} 转换失败`,
-        origin: file.error ?? "原件已保存，可点「转换原文」重试",
+        origin: file.error ?? "原件已保存，可重试转换或移除",
         step: "import",
       });
 
@@ -121,7 +151,9 @@ export function buildTodos(input: TodoInput): TodoItem[] {
   for (const task of input.tasks) {
     if (!taskNeedsAttention.has(task.status)) continue;
     const step = task.step ?? "writing";
-    byStep.set(step, [...(byStep.get(step) ?? []), task]);
+    const group = byStep.get(step);
+    if (group) group.push(task);
+    else byStep.set(step, [task]);
   }
   for (const [step, tasks] of byStep) {
     for (const task of tasks.slice(0, maxTaskTodosPerStep))

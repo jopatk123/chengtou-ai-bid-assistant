@@ -10,7 +10,7 @@ import { toImageAiCall, toImageTaskRecord } from "./imageTasks";
 import { toLengthAiCall, toLengthTaskRecord } from "./lengthTasks";
 import { toAiCall, toTaskRecord } from "./modelTasks";
 import { toReviewAiCall, toReviewTaskRecord } from "./outlineReviewAi";
-import { buildTodos } from "./todos";
+import { buildTodos, toTodoTask } from "./todos";
 import { toConflictAiCall, toConflictTaskRecord } from "./sourceConflictModel";
 import {
   toConsistencyAiCall,
@@ -57,6 +57,7 @@ const localSource: UiDataSource = {
       projectOverview,
       modelTasks,
       lengthTasks,
+      batchTasks,
       reviewTasks,
       draftTasks,
       consistencyTasks,
@@ -74,6 +75,7 @@ const localSource: UiDataSource = {
       window.projects.projectOverview(id),
       window.projects.listModelTasks(id),
       window.projects.listLengthTasks(id),
+      window.projects.listBatchTasks(id),
       window.projects.listOutlineReviewAiTasks(id),
       window.projects.listFactDraftTasks(id),
       window.projects.listConsistencyModelTasks(id),
@@ -113,6 +115,12 @@ const localSource: UiDataSource = {
           ...toLengthTaskRecord(task),
           step: "writing" as const,
         })),
+      ...batchTasks
+        .filter((task) => !task.dismissedAt)
+        .map((task) => ({
+          ...toBatchTaskRecord(task),
+          step: "writing" as const,
+        })),
       ...reviewTasks
         .filter((task) => !task.dismissedAt)
         .map((task) => ({
@@ -143,7 +151,7 @@ const localSource: UiDataSource = {
           ...toImageTaskRecord(task),
           step: "writing" as const,
         })),
-    ];
+    ].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
     return {
       project,
       savedAt: project.updatedAt,
@@ -289,9 +297,10 @@ const localSource: UiDataSource = {
       // 待办把步骤门禁、转换失败、补遗、失败任务、事实缺值和人员缺口汇总到一处（FR-PRJ-06）。
       todos: buildTodos({
         steps: project.steps,
+        blockingScoreCount: project.blockingScoreCount,
         sources,
         addenda,
-        tasks,
+        tasks: tasks.map(toTodoTask),
         personSelection,
         facts,
       }),
@@ -338,6 +347,12 @@ const localSource: UiDataSource = {
         .filter((task) => !task.dismissedAt)
         .map(toLengthTaskRecord),
       ...batchTasks.filter((task) => !task.dismissedAt).map(toBatchTaskRecord),
+      ...batchTasks
+        .filter((task) => !task.dismissedAt)
+        .map((task) => ({
+          ...toBatchTaskRecord(task),
+          step: "writing" as const,
+        })),
       ...reviewTasks
         .filter((task) => !task.dismissedAt)
         .map(toReviewTaskRecord),

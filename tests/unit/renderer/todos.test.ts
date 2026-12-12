@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { PersonSelectionState } from "@chengtou/contracts";
 import {
   buildTodos,
+  toTodoTask,
   type TodoInput,
 } from "../../../apps/desktop/src/renderer/queries/todos";
 
@@ -112,6 +113,30 @@ describe("待办汇总", () => {
       title: "还有 2 条失败或中断的任务",
       step: "writing",
     });
+  });
+
+  test("未覆盖评分和中断的批量写作可分别定位，依据已变化不误报执行失败", () => {
+    const batch = toTodoTask({
+      id: "b",
+      name: "批量写作",
+      detail: "已处理 1/3 节",
+      status: "failed",
+      batchTask: { status: "interrupted" },
+    } as Parameters<typeof toTodoTask>[0]);
+    const todos = buildTodos(
+      input({
+        blockingScoreCount: 2,
+        tasks: [batch, { ...batch, id: "old", status: "input_changed" }],
+      }),
+    );
+    expect(todos).toMatchObject([
+      { step: "outline", title: "2 项技术评分未覆盖" },
+      {
+        step: "writing",
+        title: "批量写作 · 已处理 1/3 节",
+        origin: expect.stringContaining("中断"),
+      },
+    ]);
   });
 
   test("留占位的事实与未核实的 AI 补全值各自汇总", () => {

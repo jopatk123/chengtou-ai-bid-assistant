@@ -161,6 +161,7 @@ export type ProjectSummary = {
   archived: boolean;
   updatedAt: string;
   bidDeadline?: string;
+  blockingScoreCount?: number;
 };
 
 export interface SourceBlock {
