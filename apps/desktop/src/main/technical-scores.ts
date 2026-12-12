@@ -21,98 +21,74 @@ const nonTechnicalHeading = /(商务|资格|符合性|报价|价格)/u;
 
 export function extractTechnicalScores(copy: WorkingCopy): TechnicalScores {
   const result = emptyScores();
-  // 先按严格口径找「技术评分」表；一个都没有时退回宽松口径（评标项目表）。
-  const lenient = !hasTechnicalTable(copy);
-  for (const file of copy.files) {
-    let underTechnicalHeading = false;
-    let nonTechnicalHeading: string | undefined;
-    let previousOrdinal = -1;
-    for (const block of file.blocks) {
-      // 工作副本可能跳过其他标段，跳过的标题不能为后续表格提供上下文。
-      if (block.ordinal !== previousOrdinal + 1) {
-        underTechnicalHeading = false;
-        nonTechnicalHeading = undefined;
-      }
-      previousOrdinal = block.ordinal;
-      if (block.kind === "heading") {
-        const text = block.text.trim();
-        underTechnicalHeading = technicalHeading.test(text);
-        nonTechnicalHeading =
-          !underTechnicalHeading && nonTechnicalHeadingOf(text)
-            ? text
-            : undefined;
-      }
-      if (block.kind !== "table" || !block.rows?.length) continue;
-      const header = scoreHeader(block.rows);
-      if (!header) continue;
-      const { nameCol, pointsCol, criterionCol, category, explicit } = header;
-      const strictAccepted = explicit || category >= 0 || underTechnicalHeading;
-      if (!strictAccepted && !lenient) continue;
-      // 宽松口径仍要避开商务、资格、符合性这类明显不属于技术评分的表。
-      if (!strictAccepted && nonTechnicalHeading) continue;
-      if (pointsCol < 0 || criterionCol < 0) {
-        if (strictAccepted && !lenient)
+  const tables = Array.from(scoreTables(copy));
+  const lenient = !tables.some((table) => table.strictAccepted);
+  for (const { file, block, header, strictAccepted } of tables) {
+    if (!strictAccepted && !lenient) continue;
+    const { nameCol, pointsCol, criterionCol, category } = header;
+    if (!block.rows) continue;
+    if (pointsCol < 0 || criterionCol < 0) {
+      if (strictAccepted && !lenient)
+        throw new Error(
+          `${file.name} 块 ${block.ordinal} 缺少分值或评分标准列，请核对原表。`,
+        );
+      continue;
+    }
+    const sourceKey = `${file.id}:${file.generation}:${block.ordinal}`;
+    for (let index = header.index + 1; index < block.rows.length; index++) {
+      const row = block.rows[index];
+      const name = row[nameCol]?.trim(),
+        criterion = row[criterionCol]?.trim();
+      const categoryValue = category >= 0 ? row[category]?.trim() : "";
+      if (!strictAccepted) {
+        // 宽松口径：只要名称像价格/报价就跳过，其余当作技术评分候选。
+        if (!name || priceItem.test(name)) continue;
+      } else if (
+        category >= 0 &&
+        !["技术", "技术部分", "技术评分"].includes(categoryValue ?? "")
+      )
+        continue;
+      const rowNumber = index + 1;
+      if (!name) {
+        if (criterion || row[pointsCol]?.trim())
           throw new Error(
-            `${file.name} 块 ${block.ordinal} 缺少分值或评分标准列，请核对原表。`,
+            `${file.name} 块 ${block.ordinal} 第 ${rowNumber} 行缺少评分项名称，请核对原文。`,
           );
         continue;
       }
-      const sourceKey = `${file.id}:${file.generation}:${block.ordinal}`;
-      for (let index = header.index + 1; index < block.rows.length; index++) {
-        const row = block.rows[index];
-        const name = row[nameCol]?.trim(),
-          criterion = row[criterionCol]?.trim();
-        const categoryValue = category >= 0 ? row[category]?.trim() : "";
-        if (!strictAccepted) {
-          // 宽松口径：只要名称像价格/报价就跳过，其余当作技术评分候选。
-          if (!name || priceItem.test(name)) continue;
-        } else if (
-          category >= 0 &&
-          !["技术", "技术部分", "技术评分"].includes(categoryValue ?? "")
-        )
-          continue;
-        const rowNumber = index + 1;
-        if (!name) {
-          if (criterion || row[pointsCol]?.trim())
-            throw new Error(
-              `${file.name} 块 ${block.ordinal} 第 ${rowNumber} 行缺少评分项名称，请核对原文。`,
-            );
-          continue;
-        }
-        if (/^(总计|合计|小计|总分)$/u.test(name)) continue;
-        if (notes.test(name)) {
-          if (!criterion) continue;
-          result.rules.push({ text: criterion, sourceKey, row: rowNumber });
-        } else {
-          const score = /^(\d+(?:\.\d+)?)\s*分?$/u.exec(
-            row[pointsCol]?.trim() ?? "",
+      if (/^(总计|合计|小计|总分)$/u.test(name)) continue;
+      if (notes.test(name)) {
+        if (!criterion) continue;
+        result.rules.push({ text: criterion, sourceKey, row: rowNumber });
+      } else {
+        const score = /^(\d+(?:\.\d+)?)\s*分?$/u.exec(
+          row[pointsCol]?.trim() ?? "",
+        );
+        const points = score ? Number(score[1]) : NaN;
+        if (!Number.isFinite(points) || points < 0 || !criterion) {
+          // 宽松口径下分值写「详见…」之类的行跳过，不因此整表失败。
+          if (!strictAccepted) continue;
+          throw new Error(
+            `${file.name} 块 ${block.ordinal} 第 ${rowNumber} 行缺少明确的正数分值或评分标准，请核对原文。`,
           );
-          const points = score ? Number(score[1]) : NaN;
-          if (!Number.isFinite(points) || points < 0 || !criterion) {
-            // 宽松口径下分值写「详见…」之类的行跳过，不因此整表失败。
-            if (!strictAccepted) continue;
-            throw new Error(
-              `${file.name} 块 ${block.ordinal} 第 ${rowNumber} 行缺少明确的正数分值或评分标准，请核对原文。`,
-            );
-          }
-          if (points === 0) continue;
-          result.items.push({
-            id: `${sourceKey}:${rowNumber}`,
-            name,
-            points,
-            criterion,
-            sourceKey,
-            row: rowNumber,
-          });
         }
-        result.sources[sourceKey] ??= {
-          fileId: file.id,
-          generation: file.generation,
-          ordinal: block.ordinal,
-          label: `${file.name} · 第 ${file.generation} 代 · 块 ${block.ordinal}`,
-          block,
-        };
+        if (points === 0) continue;
+        result.items.push({
+          id: `${sourceKey}:${rowNumber}`,
+          name,
+          points,
+          criterion,
+          sourceKey,
+          row: rowNumber,
+        });
       }
+      result.sources[sourceKey] ??= {
+        fileId: file.id,
+        generation: file.generation,
+        ordinal: block.ordinal,
+        label: `${file.name} · 第 ${file.generation} 代 · 块 ${block.ordinal}`,
+        block,
+      };
     }
   }
   if (!result.items.length && !result.rules.length)
@@ -132,28 +108,40 @@ function nonTechnicalHeadingOf(text: string): boolean {
   return /(表|办法|标准|细则)$/u.test(text);
 }
 
-/** 严格口径：表头出现「技术评分项」，或表头有类别列 / 处于技术评分标题下。 */
-function hasTechnicalTable(copy: WorkingCopy): boolean {
+// 有的 DOCX 把评分表题写成普通段落，技术、商务两表共用完全相同的表头。
+const scoreCaption =
+  /^(技术|商务|价格|报价|资信)(?:项|部分|评分项|评分表|评分标准)(?:[（(][^()（）]+[）)])?(?:满分(?:为|是|[：:])?\d+(?:\.\d+)?分)?[。:：]?$/u;
+
+function* scoreTables(copy: WorkingCopy) {
   for (const file of copy.files) {
-    let underTechnicalHeading = false;
+    let context: "technical" | "other" | undefined;
     let previousOrdinal = -1;
     for (const block of file.blocks) {
-      if (block.ordinal !== previousOrdinal + 1) underTechnicalHeading = false;
+      if (block.ordinal !== previousOrdinal + 1) context = undefined;
       previousOrdinal = block.ordinal;
-      if (block.kind === "heading") {
-        underTechnicalHeading = technicalHeading.test(block.text.trim());
+      if (block.kind !== "table") {
+        const text = block.text.trim();
+        const caption = scoreCaption.exec(text.replace(/\s+/gu, ""));
+        if (caption) context = caption[1] === "技术" ? "technical" : "other";
+        else if (block.kind === "heading")
+          context = technicalHeading.test(text)
+            ? "technical"
+            : nonTechnicalHeadingOf(text)
+              ? "other"
+              : undefined;
+        continue;
       }
-      if (block.kind !== "table" || !block.rows?.length) continue;
-      const columns = scoreHeader(block.rows);
-      if (
-        columns &&
-        (columns.explicit || columns.category >= 0 || underTechnicalHeading)
-      )
-        return true;
+      if (!block.rows?.length) continue;
+      const header = scoreHeader(block.rows);
+      if (!header) continue;
+      const strictAccepted =
+        header.explicit || header.category >= 0 || context === "technical";
+      if (strictAccepted || context !== "other")
+        yield { file, block, header, strictAccepted };
     }
   }
-  return false;
 }
+
 export function technicalScores(folder: string): TechnicalScoreState {
   const { lockedVersion, result, confirmedAt, analysisRevision } =
     readAnalysis<TechnicalScores>(folder, "techRequirements");

@@ -91,3 +91,26 @@ test("商务类评分表即使三列齐全也不进技术评分", () => {
     "技术评分表",
   );
 });
+
+test("普通段落中的分项满分切换评分表类别，保留技术表原始出处", () => {
+  const header = ["评标项目", "评标分值", "评标方法描述"];
+  const copy = sample([header, ["服务方案", "5", "按方案评分"]], "评标办法");
+  const file = copy.files[0];
+  file.blocks = [
+    file.blocks[0],
+    { kind: "paragraph", ordinal: 1, text: "技术项（F2×A2）满分为 5.00 分" },
+    { ...file.blocks[1], ordinal: 2 },
+    { kind: "paragraph", ordinal: 3, text: "商务项（F3×A3）满分为2.00分" },
+    {
+      kind: "table",
+      ordinal: 4,
+      text: "业绩",
+      rows: [header, ["业绩", "2", "每项一分"]],
+    },
+  ];
+  expect(extractTechnicalScores(copy).items).toMatchObject([
+    { name: "服务方案", points: 5, sourceKey: "f:1:2", row: 2 },
+  ]);
+  file.blocks = file.blocks.slice(3);
+  expect(() => extractTechnicalScores(copy)).toThrow("技术评分表");
+});

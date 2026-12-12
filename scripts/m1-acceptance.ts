@@ -178,16 +178,14 @@ for (const [key, read] of results) {
 const scores = technicalScores(folder);
 const scoreItems = scores.result?.items ?? [];
 say(
-  `- 技术评分项：${scoreItems.length} 条${
-    scoreItems.length
-      ? "，前 3 条：" +
-        scoreItems
-          .slice(0, 3)
-          .map((item) => `${item.name}(${item.points}分)`)
-          .join(" / ")
-      : ""
-  }`,
+  `- 技术评分项：${scoreItems.length} 条，合计 ${scoreItems.reduce((sum, item) => sum + item.points, 0)} 分`,
 );
+for (const item of scoreItems) {
+  const source = scores.result?.sources[item.sourceKey];
+  say(
+    `  - ${item.name}（${item.points} 分，块 ${source?.ordinal ?? "未知"}，行 ${item.row}）`,
+  );
+}
 
 section("4. 解析确认");
 try {
