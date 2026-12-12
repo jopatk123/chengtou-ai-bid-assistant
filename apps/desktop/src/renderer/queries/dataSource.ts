@@ -321,15 +321,16 @@ const localSource: UiDataSource = {
     ].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   },
   getLibrary: async () => {
-    const [company, certificates, employees, performances, images] =
+    const [company, certificates, employees, performances, images, styles] =
       await Promise.all([
         window.library.getProfile(),
         window.library.listCertificates(),
         window.library.listEmployees(),
         window.library.listPerformances(),
         window.library.listAssets(),
+        window.library.listStyles(),
       ]);
-    // 知识库和样式模板待 M1-08-03、M1-08-04 接入。
+    // 知识库待 M1-08-03 接入。
     return {
       company,
       certificates,
@@ -337,7 +338,7 @@ const localSource: UiDataSource = {
       performances,
       images,
       knowledge: [],
-      styles: [],
+      styles,
     };
   },
   getSettings: async () => null,

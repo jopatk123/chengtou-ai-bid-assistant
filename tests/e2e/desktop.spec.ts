@@ -9,7 +9,7 @@ import {
   readdirSync,
   renameSync,
 } from "node:fs";
-import { readFile, readdir } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import mammoth from "mammoth";
 import JSZip from "jszip";
 import {
@@ -21,7 +21,7 @@ import {
   type Page,
 } from "@playwright/test";
 import type {} from "../../apps/desktop/src/renderer/projects";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 async function launch(): Promise<ElectronApplication> {
   return electron.launch({
@@ -1475,6 +1475,60 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     expect(extracted).toContain("应急修复方案");
     expect(extracted).toContain("自开工通知之日起十二个月");
     expect(extracted).toContain("不可作为定稿");
+    // 导出件写入目录域、章节书签和页码引用域；页码由 WPS 更新域得到。
+    const exported = await JSZip.loadAsync(buffer);
+    const exportedXml = await exported
+      .file("word/document.xml")!
+      .async("string");
+    expect(exportedXml).toContain(" TOC ");
+    expect(exportedXml).toContain(" PAGEREF ");
+    expect(exportedXml).toContain("<w:bookmarkStart ");
+
+    // 导出结果：字数与待填写数量取自导出件，页码待更新域并给出实测的更新步骤。
+    await expect(history).toContainText(/字 · 待填写 \d+ 处 · 页码待更新域/);
+    await expect(history).toContainText("不计标点、页眉页脚和域结果");
+    await expect(history).toContainText("需在 WPS 更新域并核对");
+    await expect(history).toContainText("「编辑 → 全选」后按 F9");
+
+    // 先换模板，再切回已导出过的模板，打开操作必须指向本次选择。
+    const stylePicker = page.getByLabel("样式模板", { exact: true });
+    await stylePicker.selectOption("builtin-official-fangsong");
+    await page.getByRole("button", { name: "导出 Word 草稿" }).click();
+    await expect(history).toContainText("政府采购通用 · 仿宋三号");
+    await stylePicker.selectOption("builtin-technical-standard");
+    await page.getByRole("button", { name: "导出 Word 草稿" }).click();
+    await expect(history).toContainText("技术标通用 · 宋体小四");
+    await expect(history).toContainText(nameOnDisk!);
+
+    // 导出件可用系统默认程序打开。
+    const exportedPath = resolve(
+      profile,
+      "projects",
+      directories[0],
+      "exports",
+      nameOnDisk!,
+    );
+    await finalApp.evaluate(({ shell }) => {
+      shell.openPath = async (path: string) => {
+        (process as unknown as { opened?: string }).opened = path;
+        return "";
+      };
+    });
+    await history.getByRole("button", { name: "打开文件" }).click();
+    expect(
+      await finalApp.evaluate(
+        () => (process as unknown as { opened?: string }).opened,
+      ),
+    ).toBe(exportedPath);
+    await finalApp.evaluate(({ shell }) => {
+      shell.openPath = async () => "没有关联的程序";
+    });
+    await history.getByRole("button", { name: "打开文件" }).click();
+    await expect(
+      history.getByText(
+        "系统默认程序无法打开该文件，请到项目导出目录手动打开。",
+      ),
+    ).toBeVisible();
 
     await openWriting();
     await materialPanel.getByRole("button", { name: "查看材料" }).click();
@@ -1794,6 +1848,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       page.getByRole("button", { name: "在文件夹中显示" }),
     ).toBeEnabled();
+    await expect(page.getByRole("button", { name: "打开文件" })).toBeEnabled();
 
     await writing.click();
     const reopenedAdopted = page.locator("section").filter({
@@ -3728,5 +3783,181 @@ test("AI 图片经正式桌面入口落盘，并出现在任务中心且可清�
     await app.close();
     provider.closeAllConnections();
     provider.close();
+  }
+});
+
+/** 写一份只含正文样式、页面设置和页脚页码的 Word 文件，供导入样式用。 */
+async function writeStyleSourceDocx(path: string): Promise<void> {
+  const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+  const r =
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const zip = new JSZip();
+  zip.file(
+    "word/document.xml",
+    `<w:document xmlns:w="${w}" xmlns:r="${r}"><w:body><w:p><w:r><w:t>正文</w:t></w:r></w:p><w:sectPr>` +
+      '<w:footerReference w:type="default" r:id="rId2"/>' +
+      '<w:pgSz w:w="11906" w:h="16838"/>' +
+      '<w:pgMar w:top="2098" w:right="1474" w:bottom="1984" w:left="1587"/>' +
+      "</w:sectPr></w:body></w:document>",
+  );
+  zip.file(
+    "word/_rels/document.xml.rels",
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId2" Target="footer1.xml"/></Relationships>',
+  );
+  zip.file(
+    "word/styles.xml",
+    `<w:styles xmlns:w="${w}">` +
+      '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/>' +
+      '<w:pPr><w:spacing w:line="560" w:lineRule="exact"/><w:ind w:firstLineChars="200"/><w:jc w:val="both"/></w:pPr>' +
+      '<w:rPr><w:rFonts w:ascii="Times New Roman" w:eastAsia="仿宋_GB2312"/><w:sz w:val="32"/></w:rPr></w:style>' +
+      "</w:styles>",
+  );
+  zip.file(
+    "word/footer1.xml",
+    `<w:ftr xmlns:w="${w}"><w:p>` +
+      '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PAGE </w:instrText></w:r>' +
+      '<w:r><w:fldChar w:fldCharType="end"/></w:r>' +
+      "</w:p></w:ftr>",
+  );
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, await zip.generateAsync({ type: "nodebuffer" }));
+}
+
+test("资料库样式模板可新建、复制、编辑和删除，内置模板不可编辑", async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page
+      .getByRole("navigation", { name: "主导航" })
+      .getByRole("button", { name: "资料库" })
+      .click();
+    await page.getByRole("tab", { name: /样式模板/ }).click();
+
+    // 首次打开即有三套内置模板，且没有编辑和删除入口。
+    const builtin = page
+      .getByRole("article")
+      .filter({ hasText: "技术标通用 · 宋体小四" });
+    await expect(builtin).toHaveCount(1);
+    await expect(
+      builtin.getByText("正文 宋体 12 磅 · 1.5 倍行距"),
+    ).toBeVisible();
+    await expect(builtin.getByRole("button", { name: "编辑" })).toHaveCount(0);
+    await expect(builtin.getByRole("button", { name: "删除" })).toHaveCount(0);
+
+    // 新建从「技术标通用」出发；名称为空时不给保存。
+    await page.getByRole("button", { name: "新建样式模板" }).click();
+    const creating = page.getByRole("dialog", { name: "新建样式模板" });
+    await creating.getByRole("button", { name: "保存" }).click();
+    await expect(creating.getByText("请填写模板名称")).toBeVisible();
+    await creating.getByLabel("模板名称").fill("城投专用样式");
+    const body = creating
+      .locator("section")
+      .filter({ has: page.getByRole("heading", { name: "正文" }) });
+    await body.getByLabel("字号（磅）").fill("14");
+    await creating.getByLabel("正文起始页码").fill("");
+    await creating.getByLabel("页脚页码").uncheck();
+    await expect(creating.getByLabel("正文起始页码")).toBeDisabled();
+    await creating.getByRole("button", { name: "保存" }).click();
+    await expect(creating).toHaveCount(0);
+    const custom = page
+      .getByRole("article")
+      .filter({ hasText: "城投专用样式" });
+    await expect(
+      custom.getByText("正文 宋体 14 磅 · 1.5 倍行距"),
+    ).toBeVisible();
+
+    // 编辑：行距改为固定值后，摘要与保存结果一致。
+    await custom.getByRole("button", { name: "编辑" }).click();
+    const editing = page.getByRole("dialog", { name: "编辑样式模板" });
+    await expect(editing.getByLabel("模板名称")).toHaveValue("城投专用样式");
+    const editingBody = editing
+      .locator("section")
+      .filter({ has: page.getByRole("heading", { name: "正文" }) });
+    await editingBody.getByLabel("行距方式").selectOption("exact");
+    await expect(editingBody.getByLabel("行距（磅）")).toHaveValue("21");
+    await editingBody.getByLabel("行距（磅）").fill("22");
+    await editing.getByRole("button", { name: "保存" }).click();
+    await expect(editing).toHaveCount(0);
+    await expect(
+      custom.getByText("正文 宋体 14 磅 · 固定 22 磅"),
+    ).toBeVisible();
+
+    // 复制内置模板得到可编辑的自定义模板。
+    await builtin.getByRole("button", { name: "复制" }).click();
+    const copied = page
+      .getByRole("article")
+      .filter({ hasText: "技术标通用 · 宋体小四 副本" });
+    await expect(copied).toHaveCount(1);
+    await expect(copied.getByText("自定义")).toBeVisible();
+
+    // 删除需二次确认。
+    await copied.getByRole("button", { name: "删除" }).click();
+    const confirm = page.getByRole("dialog", { name: "删除样式模板" });
+    await expect(
+      confirm.getByText("确认删除「技术标通用 · 宋体小四 副本」？"),
+    ).toBeVisible();
+    await confirm.getByRole("button", { name: "删除" }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(copied).toHaveCount(0);
+    await expect(custom).toHaveCount(1);
+
+    // 从 Word 文件导入：读出的草稿进编辑对话框，核对后保存为自定义模板。
+    const source = test.info().outputPath("城投格式.docx");
+    await writeStyleSourceDocx(source);
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [file],
+      });
+    }, source);
+    await page.getByRole("button", { name: "导入 Word 样式" }).click();
+    const importing = page.getByRole("dialog", { name: "导入 Word 样式" });
+    await expect(importing.getByLabel("模板名称")).toHaveValue("城投格式");
+    // 文档没有定义三级标题，界面提示哪些项目沿用了基准模板。
+    await expect(importing.getByText("请核对导入的样式")).toBeVisible();
+    await expect(
+      importing.getByText("三级标题（文档未定义该样式）"),
+    ).toBeVisible();
+    const importingBody = importing
+      .locator("section")
+      .filter({ has: page.getByRole("heading", { name: "正文" }) });
+    await expect(importingBody.getByLabel("中文字体")).toHaveValue(
+      "仿宋_GB2312",
+    );
+    await expect(importingBody.getByLabel("行距（磅）")).toHaveValue("28");
+    await importing.getByRole("button", { name: "保存" }).click();
+    await expect(importing).toHaveCount(0);
+    const imported = page.getByRole("article").filter({ hasText: "城投格式" });
+    await expect(
+      imported.getByText("正文 仿宋_GB2312 16 磅 · 固定 28 磅"),
+    ).toBeVisible();
+    await expect(imported.getByText("自定义")).toBeVisible();
+
+    // 取消选择和读不出的文件都不打开对话框，后者给出原因。
+    await app.evaluate(({ dialog }) => {
+      dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] });
+    });
+    await page.getByRole("button", { name: "导入 Word 样式" }).click();
+    await expect(
+      page.getByRole("dialog", { name: "导入 Word 样式" }),
+    ).toHaveCount(0);
+    const broken = test.info().outputPath("损坏.docx");
+    await writeFile(broken, "这不是 Word 文档");
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [file],
+      });
+    }, broken);
+    await page.getByRole("button", { name: "导入 Word 样式" }).click();
+    await expect(
+      page.getByText("无法读取所选文件，请确认它是未加密的 .docx 文档。"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("dialog", { name: "导入 Word 样式" }),
+    ).toHaveCount(0);
+  } finally {
+    await app.close();
   }
 });

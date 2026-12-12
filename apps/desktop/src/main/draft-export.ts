@@ -5,6 +5,7 @@ import {
   factNeedsVerification,
   type DraftExportChapter,
   type DraftExportReview,
+  type DraftExportStyle,
   type DraftExportWarning,
   type FrozenDraftExport,
   type TechnicalDraftSnapshot,
@@ -65,7 +66,11 @@ function figureAssetIds(html: string): string[] {
   return checked.blocks.flatMap((block) => block.figure?.assetRef ?? []);
 }
 
-function preflight(db: DatabaseSync, folder: string): DraftExportReview {
+function preflight(
+  db: DatabaseSync,
+  folder: string,
+  style: DraftExportStyle | null,
+): DraftExportReview {
   const outline = readOutlineSelectionFromDatabase(db);
   if (!outline.confirmation || outline.needsReview)
     return { status: "outline_required" };
@@ -127,6 +132,8 @@ function preflight(db: DatabaseSync, folder: string): DraftExportReview {
   );
   const snapshot: TechnicalDraftSnapshot = {
     format: "technical-draft-v1",
+    // 样式连同配置一起进入快照和预检指纹：换样式或改模板都要求重新确认导出依据。
+    ...(style && { style, styleLayout: "template-v2" as const }),
     projectName: String(
       db.prepare("SELECT name FROM project").get()?.name ?? "",
     ),
@@ -137,6 +144,8 @@ function preflight(db: DatabaseSync, folder: string): DraftExportReview {
     assets: locked.assets,
     // 旧版桌面保存遗漏了媒体部件，带图草稿重新预检时须分配新快照，保留旧文件。
     ...(locked.assets.length && { imageLayout: "inline-v1" as const }),
+    // 目录页、章节书签和页码引用域随本次导出写入；页码由目标办公软件更新域得到。
+    toc: "front-matter-v1" as const,
   };
   // Validate paragraph text and cross-section block ids before offering a lockable preview.
   assertUniqueBlockIds(
@@ -192,11 +201,15 @@ function preflight(db: DatabaseSync, folder: string): DraftExportReview {
   };
 }
 
-export function previewDraftExport(folder: string): DraftExportReview {
+/** 不传样式时按样式加入快照之前的内置版式导出。 */
+export function previewDraftExport(
+  folder: string,
+  style: DraftExportStyle | null = null,
+): DraftExportReview {
   const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
   try {
     db.exec("BEGIN");
-    return preflight(db, folder);
+    return preflight(db, folder, style);
   } finally {
     db.close();
   }
@@ -205,13 +218,14 @@ export function previewDraftExport(folder: string): DraftExportReview {
 export function freezeDraftExport(
   folder: string,
   reviewKey: string,
+  style: DraftExportStyle | null = null,
 ): FrozenDraftExport {
   if (typeof reviewKey !== "string" || !/^[a-f0-9]{64}$/.test(reviewKey))
     throw new Error("导出预检无效，请重新预检。");
   const db = new DatabaseSync(join(folder, "project.db"));
   try {
     db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
-    const review = preflight(db, folder);
+    const review = preflight(db, folder, style);
     if (review.status !== "ready" || review.reviewKey !== reviewKey)
       throw new Error("导出依据已变化或尚无可导出的正文，请重新预检。");
     const previous = db

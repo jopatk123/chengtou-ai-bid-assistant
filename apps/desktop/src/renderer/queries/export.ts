@@ -42,8 +42,8 @@ export type ExportRecord = {
   error?: string;
 };
 
-/** 页码路线由阶段 0 V0-1 决定；未定论前导出入口说明待定。 */
-export type TocRoute = "field_update" | "backfill" | "undecided";
+/** 页码路线由阶段 0 V0-1 定为域更新；程序测量回填留作以后复评。 */
+export type TocRoute = "field_update" | "backfill";
 
 export type ExportState = {
   styleTemplate: string;

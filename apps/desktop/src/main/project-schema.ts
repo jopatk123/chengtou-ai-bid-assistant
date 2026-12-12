@@ -3,7 +3,7 @@ import { headingCandidates, recordScopeCandidates } from "./bid-scopes";
 import { hasColumn } from "./infra/db/table-columns";
 import type { DatabaseSync } from "node:sqlite";
 
-export const PROJECT_SCHEMA_VERSION = 41;
+export const PROJECT_SCHEMA_VERSION = 42;
 
 /** 批量写作表从该版本起存在，旧项目库没有这两张表。 */
 export const SECTION_BATCH_SCHEMA_VERSION = 26;
@@ -52,6 +52,9 @@ export const ASSET_SCHEMA_VERSION = 40;
 
 /** AI 图片生成的运行记录从该版本起存在，旧项目库没有这张表。 */
 export const ASSET_IMAGE_RUN_SCHEMA_VERSION = 41;
+
+/** 导出件的字数与待填写数量从该版本起存在，旧项目库没有这两列。 */
+export const DRAFT_EXPORT_STATS_SCHEMA_VERSION = 42;
 
 export function migrateProject(db: DatabaseSync) {
   db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
@@ -772,6 +775,24 @@ export function migrateProject(db: DatabaseSync) {
       CREATE INDEX IF NOT EXISTS asset_image_run_latest ON asset_image_run (asset_id, sequence DESC);
       CREATE UNIQUE INDEX IF NOT EXISTS asset_image_run_active ON asset_image_run (asset_id) WHERE status='running';
       PRAGMA user_version=${ASSET_IMAGE_RUN_SCHEMA_VERSION};`);
+    }
+    if (
+      typeof version === "number" &&
+      version >= 1 &&
+      version < DRAFT_EXPORT_STATS_SCHEMA_VERSION
+    ) {
+      // 字数与待填写数量改由导出件读出；原先按快照章节计的 pending_count 不再使用。
+      if (!hasColumn(db, "draft_export_file", "words"))
+        db.exec(
+          "ALTER TABLE draft_export_file ADD COLUMN words INTEGER CHECK (words IS NULL OR words >= 0)",
+        );
+      if (!hasColumn(db, "draft_export_file", "placeholders"))
+        db.exec(
+          "ALTER TABLE draft_export_file ADD COLUMN placeholders INTEGER CHECK (placeholders IS NULL OR placeholders >= 0)",
+        );
+      if (hasColumn(db, "draft_export_file", "pending_count"))
+        db.exec("ALTER TABLE draft_export_file DROP COLUMN pending_count");
+      db.exec(`PRAGMA user_version=${DRAFT_EXPORT_STATS_SCHEMA_VERSION}`);
     }
     if (
       db.prepare("PRAGMA user_version").get()?.user_version !==

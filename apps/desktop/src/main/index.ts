@@ -56,6 +56,14 @@ import {
   saveLibraryPerformance,
 } from "./modules/library/performances";
 import {
+  copyLibraryStyleTemplate,
+  deleteLibraryStyleTemplate,
+  listLibraryStyleTemplates,
+  previewLibraryStyleTemplate,
+  saveLibraryStyleTemplate,
+} from "./modules/library/style-templates";
+import { importStyleTemplateFromFile } from "./modules/library/style-template-import";
+import {
   deleteProjectAsset,
   listProjectAssets,
   projectAssetPath,
@@ -325,6 +333,37 @@ app.whenReady().then(async () => {
     if (!path) throw new Error("图片不存在");
     await shell.openPath(path);
   });
+  ipcMain.handle("library.listStyles", () =>
+    listLibraryStyleTemplates(libraryFile),
+  );
+  ipcMain.handle("library.importStyle", async (event) => {
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    if (!owner) throw new Error("资料库窗口已关闭");
+    const { canceled, filePaths } = await dialog.showOpenDialog(owner, {
+      title: "从 Word 文件导入样式",
+      properties: ["openFile"],
+      filters: [{ name: "Word 文档", extensions: ["docx"] }],
+    });
+    if (canceled || !filePaths.length) return { status: "canceled" };
+    return importStyleTemplateFromFile(filePaths[0]);
+  });
+  ipcMain.handle("library.saveStyle", (_, request: unknown) =>
+    saveLibraryStyleTemplate(libraryFile, request),
+  );
+  ipcMain.handle("library.copyStyle", (_, styleId: unknown) =>
+    copyLibraryStyleTemplate(libraryFile, styleId),
+  );
+  ipcMain.handle("library.deleteStyle", (_, styleId: unknown) =>
+    deleteLibraryStyleTemplate(libraryFile, styleId),
+  );
+  ipcMain.handle("library.previewStyle", async (_, styleId: unknown) => {
+    const result = await previewLibraryStyleTemplate(libraryFile, styleId);
+    if (result.status !== "ready") return result;
+    // 预览是本机生成的 DOCX，交给系统默认的办公软件打开。
+    return (await shell.openPath(result.path)) === ""
+      ? result
+      : { status: "open_failed", path: result.path };
+  });
   ipcMain.handle("asset.list", (_, id: string, filter: unknown) =>
     listProjectAssets(projects.projectFolder(id), filter),
   );
@@ -397,11 +436,16 @@ app.whenReady().then(async () => {
     (_, id: string, request: SaveOutlineScoreMappingRequest) =>
       saveOutlineScoreMapping(projects.projectFolder(id), request),
   );
-  ipcMain.handle("export.readDraft", (_, id: string) =>
-    readDraftExportPage(projects.projectFolder(id)),
+  ipcMain.handle("export.readDraft", (_, id: string, styleId?: string) =>
+    readDraftExportPage(projects.projectFolder(id), { libraryFile, styleId }),
   );
-  ipcMain.handle("export.publishDraft", (_, id: string, reviewKey: string) =>
-    publishDraftExport(projects.projectFolder(id), reviewKey),
+  ipcMain.handle(
+    "export.publishDraft",
+    (_, id: string, reviewKey: string, styleId?: string) =>
+      publishDraftExport(projects.projectFolder(id), reviewKey, {
+        libraryFile,
+        styleId,
+      }),
   );
   ipcMain.handle(
     "export.revealDraft",
@@ -411,6 +455,19 @@ app.whenReady().then(async () => {
         snapshotId,
       );
       shell.showItemInFolder(path);
+    },
+  );
+  ipcMain.handle(
+    "export.openDraft",
+    async (_, id: string, snapshotId: string) => {
+      const path = await verifiedDraftExportPath(
+        projects.projectFolder(id),
+        snapshotId,
+      );
+      // 导出件交给系统默认的办公软件打开。
+      return (await shell.openPath(path)) === ""
+        ? { status: "opened" }
+        : { status: "open_failed" };
     },
   );
   ipcMain.handle(

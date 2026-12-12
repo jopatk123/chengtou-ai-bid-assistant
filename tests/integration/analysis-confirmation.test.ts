@@ -373,8 +373,9 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
       id: lockedDraft.id,
       fileStatus: "verified",
       isCurrent: true,
-      pendingCount: 1,
+      placeholders: 1,
     });
+    expect(exported.latest?.words).toBeGreaterThan(0);
     const savedPath = await verifiedDraftExportPath(folder, lockedDraft.id);
     expect(readFileSync(savedPath)).toEqual(docx);
     writeFileSync(savedPath, "用户手工修改的副本");

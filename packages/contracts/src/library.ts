@@ -1,3 +1,13 @@
+import type {
+  CopyStyleTemplateResult,
+  DeleteStyleTemplateResult,
+  ImportStyleTemplateResult,
+  PreviewStyleTemplateResult,
+  SaveStyleTemplateRequest,
+  SaveStyleTemplateResult,
+  StyleTemplate,
+} from "./style-template";
+
 /** 资料库敏感字段只回传脱敏值（FR-LIB-10）：界面与技术写作都不接触原值。 */
 export interface LibrarySensitive {
   masked: string;
@@ -249,4 +259,13 @@ export interface LibraryBridge {
   addAssets(request: AddLibraryAssetRequest): Promise<AddLibraryAssetsResult>;
   deleteAsset(assetId: string): Promise<DeleteLibraryAssetResult>;
   openAsset(assetId: string): Promise<void>;
+  listStyles(): Promise<StyleTemplate[]>;
+  /** 主进程弹出文件选择后读出版式，返回待核对的草稿，不直接入库。 */
+  importStyle(): Promise<ImportStyleTemplateResult>;
+  saveStyle(
+    request: SaveStyleTemplateRequest,
+  ): Promise<SaveStyleTemplateResult>;
+  copyStyle(styleId: string): Promise<CopyStyleTemplateResult>;
+  deleteStyle(styleId: string): Promise<DeleteStyleTemplateResult>;
+  previewStyle(styleId: string): Promise<PreviewStyleTemplateResult>;
 }

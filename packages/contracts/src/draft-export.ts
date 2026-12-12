@@ -1,5 +1,7 @@
 import type { SectionDraftCandidate } from "./section-draft";
 
+import type { StyleTemplateConfig } from "./style-template";
+
 type DraftChapterHeading = {
   id: string;
   title: string;
@@ -33,8 +35,25 @@ export interface DraftExportAsset {
   sha256: string;
 }
 
+/**
+ * 本次导出套用的样式模板：连同配置一起锁定，模板之后被修改或删除都不影响快照重导。
+ */
+export interface DraftExportStyle {
+  templateId: string;
+  name: string;
+  version: number;
+  config: StyleTemplateConfig;
+}
+
 export interface TechnicalDraftSnapshot {
   format: "technical-draft-v1";
+  /**
+   * 套用的样式模板；样式加入快照之前的快照没有该字段，
+   * 重导时沿用当时的内置版式，保证与历史导出件逐字节一致。
+   */
+  style?: DraftExportStyle;
+  /** 旧模板快照沿用原渲染方式，避免重导时改变文件。 */
+  styleLayout?: "template-v2";
   projectName: string;
   scopeVersion: number;
   outlineConfirmationId: string;
@@ -47,6 +66,11 @@ export interface TechnicalDraftSnapshot {
   assets?: DraftExportAsset[];
   /** 带图草稿的 Word 版式版本，进入预检指纹。 */
   imageLayout?: "inline-v1";
+  /**
+   * 本次导出写入目录页、章节书签和页码引用域，页码由目标办公软件更新域得到。
+   * 该字段加入前的快照没有目录页，重导时保持当时的渲染结果。
+   */
+  toc?: "front-matter-v1";
 }
 
 export interface FigurePlaceholderWarning {
@@ -80,6 +104,8 @@ export type DraftExportWarning =
 
 export type DraftExportReview =
   | { status: "outline_required" | "fact_required" }
+  /** 导出请求指定的样式模板已不存在，需要重新选择。 */
+  | { status: "style_required" }
   | { status: "no_current_body"; chapters: DraftExportChapter[] }
   | {
       status: "ready";
@@ -98,10 +124,24 @@ export interface DraftExportFileSummary {
   id: string;
   fileName: string;
   publishedAt: string;
-  pendingCount: number;
+  /** 导出时的模板名称和版号；没有套用模板的历史记录为 null。 */
+  style: Pick<DraftExportStyle, "name" | "version"> | null;
+  /** 取自导出件正文的字数，口径同 `countSectionText`；统计加入前的记录为 `null`。 */
+  words: number | null;
+  /** 导出件里的待填写标记数，含无法导出的图片；统计加入前的记录为 `null`。 */
+  placeholders: number | null;
+  /**
+   * 页码状态：`pending_update` 表示导出件写入了目录与页码域，须在目标办公软件更新域后核对；
+   * `not_generated` 表示导出件没有页码（目录页加入之前的快照）。
+   */
+  pageStatus: "pending_update" | "not_generated";
   isCurrent: boolean;
   fileStatus: "verified" | "missing" | "changed";
 }
+
+/** 导出件交给系统默认程序打开的结果。 */
+export type OpenDraftExportResult =
+  { status: "opened" } | { status: "open_failed" };
 
 export interface DraftExportPageState {
   review: DraftExportReview;

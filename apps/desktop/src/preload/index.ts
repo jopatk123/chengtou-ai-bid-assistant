@@ -41,11 +41,14 @@ const projects: ProjectBridge = {
     ipcRenderer.invoke("asset.replace", id, assetId),
   deleteAsset: (id, assetId) => ipcRenderer.invoke("asset.delete", id, assetId),
   openAsset: (id, assetId) => ipcRenderer.invoke("asset.open", id, assetId),
-  readDraftExportPage: (id) => ipcRenderer.invoke("export.readDraft", id),
-  publishDraftExport: (id, reviewKey) =>
-    ipcRenderer.invoke("export.publishDraft", id, reviewKey),
+  readDraftExportPage: (id, styleId) =>
+    ipcRenderer.invoke("export.readDraft", id, styleId),
+  publishDraftExport: (id, reviewKey, styleId) =>
+    ipcRenderer.invoke("export.publishDraft", id, reviewKey, styleId),
   revealDraftExport: (id, snapshotId) =>
     ipcRenderer.invoke("export.revealDraft", id, snapshotId),
+  openDraftExport: (id, snapshotId) =>
+    ipcRenderer.invoke("export.openDraft", id, snapshotId),
   readSectionContext: (id, chapterId) =>
     ipcRenderer.invoke("writing.readSectionContext", id, chapterId),
   readSectionModelMaterial: (id, chapterId) =>
@@ -268,5 +271,12 @@ const library: LibraryBridge = {
   addAssets: (request) => ipcRenderer.invoke("library.addAsset", request),
   deleteAsset: (assetId) => ipcRenderer.invoke("library.deleteAsset", assetId),
   openAsset: (assetId) => ipcRenderer.invoke("library.openAsset", assetId),
+  listStyles: () => ipcRenderer.invoke("library.listStyles"),
+  importStyle: () => ipcRenderer.invoke("library.importStyle"),
+  saveStyle: (request) => ipcRenderer.invoke("library.saveStyle", request),
+  copyStyle: (styleId) => ipcRenderer.invoke("library.copyStyle", styleId),
+  deleteStyle: (styleId) => ipcRenderer.invoke("library.deleteStyle", styleId),
+  previewStyle: (styleId) =>
+    ipcRenderer.invoke("library.previewStyle", styleId),
 };
 contextBridge.exposeInMainWorld("library", library);

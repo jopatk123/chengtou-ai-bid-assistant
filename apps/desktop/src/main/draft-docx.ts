@@ -1,14 +1,35 @@
 import {
   draftChapterPending,
+  type StyleTemplateConfig,
   type TechnicalDraftSnapshot,
 } from "@chengtou/contracts";
 import JSZip from "jszip";
-import { draftParagraph as paragraph, wordNamespaces } from "./draft-word-ml";
+import {
+  draftParagraph as paragraph,
+  wordBookmark,
+  wordNamespaces,
+  wordParagraph,
+  wordRun,
+} from "./draft-word-ml";
+import {
+  draftTocAnchors,
+  tocParagraphs,
+  verifyDraftToc,
+  type DraftTocAnchor,
+} from "./draft-toc";
 import {
   sectionWordXml,
   type SectionImage,
 } from "./infra/content/section-word-ml";
 import { readImageInfo } from "./infra/files/image-info";
+import {
+  styleFooterXml,
+  styleHeaderXml,
+  stylePageTwips,
+  styleSectionProperties,
+  styleStylesXml,
+  type StylePageTwips,
+} from "./style-word-ml";
 
 const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const relationNs =
@@ -40,14 +61,40 @@ const PAGE_WIDTH = 11906;
 const PAGE_HEIGHT = 16838;
 const PAGE_MARGIN = 1440;
 
+/** 样式加入快照之前的内置版式：A4、四边 1 英寸；历史快照重导仍按它逐字节复现。 */
+const LEGACY_PAGE: StylePageTwips = {
+  width: PAGE_WIDTH,
+  height: PAGE_HEIGHT,
+  top: PAGE_MARGIN,
+  right: PAGE_MARGIN,
+  bottom: PAGE_MARGIN,
+  left: PAGE_MARGIN,
+  textWidth: PAGE_WIDTH - 2 * PAGE_MARGIN,
+};
+
+const LEGACY_PAGE_SETUP =
+  `<w:pgSz w:w="${PAGE_WIDTH}" w:h="${PAGE_HEIGHT}"/>` +
+  `<w:pgMar w:top="${PAGE_MARGIN}" w:right="${PAGE_MARGIN}" w:bottom="${PAGE_MARGIN}" w:left="${PAGE_MARGIN}" w:header="720" w:footer="720" w:gutter="0"/>`;
+
+/** 内置版式的分节属性；前置节另起一页。 */
+function legacySection(frontMatter: boolean): string {
+  return `<w:sectPr>${frontMatter ? '<w:type w:val="nextPage"/>' : ""}${LEGACY_PAGE_SETUP}</w:sectPr>`;
+}
+
+/** 内置版式下的目录标题样式：不带大纲级别，不会被目录域收进目录。 */
+const LEGACY_TOC_TITLE =
+  '<w:style w:type="paragraph" w:styleId="TocTitle"><w:name w:val="Toc Title"/><w:basedOn w:val="Normal"/>' +
+  '<w:pPr><w:keepNext/><w:spacing w:before="200" w:after="100"/><w:jc w:val="center"/></w:pPr>' +
+  '<w:rPr><w:b/><w:sz w:val="30"/></w:rPr></w:style>';
+
 /** 草稿按 contain 等比缩放：不超过版心，也不放大到超过原始像素尺寸。 */
-function contain(widthPx: number, heightPx: number) {
+function contain(widthPx: number, heightPx: number, page: StylePageTwips) {
   const width = widthPx * EMU_PER_PIXEL;
   const height = heightPx * EMU_PER_PIXEL;
   const scale = Math.min(
     1,
-    ((PAGE_WIDTH - 2 * PAGE_MARGIN) * EMU_PER_TWIP) / width,
-    ((PAGE_HEIGHT - 2 * PAGE_MARGIN) * EMU_PER_TWIP) / height,
+    (page.textWidth * EMU_PER_TWIP) / width,
+    ((page.height - page.top - page.bottom) * EMU_PER_TWIP) / height,
   );
   return {
     width: Math.round(width * scale),
@@ -55,9 +102,39 @@ function contain(widthPx: number, heightPx: number) {
   };
 }
 
-export function technicalDraftParagraphs(
+/**
+ * 套用样式模板时草稿自带的辅助样式，跟随模板正文字号缩放：
+ * 草稿标题放大加粗居中，说明与图注缩小居中。
+ * 目录标题只在写目录页时加入，且不带大纲级别，不会被目录域收进目录。
+ */
+function auxiliaryStyles(config: StyleTemplateConfig, toc: boolean): string {
+  const size = (points: number) => Math.round(points * 2);
+  const reset = '<w:ind w:firstLineChars="0" w:firstLine="0"/>';
+  const title = size(config.body.sizePt + 6);
+  const note = size(config.body.sizePt - 2);
+  const caption = size(config.body.sizePt - 1.5);
+  const tocTitle = size(config.body.sizePt + 3);
+  return (
+    '<w:style w:type="paragraph" w:styleId="DraftTitle"><w:name w:val="Draft Title"/><w:basedOn w:val="Normal"/>' +
+    `<w:pPr><w:keepNext/><w:spacing w:before="240" w:after="120"/>${reset}<w:jc w:val="center"/></w:pPr>` +
+    `<w:rPr><w:b/><w:sz w:val="${title}"/><w:szCs w:val="${title}"/></w:rPr></w:style>` +
+    '<w:style w:type="paragraph" w:styleId="DraftNote"><w:name w:val="Draft Note"/><w:basedOn w:val="Normal"/>' +
+    `<w:rPr><w:i/><w:color w:val="555555"/><w:sz w:val="${note}"/><w:szCs w:val="${note}"/></w:rPr></w:style>` +
+    '<w:style w:type="paragraph" w:styleId="FigureCaption"><w:name w:val="Figure Caption"/><w:basedOn w:val="Normal"/>' +
+    `<w:pPr><w:keepNext/><w:spacing w:before="80" w:after="160"/>${reset}<w:jc w:val="center"/></w:pPr>` +
+    `<w:rPr><w:sz w:val="${caption}"/><w:szCs w:val="${caption}"/></w:rPr></w:style>` +
+    (toc
+      ? '<w:style w:type="paragraph" w:styleId="TocTitle"><w:name w:val="Toc Title"/><w:basedOn w:val="Normal"/>' +
+        `<w:pPr><w:keepNext/><w:spacing w:before="240" w:after="120"/>${reset}<w:jc w:val="center"/></w:pPr>` +
+        `<w:rPr><w:b/><w:sz w:val="${tocTitle}"/><w:szCs w:val="${tocTitle}"/></w:rPr></w:style>`
+      : "")
+  );
+}
+
+/** 前置页：草稿说明；写目录页时接目录标题、目录域和正文起始页的页码引用。 */
+function frontMatter(
   snapshot: TechnicalDraftSnapshot,
-  resolveImage?: (assetId: string) => SectionImage | null,
+  anchors: readonly DraftTocAnchor[],
 ): string {
   if (snapshot.format !== "technical-draft-v1")
     throw new Error("不支持的技术草稿快照格式。");
@@ -70,10 +147,24 @@ export function technicalDraftParagraphs(
       "DraftNote",
     ),
     paragraph(
-      `待补齐或复核章节：${missing}。本文未生成目录页码，排版与分页须在目标办公软件核对。`,
+      snapshot.toc
+        ? `待补齐或复核章节：${missing}。目录与页码是域，需在 WPS 更新域后核对；排版与分页以目标办公软件为准。`
+        : `待补齐或复核章节：${missing}。本文未生成目录页码，排版与分页须在目标办公软件核对。`,
       "DraftNote",
     ),
   ];
+  if (snapshot.toc) blocks.push(tocParagraphs(anchors));
+  return blocks.join("");
+}
+
+/** 正文：按目录顺序写章节，标题带大纲级别；写目录页时每个标题带书签。 */
+function chapterParagraphs(
+  snapshot: TechnicalDraftSnapshot,
+  resolveImage: ((assetId: string) => SectionImage | null) | undefined,
+  textWidth: number,
+  anchors: readonly DraftTocAnchor[],
+): string {
+  const blocks: string[] = [];
   snapshot.chapters.forEach((chapter, index) => {
     const style =
       chapter.depth === 3
@@ -81,13 +172,25 @@ export function technicalDraftParagraphs(
         : chapter.depth === 2
           ? "Heading2"
           : "Heading1";
+    const heading = wordRun(`${chapter.number ?? index + 1}. ${chapter.title}`);
+    const anchor = anchors[index];
     blocks.push(
-      paragraph(`${chapter.number ?? index + 1}. ${chapter.title}`, style),
+      wordParagraph(
+        anchor ? wordBookmark(anchor.id, anchor.name, heading) : heading,
+        style,
+      ),
     );
     if (chapter.status === "container") return;
     if (chapter.status === "ready") {
       if (chapter.contentHtml !== undefined) {
-        blocks.push(sectionWordXml(chapter.contentHtml, resolveImage));
+        blocks.push(
+          sectionWordXml(
+            chapter.contentHtml,
+            resolveImage,
+            textWidth,
+            snapshot.styleLayout === "template-v2",
+          ),
+        );
       } else {
         for (const text of chapter.paragraphs) blocks.push(paragraph(text));
       }
@@ -106,6 +209,18 @@ export function technicalDraftParagraphs(
     }
   });
   return blocks.join("");
+}
+
+export function technicalDraftParagraphs(
+  snapshot: TechnicalDraftSnapshot,
+  resolveImage?: (assetId: string) => SectionImage | null,
+  textWidth: number = LEGACY_PAGE.textWidth,
+): string {
+  const anchors = snapshot.toc ? draftTocAnchors(snapshot.chapters) : [];
+  return (
+    frontMatter(snapshot, anchors) +
+    chapterParagraphs(snapshot, resolveImage, textWidth, anchors)
+  );
 }
 
 type EmbeddedImage = {
@@ -128,6 +243,13 @@ export async function buildTechnicalDraftDocx(
 ): Promise<Buffer> {
   const zip = new JSZip();
   const props = { date: new Date(Date.UTC(2000, 0, 1)), createFolders: false };
+  // 快照锁定样式时按样式排版；没有样式的历史快照沿用内置版式。
+  const style = snapshot.style?.config ?? null;
+  const legacy = snapshot.styleLayout !== "template-v2";
+  const page = style ? stylePageTwips(style) : LEGACY_PAGE;
+  // 目录页加入之前的快照没有 toc，重导时保持当时的渲染结果。
+  const toc = snapshot.toc !== undefined;
+  const anchors = toc ? draftTocAnchors(snapshot.chapters) : [];
   const embedded = new Map<string, EmbeddedImage>();
   let drawings = 0;
   let mediaBytes = 0;
@@ -149,7 +271,7 @@ export async function buildTechnicalDraftDocx(
             extension: part.extension,
             contentType: part.contentType,
             bytes,
-            ...contain(info.width, info.height),
+            ...contain(info.width, info.height, page),
           };
           embedded.set(assetId, entry);
         }
@@ -162,7 +284,13 @@ export async function buildTechnicalDraftDocx(
         };
       }
     : undefined;
-  const body = technicalDraftParagraphs(snapshot, resolveImage);
+  const front = frontMatter(snapshot, anchors);
+  const content = chapterParagraphs(
+    snapshot,
+    resolveImage,
+    page.textWidth,
+    anchors,
+  );
   const images = [...embedded.values()];
   const imageTypes = [
     ...new Map(
@@ -181,9 +309,73 @@ export async function buildTechnicalDraftDocx(
     )
     .join("");
 
+  const header = style ? styleHeaderXml(style.header) : null;
+  const footer = style
+    ? styleFooterXml(style.footer, style.pageNumber, legacy)
+    : null;
+  // 前置页编号时与正文共用页脚；不编号时用不带页码域的页脚，只有页脚文字。
+  const frontFooterXml =
+    !toc || !style
+      ? null
+      : style.pageNumber.frontMatterNumbered
+        ? footer
+        : styleFooterXml(
+            style.footer,
+            { ...style.pageNumber, enabled: false },
+            legacy,
+          );
+  // 内容与正文页脚相同时共用一个部件。
+  const frontFooter =
+    frontFooterXml && frontFooterXml !== footer
+      ? { part: "footer2.xml", xml: frontFooterXml }
+      : null;
+  // 图片关系从 rId2 起连续占用，页眉页脚的关系编号接在其后。
+  const headerId = header ? `rId${images.length + 2}` : undefined;
+  const footerId = footer
+    ? `rId${images.length + (header ? 3 : 2)}`
+    : undefined;
+  // 独立的前置页脚部件接在正文页脚之后；否则复用正文页脚，没有页脚就不引用。
+  const frontFooterId = frontFooter
+    ? `rId${images.length + (header ? 3 : 2) + (footer ? 1 : 0)}`
+    : frontFooterXml
+      ? footerId
+      : undefined;
+  const headerType = header
+    ? `<Override PartName="/word/header1.xml" ContentType="${mimePrefix}header+xml"/>`
+    : "";
+  const footerType = footer
+    ? `<Override PartName="/word/footer1.xml" ContentType="${mimePrefix}footer+xml"/>`
+    : "";
+  const frontFooterType = frontFooter
+    ? `<Override PartName="/word/${frontFooter.part}" ContentType="${mimePrefix}footer+xml"/>`
+    : "";
+  const headerRelation = header
+    ? `<Relationship Id="${headerId}" Type="${wordNamespaces.r}/header" Target="header1.xml"/>`
+    : "";
+  const footerRelation = footer
+    ? `<Relationship Id="${footerId}" Type="${wordNamespaces.r}/footer" Target="footer1.xml"/>`
+    : "";
+  const frontFooterRelation = frontFooter
+    ? `<Relationship Id="${frontFooterId}" Type="${wordNamespaces.r}/footer" Target="${frontFooter.part}"/>`
+    : "";
+
+  // 目录页另起一节：前置节收在分节段落里，正文节从下一页开始。
+  const frontSection = !toc
+    ? ""
+    : style
+      ? styleSectionProperties(
+          style,
+          { header: headerId, footer: frontFooterId },
+          { frontMatter: true, legacy },
+        )
+      : legacySection(true);
+  const body = toc
+    ? `${front}<w:p><w:pPr>${frontSection}</w:pPr></w:p>${content}`
+    : front + content;
+
   zip.file(
     "[Content_Types].xml",
-    `${xml}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${imageTypes}<Override PartName="/word/document.xml" ContentType="${mimePrefix}document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${mimePrefix}styles+xml"/></Types>`,
+    `${xml}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${imageTypes}<Override PartName="/word/document.xml" ContentType="${mimePrefix}document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${mimePrefix}styles+xml"/>${headerType}${footerType}${frontFooterType}</Types>`,
     props,
   );
   zip.file(
@@ -193,7 +385,7 @@ export async function buildTechnicalDraftDocx(
   );
   zip.file(
     "word/_rels/document.xml.rels",
-    `${xml}<Relationships xmlns="${relationNs}"><Relationship Id="rId1" Type="${wordNamespaces.r}/styles" Target="styles.xml"/>${imageRelations}</Relationships>`,
+    `${xml}<Relationships xmlns="${relationNs}"><Relationship Id="rId1" Type="${wordNamespaces.r}/styles" Target="styles.xml"/>${imageRelations}${headerRelation}${footerRelation}${frontFooterRelation}</Relationships>`,
     props,
   );
   const subheadingStyles = snapshot.chapters.some(
@@ -208,17 +400,23 @@ export async function buildTechnicalDraftDocx(
     : "";
   zip.file(
     "word/styles.xml",
-    `${xml}<w:styles xmlns:w="${wordNamespaces.w}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:spacing w:after="120" w:line="264" w:lineRule="auto"/></w:pPr><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="宋体"/><w:sz w:val="24"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="DraftTitle"><w:name w:val="Draft Title"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/></w:pPr><w:rPr><w:b/><w:sz w:val="36"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="100"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="30"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="DraftNote"><w:name w:val="Draft Note"/><w:basedOn w:val="Normal"/><w:rPr><w:color w:val="555555"/><w:sz w:val="20"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="FigureCaption"><w:name w:val="Figure Caption"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:before="80" w:after="160"/><w:jc w:val="center"/></w:pPr><w:rPr><w:sz w:val="21"/></w:rPr></w:style>${subheadingStyles}</w:styles>`,
+    style
+      ? styleStylesXml(style, auxiliaryStyles(style, toc), legacy)
+      : `${xml}<w:styles xmlns:w="${wordNamespaces.w}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:spacing w:after="120" w:line="264" w:lineRule="auto"/></w:pPr><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="宋体"/><w:sz w:val="24"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="DraftTitle"><w:name w:val="Draft Title"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/></w:pPr><w:rPr><w:b/><w:sz w:val="36"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="100"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="30"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="DraftNote"><w:name w:val="Draft Note"/><w:basedOn w:val="Normal"/><w:rPr><w:color w:val="555555"/><w:sz w:val="20"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="FigureCaption"><w:name w:val="Figure Caption"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:before="80" w:after="160"/><w:jc w:val="center"/></w:pPr><w:rPr><w:sz w:val="21"/></w:rPr></w:style>${subheadingStyles}${toc ? LEGACY_TOC_TITLE : ""}</w:styles>`,
     props,
   );
   for (const entry of images) {
     zip.file(`word/${entry.part}`, entry.bytes, props);
   }
+  if (header) zip.file("word/header1.xml", header, props);
+  if (footer) zip.file("word/footer1.xml", footer, props);
+  if (frontFooter) zip.file(`word/${frontFooter.part}`, frontFooter.xml, props);
   const { w, r, wp, a, pic } = wordNamespaces;
-  zip.file(
-    "word/document.xml",
-    `${xml}<w:document xmlns:w="${w}" xmlns:r="${r}" xmlns:wp="${wp}" xmlns:a="${a}" xmlns:pic="${pic}"><w:body>${body}<w:sectPr><w:pgSz w:w="${PAGE_WIDTH}" w:h="${PAGE_HEIGHT}"/><w:pgMar w:top="${PAGE_MARGIN}" w:right="${PAGE_MARGIN}" w:bottom="${PAGE_MARGIN}" w:left="${PAGE_MARGIN}" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`,
-    props,
-  );
+  const document =
+    `${xml}<w:document xmlns:w="${w}" xmlns:r="${r}" xmlns:wp="${wp}" xmlns:a="${a}" xmlns:pic="${pic}"><w:body>${body}` +
+    `${style ? styleSectionProperties(style, { header: headerId, footer: footerId }, { legacy }) : legacySection(false)}</w:body></w:document>`;
+  // 组装后复查书签与域的关联，有出入就不写出文件。
+  if (toc) verifyDraftToc(document, anchors);
+  zip.file("word/document.xml", document, props);
   return zip.generateAsync({ type: "nodebuffer", compression: "STORE" });
 }

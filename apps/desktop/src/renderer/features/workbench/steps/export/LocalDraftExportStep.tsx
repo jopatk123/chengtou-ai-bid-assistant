@@ -6,13 +6,26 @@ import type {
   UnverifiedFactWarning,
 } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileOutput, FolderOpen, TriangleAlert } from "lucide-react";
+import {
+  ExternalLink,
+  Eye,
+  FileOutput,
+  FolderOpen,
+  RefreshCw,
+  TriangleAlert,
+} from "lucide-react";
+import { useState } from "react";
 import { Badge } from "../../../../components/Badge";
 import { Button } from "../../../../components/Button";
+import { Select } from "../../../../components/Input";
 import { Notice } from "../../../../components/Notice";
 import { Section } from "../../../../components/Panel";
-import { formatDateTime } from "../../../../lib/format";
+import { formatDateTime, formatNumber } from "../../../../lib/format";
+
 import { StepFrame } from "../StepFrame";
+
+/** 新导出默认套用内置的「技术标通用」。 */
+const DEFAULT_STYLE_ID = "builtin-technical-standard";
 
 export function LocalDraftExportStep({
   projectId,
@@ -21,19 +34,27 @@ export function LocalDraftExportStep({
   projectId: string;
   status: StepStatus;
 }) {
-  const queryKey = ["localDraftExport", projectId] as const;
+  const [styleId, setStyleId] = useState(DEFAULT_STYLE_ID);
+  const library = useQuery({
+    queryKey: ["library", "styles"],
+    queryFn: () => window.library.listStyles(),
+    refetchOnMount: "always",
+  });
+  const styles = library.data ?? [];
+  const hasStyle = styles.some((style) => style.id === styleId);
+  const queryKey = ["localDraftExport", projectId, styleId] as const;
   const client = useQueryClient();
   const query = useQuery({
     queryKey,
-    queryFn: () => window.projects.readDraftExportPage(projectId),
+    queryFn: () => window.projects.readDraftExportPage(projectId, styleId),
     refetchOnMount: "always",
   });
   const publish = useMutation({
     mutationFn: (reviewKey: string) =>
-      window.projects.publishDraftExport(projectId, reviewKey),
+      window.projects.publishDraftExport(projectId, reviewKey, styleId),
     onSuccess: () =>
       Promise.all([
-        client.invalidateQueries({ queryKey }),
+        client.invalidateQueries({ queryKey: ["localDraftExport", projectId] }),
         client.invalidateQueries({ queryKey: ["projects"] }),
       ]),
     onError: () => query.refetch(),
@@ -42,6 +63,13 @@ export function LocalDraftExportStep({
     mutationFn: (id: string) =>
       window.projects.revealDraftExport(projectId, id),
     onError: () => query.refetch(),
+  });
+  const open = useMutation({
+    mutationFn: (id: string) => window.projects.openDraftExport(projectId, id),
+    onError: () => query.refetch(),
+  });
+  const preview = useMutation({
+    mutationFn: () => window.library.previewStyle(styleId),
   });
   const review = query.isError ? undefined : query.data?.review;
   const latest = query.data?.latest;
@@ -72,7 +100,7 @@ export function LocalDraftExportStep({
     <StepFrame
       step="export"
       status={verifiedCurrent ? "completed" : latest ? "stale" : status}
-      description="只导出可编辑的技术标草稿。保留缺项标记，不生成定稿或目录页码。"
+      description="只导出可编辑的技术标草稿。保留缺项标记，不生成定稿；目录与页码须在 WPS 更新域后核对。"
     >
       <div className="space-y-4 p-5">
         <Section
@@ -82,12 +110,76 @@ export function LocalDraftExportStep({
             <Button
               size="sm"
               disabled={query.isFetching || publish.isPending}
-              onClick={() => void query.refetch()}
+              onClick={() => {
+                void library.refetch();
+                void query.refetch();
+              }}
             >
               重新预检
             </Button>
           }
         >
+          <div className="mb-3 space-y-1">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="w-72 max-w-full space-y-1">
+                <label
+                  htmlFor="draft-export-style"
+                  className="block text-xs font-medium text-fg-muted"
+                >
+                  样式模板
+                </label>
+                <Select
+                  id="draft-export-style"
+                  value={styleId}
+                  disabled={publish.isPending || library.isPending}
+                  onChange={(event) => {
+                    preview.reset();
+                    publish.reset();
+                    setStyleId(event.currentTarget.value);
+                  }}
+                >
+                  {!hasStyle && (
+                    <option disabled value={styleId}>
+                      {library.isPending ? "正在读取模板…" : "请重新选择模板"}
+                    </option>
+                  )}
+                  {styles.map((style) => (
+                    <option key={style.id} value={style.id}>
+                      {style.name}
+                      {style.builtin ? "（内置）" : ""}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <Button
+                size="sm"
+                icon={Eye}
+                disabled={preview.isPending || !hasStyle}
+                onClick={() => preview.mutate()}
+              >
+                预览版式
+              </Button>
+            </div>
+            <p className="text-xs text-fg-subtle">
+              样式决定纸张、标题、正文和页眉页脚，不改动正文；导出时连同配置一起锁定。
+            </p>
+            {library.isError && (
+              <p role="alert">无法读取模板列表，请重新预检。</p>
+            )}
+            {preview.data?.status === "not_found" && (
+              <p role="alert">所选模板已不存在，请重新预检并选择模板。</p>
+            )}
+            {preview.isError && (
+              <p role="alert" className="text-xs text-stale-fg">
+                暂时无法生成预览，请重试。
+              </p>
+            )}
+            {preview.data?.status === "open_failed" && (
+              <p role="alert" className="text-xs text-stale-fg">
+                预览已生成，但系统默认程序无法打开。
+              </p>
+            )}
+          </div>
           {query.isError ? (
             <p role="alert">无法读取导出预检，请重试。</p>
           ) : !review ? (
@@ -96,6 +188,8 @@ export function LocalDraftExportStep({
             <p>请先确认当前一级目录。</p>
           ) : review.status === "fact_required" ? (
             <p>请先确认当前服务期限。</p>
+          ) : review.status === "style_required" ? (
+            <p>所选样式模板已不存在，请重新预检并选择模板。</p>
           ) : (
             <div className="space-y-3">
               {review.status === "no_current_body" && (
@@ -186,7 +280,11 @@ export function LocalDraftExportStep({
                   variant="primary"
                   icon={FileOutput}
                   disabled={
-                    query.isFetching || publish.isPending || verifiedCurrent
+                    query.isFetching ||
+                    publish.isPending ||
+                    verifiedCurrent ||
+                    library.isError ||
+                    !hasStyle
                   }
                   onClick={() => publish.mutate(review.reviewKey)}
                 >
@@ -221,19 +319,45 @@ export function LocalDraftExportStep({
                 <p className="selectable break-all font-medium text-fg">
                   {latest.fileName}
                 </p>
+                {latest.style && (
+                  <p className="mt-1 text-xs text-fg-muted">
+                    {latest.style.name} · 版本 {latest.style.version}
+                  </p>
+                )}
                 <p className="mt-1 text-xs text-fg-muted">
-                  {formatDateTime(latest.publishedAt)} 保存 ·{" "}
-                  {latest.pendingCount} 处章节占位 · 页数未核实
+                  {formatDateTime(latest.publishedAt)} 保存
+                  {latest.words !== null &&
+                    ` · ${formatNumber(latest.words)} 字`}
+                  {latest.placeholders !== null &&
+                    ` · 待填写 ${latest.placeholders} 处`}
+                  {latest.pageStatus === "pending_update"
+                    ? " · 页码待更新域"
+                    : " · 页数未核实"}
                 </p>
+                {latest.words !== null && (
+                  <p className="mt-1 text-xs text-fg-subtle">
+                    字数按导出时的文档统计，含标题和说明，不计标点、页眉页脚和域结果，可能与
+                    WPS 显示不同。
+                  </p>
+                )}
               </div>
               {latest.fileStatus === "verified" ? (
-                <Button
-                  icon={FolderOpen}
-                  disabled={reveal.isPending}
-                  onClick={() => reveal.mutate(latest.id)}
-                >
-                  在文件夹中显示
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    icon={ExternalLink}
+                    disabled={open.isPending}
+                    onClick={() => open.mutate(latest.id)}
+                  >
+                    打开文件
+                  </Button>
+                  <Button
+                    icon={FolderOpen}
+                    disabled={reveal.isPending}
+                    onClick={() => reveal.mutate(latest.id)}
+                  >
+                    在文件夹中显示
+                  </Button>
+                </div>
               ) : (
                 <Notice
                   tone="stale"
@@ -244,15 +368,49 @@ export function LocalDraftExportStep({
                       : "原文件与保存记录不一致"
                   }
                 >
-                  不会覆盖已改动的文件。
+                  {latest.fileStatus === "changed"
+                    ? "请将改动过的文件改名或移走，再重新预检并导出。原文件不会被覆盖。"
+                    : "重新导出可恢复当前版本的文件。"}
                 </Notice>
               )}
             </div>
-            {reveal.isError && (
+            {(open.isError || reveal.isError) && (
               <p role="alert" className="mt-2 text-stale-fg">
                 无法定位原导出件，请重新预检。
               </p>
             )}
+            {open.data?.status === "open_failed" &&
+              open.variables === latest.id && (
+                <p role="alert" className="mt-2 text-stale-fg">
+                  系统默认程序无法打开该文件，请到项目导出目录手动打开。
+                </p>
+              )}
+            {latest.pageStatus === "pending_update" &&
+              latest.fileStatus === "verified" && (
+                <Notice
+                  tone="info"
+                  icon={RefreshCw}
+                  title="页码待更新域：需在 WPS 更新域并核对"
+                  className="mt-3"
+                >
+                  <ol className="mt-1 list-decimal space-y-0.5 pl-4">
+                    <li>
+                      打开导出件，菜单「编辑 → 全选」后按 F9（Mac 上 F9
+                      若被系统占用， 请按 fn+F9）。
+                    </li>
+                    <li>
+                      如弹出「更新目录」对话框，选「更新整个目录」。确认目录和正文起始页均已显示页码。
+                    </li>
+                    <li>
+                      目录也可单独用「引用 →
+                      更新目录」更新；正文起始页的页码引用要按 F9 才会更新。
+                    </li>
+                    <li>
+                      核对目录与正文页码。更新后请另存为副本，保留原导出件供校验。
+                    </li>
+                  </ol>
+                </Notice>
+              )}
           </Section>
         )}
       </div>

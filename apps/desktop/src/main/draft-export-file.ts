@@ -1,4 +1,3 @@
-import { draftChapterPending } from "@chengtou/contracts";
 import { createHash } from "node:crypto";
 import {
   link,
@@ -13,6 +12,7 @@ import { DatabaseSync } from "node:sqlite";
 import type {
   DraftExportFileSummary,
   DraftExportPageState,
+  DraftExportStyle,
 } from "@chengtou/contracts";
 import { MAX_DRAFT_BYTES } from "./draft-docx";
 import {
@@ -20,6 +20,33 @@ import {
   previewDraftExport,
   renderFrozenDraftExport,
 } from "./draft-export";
+import { measureDraftExport } from "./draft-export-stats";
+import { readLibraryStyleTemplate } from "./modules/library/style-templates";
+
+/** 导出套用的样式模板来源；不传时按样式加入快照之前的内置版式。 */
+type StyleOption = { libraryFile?: string; styleId?: string | null };
+
+/**
+ * 解析导出请求指定的样式模板：`undefined` 表示未指定，沿用内置版式；
+ * `null` 表示指定的模板已不存在。
+ */
+function exportStyle({
+  libraryFile,
+  styleId,
+}: StyleOption): DraftExportStyle | null | undefined {
+  if (styleId === null || styleId === undefined) return undefined;
+  const template = libraryFile
+    ? readLibraryStyleTemplate(libraryFile, styleId)
+    : null;
+  return template
+    ? {
+        templateId: template.id,
+        name: template.name,
+        version: template.version,
+        config: template.config,
+      }
+    : null;
+}
 
 const checksum = (contents: Buffer) =>
   createHash("sha256").update(contents).digest("hex");
@@ -60,8 +87,11 @@ async function verifyFile(
 
 function getFileRow(folder: string, id?: string) {
   const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
-  const columns =
-    "SELECT f.snapshot_id, f.sha256, f.published_at, f.pending_count, s.review_key FROM draft_export_file f JOIN draft_export_snapshot s ON s.id=f.snapshot_id";
+  const columns = `SELECT f.snapshot_id, f.sha256, f.published_at, f.words, f.placeholders, s.review_key,
+            json_extract(s.snapshot_json, '$.toc') AS toc,
+            json_extract(s.snapshot_json, '$.style.name') AS style_name,
+            json_extract(s.snapshot_json, '$.style.version') AS style_version
+       FROM draft_export_file f JOIN draft_export_snapshot s ON s.id=f.snapshot_id`;
   try {
     return id === undefined
       ? db.prepare(columns + " ORDER BY f.sequence DESC LIMIT 1").get()
@@ -73,8 +103,13 @@ function getFileRow(folder: string, id?: string) {
 
 export async function readDraftExportPage(
   folder: string,
+  option: StyleOption = {},
 ): Promise<DraftExportPageState> {
-  const review = previewDraftExport(folder);
+  const style = exportStyle(option);
+  const review =
+    style === null
+      ? { status: "style_required" as const }
+      : previewDraftExport(folder, style ?? null);
   const last = getFileRow(folder);
   if (!last) return { review, latest: null };
   const id = String(last.snapshot_id);
@@ -84,7 +119,19 @@ export async function readDraftExportPage(
       id,
       fileName: fileName(id),
       publishedAt: String(last.published_at),
-      pendingCount: Number(last.pending_count),
+      style:
+        last.style_name === null
+          ? null
+          : {
+              name: String(last.style_name),
+              version: Number(last.style_version),
+            },
+      // 统计列加入前的记录没有这两个值，界面不显示统计。
+      words: last.words === null ? null : Number(last.words),
+      placeholders:
+        last.placeholders === null ? null : Number(last.placeholders),
+      // 目录页加入之前的快照没有页码域，旧导出件不提示更新域。
+      pageStatus: last.toc === null ? "not_generated" : "pending_update",
       isCurrent:
         review.status === "ready" && review.reviewKey === last.review_key,
       fileStatus: await verifyFile(folder, id, String(last.sha256)),
@@ -95,8 +142,11 @@ export async function readDraftExportPage(
 export async function publishDraftExport(
   folder: string,
   reviewKey: string,
+  option: StyleOption = {},
 ): Promise<void> {
-  const { id, snapshot } = freezeDraftExport(folder, reviewKey);
+  const style = exportStyle(option);
+  if (style === null) throw new Error("样式模板不存在，请重新选择。");
+  const { id } = freezeDraftExport(folder, reviewKey, style ?? null);
   const directory = await exportFolder(folder);
   const path = join(directory, fileName(id));
   const contents = await renderFrozenDraftExport(folder, id, {
@@ -108,6 +158,7 @@ export async function publishDraftExport(
     throw new Error("此次组装与原导出不一致，未覆盖旧文档。");
   if (contents.length > MAX_DRAFT_BYTES)
     throw new Error("草稿超过当前导出大小限制。");
+  const stats = await measureDraftExport(contents);
   const status = await verifyFile(folder, id, sha);
   if (status === "changed") throw new Error("同名导出件已被修改，未覆盖。");
   if (status === "missing") {
@@ -134,13 +185,15 @@ export async function publishDraftExport(
       "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE",
     );
     const now = new Date().toISOString();
-    const inserted = db
-      .prepare(
-        "INSERT INTO draft_export_file (snapshot_id,sha256,published_at,pending_count) VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
-      )
-      .run(id, sha, now, snapshot.chapters.filter(draftChapterPending).length);
-    if (inserted.changes)
-      db.prepare("UPDATE project SET updated_at=?").run(now);
+    // 同一快照复用原文件。切换样式再导出旧快照时，最近记录必须跟随本次选择。
+    db.prepare(
+      `INSERT INTO draft_export_file (snapshot_id,sha256,published_at,words,placeholders)
+       VALUES (?,?,?,?,?)
+       ON CONFLICT(snapshot_id) DO UPDATE SET
+         sequence=excluded.sequence, published_at=excluded.published_at,
+         words=excluded.words, placeholders=excluded.placeholders`,
+    ).run(id, sha, now, stats.words, stats.placeholders);
+    db.prepare("UPDATE project SET updated_at=?").run(now);
     db.exec("COMMIT");
   } finally {
     db.close();

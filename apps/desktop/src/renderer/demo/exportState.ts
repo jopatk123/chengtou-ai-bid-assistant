@@ -2,7 +2,7 @@ import type { ExportState } from "../queries/export";
 
 export const exportState: ExportState = {
   styleTemplate: "城投技术标 · 宋体小四（内置）",
-  tocRoute: "undecided",
+  tocRoute: "field_update",
   precheck: {
     snapshotId: "snap-0009",
     checkedAt: "2026-12-09T08:28:00+08:00",

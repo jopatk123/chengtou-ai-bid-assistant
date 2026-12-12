@@ -1,3 +1,8 @@
+import type {
+  StylePageNumber,
+  StylePageSetup,
+  StyleTextFormat,
+} from "@chengtou/contracts";
 import type { Library } from "../queries/library";
 
 export const library: Library = {
@@ -286,25 +291,129 @@ export const library: Library = {
   styles: [
     {
       id: "st-1",
-      name: "城投技术标 · 宋体小四",
+      name: "技术标通用 · 宋体小四",
       builtin: true,
-      summary:
-        "A4 · 上下 2.54 / 左右 3.17 cm · 正文宋体小四 1.5 倍行距 · 标题黑体 · 页脚居中页码",
+      config: {
+        page: pageSetup(25.4, 31.7),
+        body: textFormat("宋体", 12, {
+          align: "justify",
+          firstLineIndentChars: 2,
+        }),
+        headings: [
+          textFormat("黑体", 16, { bold: true, align: "center" }),
+          textFormat("黑体", 14, { bold: true }),
+          textFormat("黑体", 12, { bold: true }),
+        ],
+        header: { text: null, align: "center" },
+        footer: { text: null, align: "center" },
+        pageNumber: pageNumbers(),
+      },
+      version: 1,
       updatedAt: "2026-09-01T00:00:00+08:00",
     },
     {
       id: "st-2",
       name: "政府采购通用 · 仿宋三号",
       builtin: true,
-      summary: "A4 · 正文仿宋三号固定 28 磅 · 一级标题黑体三号 · 无页眉",
+      config: {
+        page: pageSetup(37, 26, 35, 28),
+        body: textFormat("仿宋_GB2312", 16, {
+          align: "justify",
+          lineSpacingMode: "exact",
+          lineSpacing: 28,
+          firstLineIndentChars: 2,
+        }),
+        headings: [
+          textFormat("黑体", 16, {
+            align: "center",
+            lineSpacingMode: "exact",
+            lineSpacing: 28,
+          }),
+          textFormat("楷体_GB2312", 16, {
+            lineSpacingMode: "exact",
+            lineSpacing: 28,
+          }),
+          textFormat("仿宋_GB2312", 16, {
+            bold: true,
+            lineSpacingMode: "exact",
+            lineSpacing: 28,
+          }),
+        ],
+        header: { text: null, align: "center" },
+        footer: { text: null, align: "center" },
+        pageNumber: pageNumbers(),
+      },
+      version: 1,
       updatedAt: "2026-09-01T00:00:00+08:00",
     },
     {
       id: "st-3",
-      name: "二建集团 · 带页眉 Logo",
+      name: "二建集团 · 带页眉",
       builtin: false,
-      summary: "复制自「城投技术标」· 页眉左侧公司标志、右侧项目名称",
+      config: {
+        page: pageSetup(25.4, 31.7),
+        body: textFormat("宋体", 12, {
+          align: "justify",
+          firstLineIndentChars: 2,
+        }),
+        headings: [
+          textFormat("黑体", 16, { bold: true, align: "center" }),
+          textFormat("黑体", 14, { bold: true }),
+          textFormat("黑体", 12, { bold: true }),
+        ],
+        header: { text: "福建省二建建设集团有限公司", align: "center" },
+        footer: { text: null, align: "center" },
+        pageNumber: pageNumbers(),
+      },
+      version: 3,
       updatedAt: "2026-11-02T09:30:00+08:00",
     },
   ],
 };
+
+/** 演示用版式：A4 纵向，默认上下边距。 */
+function pageSetup(
+  marginTopMm: number,
+  marginRightMm: number,
+  marginBottomMm = marginTopMm,
+  marginLeftMm = marginRightMm,
+): StylePageSetup {
+  return {
+    size: "A4",
+    orientation: "portrait",
+    marginTopMm,
+    marginRightMm,
+    marginBottomMm,
+    marginLeftMm,
+  };
+}
+
+function textFormat(
+  fontEastAsia: string,
+  sizePt: number,
+  overrides: Partial<StyleTextFormat> = {},
+): StyleTextFormat {
+  return {
+    fontEastAsia,
+    fontLatin: "Times New Roman",
+    sizePt,
+    bold: false,
+    align: "left",
+    spaceBeforePt: 0,
+    spaceAfterPt: 0,
+    lineSpacingMode: "multiple",
+    lineSpacing: 1.5,
+    firstLineIndentChars: 0,
+    ...overrides,
+  };
+}
+
+/** 技术标默认：无独立封面，正文从 1 起编阿拉伯页码。 */
+function pageNumbers(): StylePageNumber {
+  return {
+    enabled: true,
+    format: "arabic",
+    startAt: 1,
+    frontMatterNumbered: false,
+  };
+}
