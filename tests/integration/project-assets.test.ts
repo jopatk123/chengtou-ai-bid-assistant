@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { withProject as transaction } from "../../apps/desktop/src/main/infra/db/project-transaction";
 import { afterEach, beforeEach, expect, test } from "vitest";
@@ -280,3 +280,26 @@ test("图片目录被替换成项目外的链接后，不打开、改写或删�
     true,
   );
 });
+
+test.each([39, 40])(
+  "V%i 项目从列表重开后补齐配图表，保留已有数据",
+  (version) => {
+    const store = new ProjectStore(root);
+    const id = basename(folder);
+    const prior = version === 40 ? [pending({ prompt: "已有图片" })] : [];
+    withProject((db) => {
+      db.exec("DROP TABLE asset_image_run");
+      if (version === 39) db.exec("DROP TABLE asset");
+      db.exec("PRAGMA user_version=" + version);
+    });
+    expect(store.list().map((row) => row.id)).toContain(id);
+    expect(store.open(id)?.id).toBe(id);
+    expect(listProjectAssets(folder)).toEqual(prior);
+    withProject((db) => {
+      expect(db.prepare("PRAGMA user_version").get()?.user_version).toBe(
+        PROJECT_SCHEMA_VERSION,
+      );
+      expect(db.prepare("SELECT * FROM asset_image_run").all()).toEqual([]);
+    });
+  },
+);

@@ -26,6 +26,7 @@ import {
   readDraftExportPage,
   verifiedDraftExportPath,
 } from "../../apps/desktop/src/main/draft-export-file";
+import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { saveSectionBodyEdit } from "../../apps/desktop/src/main/section-draft";
 import {
   prepareWritingProject,
@@ -336,6 +337,28 @@ test("桌面保存的 Word 与快照重导逐字节一致，只有缺图写占�
     rmSync(path);
     await publishDraftExport(folder, reviewKey);
     expect(readFileSync(path).equals(saved)).toBe(true);
+  } finally {
+    sample.cleanup();
+  }
+});
+
+test("复制后脱离原项目仍能用快照恢复替换前的配图", async () => {
+  const sample = await projectWithFigures();
+  try {
+    const { project, first } = sample;
+    const store = new ProjectStore(project.root);
+    const image = png(640, 480);
+    replaceFirst(sample, image);
+    const frozen = freezeDraftExport(
+      project.folder,
+      readyReview(project.folder).reviewKey,
+    );
+    replaceFirst(sample, png(80, 60));
+    const copy = store.projectFolder(store.copy(project.id).id);
+    rmSync(project.folder, { recursive: true, force: true });
+    const docx = await openDocx(await renderFrozenDraftExport(copy, frozen.id));
+    expect(await docx.media(first.id)).toEqual(image);
+    expect(listProjectAssets(copy)[0].width).toBe(80);
   } finally {
     sample.cleanup();
   }
