@@ -7,6 +7,7 @@ import {
 } from "@chengtou/contracts";
 import { withProject } from "../../infra/db/project-transaction";
 import {
+  AssetWriteError,
   failAsset,
   readProjectAssetFromDatabase,
   storeAssetBytes,
@@ -85,12 +86,9 @@ export class AssetGenerationRunner {
     if (asset.kind !== "mermaid")
       return { status: "unsupported", kind: asset.kind };
     const source = asset.prompt?.trim() ?? "";
-    if (!source)
-      return this.fail(folder, assetId, "配图缺少提示词，无法生成。");
-
     let bytes: Uint8Array | null = null;
-    let failure = "";
-    for (let attempt = 0; attempt < ATTEMPTS && !bytes; attempt++) {
+    let failure = "配图缺少提示词，无法生成。";
+    for (let attempt = 0; source && attempt < ATTEMPTS && !bytes; attempt++) {
       try {
         const rendered = await this.renderMermaid(source);
         if (!rendered.byteLength) throw new Error("渲染结果为空。");
@@ -99,23 +97,33 @@ export class AssetGenerationRunner {
         failure = reasonOf(error);
       }
     }
-    if (!bytes) return this.fail(folder, assetId, failure);
-    const image = bytes;
-    return withProject(folder, (db) => ({
-      status: "generated",
-      asset: storeAssetBytes(db, folder, assetId, image, MERMAID_MODE),
-    }));
-  }
-
-  private fail(
-    folder: string,
-    assetId: string,
-    reason: string,
-  ): GenerateAssetResult {
-    return withProject(folder, (db) => {
-      const asset = failAssetGeneration(db, folder, assetId, reason);
-      return asset
-        ? { status: "failed", asset, reason }
+    return withProject<GenerateAssetResult>(folder, (db) => {
+      const current = readProjectAssetFromDatabase(db, assetId);
+      if (!current) return { status: "not_found" };
+      if (
+        current.updatedAt !== asset.updatedAt ||
+        current.prompt !== asset.prompt
+      )
+        return { status: "input_changed" };
+      if (bytes) {
+        try {
+          const saved = storeAssetBytes(
+            db,
+            folder,
+            assetId,
+            bytes,
+            MERMAID_MODE,
+          );
+          db.prepare("UPDATE project SET updated_at=?").run(saved.updatedAt);
+          return { status: "generated", asset: saved };
+        } catch (error) {
+          if (!(error instanceof AssetWriteError)) throw error;
+          failure = error.message;
+        }
+      }
+      const failed = failAssetGeneration(db, folder, assetId, failure);
+      return failed
+        ? { status: "failed", asset: failed, reason: failure }
         : { status: "not_found" };
     });
   }

@@ -3568,12 +3568,20 @@ test("AI 图片经正式桌面入口落盘，并出现在任务中心且可清�
     const [asset] = assets;
 
     const generated = await page.evaluate(
-      ([id, assetId, runId, revision]) =>
+      ([id, assetId, runId, revision, expectedUpdatedAt]) =>
         window.projects.regenerateAsset(id, assetId, {
+          expectedUpdatedAt,
+          expectedSize: "1080x1920",
           runId,
           settingsRevision: revision,
         }),
-      [projectId, asset.id, randomUUID(), settingsRevision] as const,
+      [
+        projectId,
+        asset.id,
+        randomUUID(),
+        settingsRevision,
+        asset.updatedAt,
+      ] as const,
     );
     expect(generated).toMatchObject({
       status: "stored",

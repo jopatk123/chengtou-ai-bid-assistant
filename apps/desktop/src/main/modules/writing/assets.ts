@@ -151,6 +151,8 @@ function releaseAssetFile(db: DatabaseSync, folder: string, relative: string) {
   });
 }
 
+export class AssetWriteError extends Error {}
+
 /**
  * 写入资源文件并返回相对路径。文件名带内容指纹：同一资源换内容就换文件，
  * 旧文件不会被后来的内容覆盖。
@@ -165,14 +167,16 @@ function writeAssetFile(
 ): string {
   const relative = `assets/${KIND_FOLDERS[kind]}/${id}-${sha256.slice(0, 16)}.${extension}`;
   const target = join(folder, relative);
-  mkdirSync(dirname(target), { recursive: true });
   const staging = `${target}.${randomUUID()}.tmp`;
   try {
+    mkdirSync(dirname(target), { recursive: true });
     writeFileSync(staging, bytes, { flag: "wx", mode: 0o600 });
     renameSync(staging, target);
   } catch (error) {
-    rmSync(staging, { force: true });
-    throw error;
+    if (existsSync(staging)) rmSync(staging, { force: true });
+    throw new AssetWriteError("无法保存图片，请检查项目目录和磁盘空间。", {
+      cause: error,
+    });
   }
   return relative;
 }
@@ -236,7 +240,7 @@ export function storeAssetBytes(
 ): StoredAsset {
   const current = mustRead(db, assetId);
   if (bytes.length > MAX_ASSET_BYTES)
-    throw new Error("图片超过 20 MB，无法作为项目资源。");
+    throw new AssetWriteError("图片超过 20 MB，无法作为项目资源。");
   const info = readImageInfo(bytes);
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const relative = writeAssetFile(

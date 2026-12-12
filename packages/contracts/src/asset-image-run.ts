@@ -9,6 +9,9 @@ export interface RegenerateAssetRequest {
   runId: string;
   /** 用户确认的图像模型配置修订号。 */
   settingsRevision: string;
+  /** 用户核对过的资源版本及请求像素尺寸。 */
+  expectedUpdatedAt: string;
+  expectedSize: string;
 }
 
 export interface AssetImageRunSummary {
@@ -40,6 +43,7 @@ export type RegenerateAssetResult =
       status:
         | "model_unavailable"
         | "settings_changed"
+        | "sensitive_material"
         | "invalid_request"
         | "already_running"
         | "not_found"

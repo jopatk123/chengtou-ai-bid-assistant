@@ -6,6 +6,9 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AssetGenerationRunner } from "../../apps/desktop/src/main/modules/writing/asset-generation";
 import {
   createPendingAsset,
+  deleteProjectAsset,
+  listProjectAssets,
+  restateAssetPrompt,
   projectAssetPath,
   storeAssetBytes,
 } from "../../apps/desktop/src/main/modules/writing/assets";
@@ -207,4 +210,43 @@ test("同一资源不并发生成；失败原因只留一句可读文字", async
   expect(result.reason).toHaveLength(300);
   expect(result.reason).not.toContain("\n");
   expect(result.asset.failure).toBe(result.reason);
+});
+
+test("渲染期间修改源码、替换或删除资源，迟到的成功和失败都不覆盖新状态", async () => {
+  const edited = pending();
+  const changed = new AssetGenerationRunner(async () => {
+    withProject((db) =>
+      restateAssetPrompt(db, folder, edited.id, "graph TD; B-->C"),
+    );
+    return png(10, 10);
+  });
+  expect(await changed.generate(folder, edited.id)).toEqual({
+    status: "input_changed",
+  });
+  expect(listProjectAssets(folder)[0]).toMatchObject({
+    status: "pending",
+    prompt: "graph TD; B-->C",
+  });
+
+  const replaced = pending();
+  const failed = new AssetGenerationRunner(async () => {
+    withProject((db) => storeAssetBytes(db, folder, replaced.id, png(20, 20)));
+    throw new Error("旧源码有误");
+  });
+  expect(await failed.generate(folder, replaced.id)).toEqual({
+    status: "input_changed",
+  });
+  expect(listProjectAssets(folder)[1]).toMatchObject({
+    status: "ready",
+    width: 20,
+  });
+
+  const deleted = pending();
+  const removed = new AssetGenerationRunner(async () => {
+    deleteProjectAsset(folder, deleted.id);
+    return png(10, 10);
+  });
+  expect(await removed.generate(folder, deleted.id)).toEqual({
+    status: "not_found",
+  });
 });

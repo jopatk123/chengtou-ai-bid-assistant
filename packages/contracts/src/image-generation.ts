@@ -21,6 +21,7 @@ export type ImageModelFailure =
   /** 图片地址不在允许范围内，未下载。 */
   | "blocked_url"
   /** 取回的字节不是可识别的图片。 */
+  | "storage"
   | "unsupported_image";
 
 export interface ImageGenerationFailure {
@@ -44,6 +45,7 @@ const reasonMessages: Record<ImageModelFailure, string> = {
   response_limit: "响应超过大小上限。",
   invalid_response: "图像模型返回的格式无法识别。",
   blocked_url: "模型给出的图片地址不在允许范围内。",
+  storage: "无法保存图片，请检查项目目录和磁盘空间。",
   unsupported_image: "模型返回的内容不是图片。",
 };
 

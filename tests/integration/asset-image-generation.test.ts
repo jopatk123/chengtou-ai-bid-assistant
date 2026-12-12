@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  mkdirSync,
+  writeFileSync,
+  existsSync,
+  mkdtempSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
@@ -62,8 +68,13 @@ function generated(width = 1920, height = 1080): Received {
   };
 }
 
-function request() {
-  return { runId: randomUUID(), settingsRevision: "a".repeat(64) };
+function request(asset: { updatedAt: string }, expectedSize = "1920x1080") {
+  return {
+    expectedUpdatedAt: asset.updatedAt,
+    expectedSize,
+    runId: randomUUID(),
+    settingsRevision: "a".repeat(64),
+  };
 }
 
 /** 手动决定一次生图何时返回，用于控制并发和取消。 */
@@ -97,7 +108,7 @@ test("按资源提示词生成并落盘，记下模型、尺寸、用量和输�
     const asset = project.pending("厂区鸟瞰");
     const send = vi.fn<typeof generateImage>().mockResolvedValue(generated());
     const runner = new AssetImageRunner(settings(), send);
-    const call = request();
+    const call = request(asset);
 
     const result = await runner.regenerate(project.folder, asset.id, call);
     expect(result).toMatchObject({
@@ -176,7 +187,7 @@ test("生成失败时待生成资源记下原因，已有图片的资源保留�
     const runner = new AssetImageRunner(settings(), send);
 
     await expect(
-      runner.regenerate(project.folder, pending.id, request()),
+      runner.regenerate(project.folder, pending.id, request(pending)),
     ).resolves.toMatchObject({
       status: "stored",
       run: {
@@ -186,7 +197,7 @@ test("生成失败时待生成资源记下原因，已有图片的资源保留�
       },
     });
     await expect(
-      runner.regenerate(project.folder, ready.id, request()),
+      runner.regenerate(project.folder, ready.id, request(before)),
     ).resolves.toMatchObject({ status: "stored", run: { status: "failed" } });
 
     const assets = listProjectAssets(project.folder);
@@ -221,10 +232,10 @@ test("模型未配置、配置已变、请求无效、资源不存在或类型�
     const runner = new AssetImageRunner(settings(), send);
 
     await expect(
-      unavailable.regenerate(project.folder, asset.id, request()),
+      unavailable.regenerate(project.folder, asset.id, request(asset)),
     ).resolves.toEqual({ status: "model_unavailable" });
     await expect(
-      changed.regenerate(project.folder, asset.id, request()),
+      changed.regenerate(project.folder, asset.id, request(asset)),
     ).resolves.toEqual({ status: "settings_changed" });
     for (const invalid of [
       { runId: "not-a-uuid", settingsRevision: "a".repeat(64) },
@@ -235,13 +246,13 @@ test("模型未配置、配置已变、请求无效、资源不存在或类型�
         runner.regenerate(project.folder, asset.id, invalid),
       ).resolves.toEqual({ status: "invalid_request" });
     await expect(
-      runner.regenerate(project.folder, "not-an-asset", request()),
+      runner.regenerate(project.folder, "not-an-asset", request(asset)),
     ).resolves.toEqual({ status: "invalid_request" });
     await expect(
-      runner.regenerate(project.folder, randomUUID(), request()),
+      runner.regenerate(project.folder, randomUUID(), request(asset)),
     ).resolves.toEqual({ status: "not_found" });
     await expect(
-      runner.regenerate(project.folder, mermaid.id, request()),
+      runner.regenerate(project.folder, mermaid.id, request(asset)),
     ).resolves.toEqual({ status: "unsupported", kind: "mermaid" });
     expect(send).not.toHaveBeenCalled();
     expect(runner.list(project.folder, project.id)).toEqual([]);
@@ -257,12 +268,12 @@ test("同一资源只生成一次；同一编号重复提交返回已有记录",
     const gate = deferredImage();
     const send = vi.fn<typeof generateImage>().mockReturnValue(gate.promise);
     const runner = new AssetImageRunner(settings(), send);
-    const first = request();
+    const first = request(asset);
     const pending = runner.regenerate(project.folder, asset.id, first);
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
 
     await expect(
-      runner.regenerate(project.folder, asset.id, request()),
+      runner.regenerate(project.folder, asset.id, request(asset)),
     ).resolves.toEqual({ status: "already_running" });
     gate.resolve(generated());
     await expect(pending).resolves.toMatchObject({
@@ -291,9 +302,10 @@ test("并发不超过配置上限，超出的请求按到达顺序排队", async
       .fn<typeof generateImage>()
       .mockImplementation(() => gates[send.mock.calls.length - 1].promise);
     const runner = new AssetImageRunner(settings({ concurrency: 2 }), send);
-    const calls = ["一", "二", "三"].map((prompt) =>
-      runner.regenerate(project.folder, project.pending(prompt).id, request()),
-    );
+    const calls = ["一", "二", "三"].map((prompt) => {
+      const asset = project.pending(prompt);
+      return runner.regenerate(project.folder, asset.id, request(asset));
+    });
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
     expect(send.mock.calls.map((call) => call[1])).toEqual(["一", "二"]);
 
@@ -331,12 +343,18 @@ test("排队中取消不发送也不留记录；进行中取消不改资源", as
         }),
     );
     const runner = new AssetImageRunner(settings({ concurrency: 1 }), send);
-    const first = request();
-    const second = request();
+    const first = request(running);
+    const second = request(queued);
     const inFlight = runner.regenerate(project.folder, running.id, first);
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     const waiting = runner.regenerate(project.folder, queued.id, second);
 
+    await expect(
+      runner.regenerate(project.folder, queued.id, second),
+    ).resolves.toEqual({ status: "already_running" });
+    await expect(
+      runner.regenerate(project.folder, queued.id, request(queued)),
+    ).resolves.toEqual({ status: "already_running" });
     expect(runner.cancel(project.folder, "not-a-uuid")).toBe(false);
     expect(runner.cancel(project.folder, second.runId)).toBe(true);
     await expect(waiting).resolves.toEqual({ status: "cancelled" });
@@ -371,7 +389,7 @@ test("图片已完整取回时照常落盘，不因取消而丢弃", async () =>
         }),
     );
     const runner = new AssetImageRunner(settings(), send);
-    const call = request();
+    const call = request(asset);
     const pending = runner.regenerate(project.folder, asset.id, call);
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     runner.cancel(project.folder, call.runId);
@@ -396,7 +414,7 @@ test("请求期间提示词被改写时结果不落盘，记为输入已变化",
     const gate = deferredImage();
     const send = vi.fn<typeof generateImage>().mockReturnValue(gate.promise);
     const runner = new AssetImageRunner(settings(), send);
-    const pending = runner.regenerate(project.folder, asset.id, request());
+    const pending = runner.regenerate(project.folder, asset.id, request(asset));
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     withProject(project.folder, (db) =>
       restateAssetPrompt(db, project.folder, asset.id, "新的图意"),
@@ -425,9 +443,17 @@ test("排队期间资源被改写时请求不发出", async () => {
     const gate = deferredImage();
     const send = vi.fn<typeof generateImage>().mockReturnValue(gate.promise);
     const runner = new AssetImageRunner(settings({ concurrency: 1 }), send);
-    const inFlight = runner.regenerate(project.folder, running.id, request());
+    const inFlight = runner.regenerate(
+      project.folder,
+      running.id,
+      request(running),
+    );
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
-    const waiting = runner.regenerate(project.folder, queued.id, request());
+    const waiting = runner.regenerate(
+      project.folder,
+      queued.id,
+      request(queued),
+    );
     withProject(project.folder, (db) =>
       restateAssetPrompt(db, project.folder, queued.id, "新的图意"),
     );
@@ -450,7 +476,7 @@ test("删除资源会清理它的生成记录；孤儿记录记为中断", async
     const asset = project.pending("厂区鸟瞰");
     const send = vi.fn<typeof generateImage>().mockResolvedValue(generated());
     const runner = new AssetImageRunner(settings(), send);
-    await runner.regenerate(project.folder, asset.id, request());
+    await runner.regenerate(project.folder, asset.id, request(asset));
     expect(deleteProjectAsset(project.folder, asset.id)).toEqual({
       status: "deleted",
     });
@@ -525,7 +551,7 @@ test("资源被正文引用时按配图的版式比例请求图像模型", async
     const runner = new AssetImageRunner(settings(), send);
 
     await expect(
-      runner.regenerate(project.folder, asset.id, request()),
+      runner.regenerate(project.folder, asset.id, request(asset, "1080x1920")),
     ).resolves.toMatchObject({
       status: "stored",
       run: { status: "completed", size: "1080x1920" },
@@ -534,6 +560,94 @@ test("资源被正文引用时按配图的版式比例请求图像模型", async
       "厂区鸟瞰，傍晚",
       "1080x1920",
     ]);
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("图意含敏感字段或凭据、确认的资源或尺寸过期时均不外发", async () => {
+  const project = newProject();
+  try {
+    const send = vi.fn<typeof generateImage>().mockResolvedValue(generated());
+    const runner = new AssetImageRunner(settings(), send);
+    for (const prompt of [
+      "图中写上联系电话：13800000000",
+      "图中写上test-key",
+    ]) {
+      const asset = project.pending(prompt);
+      expect(
+        await runner.regenerate(project.folder, asset.id, request(asset)),
+      ).toEqual({ status: "sensitive_material" });
+    }
+    const asset = project.pending("巡检现场");
+    expect(
+      await runner.regenerate(
+        project.folder,
+        asset.id,
+        request(asset, "1080x1920"),
+      ),
+    ).toEqual({ status: "input_changed" });
+    withProject(project.folder, (db) =>
+      restateAssetPrompt(db, project.folder, asset.id, "新图意"),
+    );
+    expect(
+      await runner.regenerate(project.folder, asset.id, request(asset)),
+    ).toEqual({ status: "input_changed" });
+    expect(send).not.toHaveBeenCalled();
+    expect(runner.list(project.folder, project.id)).toHaveLength(0);
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("旧请求的失败不污染已修改的提示词", async () => {
+  const project = newProject();
+  try {
+    const asset = project.pending("巡检现场");
+    const runner = new AssetImageRunner(settings(), async () => {
+      withProject(project.folder, (db) =>
+        restateAssetPrompt(db, project.folder, asset.id, "新图意"),
+      );
+      return {
+        ok: false,
+        phase: "request",
+        reason: "timeout",
+        elapsedMs: 1000,
+      };
+    });
+    expect(
+      await runner.regenerate(project.folder, asset.id, request(asset)),
+    ).toMatchObject({ status: "stored", run: { status: "input_changed" } });
+    expect(listProjectAssets(project.folder)[0]).toMatchObject({
+      status: "pending",
+      prompt: "新图意",
+      failure: null,
+    });
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("图片写入失败立即结束任务，可以重试", async () => {
+  const project = newProject();
+  try {
+    const asset = project.pending("巡检现场");
+    const target = join(project.folder, "assets", "ai");
+    mkdirSync(join(project.folder, "assets"), { recursive: true });
+    rmSync(target, { recursive: true, force: true });
+    writeFileSync(target, "无法写入目录");
+    const runner = new AssetImageRunner(settings(), async () => generated());
+    expect(
+      await runner.regenerate(project.folder, asset.id, request(asset)),
+    ).toMatchObject({
+      status: "stored",
+      run: { status: "failed", failure: { reason: "storage" } },
+    });
+    rmSync(target);
+    const [failed] = listProjectAssets(project.folder);
+    expect(
+      await runner.regenerate(project.folder, asset.id, request(failed)),
+    ).toMatchObject({ status: "stored", run: { status: "completed" } });
   } finally {
     project.cleanup();
   }

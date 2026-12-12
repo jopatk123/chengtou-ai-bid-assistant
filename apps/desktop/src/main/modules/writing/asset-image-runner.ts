@@ -16,6 +16,7 @@ import {
   type ImageModel,
 } from "../../infra/ai/image-generations";
 import type { ImageModelSettingsStore } from "../../infra/config/image-model-settings";
+import { containsLabeledSensitiveText } from "../../infra/privacy/labeled-sensitive";
 import { withProject } from "../../infra/db/project-transaction";
 import {
   ASSET_IMAGE_RUN_SCHEMA_VERSION,
@@ -32,7 +33,11 @@ import {
   type AssetImageRunFinish,
 } from "./asset-image-runs";
 import { readAssetFigureSize } from "./asset-references";
-import { readProjectAssetFromDatabase, storeAssetBytes } from "./assets";
+import {
+  AssetWriteError,
+  readProjectAssetFromDatabase,
+  storeAssetBytes,
+} from "./assets";
 
 const uuid =
   /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
@@ -44,12 +49,15 @@ type Received = ImageGeneration & { elapsedMs: number };
 
 function validRequest(value: unknown): value is RegenerateAssetRequest {
   if (typeof value !== "object" || value === null) return false;
-  const { runId, settingsRevision } = value as Record<string, unknown>;
+  const { runId, settingsRevision, expectedSize, expectedUpdatedAt } =
+    value as Record<string, unknown>;
   return (
     typeof runId === "string" &&
     uuid.test(runId) &&
     typeof settingsRevision === "string" &&
-    revision.test(settingsRevision)
+    revision.test(settingsRevision) &&
+    typeof expectedUpdatedAt === "string" &&
+    typeof expectedSize === "string"
   );
 }
 
@@ -109,7 +117,12 @@ function settle(
   db: DatabaseSync,
   folder: string,
   assetId: string,
-  expected: { updatedAt: string; prompt: string },
+  expected: {
+    updatedAt: string;
+    prompt: string;
+    size: string;
+    defaultSize: keyof typeof FIGURE_IMAGE_PIXELS;
+  },
   model: ImageModel,
   received: Received,
 ): AssetImageRunFinish {
@@ -117,48 +130,62 @@ function settle(
     finishedAt: new Date().toISOString(),
     elapsedMs: received.elapsedMs,
   };
-  if (!received.ok) {
-    // 取消不改动资源：它保持生成前的状态，用户可以再次生成。
-    if (received.reason === "cancelled")
-      return { ...timing, status: "cancelled" };
-    failAssetGeneration(db, folder, assetId, imageGenerationMessage(received));
-    return {
-      ...timing,
-      status: "failed",
-      failure: {
-        phase: received.phase,
-        reason: received.reason,
-        ...(received.httpStatus !== undefined && {
-          httpStatus: received.httpStatus,
-        }),
-      },
-    };
-  }
   const current = readProjectAssetFromDatabase(db, assetId);
   if (
     !current ||
     current.updatedAt !== expected.updatedAt ||
-    current.prompt?.trim() !== expected.prompt
+    current.prompt?.trim() !== expected.prompt ||
+    FIGURE_IMAGE_PIXELS[
+      readAssetFigureSize(db, assetId) ?? expected.defaultSize
+    ] !== expected.size
   )
     return { ...timing, status: "input_changed" };
-  // 取消只中止未完成的请求：图片已完整取回时照常落盘，不浪费这次生成。
-  const asset = storeAssetBytes(
-    db,
-    folder,
-    assetId,
-    received.bytes,
-    model.model,
-  );
+  if (received.ok) {
+    try {
+      // 取消只中止未完成的请求：图片已完整取回时照常落盘，不浪费这次生成。
+      const asset = storeAssetBytes(
+        db,
+        folder,
+        assetId,
+        received.bytes,
+        model.model,
+      );
+      return {
+        ...timing,
+        status: "completed",
+        usage: received.usage,
+        output: {
+          sha256: asset.sha256,
+          format: received.image.format,
+          width: received.image.width,
+          height: received.image.height,
+          sizeBytes: asset.sizeBytes,
+        },
+      };
+    } catch (error) {
+      if (!(error instanceof AssetWriteError)) throw error;
+      received = {
+        ok: false,
+        phase: "output",
+        reason: "storage",
+        elapsedMs: received.elapsedMs,
+      };
+    }
+  }
+
+  // 取消不改动资源：它保持生成前的状态，用户可以再次生成。
+  if (received.reason === "cancelled")
+    return { ...timing, status: "cancelled" };
+  failAssetGeneration(db, folder, assetId, imageGenerationMessage(received));
   return {
     ...timing,
-    status: "completed",
-    usage: received.usage,
-    output: {
-      sha256: asset.sha256,
-      format: received.image.format,
-      width: received.image.width,
-      height: received.image.height,
-      sizeBytes: asset.sizeBytes,
+    status: "failed",
+    failure: {
+      phase: received.phase,
+      reason: received.reason,
+      ...(received.httpStatus !== undefined && {
+        httpStatus: received.httpStatus,
+      }),
     },
   };
 }
@@ -171,6 +198,7 @@ export class AssetImageRunner {
   private readonly workerId = randomUUID();
   private readonly active = new Map<string, AbortController>();
   private readonly queue = new ImageQueue();
+  private readonly activeAssets = new Set<string>();
 
   constructor(
     private readonly settings: Pick<ImageModelSettingsStore, "select">,
@@ -223,6 +251,11 @@ export class AssetImageRunner {
     if (selected.status !== "ready") return selected;
     const prompt = asset.prompt?.trim() ?? "";
     if (!prompt) return { status: "invalid_request" } as const;
+    if (
+      containsLabeledSensitiveText(prompt) ||
+      prompt.includes(selected.model.apiKey)
+    )
+      return { status: "sensitive_material" } as const;
     const size =
       FIGURE_IMAGE_PIXELS[
         readAssetFigureSize(db, assetId) ?? selected.model.defaultSize
@@ -247,14 +280,26 @@ export class AssetImageRunner {
     const prepared = withProject(folder, (db) => {
       interruptAbandonedImageRuns(db, this.workerId, Date.now());
       const existing = readImageRun(db, runId);
-      if (existing) return { status: "stored", run: existing } as const;
+      if (existing)
+        return existing.assetId === assetId
+          ? ({ status: "stored", run: existing } as const)
+          : ({ status: "invalid_request" } as const);
       return this.inspect(db, assetId, settingsRevision);
     });
     if (prepared.status !== "ready") return prepared;
 
     const key = activeKey(folder, runId);
+    const assetKey = activeKey(folder, assetId);
+    if (this.active.has(key) || this.activeAssets.has(assetKey))
+      return { status: "already_running" };
+    if (
+      prepared.asset.updatedAt !== request.expectedUpdatedAt ||
+      prepared.size !== request.expectedSize
+    )
+      return { status: "input_changed" };
     const controller = new AbortController();
     this.active.set(key, controller);
+    this.activeAssets.add(assetKey);
     try {
       const granted = await this.queue.acquire(
         prepared.model.concurrency,
@@ -262,16 +307,21 @@ export class AssetImageRunner {
       );
       if (!granted) return { status: "cancelled" };
       try {
+        if (controller.signal.aborted) return { status: "cancelled" };
         // 排队期间资源或配置可能已变：登记前再核对一次，发送的内容始终是用户确认过的那一份。
         const started = withProject(folder, (db) => {
           const now = Date.now();
           interruptAbandonedImageRuns(db, this.workerId, now);
           const existing = readImageRun(db, runId);
-          if (existing) return { status: "stored", run: existing } as const;
+          if (existing)
+            return existing.assetId === assetId
+              ? ({ status: "stored", run: existing } as const)
+              : ({ status: "invalid_request" } as const);
           const inspected = this.inspect(db, assetId, settingsRevision);
           if (inspected.status !== "ready") return inspected;
           if (
             inspected.asset.updatedAt !== prepared.asset.updatedAt ||
+            inspected.size !== prepared.size ||
             inspected.prompt !== prepared.prompt
           )
             return { status: "input_changed" } as const;
@@ -316,7 +366,12 @@ export class AssetImageRunner {
                 db,
                 folder,
                 assetId,
-                { updatedAt: started.updatedAt, prompt: started.prompt },
+                {
+                  updatedAt: started.updatedAt,
+                  prompt: started.prompt,
+                  size: started.size,
+                  defaultSize: started.model.defaultSize,
+                },
                 started.model,
                 received,
               ),
@@ -329,6 +384,7 @@ export class AssetImageRunner {
       }
     } finally {
       this.active.delete(key);
+      this.activeAssets.delete(assetKey);
     }
   }
 }

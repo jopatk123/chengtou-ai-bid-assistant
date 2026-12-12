@@ -89,4 +89,5 @@ export type GenerateAssetResult =
   | { status: "unsupported"; kind: AssetKind }
   /** 同一资源正在生成中。 */
   | { status: "busy" }
+  | { status: "input_changed" }
   | { status: "not_found" };
