@@ -11,6 +11,7 @@ import { TemplateClassifyPanel } from "./TemplateClassifyPanel";
 import { BusinessFillPanel } from "./BusinessFillPanel";
 import { BusinessReviewPanel } from "./BusinessReviewPanel";
 import { PricingPanel } from "./PricingPanel";
+import { RuleTablesPanel } from "./RuleTablesPanel";
 import { TemplateFieldEditor } from "./TemplateFieldEditor";
 
 type TemplateStepProps = {
@@ -185,6 +186,11 @@ export function TemplateStep({
               onChanged={refreshWorkbench}
             />
             <PricingPanel
+              projectId={projectId}
+              demo={isDemoMode}
+              onChanged={refreshWorkbench}
+            />
+            <RuleTablesPanel
               projectId={projectId}
               demo={isDemoMode}
               onChanged={refreshWorkbench}

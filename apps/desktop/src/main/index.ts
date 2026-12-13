@@ -117,6 +117,8 @@ import type {
   RunOutlineReviewAiRequest,
   PricingDeclaredInput,
   PricingItemInput,
+  RunRuleTableDraftRequest,
+  UpdateRuleTableCellInput,
 } from "@chengtou/contracts";
 import {
   confirmOutlineSelection,
@@ -187,6 +189,15 @@ import {
 } from "./modules/business/business-pricing";
 import { BusinessFillRunner } from "./modules/business/business-fill-runner";
 import { buildBusinessFilledDraft } from "./modules/business/business-fill-docx";
+import {
+  buildRuleTables,
+  confirmRuleTables,
+  readRuleTableDraftMaterial,
+  readRuleTables,
+  reviewRuleTable,
+  updateRuleTableCell,
+} from "./modules/business/business-rule-tables";
+import { RuleTableDraftRunner } from "./modules/business/business-rule-table-runner";
 import { withProject } from "./infra/db/project-transaction";
 import { rescanTemplateFields } from "./modules/template/template-field-store";
 import { TemplateClassifyRunner } from "./modules/template/template-classify-runner";
@@ -636,6 +647,7 @@ app.whenReady().then(async () => {
       readSectionModelMaterialReview(projects.projectFolder(id), chapterId),
   );
   const businessFill = new BusinessFillRunner(textModelSettings);
+  const ruleTableDraft = new RuleTableDraftRunner(textModelSettings);
   const templateClassify = new TemplateClassifyRunner(textModelSettings);
   const modelRunner = new SectionModelRunner(textModelSettings);
   ipcMain.handle("writing.listModelTasks", (_, id?: string) => {
@@ -1158,6 +1170,31 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle("business.confirmPricing", (_, id: string) =>
     confirmPricing(projects.projectFolder(id)),
+  );
+  ipcMain.handle("business.readRuleTables", (_, id: string) =>
+    readRuleTables(projects.projectFolder(id)),
+  );
+  ipcMain.handle("business.buildRuleTables", (_, id: string) =>
+    buildRuleTables(projects.projectFolder(id)),
+  );
+  ipcMain.handle(
+    "business.updateRuleTableCell",
+    (_, id: string, input: UpdateRuleTableCellInput) =>
+      updateRuleTableCell(projects.projectFolder(id), input),
+  );
+  ipcMain.handle("business.confirmRuleTables", (_, id: string) =>
+    confirmRuleTables(projects.projectFolder(id)),
+  );
+  ipcMain.handle("business.reviewRuleTable", (_, id: string, tableId: string) =>
+    reviewRuleTable(projects.projectFolder(id), tableId),
+  );
+  ipcMain.handle("business.readRuleTableDraftMaterial", (_, id: string) =>
+    readRuleTableDraftMaterial(projects.projectFolder(id)),
+  );
+  ipcMain.handle(
+    "business.runRuleTableDraft",
+    (_, id: string, request: RunRuleTableDraftRequest) =>
+      ruleTableDraft.run(projects.projectFolder(id), request),
   );
   ipcMain.handle("business.buildFilledDraft", (_, id: string) =>
     buildBusinessFilledDraft(projects.projectFolder(id)),

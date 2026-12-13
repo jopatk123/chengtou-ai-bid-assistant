@@ -6,6 +6,7 @@ import { StepFrame } from "../StepFrame";
 import { BusinessReviewPanel } from "./BusinessReviewPanel";
 import { BusinessFillPanel } from "./BusinessFillPanel";
 import { PricingPanel } from "./PricingPanel";
+import { RuleTablesPanel } from "./RuleTablesPanel";
 
 type Props = {
   projectId: string;
@@ -35,7 +36,7 @@ export function BusinessStep({
       description={
         step === "writing"
           ? "核对商务字段，按章处理需要人工确认的事项。"
-          : "当前可生成商务回填底稿。请核对留白、签章和附件，整本定稿导出尚未开放。"
+          : "核对商务回填、报价与规则表。独立商务标可生成回填底稿；完整投标在导出步骤合并技术稿与商务底稿。"
       }
       actions={<Button onClick={onTemplate}>前往投标模版</Button>}
     >
@@ -45,6 +46,7 @@ export function BusinessStep({
             <BusinessFillPanel {...panelProps} />
             <BusinessReviewPanel {...panelProps} />
             <PricingPanel {...panelProps} />
+            <RuleTablesPanel {...panelProps} />
           </>
         ) : (
           <p className="text-sm text-fg-subtle">

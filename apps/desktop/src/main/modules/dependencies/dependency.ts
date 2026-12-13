@@ -77,9 +77,30 @@ export function currentDependencyVersion(
       .get();
     return row ? Number(row.version) : null;
   }
-  // 目录、评分与策略的当前版本口径随对应功能落地后接入，期间视为上游不可用。
-  if (dep.type === "outline" || dep.type === "score" || dep.type === "strategy")
-    return null;
+  // 策略版本口径随对应功能落地后接入；目录与评分已供规则表使用。
+  if (dep.type === "strategy") return null;
+  if (dep.type === "outline") {
+    if (!hasTable(db, "outline_confirmation") || dep.id !== "selection")
+      return null;
+    const row = db
+      .prepare(
+        "SELECT sequence FROM outline_confirmation ORDER BY sequence DESC LIMIT 1",
+      )
+      .get();
+    return row ? Number(row.sequence) : null;
+  }
+  if (dep.type === "score") {
+    if (dep.id !== "techRequirements") return null;
+    const scope = lockedVersion(db);
+    const row = db
+      .prepare(
+        "SELECT version,scope_version,error FROM analysis_result WHERE item_key=? ORDER BY version DESC LIMIT 1",
+      )
+      .get(dep.id);
+    if (!row || scope === null) return null;
+    if (Number(row.scope_version) !== scope || row.error !== null) return null;
+    return Number(row.version);
+  }
   const scope = lockedVersion(db);
   const row = db
     .prepare(

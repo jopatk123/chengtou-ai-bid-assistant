@@ -114,9 +114,18 @@ export interface UnverifiedFactWarning {
   chapters: string[];
 }
 
+export interface RuleTableWarning {
+  kind: "rule_table";
+  /** 未确认、待复核或页码目标缺失等说明。 */
+  message: string;
+}
+
 /** 草稿导出的问题清单：只提示并保留占位，不阻止导出；定稿遇到任一项即阻止。 */
 export type DraftExportWarning =
-  FigurePlaceholderWarning | FigureUnavailableWarning | UnverifiedFactWarning;
+  | FigurePlaceholderWarning
+  | FigureUnavailableWarning
+  | UnverifiedFactWarning
+  | RuleTableWarning;
 
 export type DraftExportReview =
   | { status: "outline_required" | "fact_required" }
@@ -223,6 +232,7 @@ export function finalExportBlockers(review: DraftExportReview): string[] {
       );
     else if (warning.kind === "figure_unavailable")
       blockers.push(`「${warning.title}」${warning.figures} 张配图无法导出`);
+    else if (warning.kind === "rule_table") blockers.push(warning.message);
     else blockers.push(`事实「${warning.label}」未核实`);
   }
   return blockers;

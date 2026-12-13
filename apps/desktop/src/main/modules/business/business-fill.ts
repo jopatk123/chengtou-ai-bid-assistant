@@ -317,7 +317,10 @@ export function resolveBusinessAuthorities(
       setValue(
         db,
         id,
-        { status: "unresolved", reason: "规则来源尚未接入，需人工确认" },
+        {
+          status: "unresolved",
+          reason: "请在规则表面板编制并确认后，导出时按规则表写入",
+        },
         stamp,
       );
   }

@@ -80,7 +80,11 @@ export function draftChecklist(
     }
     if (review.status === "ready")
       for (const w of review.warnings) {
-        if (w.kind === "unverified_fact" || w.chapterId !== chapter.id)
+        if (
+          w.kind === "unverified_fact" ||
+          w.kind === "rule_table" ||
+          w.chapterId !== chapter.id
+        )
           continue;
         tasks.push(
           w.kind === "figure_placeholder"
@@ -97,10 +101,16 @@ export function draftChecklist(
       });
   }
   if (review.status === "ready") {
-    const tasks = review.warnings.flatMap((w) =>
+    const factTasks = review.warnings.flatMap((w) =>
       w.kind === "unverified_fact" ? ["核实「" + w.label + "」"] : [],
     );
-    if (tasks.length) result.push({ title: "项目事实", step: "facts", tasks });
+    if (factTasks.length)
+      result.push({ title: "项目事实", step: "facts", tasks: factTasks });
+    const ruleTasks = review.warnings.flatMap((w) =>
+      w.kind === "rule_table" ? [w.message] : [],
+    );
+    if (ruleTasks.length)
+      result.push({ title: "规则表", step: "facts", tasks: ruleTasks });
   }
   return result;
 }

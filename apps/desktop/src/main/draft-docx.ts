@@ -2,9 +2,11 @@ import {
   draftChapterPending,
   draftChapterNeedsAttention,
   type DraftExportMode,
+  type RuleTable,
   type StyleTemplateConfig,
   type TechnicalDraftSnapshot,
 } from "@chengtou/contracts";
+import { ruleTableWordXml } from "./modules/business/rule-table-word-ml";
 import JSZip from "jszip";
 import {
   draftParagraph as paragraph,
@@ -184,7 +186,26 @@ function chapterParagraphs(
   textWidth: number,
   anchors: readonly DraftTocAnchor[],
   mode: DraftExportMode = "draft",
+  ruleTables: readonly RuleTable[] = [],
 ): string {
+  const bookmarkByChapter = new Map(
+    snapshot.chapters.map((chapter, index) => [
+      chapter.id,
+      anchors[index]?.name,
+    ]),
+  );
+  const bookmarks = new Map(
+    [...bookmarkByChapter.entries()].filter(
+      (entry): entry is [string, string] => Boolean(entry[1]),
+    ),
+  );
+  const tablesByChapter = new Map<string, RuleTable[]>();
+  for (const table of ruleTables) {
+    const list = tablesByChapter.get(table.chapterNodeId) ?? [];
+    list.push(table);
+    tablesByChapter.set(table.chapterNodeId, list);
+  }
+  const used = new Set<string>();
   const blocks: string[] = [];
   snapshot.chapters.forEach((chapter, index) => {
     const style =
@@ -222,10 +243,12 @@ function chapterParagraphs(
         for (const text of chapter.paragraphs) blocks.push(paragraph(text));
       }
       // 内部核对用的出处保留在快照和草稿中。
-      if (mode === "final") return;
-      const label = chapter.bodyVersionId ? "原草稿依据" : "依据";
-      const sources = chapter.sourceLabels?.join("、") || chapter.source.label;
-      blocks.push(paragraph(`${label}：${sources}`, "DraftNote"));
+      if (mode !== "final") {
+        const label = chapter.bodyVersionId ? "原草稿依据" : "依据";
+        const sources =
+          chapter.sourceLabels?.join("、") || chapter.source.label;
+        blocks.push(paragraph(`${label}：${sources}`, "DraftNote"));
+      }
     } else {
       blocks.push(
         paragraph(
@@ -236,7 +259,16 @@ function chapterParagraphs(
         ),
       );
     }
+    for (const table of tablesByChapter.get(chapter.id) ?? []) {
+      used.add(table.id);
+      blocks.push(ruleTableWordXml(table, bookmarks));
+    }
   });
+  // 挂在未导出章节上的规则表仍输出，页码域在缺书签时写占位。
+  for (const table of ruleTables) {
+    if (used.has(table.id)) continue;
+    blocks.push(ruleTableWordXml(table, bookmarks));
+  }
   return blocks.join("");
 }
 
@@ -244,11 +276,19 @@ export function technicalDraftParagraphs(
   snapshot: TechnicalDraftSnapshot,
   resolveImage?: (assetId: string) => SectionImage | null,
   textWidth: number = LEGACY_PAGE.textWidth,
+  ruleTables: readonly RuleTable[] = [],
 ): string {
   const anchors = snapshot.toc ? draftTocAnchors(snapshot.chapters) : [];
   return (
     frontMatter(snapshot, anchors) +
-    chapterParagraphs(snapshot, resolveImage, textWidth, anchors)
+    chapterParagraphs(
+      snapshot,
+      resolveImage,
+      textWidth,
+      anchors,
+      "draft",
+      ruleTables,
+    )
   );
 }
 
@@ -270,6 +310,7 @@ export async function buildTechnicalDraftDocx(
   snapshot: TechnicalDraftSnapshot,
   readImage?: (assetId: string) => Uint8Array | null,
   mode: DraftExportMode = "draft",
+  ruleTables: readonly RuleTable[] = [],
 ): Promise<Buffer> {
   const zip = new JSZip();
   const props = { date: new Date(Date.UTC(2000, 0, 1)), createFolders: false };
@@ -321,6 +362,7 @@ export async function buildTechnicalDraftDocx(
     page.textWidth,
     anchors,
     mode,
+    ruleTables,
   );
   const images = [...embedded.values()];
   const imageTypes = [

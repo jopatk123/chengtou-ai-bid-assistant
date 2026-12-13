@@ -1,0 +1,140 @@
+import { expect, test } from "vitest";
+import {
+  buildRuleTables,
+  confirmRuleTables,
+  readRuleTables,
+  updateRuleTableCell,
+} from "../../apps/desktop/src/main/modules/business/business-rule-tables";
+import { withProject } from "../../apps/desktop/src/main/infra/db/project-transaction";
+import { currentDependencyVersion } from "../../apps/desktop/src/main/modules/dependencies/dependency";
+import { saveOutlineDraft } from "../../apps/desktop/src/main/outline-draft";
+import {
+  confirmOutlineSelection,
+  readOutlineSelection,
+} from "../../apps/desktop/src/main/outline-confirmation";
+import {
+  readOutlineScoreMappings,
+  saveOutlineScoreMapping,
+} from "../../apps/desktop/src/main/outline-score-mapping";
+import { draftChapters, prepareOutlineBasis } from "./support/outline";
+import { ProjectStore } from "../../apps/desktop/src/main/projects";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+test("规则表按评分映射建行，改格后可确认", async () => {
+  const basis = await prepareOutlineBasis();
+  try {
+    const chapters = [
+      ...draftChapters(basis.candidates.slice(0, 1)),
+      {
+        id: "manual:00000000-0000-4000-8000-000000000001",
+        title: "评分索引表",
+        contentMode: "rule" as const,
+        attribute: "general" as const,
+      },
+      {
+        id: "manual:00000000-0000-4000-8000-000000000002",
+        title: "偏离表",
+        contentMode: "rule" as const,
+        attribute: "general" as const,
+      },
+    ];
+    saveOutlineDraft(basis.folder, {
+      scopeVersion: basis.version,
+      analysisConfirmedAt: basis.confirmedAt,
+      analysisRevision: basis.analysisRevision,
+      expectedVersion: 0,
+      chapters,
+    });
+    const mappings = readOutlineScoreMappings(basis.folder)!;
+    for (const item of mappings.items) {
+      saveOutlineScoreMapping(basis.folder, {
+        basisKey: mappings.basisKey,
+        scoreId: item.scoreId,
+        decision: { kind: "chapter", chapterId: chapters[0].id },
+      });
+    }
+    const selection = readOutlineSelection(basis.folder);
+    confirmOutlineSelection(basis.folder, selection.review!.reviewKey);
+
+    const built = buildRuleTables(basis.folder);
+    expect(built.tables.map((t) => t.tableKey).sort()).toEqual([
+      "deviation",
+      "score_index",
+    ]);
+    const index = built.tables.find((t) => t.tableKey === "score_index")!;
+    expect(index.result.key).toBe("score_index");
+    if (index.result.key !== "score_index") throw new Error("unreachable");
+    expect(index.result.rows.length).toBeGreaterThan(0);
+    expect(index.result.rows.every((r) => r.page?.kind === "pageref")).toBe(
+      true,
+    );
+
+    const edited = updateRuleTableCell(basis.folder, {
+      tableId: index.id,
+      rowId: index.result.rows[0].id,
+      column: "summary",
+      value: "见技术方案章",
+    });
+    const editedIndex = edited.tables.find(
+      (t) => t.tableKey === "score_index",
+    )!;
+    expect(editedIndex.result.key).toBe("score_index");
+    if (editedIndex.result.key !== "score_index")
+      throw new Error("unreachable");
+    expect(editedIndex.result.rows[0].summary).toBe("见技术方案章");
+    expect(edited.canConfirm).toBe(true);
+
+    const confirmed = confirmRuleTables(basis.folder);
+    expect(confirmed.allConfirmed).toBe(true);
+
+    const rebuilt = buildRuleTables(basis.folder);
+    const again = rebuilt.tables.find((t) => t.tableKey === "score_index")!;
+    expect(again.result.key).toBe("score_index");
+    if (again.result.key !== "score_index") throw new Error("unreachable");
+    expect(again.result.rows[0].summary).toBe("见技术方案章");
+
+    withProject(basis.folder, (db) => {
+      expect(
+        currentDependencyVersion(db, { type: "outline", id: "selection" }),
+      ).toBeGreaterThan(0);
+      expect(
+        currentDependencyVersion(db, {
+          type: "score",
+          id: "techRequirements",
+        }),
+      ).toBe(1);
+    });
+  } finally {
+    basis.cleanup();
+  }
+});
+
+test("无目录确认时编制被拒绝", () => {
+  const root = mkdtempSync(join(tmpdir(), "bid-rule-tables-empty-"));
+  const store = new ProjectStore(root);
+  const { id } = store.create("空规则表", undefined, "full");
+  const folder = join(root, id);
+  try {
+    expect(() => buildRuleTables(folder)).toThrow(/确认当前一级目录/);
+    expect(readRuleTables(folder).tables).toEqual([]);
+    const db = new DatabaseSync(join(folder, "project.db"), {
+      readOnly: true,
+    });
+    try {
+      expect(
+        db
+          .prepare(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='rule_table'",
+          )
+          .get(),
+      ).toBeTruthy();
+    } finally {
+      db.close();
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

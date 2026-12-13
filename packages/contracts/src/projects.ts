@@ -158,6 +158,13 @@ import type {
   PricingItemInput,
   PricingState,
 } from "./pricing";
+import type {
+  RuleTablesState,
+  RuleTableDraftMaterialReview,
+  RunRuleTableDraftRequest,
+  RunRuleTableDraftResult,
+  UpdateRuleTableCellInput,
+} from "./rule-table";
 import type { StepKey, StepStatus, WorkMode } from "./workflow";
 import type {
   ImportTemplateResult,
@@ -684,6 +691,26 @@ export interface ProjectBridge {
   ): Promise<PricingState>;
   /** 合计、差额与大小写一致后才确认；报价数字始终由人工给出。 */
   confirmPricing(id: string): Promise<PricingState>;
+  /** 规则表（评分索引 / 偏离）状态；无目录确认时 tables 为空。 */
+  readRuleTables(id: string): Promise<RuleTablesState>;
+  /** 按当前评分映射与正文重新编制行骨架；保留人工改过的叙述格。 */
+  buildRuleTables(id: string): Promise<RuleTablesState>;
+  /** 改某一可编辑格；改动后撤销该表确认。 */
+  updateRuleTableCell(
+    id: string,
+    input: UpdateRuleTableCellInput,
+  ): Promise<RuleTablesState>;
+  /** 全部规则表无阻断问题后确认；确认后进入导出快照。 */
+  confirmRuleTables(id: string): Promise<RuleTablesState>;
+  /** 按当前上游复核规则表，清掉待复核标记，不改行内容。 */
+  reviewRuleTable(id: string, tableId: string): Promise<RuleTablesState>;
+  /** AI 起草叙述格的材料预览。 */
+  readRuleTableDraftMaterial(id: string): Promise<RuleTableDraftMaterialReview>;
+  /** 运行一次规则表叙述格 AI 起草。 */
+  runRuleTableDraft(
+    id: string,
+    request: RunRuleTableDraftRequest,
+  ): Promise<RunRuleTableDraftResult>;
 
   /** 当前项目的投标模版摘要；尚未导入底稿时为 `null`。 */
   readTemplate(id: string): Promise<TemplateSummary | null>;

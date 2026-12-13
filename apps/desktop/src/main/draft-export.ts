@@ -32,6 +32,10 @@ import {
   buildTechnicalDraftDocx,
   technicalDraftParagraphs,
 } from "./draft-docx";
+import { listConfirmedRuleTables } from "./modules/business/business-rule-tables";
+import { missingRulePageTargets } from "./modules/business/rule-table-word-ml";
+import { staleOwners } from "./modules/dependencies/dependency";
+import { hasTable } from "./infra/db/table-columns";
 
 const digest = (text: string) =>
   createHash("sha256").update(text).digest("hex");
@@ -107,6 +111,7 @@ function preflight(
         : [];
     }),
     ...unverifiedFactWarnings(db, chapters),
+    ...ruleTableWarnings(db, chapters),
   ];
   return {
     status: "ready",
@@ -114,6 +119,40 @@ function preflight(
     snapshot,
     warnings,
   };
+}
+
+/** 完整投标 / 独立商务标：规则表未确认、待复核或页码目标缺失时列入问题清单。 */
+function ruleTableWarnings(
+  db: DatabaseSync,
+  chapters: DraftExportChapter[],
+): DraftExportWarning[] {
+  const mode = String(
+    db.prepare("SELECT mode FROM project LIMIT 1").get()?.mode ?? "technical",
+  );
+  if (mode === "technical" || !hasTable(db, "rule_table")) return [];
+  const rows = db.prepare("SELECT id, status FROM rule_table").all() as {
+    id: string;
+    status: string;
+  }[];
+  const warnings: DraftExportWarning[] = [];
+  if (!rows.length) {
+    warnings.push({
+      kind: "rule_table",
+      message: "尚未编制规则表（评分索引 / 偏离表）。",
+    });
+    return warnings;
+  }
+  const stale = new Set(staleOwners(db, "rule_table"));
+  if (rows.some((row) => row.status !== "confirmed" || stale.has(row.id)))
+    warnings.push({
+      kind: "rule_table",
+      message: "规则表尚未全部确认，或上游变化后仍待复核。",
+    });
+  const confirmed = listConfirmedRuleTables(db);
+  const chapterIds = new Set(chapters.map((c) => c.id));
+  for (const message of missingRulePageTargets(confirmed, chapterIds))
+    warnings.push({ kind: "rule_table", message });
+  return warnings;
 }
 
 /** 当前项目版本是否已成功导出。模板选择和磁盘上的成品状态由导出页单独展示。 */
@@ -281,9 +320,20 @@ export function renderFrozenDraftExport(
 ): Promise<Buffer> {
   const locked = readFrozenDraftExport(folder, id);
   if (!locked) throw new Error("未找到锁定的导出快照。");
+  const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
+  let ruleTables: ReturnType<typeof listConfirmedRuleTables> = [];
+  try {
+    const mode = String(
+      db.prepare("SELECT mode FROM project LIMIT 1").get()?.mode ?? "technical",
+    );
+    if (mode !== "technical") ruleTables = listConfirmedRuleTables(db);
+  } finally {
+    db.close();
+  }
   return buildTechnicalDraftDocx(
     locked.snapshot,
     snapshotImageReader(folder, locked.snapshot, options?.publishing),
     locked.snapshot.finalLayout ? options?.mode : "draft",
+    ruleTables,
   );
 }

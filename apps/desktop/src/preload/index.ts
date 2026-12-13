@@ -267,6 +267,18 @@ const projects: ProjectBridge = {
   setPricingDeclared: (id, input) =>
     ipcRenderer.invoke("business.setPricingDeclared", id, input),
   confirmPricing: (id) => ipcRenderer.invoke("business.confirmPricing", id),
+  readRuleTables: (id) => ipcRenderer.invoke("business.readRuleTables", id),
+  buildRuleTables: (id) => ipcRenderer.invoke("business.buildRuleTables", id),
+  updateRuleTableCell: (id, input) =>
+    ipcRenderer.invoke("business.updateRuleTableCell", id, input),
+  confirmRuleTables: (id) =>
+    ipcRenderer.invoke("business.confirmRuleTables", id),
+  reviewRuleTable: (id, tableId) =>
+    ipcRenderer.invoke("business.reviewRuleTable", id, tableId),
+  readRuleTableDraftMaterial: (id) =>
+    ipcRenderer.invoke("business.readRuleTableDraftMaterial", id),
+  runRuleTableDraft: (id, request) =>
+    ipcRenderer.invoke("business.runRuleTableDraft", id, request),
   readTemplate: (id) => ipcRenderer.invoke("template.get", id),
   importTemplateDraft: (id) => ipcRenderer.invoke("template.importDraft", id),
   scanTemplateFields: (id) => ipcRenderer.invoke("template.scanFields", id),
