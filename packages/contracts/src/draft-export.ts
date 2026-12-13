@@ -62,6 +62,8 @@ export interface DraftExportStyle {
 export interface BusinessDraftSnapshot {
   version: number;
   blankSha256: string;
+  /** 按内容摘要归档的商务附件，旧快照无此项。 */
+  images?: { id: string; sha256: string }[];
   chapters: { id: string; startBlock: number; endBlock: number }[];
   fields: Record<string, string | number | null>[];
   staleIds: string[];

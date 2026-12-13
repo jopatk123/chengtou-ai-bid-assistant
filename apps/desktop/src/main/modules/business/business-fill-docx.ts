@@ -338,7 +338,9 @@ function ensureDrawingNamespaces(xml: string): string {
   });
 }
 
-function parseImageIds(row: Record<string, string | number | null>): string[] {
+export function parseImageIds(
+  row: Record<string, string | number | null>,
+): string[] {
   if (!row.image_ids_json) return [];
   try {
     const parsed: unknown = JSON.parse(String(row.image_ids_json));
@@ -353,7 +355,7 @@ function parseImageIds(row: Record<string, string | number | null>): string[] {
 /** 从资信库解析字段上的图片字节；路径异常或格式不可嵌入时跳过。 */
 export function resolveLibraryImages(ids: string[]): BusinessFillImage[] {
   const file = libraryPath();
-  if (!file || !ids.length) return [];
+  if (!file || !ids.length || !existsSync(file)) return [];
   const images: BusinessFillImage[] = [];
   for (const id of ids) {
     const path = libraryAssetPath(file, id);
@@ -599,8 +601,13 @@ export async function renderBusinessDraft(
     }
 
     if (status !== "na" && row.kind === "attachment") {
-      const images = resolveImages(parseImageIds(row));
-      if (!images.length) {
+      const ids = parseImageIds(row);
+      const images = resolveImages(ids);
+      if (
+        !ids.length ||
+        images.length !== ids.length ||
+        images.some((image, index) => image.id !== ids[index])
+      ) {
         skipped.push({
           fieldId,
           name,
@@ -647,7 +654,7 @@ export async function renderBusinessDraft(
           drawingXml(relationshipId, drawingId, size.width, size.height, name),
         );
       }
-      if (!parts.length) {
+      if (parts.length !== ids.length) {
         skipped.push({
           fieldId,
           name,

@@ -1,3 +1,4 @@
+import { businessImageManifest, frozenImageReader } from "./full-book-images";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -14,7 +15,7 @@ import { listConfirmedRuleTables } from "./business-rule-tables";
 import {
   readBusinessChapters,
   renderBusinessDraft,
-  resolveLibraryImages,
+  parseImageIds,
 } from "./business-fill-docx";
 import {
   mergeTechnicalAndBusinessDocx,
@@ -50,6 +51,9 @@ export function fullBookInputs(
   const staleIds = fields
     .map((row) => String(row.id))
     .filter((id) => stale.has(id));
+  const images = businessImageManifest(
+    fields.filter((field) => !stale.has(String(field.id))),
+  );
   let blankSha256: string;
   let chapters: BusinessDraftSnapshot["chapters"];
   try {
@@ -72,6 +76,7 @@ export function fullBookInputs(
       chapters,
       fields,
       staleIds,
+      ...(images !== undefined && { images }),
     },
   };
 }
@@ -85,7 +90,9 @@ export function businessWarnings(
     ];
   const warnings: DraftExportWarning[] = [];
   const stale = new Set(business.staleIds);
+  const available = new Set(business.images?.map((image) => image.id));
   for (const field of business.fields) {
+    const ids = parseImageIds(field);
     if (stale.has(String(field.id)))
       warnings.push({
         kind: "business",
@@ -113,11 +120,11 @@ export function businessWarnings(
       field.required &&
       field.kind === "attachment" &&
       field.status === "filled" &&
-      !field.image_ids_json
+      (!ids.length || ids.some((id) => !available.has(id)))
     )
       warnings.push({
         kind: "business",
-        message: `商务附件「${field.name}」尚未关联图片，请核对。`,
+        message: `商务附件「${field.name}」缺少可嵌入的图片，请核对。`,
       });
   }
   return warnings;
@@ -142,7 +149,7 @@ export async function renderFullBook(
       blank,
       fields,
       business.chapters,
-      resolveLibraryImages,
+      frozenImageReader(folder, business),
     );
     if (final) {
       const required = new Set(

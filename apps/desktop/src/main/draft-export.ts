@@ -1,3 +1,4 @@
+import { archiveBusinessImages } from "./modules/business/full-book-images";
 import { listConfirmedRuleTables } from "./modules/business/business-rule-tables";
 import {
   assembleDraftSnapshot,
@@ -289,6 +290,7 @@ export function freezeDraftExport(
       if (blockers.length)
         throw new Error("定稿不予导出：" + blockers.join("；") + "。");
     }
+    archiveBusinessImages(folder, review.snapshot.business);
     const previous = db
       .prepare(
         "SELECT id, frozen_at FROM draft_export_snapshot WHERE review_key=?",
