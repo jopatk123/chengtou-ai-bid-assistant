@@ -206,3 +206,27 @@ test("数量或单价非法、只填一半时给出可定位的问题", () => {
     project.cleanup();
   }
 });
+
+test("分项或合计溢出时保留原有已确认报价", () => {
+  const project = setup();
+  try {
+    savePricingItem(project.folder, {
+      name: "主材",
+      quantity: "1",
+      unitPrice: "90071992547409.91",
+    });
+    const confirmed = confirmPricing(project.folder);
+    for (const unitPrice of ["0.01", "90071992547409.92"]) {
+      expect(() =>
+        savePricingItem(project.folder, {
+          name: "附加",
+          quantity: "1",
+          unitPrice,
+        }),
+      ).toThrow(/超出金额范围/);
+      expect(readPricing(project.folder)).toEqual(confirmed);
+    }
+  } finally {
+    project.cleanup();
+  }
+});

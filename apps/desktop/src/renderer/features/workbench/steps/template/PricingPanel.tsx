@@ -54,6 +54,11 @@ export function PricingPanel({ projectId, demo, onChanged }: Props) {
   const [declaredForm, setDeclaredForm] = useState<DeclaredForm | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  function closeForm() {
+    setError("");
+    setItemForm(null);
+    setDeclaredForm(null);
+  }
   const unavailable = demo ? "演示模式仅供预览" : undefined;
 
   const refresh = async () => {
@@ -75,6 +80,12 @@ export function PricingPanel({ projectId, demo, onChanged }: Props) {
     }
   }
 
+  const failure = error || state.error?.message;
+  const alert = failure && (
+    <div role="alert" className="text-sm text-failed-fg">
+      {failure}
+    </div>
+  );
   const data = state.data;
   const summary = data?.summary;
   const issues = data?.issues ?? [];
@@ -255,11 +266,7 @@ export function PricingPanel({ projectId, demo, onChanged }: Props) {
           ))}
         </ul>
       )}
-      {error && (
-        <div role="alert" className="text-sm text-failed-fg">
-          {error}
-        </div>
-      )}
+      {!itemForm && !declaredForm && alert}
 
       <DataTable
         columns={columns}
@@ -273,13 +280,13 @@ export function PricingPanel({ projectId, demo, onChanged }: Props) {
 
       <Dialog
         open={Boolean(itemForm)}
-        onOpenChange={(open) => !open && setItemForm(null)}
+        onOpenChange={(open) => !open && closeForm()}
         title={itemForm?.id ? "修改报价分项" : "新增报价分项"}
         description="金额按「数量 × 单价」自动计算，不需要手填。"
         wide
         footer={
           <>
-            <Button disabled={busy} onClick={() => setItemForm(null)}>
+            <Button disabled={busy} onClick={() => closeForm()}>
               取消
             </Button>
             <Button
@@ -363,16 +370,17 @@ export function PricingPanel({ projectId, demo, onChanged }: Props) {
             />
           </Field>
         </div>
+        {alert}
       </Dialog>
 
       <Dialog
         open={Boolean(declaredForm)}
-        onOpenChange={(open) => !open && setDeclaredForm(null)}
+        onOpenChange={(open) => !open && closeForm()}
         title="报价核对信息"
         description="申报总价与样表大写用于和程序结果核对，不参与金额计算。"
         footer={
           <>
-            <Button disabled={busy} onClick={() => setDeclaredForm(null)}>
+            <Button disabled={busy} onClick={() => closeForm()}>
               取消
             </Button>
             <Button
@@ -429,6 +437,7 @@ export function PricingPanel({ projectId, demo, onChanged }: Props) {
             />
           </Field>
         </div>
+        {alert}
       </Dialog>
     </section>
   );

@@ -9,6 +9,7 @@ import type {
 import {
   chineseAmountMatchesFen,
   decimalToFen,
+  formatFen,
   multiplyToFen,
   parseDecimalString,
   toChineseAmount,
@@ -155,10 +156,7 @@ function validate(
   )
     issues.push({
       kind: "declared_total_mismatch",
-      message: `申报总价与分项合计相差 ${(
-        (summary.declaredTotalFen - summary.totalFen) /
-        100
-      ).toFixed(2)} 元。`,
+      message: `申报总价与分项合计相差 ${formatFen(summary.declaredTotalFen - summary.totalFen)} 元。`,
       differenceFen: summary.declaredTotalFen - summary.totalFen,
     });
   if (!chineseAmountMatchesFen(summary.totalFen, summary.declaredTotalCn))
@@ -173,7 +171,10 @@ function state(db: DatabaseSync): PricingState {
   const items = readItems(db);
   const summary = readSummary(db);
   const issues = validate(items, summary);
-  return { items, summary, issues, canConfirm: issues.length === 0 };
+  const canConfirm = issues.length === 0;
+  // 旧版曾允许错误的千位分隔和只有前缀的大写金额。
+  if (!canConfirm) summary.confirmedByUser = false;
+  return { items, summary, issues, canConfirm };
 }
 
 /** 只读状态：分项、程序算出的合计与大写、校验问题。 */
@@ -209,6 +210,12 @@ export function savePricingItem(
       : undefined;
     if (input.id && !existing) throw new Error("要修改的报价分项不存在。");
     const amountFen = multiplyToFen(quantity, unitPrice);
+    if (
+      amountFen === null &&
+      parseDecimalString(quantity) &&
+      parseDecimalString(unitPrice)
+    )
+      throw new Error("分项金额超出金额范围，请检查数量与单价。");
     const spec = clean(input.spec);
     const unit = clean(input.unit);
     const source =

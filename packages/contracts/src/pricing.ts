@@ -93,11 +93,11 @@ export function parseDecimalString(value: string | null | undefined): {
   scale: number;
 } | null {
   if (typeof value !== "string") return null;
-  const text = value.trim().replace(/,/g, "");
+  const text = value.trim();
   if (!text) return null;
-  const match = /^(\d+)(?:\.(\d+))?$/.exec(text);
+  const match = /^(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d+))?$/.exec(text);
   if (!match) return null;
-  const whole = match[1].replace(/^0+(?=\d)/, "");
+  const whole = match[1].replace(/,/g, "").replace(/^0+(?=\d)/, "");
   const fraction = match[2] ?? "";
   const digits = `${whole}${fraction}`.replace(/^0+(?=\d)/, "");
   if (digits.length > MAX_DECIMAL_DIGITS || fraction.length > MAX_DECIMAL_SCALE)
@@ -221,7 +221,7 @@ export function normalizeChineseAmount(
   value: string | null | undefined,
 ): string {
   if (!value) return "";
-  return Array.from(value.replace(/^人民币/u, "").replace(/\s/gu, ""))
+  return Array.from(value.replace(/\s/gu, "").replace(/^人民币/u, ""))
     .map((char) => CN_EQUIVALENTS[char] ?? char)
     .join("");
 }
@@ -232,6 +232,6 @@ export function chineseAmountMatchesFen(
   text: string | null | undefined,
 ): boolean {
   const normalized = normalizeChineseAmount(text);
-  if (!normalized) return true;
+  if (!text?.trim()) return true;
   return normalized === normalizeChineseAmount(toChineseAmount(fen));
 }

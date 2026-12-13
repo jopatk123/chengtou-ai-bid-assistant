@@ -15,6 +15,9 @@ test("十进制字符串只接受非负数并保留小数位数", () => {
     units: 123450n,
     scale: 2,
   });
+  for (const invalid of ["1,2", "1,,234", "1234,567", "1.2,3", ",123", "123,"])
+    expect(parseDecimalString(invalid)).toBeNull();
+  expect(decimalToFen("1,234,567.89")).toBe(123456789);
   expect(parseDecimalString("0007")).toEqual({ units: 7n, scale: 0 });
   expect(parseDecimalString("0")).toEqual({ units: 0n, scale: 0 });
   expect(parseDecimalString("")).toBeNull();
@@ -71,6 +74,8 @@ test("大写归一后可做大小写一致性校验", () => {
   expect(chineseAmountMatchesFen(100, "壹圆正")).toBe(true);
   expect(chineseAmountMatchesFen(100, "人民币壹元整")).toBe(true);
   expect(chineseAmountMatchesFen(100, "贰元整")).toBe(false);
+  expect(chineseAmountMatchesFen(100, "人民币")).toBe(false);
+  expect(chineseAmountMatchesFen(100, " 人民币 壹元整")).toBe(true);
   expect(chineseAmountMatchesFen(100, "")).toBe(true);
   expect(() => toChineseAmount(-1)).toThrow();
 });

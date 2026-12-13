@@ -5334,6 +5334,9 @@ test("报价由人工录数字，程序算合计大写并在差额或大小写�
 
     await pricing.getByRole("button", { name: "核对信息" }).click();
     const check = page.getByRole("dialog", { name: "报价核对信息" });
+    await check.getByLabel("申报总价").fill("1,03.02");
+    await check.getByRole("button", { name: "保存" }).click();
+    await expect(check.getByRole("alert")).toContainText("申报总价不是合法");
     await check.getByLabel("申报总价").fill("99");
     await check.getByLabel("样表大写金额").fill("贰佰元整");
     await check.getByRole("button", { name: "保存" }).click();
