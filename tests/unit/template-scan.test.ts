@@ -75,7 +75,9 @@ test("表格表头下的空单元格按列生成字段", () => {
     "职务",
     "备注",
   ]);
-  expect(found[0].context).toContain("第 1 行");
+  expect(found[0].context).toBe("姓名 | 职务 | 备注 · 姓名（第 1 行）");
+  expect(found[1].context).toBe("姓名 | 职务 | 备注 · 职务（第 1 行）");
+  expect(found[3].context).toBe("姓名 | 职务 | 备注 · 职务（第 2 行）");
 });
 
 test("勾选行给出选项并标成勾选类型", () => {

@@ -1,5 +1,5 @@
 /**
- * M2-02-06：以只读的 blank.docx 为基底，把已确认字段值写回底稿对应段落。
+ * M2-02-06：以只读的 blank.docx 为基底，把已确认字段值写回底稿对应段落与表格单元格。
  *
  * 不做 XML 反序列化再序列化（会丢掉 Word 的兼容部件与命名空间声明），
  * 而是在原始 XML 上做一次外科式插入：原文件一个字节都不改，输出每次从
@@ -16,6 +16,7 @@ import type {
 } from "@chengtou/contracts";
 import { extractBlocks } from "../../infra/content/docx-blocks";
 import { readFieldRows } from "../template/template-field-sidecar";
+import { isBlankValue, tableCellContext } from "../template/template-scan";
 
 /** 与 extractBlocks 的 ordinal 对齐的顶层块范围。 */
 export interface DocumentBlockRange {
@@ -124,6 +125,139 @@ export function rangeText(xml: string, range: DocumentBlockRange): string {
   return texts.map((match) => unescapeWordText(match[1])).join("");
 }
 
+/** 表格单元格内可写入位置；坐标与 extractBlocks.rows 一致。 */
+export interface TableCellTarget {
+  row: number;
+  column: number;
+  text: string;
+  /** 首段 `</w:p>` 的绝对偏移，值插在它前面。 */
+  insertAt: number;
+  /** 首段内需清掉的占位 run（空单元格或只有下划线占位）。 */
+  clearRuns: Array<{ start: number; end: number }>;
+}
+
+/**
+ * 枚举表格里每个单元格的首段写入点。嵌套表用深度跳过；
+ * 合并单元格仍按出现次序占列，与扫描时的矩形表口径一致。
+ */
+export function tableCellTargets(
+  xml: string,
+  range: Pick<DocumentBlockRange, "start" | "end">,
+): TableCellTarget[] {
+  const sliceStart = range.start;
+  const sliceEnd = range.end;
+  const tag = new RegExp(TAG.source, "g");
+  tag.lastIndex = sliceStart;
+  const cells: TableCellTarget[] = [];
+  let row = -1;
+  let column = -1;
+  let rowDepth = 0;
+  let cellDepth = 0;
+  let cellStart = -1;
+  let tblDepth = 0;
+  for (
+    let match = tag.exec(xml);
+    match && match.index < sliceEnd;
+    match = tag.exec(xml)
+  ) {
+    const closing = match[1] === "/";
+    const name = match[2];
+    const selfClosing = match[3].trimEnd().endsWith("/");
+    if (name === "w:tbl") {
+      if (!closing && !selfClosing) tblDepth++;
+      else if (closing || selfClosing) tblDepth = Math.max(0, tblDepth - 1);
+      continue;
+    }
+    // 只处理当前这张表，跳过嵌套表。
+    if (tblDepth > 1) continue;
+    if (name === "w:tr") {
+      if (!closing && !selfClosing) {
+        if (rowDepth === 0) {
+          row++;
+          column = -1;
+        }
+        rowDepth++;
+      } else if (closing || selfClosing) {
+        rowDepth = Math.max(0, rowDepth - 1);
+      }
+      continue;
+    }
+    if (name !== "w:tc" || rowDepth === 0) continue;
+    if (!closing && !selfClosing) {
+      if (cellDepth === 0) {
+        column++;
+        cellStart = match.index;
+      }
+      cellDepth++;
+    } else if (closing || selfClosing) {
+      cellDepth--;
+      if (cellDepth === 0 && cellStart >= 0) {
+        const cellEnd = match.index + match[0].length;
+        const first = firstParagraphWritePoint(xml, cellStart, cellEnd);
+        if (first)
+          cells.push({
+            row,
+            column,
+            text: first.text,
+            insertAt: first.insertAt,
+            clearRuns: first.clearRuns,
+          });
+        cellStart = -1;
+      }
+    }
+  }
+  return cells;
+}
+
+function firstParagraphWritePoint(
+  xml: string,
+  cellStart: number,
+  cellEnd: number,
+): {
+  text: string;
+  insertAt: number;
+  clearRuns: Array<{ start: number; end: number }>;
+} | null {
+  const tag = new RegExp(TAG.source, "g");
+  tag.lastIndex = cellStart;
+  let depth = 0;
+  let paragraphStart = -1;
+  for (
+    let match = tag.exec(xml);
+    match && match.index < cellEnd;
+    match = tag.exec(xml)
+  ) {
+    const closing = match[1] === "/";
+    const name = match[2];
+    if (name !== "w:p") continue;
+    const selfClosing = match[3].trimEnd().endsWith("/");
+    if (!closing) {
+      // 自闭合空段没有插入点，继续找下一个段落。
+      if (selfClosing) continue;
+      if (depth === 0) paragraphStart = match.index;
+      depth++;
+      continue;
+    }
+    depth--;
+    if (depth !== 0 || paragraphStart < 0) continue;
+    const insertAt = match.index;
+    const inner = xml.slice(paragraphStart, insertAt);
+    const texts = [...inner.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)];
+    const text = texts.map((item) => unescapeWordText(item[1])).join("");
+    const clearRuns: Array<{ start: number; end: number }> = [];
+    if (isBlankValue(text)) {
+      const runTag = /<w:r(?:\s[^>]*)?>[\s\S]*?<\/w:r>|<w:r(?:\s[^>]*)?\/>/g;
+      for (let found = runTag.exec(inner); found; found = runTag.exec(inner))
+        clearRuns.push({
+          start: paragraphStart + found.index,
+          end: paragraphStart + found.index + found[0].length,
+        });
+    }
+    return { text, insertAt, clearRuns };
+  }
+  return null;
+}
+
 /** 追加一个 run；样式继承段落原有格式，不另建 pPr。 */
 function run(text: string): string {
   return `<w:r><w:t xml:space="preserve">${escapeWordText(text)}</w:t></w:r>`;
@@ -137,6 +271,7 @@ function compact(text: string): string {
 interface Insertion {
   at: number;
   xml: string;
+  clearRuns?: Array<{ start: number; end: number }>;
 }
 
 /**
@@ -240,19 +375,54 @@ export async function renderBusinessDraft(
     )?.id;
 
   // 从后往前建索引，按文档顺序取出。留白字段也要占位，否则后面的值会串行。
-  const positions = new Map<string, number[]>();
+  type WriteTarget = {
+    insertAt: number;
+    verify: string;
+    clearRuns?: Array<{ start: number; end: number }>;
+  };
+  const positions = new Map<string, WriteTarget[]>();
   const positionKey = (chapter: string, context: string) =>
     JSON.stringify([chapter, context.trim()]);
+  const pushTarget = (key: string, target: WriteTarget) => {
+    const group = positions.get(key) ?? [];
+    group.push(target);
+    positions.set(key, group);
+  };
   for (let index = ranges.length - 1; index >= 0; index--) {
     const range = ranges[index];
     const block = blocks[index];
     const chapter = chapterAt(index);
-    if (!chapter || range.kind !== "paragraph" || block.kind === "table")
+    if (!chapter) continue;
+    if (range.kind === "paragraph" && block.kind !== "table") {
+      pushTarget(positionKey(chapter, block.text), {
+        insertAt: range.insertAt,
+        verify: compact(block.text),
+      });
       continue;
-    const key = positionKey(chapter, block.text);
-    const group = positions.get(key) ?? [];
-    group.push(index);
-    positions.set(key, group);
+    }
+    if (range.kind !== "table" || block.kind !== "table") continue;
+    const tableRows = block.rows ?? [];
+    if (tableRows.length < 2) continue;
+    const header = tableRows[0];
+    const cells = tableCellTargets(xml, range);
+    // 与段落相同：从文档末尾往前登记，pop 时仍按扫描的从左到右、从上到下取。
+    for (let cellIndex = cells.length - 1; cellIndex >= 0; cellIndex--) {
+      const cell = cells[cellIndex];
+      if (cell.row === 0) continue;
+      const columnName = (header[cell.column] ?? "").trim();
+      if (!columnName || !isBlankValue(cell.text)) continue;
+      const expected = tableRows[cell.row]?.[cell.column] ?? "";
+      if (!isBlankValue(expected)) continue;
+      pushTarget(
+        positionKey(chapter, tableCellContext(header, columnName, cell.row)),
+        {
+          insertAt: cell.insertAt,
+          // 空单元格/占位符只按行列登记，不走段落原文核对。
+          verify: "",
+          clearRuns: cell.clearRuns,
+        },
+      );
+    }
   }
   const insertions: Insertion[] = [];
   const skipped: BusinessFilledDraftSkip[] = [];
@@ -263,7 +433,7 @@ export async function renderBusinessDraft(
     const fieldId = String(row.id);
     const status = String(row.status);
     const signature = row.signature === 1;
-    const ordinal = positions
+    const target = positions
       .get(positionKey(String(row.chapter_id), String(row.context ?? "")))
       ?.pop();
     if (
@@ -290,16 +460,28 @@ export async function renderBusinessDraft(
       });
       continue;
     }
-    if (
-      ordinal === undefined ||
-      compact(rangeText(xml, ranges[ordinal])) !== compact(blocks[ordinal].text)
-    ) {
+    if (!target) {
       skipped.push({
         fieldId,
         name,
         reason: "底稿里找不到对应的字段位置，需人工核对",
       });
       continue;
+    }
+    // 段落字段再核对 XML 可见文字，避免块抽取与原文漂移后写错位；
+    // 表格空单元格的 verify 为空串，只依赖扫描时的行列坐标。
+    if (target.verify !== "") {
+      const matched = ranges.find(
+        (range) => range.insertAt === target.insertAt,
+      );
+      if (!matched || compact(rangeText(xml, matched)) !== target.verify) {
+        skipped.push({
+          fieldId,
+          name,
+          reason: "底稿里找不到对应的字段位置，需人工核对",
+        });
+        continue;
+      }
     }
     const text =
       status === "na"
@@ -316,16 +498,32 @@ export async function renderBusinessDraft(
       skipped.push({ fieldId, name, reason: "字段值不是可写入的文本" });
       continue;
     }
-    insertions.push({ at: ranges[ordinal].insertAt, xml: run(text) });
+    insertions.push({
+      at: target.insertAt,
+      xml: run(text),
+      clearRuns: target.clearRuns,
+    });
     if (status === "na") na++;
     else filled++;
   }
 
-  // 从后往前插，前面的偏移量不受影响。
+  // 从后往前清占位 run 再插入；后段改写不影响前段偏移。
   let next = xml;
-  for (const insertion of [...insertions].sort((a, b) => b.at - a.at))
-    next =
-      next.slice(0, insertion.at) + insertion.xml + next.slice(insertion.at);
+  for (const insertion of [...insertions].sort((a, b) => b.at - a.at)) {
+    let piece = next;
+    let at = insertion.at;
+    if (insertion.clearRuns?.length) {
+      for (const span of [...insertion.clearRuns].sort(
+        (left, right) => right.start - left.start,
+      )) {
+        piece = piece.slice(0, span.start) + piece.slice(span.end);
+        const removed = span.end - span.start;
+        if (span.end <= at) at -= removed;
+        else if (span.start < at) at = span.start;
+      }
+    }
+    next = piece.slice(0, at) + insertion.xml + piece.slice(at);
+  }
   zip.file("word/document.xml", next, {
     date: document.date,
     createFolders: false,

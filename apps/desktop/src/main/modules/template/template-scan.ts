@@ -42,9 +42,21 @@ function nameOf(label: string): string {
     .trim();
 }
 
-function isBlankValue(value: string): boolean {
+export function isBlankValue(value: string): boolean {
   const text = value.trim();
   return text === "" || PLACEHOLDER_ONLY.test(text);
+}
+
+/**
+ * 表格空单元格的位置原句：含整行表头、列名与数据行号，
+ * 避免同一行多个空列共用同一指纹导致重扫/回填串位。
+ */
+export function tableCellContext(
+  header: string[],
+  columnName: string,
+  dataRow: number,
+): string {
+  return `${header.join(" | ")} · ${columnName}（第 ${dataRow} 行）`;
 }
 
 /**
@@ -84,7 +96,7 @@ export function scanTemplateFields(
             fillBy: SIGNATURE.test(name) ? "manual" : "ai",
             kind: "text",
             signature: SIGNATURE.test(name),
-            context: `${header.join(" | ")}（第 ${rowIndex + 1} 行）`,
+            context: tableCellContext(header, name, rowIndex + 1),
           });
         });
       });

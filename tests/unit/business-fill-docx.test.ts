@@ -1,7 +1,10 @@
 import { expect, test } from "vitest";
+import JSZip from "jszip";
 import {
   documentBlockRanges,
   escapeWordText,
+  renderBusinessDraft,
+  tableCellTargets,
 } from "../../apps/desktop/src/main/modules/business/business-fill-docx";
 
 const body = (inner: string) =>
@@ -30,6 +33,29 @@ test("顶层段落与表格按文档顺序编号，表格里的嵌套段落不�
   expect(ranges.every((item) => item.end > item.start)).toBe(true);
 });
 
+test("表格单元格给出行列坐标与首段写入点，占位 run 可清除", () => {
+  const xml = body(
+    "<w:tbl>" +
+      "<w:tr><w:tc><w:p><w:r><w:t>姓名</w:t></w:r></w:p></w:tc>" +
+      "<w:tc><w:p><w:r><w:t>职务</w:t></w:r></w:p></w:tc></w:tr>" +
+      "<w:tr><w:tc><w:p><w:r><w:t>＿＿</w:t></w:r></w:p></w:tc>" +
+      "<w:tc><w:p></w:p></w:tc></w:tr>" +
+      "</w:tbl>",
+  );
+  const table = documentBlockRanges(xml)[0];
+  const cells = tableCellTargets(xml, table);
+  expect(cells).toHaveLength(4);
+  expect(cells.map((cell) => [cell.row, cell.column, cell.text])).toEqual([
+    [0, 0, "姓名"],
+    [0, 1, "职务"],
+    [1, 0, "＿＿"],
+    [1, 1, ""],
+  ]);
+  expect(cells[2].clearRuns.length).toBe(1);
+  expect(cells[3].clearRuns.length).toBe(0);
+  expect(xml.slice(cells[3].insertAt, cells[3].insertAt + 6)).toBe("</w:p>");
+});
+
 test("自闭合段落与不闭合标签", () => {
   expect(documentBlockRanges(body("<w:p/><w:p><w:r/></w:p>"))).toHaveLength(2);
   expect(() => documentBlockRanges(body("<w:p><w:r/>"))).toThrow(/不闭合/);
@@ -40,4 +66,55 @@ test("值按纯文本转义，不解释 WordML 标记", () => {
   expect(escapeWordText("A & <B> \"C\" 'D'")).toBe(
     "A &amp; &lt;B&gt; &quot;C&quot; &apos;D&apos;",
   );
+});
+
+test("表格空单元格按原句写入并清掉占位符", async () => {
+  const zip = new JSZip();
+  zip.file(
+    "word/document.xml",
+    body(
+      "<w:p><w:r><w:t>法定代表人身份证明</w:t></w:r></w:p>" +
+        "<w:tbl>" +
+        "<w:tr><w:tc><w:p><w:r><w:t>姓名</w:t></w:r></w:p></w:tc>" +
+        "<w:tc><w:p><w:r><w:t>职务</w:t></w:r></w:p></w:tc></w:tr>" +
+        "<w:tr><w:tc><w:p><w:r><w:t>＿＿</w:t></w:r></w:p></w:tc>" +
+        "<w:tc><w:p></w:p></w:tc></w:tr>" +
+        "</w:tbl>",
+    ),
+  );
+  const blank = await zip.generateAsync({ type: "nodebuffer" });
+  const result = await renderBusinessDraft(
+    blank,
+    [
+      {
+        id: "f1",
+        chapter_id: "c1",
+        name: "姓名",
+        context: "姓名 | 职务 · 姓名（第 1 行）",
+        status: "filled",
+        value_json: JSON.stringify("王五"),
+        signature: 0,
+        kind: "text",
+      },
+      {
+        id: "f2",
+        chapter_id: "c1",
+        name: "职务",
+        context: "姓名 | 职务 · 职务（第 1 行）",
+        status: "filled",
+        value_json: JSON.stringify("总监"),
+        signature: 0,
+        kind: "text",
+      },
+    ],
+    [{ id: "c1", startBlock: 0, endBlock: 2 }],
+  );
+  expect(result.filled).toBe(2);
+  expect(result.skipped).toEqual([]);
+  const out = await JSZip.loadAsync(result.output);
+  const xml = await out.file("word/document.xml")!.async("string");
+  expect(xml).toContain("王五");
+  expect(xml).toContain("总监");
+  expect(xml).not.toContain("＿＿");
+  expect(xml).toMatch(/<w:tbl>[\s\S]*王五[\s\S]*总监[\s\S]*<\/w:tbl>/);
 });

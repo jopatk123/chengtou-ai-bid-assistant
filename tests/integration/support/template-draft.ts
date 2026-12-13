@@ -14,12 +14,35 @@ export interface DraftChapter {
   labels: string[];
 }
 
+export interface DraftOptions {
+  /** 额外章节，供按章分页审核用例使用。 */
+  extraChapters?: DraftChapter[];
+  /**
+   * 为法定代表人身份证明表追加空数据行，供表格单元格回填用例扫描出字段。
+   * 默认只有表头，避免其它用例多出「姓名 / 职务」字段。
+   */
+  tableDataRows?: number;
+}
+
 /** 造一份含标题、空字段行和表格的商务底稿。 */
 export async function writeTemplateDraft(
   path: string,
   labels: string[] = ["项目名称"],
-  extraChapters: DraftChapter[] = [],
+  extraChapters: DraftChapter[] | DraftOptions = [],
 ): Promise<void> {
+  const options: DraftOptions = Array.isArray(extraChapters)
+    ? { extraChapters }
+    : extraChapters;
+  const chapters = options.extraChapters ?? [];
+  const dataRows = Math.max(0, options.tableDataRows ?? 0);
+  const tableRows = [
+    `<w:tr><w:tc>${paragraph("姓名")}</w:tc><w:tc>${paragraph("职务")}</w:tc></w:tr>`,
+    ...Array.from(
+      { length: dataRows },
+      () =>
+        `<w:tr><w:tc>${paragraph("")}</w:tc><w:tc>${paragraph("")}</w:tc></w:tr>`,
+    ),
+  ].join("\n");
   const zip = new JSZip();
   zip.file(
     "[Content_Types].xml",
@@ -60,8 +83,10 @@ ${labels.map((label) => paragraph(`${label}：`)).join("\n")}
 ${paragraph("投标函", true)}
 ${paragraph("致：采购人")}
 ${paragraph("法定代表人身份证明", true)}
-<w:tbl><w:tr><w:tc>${paragraph("姓名")}</w:tc><w:tc>${paragraph("职务")}</w:tc></w:tr></w:tbl>
-${extraChapters
+<w:tbl>
+${tableRows}
+</w:tbl>
+${chapters
   .map(
     (chapter) =>
       `${paragraph(chapter.heading, true)}\n${chapter.labels

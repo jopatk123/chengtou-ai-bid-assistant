@@ -38,6 +38,7 @@ type Project = Awaited<ReturnType<typeof setup>>;
 
 async function setup(
   labels: string[] = ["项目编号", "投标人名称", "致函单位"],
+  draftOptions: { tableDataRows?: number } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), "bid-business-fill-"));
   const libraryFile = join(root, "library.db");
@@ -55,7 +56,7 @@ async function setup(
   const { id } = store.create("完整投标", undefined, "full");
   const folder = join(root, id);
   const draft = join(root, "底稿.docx");
-  await writeTemplateDraft(draft, labels);
+  await writeTemplateDraft(draft, labels, draftOptions);
   await importTemplateDraft(folder, draft);
 
   // 招标固定信息：已确认解析结果里的项目编号。
@@ -590,6 +591,33 @@ test("重放已完成请求及补填未决项都保留已有候选，签章和�
       reviewKey: null,
     });
     expect(fill.list(folder)).toHaveLength(2);
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("表格空单元格按列写入且可幂等重生成", async () => {
+  const project = await setup(["项目编号"], { tableDataRows: 1 });
+  try {
+    const { folder } = project;
+    confirmTemplate(folder);
+    const nameField = field(folder, "姓名");
+    const titleField = field(folder, "职务");
+    expect(nameField.context).toContain("姓名 | 职务 · 姓名（第 1 行）");
+    setBusinessFieldValue(folder, nameField.id, "李四");
+    setBusinessFieldValue(folder, titleField.id, "项目经理");
+    const first = await buildBusinessFilledDraft(folder);
+    expect(first.filled).toBeGreaterThanOrEqual(2);
+    const path = join(folder, first.path);
+    const bytes = readFileSync(path);
+    const zip = await JSZip.loadAsync(bytes);
+    const xml = await zip.file("word/document.xml")!.async("string");
+    expect(xml).toContain("李四");
+    expect(xml).toContain("项目经理");
+    // 值落在表格单元格里，而不是标题段落后面。
+    expect(xml).toMatch(/<w:tbl>[\s\S]*李四[\s\S]*项目经理[\s\S]*<\/w:tbl>/);
+    await buildBusinessFilledDraft(folder);
+    expect(readFileSync(path).equals(bytes)).toBe(true);
   } finally {
     project.cleanup();
   }
