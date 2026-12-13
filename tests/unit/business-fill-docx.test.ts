@@ -98,56 +98,61 @@ test("值按纯文本转义，不解释 WordML 标记", () => {
   );
 });
 
-test("表格空单元格按原句写入并清掉占位符", async () => {
-  const zip = new JSZip();
-  zip.file(
-    "word/document.xml",
-    body(
-      "<w:p><w:r><w:t>法定代表人身份证明</w:t></w:r></w:p>" +
-        "<w:tbl>" +
-        "<w:tr><w:tc><w:p><w:r><w:t>姓名</w:t></w:r></w:p></w:tc>" +
-        "<w:tc><w:p><w:r><w:t>职务</w:t></w:r></w:p></w:tc></w:tr>" +
-        "<w:tr><w:tc><w:p><w:r><w:t>＿＿</w:t></w:r></w:p></w:tc>" +
-        "<w:tc><w:p></w:p></w:tc></w:tr>" +
-        "</w:tbl>",
-    ),
-  );
-  const blank = await zip.generateAsync({ type: "nodebuffer" });
-  const result = await renderBusinessDraft(
-    blank,
-    [
-      {
-        id: "f1",
-        chapter_id: "c1",
-        name: "姓名",
-        context: "姓名 | 职务 · 姓名（第 1 行）",
-        status: "filled",
-        value_json: JSON.stringify("王五"),
-        signature: 0,
-        kind: "text",
-      },
-      {
-        id: "f2",
-        chapter_id: "c1",
-        name: "职务",
-        context: "姓名 | 职务 · 职务（第 1 行）",
-        status: "filled",
-        value_json: JSON.stringify("总监"),
-        signature: 0,
-        kind: "text",
-      },
-    ],
-    [{ id: "c1", startBlock: 0, endBlock: 2 }],
-  );
-  expect(result.filled).toBe(2);
-  expect(result.skipped).toEqual([]);
-  const out = await JSZip.loadAsync(result.output);
-  const xml = await out.file("word/document.xml")!.async("string");
-  expect(xml).toContain("王五");
-  expect(xml).toContain("总监");
-  expect(xml).not.toContain("＿＿");
-  expect(xml).toMatch(/<w:tbl>[\s\S]*王五[\s\S]*总监[\s\S]*<\/w:tbl>/);
-});
+test.each(["<w:p></w:p>", "<w:p/>", '<w:p w:rsidR="12345678" />'])(
+  "表格空单元格 %s 按原句写入并清掉占位符",
+  async (empty) => {
+    const zip = new JSZip();
+    zip.file(
+      "word/document.xml",
+      body(
+        "<w:p><w:r><w:t>法定代表人身份证明</w:t></w:r></w:p>" +
+          "<w:tbl>" +
+          "<w:tr><w:tc><w:p><w:r><w:t>姓名</w:t></w:r></w:p></w:tc>" +
+          "<w:tc><w:p><w:r><w:t>职务</w:t></w:r></w:p></w:tc></w:tr>" +
+          "<w:tr><w:tc><w:p><w:r><w:t>＿＿</w:t></w:r></w:p></w:tc>" +
+          `<w:tc>${empty}</w:tc></w:tr>` +
+          "</w:tbl>",
+      ),
+    );
+    const blank = await zip.generateAsync({ type: "nodebuffer" });
+    const result = await renderBusinessDraft(
+      blank,
+      [
+        {
+          id: "f1",
+          chapter_id: "c1",
+          name: "姓名",
+          context: "姓名 | 职务 · 姓名（第 1 行）",
+          status: "filled",
+          value_json: JSON.stringify("王五"),
+          signature: 0,
+          kind: "text",
+        },
+        {
+          id: "f2",
+          chapter_id: "c1",
+          name: "职务",
+          context: "姓名 | 职务 · 职务（第 1 行）",
+          status: "filled",
+          value_json: JSON.stringify("总监"),
+          signature: 0,
+          kind: "text",
+        },
+      ],
+      [{ id: "c1", startBlock: 0, endBlock: 2 }],
+    );
+    expect(result.filled).toBe(2);
+    expect(result.skipped).toEqual([]);
+    const out = await JSZip.loadAsync(result.output);
+    const xml = await out.file("word/document.xml")!.async("string");
+    expect(xml).toContain("王五");
+    expect(xml).toMatch(
+      /<w:tc><w:p[^>]*><w:r><w:t [^>]*>总监<\/w:t><\/w:r><\/w:p><\/w:tc>/,
+    );
+    expect(xml).not.toContain("＿＿");
+    expect(xml).toMatch(/<w:tbl>[\s\S]*王五[\s\S]*总监[\s\S]*<\/w:tbl>/);
+  },
+);
 
 test("附件字段按 image_ids 嵌入行内图并登记关系", async () => {
   const blank = await blankWithRels(

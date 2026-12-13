@@ -146,7 +146,7 @@ export interface TableCellTarget {
   text: string;
   /** 首段 `</w:p>` 的绝对偏移，值插在它前面。 */
   insertAt: number;
-  /** 首段内需清掉的占位 run（空单元格或只有下划线占位）。 */
+  /** 首段内需清掉的占位文字（空单元格或只有下划线占位）。 */
   clearRuns: Array<{ start: number; end: number }>;
 }
 
@@ -233,6 +233,13 @@ function firstParagraphWritePoint(
   clearRuns: Array<{ start: number; end: number }>;
 } | null {
   const tag = new RegExp(TAG.source, "g");
+  // 含嵌套表或图片的格子在纯文本视图也可能是空白，不能当作占位符清除。
+  if (
+    /<w:(?:tbl|drawing|pict|object|fldChar|fldSimple)\b/.test(
+      xml.slice(cellStart, cellEnd),
+    )
+  )
+    return null;
   tag.lastIndex = cellStart;
   let depth = 0;
   let paragraphStart = -1;
@@ -260,7 +267,7 @@ function firstParagraphWritePoint(
     const text = texts.map((item) => unescapeWordText(item[1])).join("");
     const clearRuns: Array<{ start: number; end: number }> = [];
     if (isBlankValue(text)) {
-      const runTag = /<w:r(?:\s[^>]*)?>[\s\S]*?<\/w:r>|<w:r(?:\s[^>]*)?\/>/g;
+      const runTag = /<w:t(?:\s[^>]*)?>[\s\S]*?<\/w:t>/g;
       for (let found = runTag.exec(inner); found; found = runTag.exec(inner))
         clearRuns.push({
           start: paragraphStart + found.index,
@@ -451,7 +458,11 @@ export async function renderBusinessDraft(
   const document = zip.file("word/document.xml");
   if (!document) throw new Error("空白底稿缺少 word/document.xml。");
   // 先补齐绘图命名空间，再算插入点，避免事后改根标签导致偏移错位。
-  const xml = ensureDrawingNamespaces(await document.async("string"));
+  // Word 常把空单元格的唯一段落写成 <w:p/>。先展开再计偏移，保留段落属性。
+  const xml = ensureDrawingNamespaces(await document.async("string")).replace(
+    /<w:p(\s[^>]*?)?\/>/g,
+    (_, attrs: string | undefined) => `<w:p${attrs ?? ""}></w:p>`,
+  );
   // mammoth 不为空段落出块，先按同一口径过滤，序号才与 chapters.json 对得上。
   const ranges = documentBlockRanges(xml)
     .filter(
@@ -504,8 +515,8 @@ export async function renderBusinessDraft(
       if (cell.row === 0) continue;
       const columnName = (header[cell.column] ?? "").trim();
       if (!columnName || !isBlankValue(cell.text)) continue;
-      const expected = tableRows[cell.row]?.[cell.column] ?? "";
-      if (!isBlankValue(expected)) continue;
+      const expected = tableRows[cell.row]?.[cell.column];
+      if (expected === undefined || !isBlankValue(expected)) continue;
       pushTarget(
         positionKey(chapter, tableCellContext(header, columnName, cell.row)),
         {
