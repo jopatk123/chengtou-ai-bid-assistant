@@ -14,9 +14,23 @@ import type {
   BusinessFilledDraftResult,
   BusinessFilledDraftSkip,
 } from "@chengtou/contracts";
+import { draftEmbeddableImage } from "../../draft-docx";
+import { wordNamespaces } from "../../draft-word-ml";
 import { extractBlocks } from "../../infra/content/docx-blocks";
+import { libraryAssetPath } from "../library/assets";
+import { libraryPath } from "../library/library-location";
 import { readFieldRows } from "../template/template-field-sidecar";
 import { isBlankValue, tableCellContext } from "../template/template-scan";
+
+/** 回填时可嵌入的资信库图片。 */
+export type BusinessFillImage = {
+  id: string;
+  bytes: Buffer;
+};
+
+const EMU_PER_PIXEL = 9525;
+/** 附件图默认不超过约 3 英寸宽，避免撑破版心。 */
+const ATTACHMENT_MAX_CX = 2_743_200;
 
 /** 与 extractBlocks 的 ordinal 对齐的顶层块范围。 */
 export interface DocumentBlockRange {
@@ -263,6 +277,82 @@ function run(text: string): string {
   return `<w:r><w:t xml:space="preserve">${escapeWordText(text)}</w:t></w:r>`;
 }
 
+function fitAttachment(widthPx: number, heightPx: number) {
+  const width = widthPx * EMU_PER_PIXEL;
+  const height = heightPx * EMU_PER_PIXEL;
+  const scale = Math.min(1, ATTACHMENT_MAX_CX / width);
+  return {
+    width: Math.round(width * scale),
+    height: Math.round(height * scale),
+  };
+}
+
+function drawingXml(
+  relationshipId: string,
+  drawingId: number,
+  width: number,
+  height: number,
+  name: string,
+): string {
+  const label = escapeWordText(name);
+  return (
+    `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">` +
+    `<wp:extent cx="${width}" cy="${height}"/>` +
+    `<wp:docPr id="${drawingId}" name="${label}" descr="${label}"/>` +
+    `<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>` +
+    `<a:graphic><a:graphicData uri="${wordNamespaces.pic}">` +
+    `<pic:pic><pic:nvPicPr><pic:cNvPr id="${drawingId}" name="${label}" descr="${label}"/><pic:cNvPicPr/></pic:nvPicPr>` +
+    `<pic:blipFill><a:blip r:embed="${relationshipId}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+    `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${width}" cy="${height}"/></a:xfrm>` +
+    `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>` +
+    `</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`
+  );
+}
+
+function ensureDrawingNamespaces(xml: string): string {
+  const needed: Array<[string, string]> = [
+    ["xmlns:r", wordNamespaces.r],
+    ["xmlns:wp", wordNamespaces.wp],
+    ["xmlns:a", wordNamespaces.a],
+    ["xmlns:pic", wordNamespaces.pic],
+  ];
+  return xml.replace(/<w:document\b[^>]*>/, (tag) => {
+    let next = tag;
+    for (const [attr, uri] of needed) {
+      if (!next.includes(`${attr}=`))
+        next = `${next.slice(0, -1)} ${attr}="${uri}">`;
+    }
+    return next;
+  });
+}
+
+function parseImageIds(row: Record<string, string | number | null>): string[] {
+  if (!row.image_ids_json) return [];
+  try {
+    const parsed: unknown = JSON.parse(String(row.image_ids_json));
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 从资信库解析字段上的图片字节；路径异常或格式不可嵌入时跳过。 */
+export function resolveLibraryImages(ids: string[]): BusinessFillImage[] {
+  const file = libraryPath();
+  if (!file || !ids.length) return [];
+  const images: BusinessFillImage[] = [];
+  for (const id of ids) {
+    const path = libraryAssetPath(file, id);
+    if (!path || !existsSync(path)) continue;
+    const bytes = readFileSync(path);
+    if (!draftEmbeddableImage(bytes)) continue;
+    images.push({ id, bytes });
+  }
+  return images;
+}
+
 /** 原句归一：去掉空白与全角空格，容忍底稿里多打空格。 */
 function compact(text: string): string {
   return text.replace(/[\s\u3000]/g, "");
@@ -329,6 +419,7 @@ export async function buildFromBlank(
     blank,
     rows,
     chapters,
+    resolveLibraryImages,
   );
   const relative = join("template", `v${version}`, "filled.docx");
   const path = join(folder, relative);
@@ -354,11 +445,13 @@ export async function renderBusinessDraft(
   blank: Buffer,
   rows: BusinessDraftSnapshot["fields"],
   chapters: BusinessDraftSnapshot["chapters"],
+  resolveImages: (ids: string[]) => BusinessFillImage[] = resolveLibraryImages,
 ) {
   const zip = await JSZip.loadAsync(blank);
   const document = zip.file("word/document.xml");
   if (!document) throw new Error("空白底稿缺少 word/document.xml。");
-  const xml = await document.async("string");
+  // 先补齐绘图命名空间，再算插入点，避免事后改根标签导致偏移错位。
+  const xml = ensureDrawingNamespaces(await document.async("string"));
   // mammoth 不为空段落出块，先按同一口径过滤，序号才与 chapters.json 对得上。
   const ranges = documentBlockRanges(xml)
     .filter(
@@ -426,6 +519,15 @@ export async function renderBusinessDraft(
   }
   const insertions: Insertion[] = [];
   const skipped: BusinessFilledDraftSkip[] = [];
+  const media: Array<{
+    relationshipId: string;
+    part: string;
+    extension: string;
+    contentType: string;
+    bytes: Buffer;
+  }> = [];
+  let mediaIndex = 0;
+  let drawingId = 0;
   let filled = 0;
   let na = 0;
   for (const row of rows) {
@@ -452,14 +554,6 @@ export async function renderBusinessDraft(
       continue;
     }
 
-    if (status !== "na" && row.kind === "attachment") {
-      skipped.push({
-        fieldId,
-        name,
-        reason: "底稿暂未嵌入附件，请人工核对并插入图片",
-      });
-      continue;
-    }
     if (!target) {
       skipped.push({
         fieldId,
@@ -483,6 +577,68 @@ export async function renderBusinessDraft(
         continue;
       }
     }
+
+    if (status !== "na" && row.kind === "attachment") {
+      const images = resolveImages(parseImageIds(row));
+      if (!images.length) {
+        skipped.push({
+          fieldId,
+          name,
+          reason: "附件图片无法嵌入，请核对资信库原件",
+        });
+        continue;
+      }
+      const parts: string[] = [];
+      for (const image of images) {
+        const info = draftEmbeddableImage(image.bytes);
+        if (!info) continue;
+        const extension =
+          info.format === "jpeg"
+            ? "jpg"
+            : info.format === "png"
+              ? "png"
+              : info.format;
+        const contentType =
+          info.format === "jpeg"
+            ? "image/jpeg"
+            : info.format === "png"
+              ? "image/png"
+              : info.format === "gif"
+                ? "image/gif"
+                : "image/bmp";
+        mediaIndex += 1;
+        drawingId += 1;
+        const relationshipId = `rIdFill${mediaIndex}`;
+        const part = `media/fill-${mediaIndex}.${extension}`;
+        const size = fitAttachment(info.width, info.height);
+        media.push({
+          relationshipId,
+          part,
+          extension,
+          contentType,
+          bytes: image.bytes,
+        });
+        parts.push(
+          drawingXml(relationshipId, drawingId, size.width, size.height, name),
+        );
+      }
+      if (!parts.length) {
+        skipped.push({
+          fieldId,
+          name,
+          reason: "附件图片格式不能嵌入 Word",
+        });
+        continue;
+      }
+      insertions.push({
+        at: target.insertAt,
+        xml: parts.join(""),
+        clearRuns: target.clearRuns,
+      });
+      filled++;
+      continue;
+    }
+
     const text =
       status === "na"
         ? `不适用（${String(row.na_reason ?? "本项目不要求")}）`
@@ -528,6 +684,39 @@ export async function renderBusinessDraft(
     date: document.date,
     createFolders: false,
   });
+
+  if (media.length) {
+    const relsPath = "word/_rels/document.xml.rels";
+    const typesPath = "[Content_Types].xml";
+    const relsFile = zip.file(relsPath);
+    const typesFile = zip.file(typesPath);
+    if (!relsFile || !typesFile)
+      throw new Error("空白底稿缺少关系或内容类型部件，无法嵌入附件。");
+    let rels = await relsFile.async("string");
+    let types = await typesFile.async("string");
+    for (const item of media) {
+      zip.file(`word/${item.part}`, item.bytes, {
+        date: document.date,
+        createFolders: false,
+      });
+      if (!rels.includes(`Id="${item.relationshipId}"`))
+        rels = rels.replace(
+          "</Relationships>",
+          `<Relationship Id="${item.relationshipId}" Type="${wordNamespaces.r}/image" Target="${item.part}"/></Relationships>`,
+        );
+      if (
+        !types.includes(`Extension="${item.extension}"`) &&
+        !types.includes(`Extension="${item.extension.toUpperCase()}"`)
+      )
+        types = types.replace(
+          "</Types>",
+          `<Default Extension="${item.extension}" ContentType="${item.contentType}"/></Types>`,
+        );
+    }
+    zip.file(relsPath, rels, { date: relsFile.date, createFolders: false });
+    zip.file(typesPath, types, { date: typesFile.date, createFolders: false });
+  }
+
   const output = await zip.generateAsync({
     type: "nodebuffer",
     compression: "DEFLATE",

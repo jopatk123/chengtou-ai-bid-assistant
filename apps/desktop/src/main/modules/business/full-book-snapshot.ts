@@ -14,6 +14,7 @@ import { listConfirmedRuleTables } from "./business-rule-tables";
 import {
   readBusinessChapters,
   renderBusinessDraft,
+  resolveLibraryImages,
 } from "./business-fill-docx";
 import {
   mergeTechnicalAndBusinessDocx,
@@ -102,13 +103,21 @@ export function businessWarnings(
     else if (
       field.required &&
       field.status !== "na" &&
-      (field.status !== "filled" ||
-        field.signature ||
-        field.kind === "attachment")
+      (field.status !== "filled" || field.signature)
     )
       warnings.push({
         kind: "business",
         message: `商务必填项「${field.name}」未能回填，请核对。`,
+      });
+    else if (
+      field.required &&
+      field.kind === "attachment" &&
+      field.status === "filled" &&
+      !field.image_ids_json
+    )
+      warnings.push({
+        kind: "business",
+        message: `商务附件「${field.name}」尚未关联图片，请核对。`,
       });
   }
   return warnings;
@@ -133,6 +142,7 @@ export async function renderFullBook(
       blank,
       fields,
       business.chapters,
+      resolveLibraryImages,
     );
     if (final) {
       const required = new Set(

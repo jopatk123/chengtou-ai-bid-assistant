@@ -1,10 +1,11 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import JSZip from "jszip";
+import { wordNamespaces } from "../../draft-word-ml";
 
 /**
  * 把商务底稿的正文块接到技术草稿末尾（合册最小合并）。
- * 不做样式归一；商务侧媒体/页眉页脚暂不并入（附件嵌图本阶段不做）。
+ * 商务侧图片关系会重映射并拷入技术包；页眉页脚仍不并入。
  * 失败时写出现场目录供诊断。
  */
 export async function mergeTechnicalAndBusinessDocx(
@@ -13,10 +14,12 @@ export async function mergeTechnicalAndBusinessDocx(
 ): Promise<Buffer> {
   const techZip = await JSZip.loadAsync(technical);
   const bizZip = await JSZip.loadAsync(business);
-  const techDoc = await techZip.file("word/document.xml")?.async("string");
-  const bizDoc = await bizZip.file("word/document.xml")?.async("string");
-  if (!techDoc || !bizDoc)
+  const techDocFile = techZip.file("word/document.xml");
+  const bizDocFile = bizZip.file("word/document.xml");
+  if (!techDocFile || !bizDocFile)
     throw new Error("合册合并失败：缺少 word/document.xml。");
+  const techDoc = await techDocFile.async("string");
+  const bizDoc = await bizDocFile.async("string");
 
   const techBody = extractBodyInner(techDoc);
   const bizBody = extractBodyInner(bizDoc);
@@ -24,14 +27,23 @@ export async function mergeTechnicalAndBusinessDocx(
   const pageBreak =
     '<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:t xml:space="preserve">（以下为商务底稿）</w:t></w:r></w:p>';
   const { beforeSect, sect } = splitSect(techBody);
-  const businessBlocks = splitSect(bizBody).beforeSect;
-  // 商务文档的关系编号只在原包内有效，直接复制可能把图片指向技术稿里的另一张图。
-  if (/\br:(?:id|embed|link)\s*=/.test(businessBlocks))
+  let businessBlocks = splitSect(bizBody).beforeSect;
+
+  // 商务文档的关系编号只在原包内有效，需重映射后再拷媒体。
+  if (/\br:(?:id|link)\s*=/.test(businessBlocks))
     throw new Error(
-      "商务正文含图片、链接或分节页眉等外部关系，暂不支持合册，请先单独核对底稿。",
+      "商务正文含超链接或分节页眉等外部关系，暂不支持合册，请先单独核对底稿。",
     );
+  const remapped = await remapBusinessImages(
+    techZip,
+    bizZip,
+    businessBlocks,
+    techDoc,
+  );
+  businessBlocks = remapped.body;
+
   const mergedInner = beforeSect + pageBreak + businessBlocks + sect;
-  const mergedDoc = techDoc.replace(
+  let mergedDoc = techDoc.replace(
     /<w:body\b[^>]*>[\s\S]*<\/w:body>/,
     () => `<w:body>${mergedInner}</w:body>`,
   );
@@ -45,15 +57,120 @@ export async function mergeTechnicalAndBusinessDocx(
     .filter(([, prefix]) => !techRoot.includes(`xmlns:${prefix}=`))
     .map(([declaration]) => declaration)
     .join("");
-  techZip.file(
-    "word/document.xml",
-    mergedDoc.replace(root, (tag) => tag.slice(0, -1) + namespaces + ">"),
-    {
-      date: techZip.file("word/document.xml")!.date,
-      createFolders: false,
-    },
-  );
+  const drawingNs: Array<[string, string]> = [
+    ["xmlns:r", wordNamespaces.r],
+    ["xmlns:wp", wordNamespaces.wp],
+    ["xmlns:a", wordNamespaces.a],
+    ["xmlns:pic", wordNamespaces.pic],
+  ];
+  mergedDoc = mergedDoc.replace(root, (tag) => {
+    let next = tag.slice(0, -1) + namespaces;
+    for (const [attr, uri] of drawingNs) {
+      if (!next.includes(`${attr}=`) && !techRoot.includes(`${attr}=`))
+        next += ` ${attr}="${uri}"`;
+    }
+    return next + ">";
+  });
+  techZip.file("word/document.xml", mergedDoc, {
+    date: techDocFile.date,
+    createFolders: false,
+  });
   return Buffer.from(await techZip.generateAsync({ type: "nodebuffer" }));
+}
+
+async function remapBusinessImages(
+  techZip: JSZip,
+  bizZip: JSZip,
+  businessBlocks: string,
+  techDoc: string,
+): Promise<{ body: string }> {
+  const embeds = [...businessBlocks.matchAll(/r:embed="(rId[^"]+)"/g)].map(
+    (match) => match[1],
+  );
+  if (!embeds.length) return { body: businessBlocks };
+
+  const bizRelsFile = bizZip.file("word/_rels/document.xml.rels");
+  const techRelsFile = techZip.file("word/_rels/document.xml.rels");
+  const typesFile = techZip.file("[Content_Types].xml");
+  if (!bizRelsFile || !techRelsFile || !typesFile)
+    throw new Error("合册合并失败：缺少关系或内容类型部件。");
+  const bizRels = await bizRelsFile.async("string");
+  let techRels = await techRelsFile.async("string");
+  let types = await typesFile.async("string");
+
+  let nextId =
+    Math.max(
+      0,
+      ...[...techRels.matchAll(/Id="rId(\d+)"/g)].map((match) =>
+        Number(match[1]),
+      ),
+      ...[...techDoc.matchAll(/r:embed="rId(\d+)"/g)].map((match) =>
+        Number(match[1]),
+      ),
+    ) + 1;
+
+  let body = businessBlocks;
+  const used = new Set<string>();
+  for (const oldId of embeds) {
+    if (used.has(oldId)) continue;
+    used.add(oldId);
+    const rel = new RegExp(
+      `<Relationship[^>]*Id="${oldId}"[^>]*\\/?>`,
+      "i",
+    ).exec(bizRels);
+    if (!rel) throw new Error(`合册合并失败：商务底稿缺少图片关系 ${oldId}。`);
+    const target = /Target="([^"]+)"/.exec(rel[0])?.[1];
+    if (!target) throw new Error(`合册合并失败：图片关系 ${oldId} 无目标。`);
+    const sourcePath = target.startsWith("/")
+      ? target.slice(1)
+      : target.startsWith("word/")
+        ? target
+        : `word/${target.replace(/^\.\//, "")}`;
+    const media = bizZip.file(sourcePath);
+    if (!media) throw new Error(`合册合并失败：找不到商务图片 ${sourcePath}。`);
+    const bytes = await media.async("nodebuffer");
+    const extension = sourcePath.split(".").pop()?.toLowerCase() || "bin";
+    const newId = `rId${nextId++}`;
+    const newPart = `media/fullbook-${newId}.${extension}`;
+    techZip.file(`word/${newPart}`, bytes, {
+      date: techRelsFile.date,
+      createFolders: false,
+    });
+    techRels = techRels.replace(
+      "</Relationships>",
+      `<Relationship Id="${newId}" Type="${wordNamespaces.r}/image" Target="${newPart}"/></Relationships>`,
+    );
+    const contentType =
+      extension === "png"
+        ? "image/png"
+        : extension === "jpg" || extension === "jpeg"
+          ? "image/jpeg"
+          : extension === "gif"
+            ? "image/gif"
+            : extension === "bmp"
+              ? "image/bmp"
+              : null;
+    if (
+      contentType &&
+      !types.includes(`Extension="${extension}"`) &&
+      !types.includes(`Extension="${extension.toUpperCase()}"`)
+    )
+      types = types.replace(
+        "</Types>",
+        `<Default Extension="${extension}" ContentType="${contentType}"/></Types>`,
+      );
+    body = body.split(`r:embed="${oldId}"`).join(`r:embed="${newId}"`);
+  }
+
+  techZip.file("word/_rels/document.xml.rels", techRels, {
+    date: techRelsFile.date,
+    createFolders: false,
+  });
+  techZip.file("[Content_Types].xml", types, {
+    date: typesFile.date,
+    createFolders: false,
+  });
+  return { body };
 }
 
 function extractBodyInner(documentXml: string): string {
