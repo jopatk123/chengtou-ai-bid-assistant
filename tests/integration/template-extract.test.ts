@@ -1,0 +1,59 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { expect, test } from "vitest";
+import { extractBlocks } from "../../apps/desktop/src/main/infra/content/docx-blocks";
+import { findBidFormatRange } from "../../apps/desktop/src/main/modules/template/template-docx-slice";
+import { extractTemplateFromDocxFile } from "../../apps/desktop/src/main/modules/template/template-extract";
+import { readTemplateSummary } from "../../apps/desktop/src/main/modules/template/template-read";
+import { ProjectStore } from "../../apps/desktop/src/main/projects";
+import { writeTemplateDraft } from "./support/template-draft";
+
+const sample = resolve(
+  "测试项目/10.10【定稿】福州海关缉私局海水上新型洞察感知技术服务项目招标文件-金丰.docx",
+);
+
+test("从合成底稿识别不到格式章时抽章失败", async () => {
+  const root = mkdtempSync(join(tmpdir(), "bid-extract-"));
+  try {
+    const store = new ProjectStore(root);
+    const { id } = store.create("抽章失败", undefined, "full");
+    const folder = join(root, id);
+    const draft = join(root, "无格式章.docx");
+    await writeTemplateDraft(draft, ["项目名称"]);
+    await expect(extractTemplateFromDocxFile(folder, draft)).rejects.toThrow(
+      /投标文件格式/,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test.skipIf(!existsSync(sample) || process.env.BID_SKIP_SAMPLE === "1")(
+  "S1 招标文件可抽出投标文件格式章并建成模版",
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), "bid-extract-s1-"));
+    try {
+      const store = new ProjectStore(root);
+      const { id } = store.create("S1抽章", undefined, "full");
+      const folder = join(root, id);
+      const range = findBidFormatRange(
+        await extractBlocks(readFileSync(sample)),
+      );
+      expect(range?.title).toContain("投标文件格式");
+      expect(range!.startBlock).toBeGreaterThan(100);
+
+      const template = await extractTemplateFromDocxFile(folder, sample);
+      expect(template.blockCount).toBeGreaterThan(100);
+      expect(
+        template.chapters.some((chapter) =>
+          /投标文件格式|投标函|开标一览|封面与前置/.test(chapter.title),
+        ),
+      ).toBe(true);
+      expect(readTemplateSummary(folder)?.version).toBe(1);
+      expect(template.fields.length).toBeGreaterThan(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);

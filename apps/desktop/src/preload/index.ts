@@ -281,6 +281,8 @@ const projects: ProjectBridge = {
     ipcRenderer.invoke("business.runRuleTableDraft", id, request),
   readTemplate: (id) => ipcRenderer.invoke("template.get", id),
   importTemplateDraft: (id) => ipcRenderer.invoke("template.importDraft", id),
+  extractTemplateFromTender: (id) =>
+    ipcRenderer.invoke("template.extractFromTender", id),
   scanTemplateFields: (id) => ipcRenderer.invoke("template.scanFields", id),
   readTemplateClassify: (id) => ipcRenderer.invoke("template.readClassify", id),
   readTemplateClassifyMaterial: (id) =>

@@ -164,6 +164,7 @@ import {
   verifiedDraftExportPath,
 } from "./draft-export-file";
 import { readOutlineDraft, saveOutlineDraft } from "./outline-draft";
+import { extractTemplateFromTender } from "./modules/template/template-extract";
 import { importTemplateDraft } from "./modules/template/template-import";
 import {
   confirmTemplate,
@@ -1282,6 +1283,9 @@ app.whenReady().then(async () => {
       return { status: "invalid", message: (error as Error).message };
     }
   });
+  ipcMain.handle("template.extractFromTender", async (_, id: string) =>
+    extractTemplateFromTender(projects.projectFolder(id)),
+  );
   ipcMain.handle("project.pingOpenXml", async (_, id: string) => {
     const helper = openXmlService();
     if (!helper || helper.folder !== projects.projectFolder(id))

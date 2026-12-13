@@ -1,5 +1,5 @@
 import type { StepStatus, TemplateSummary } from "@chengtou/contracts";
-import { FileUp, RefreshCw } from "lucide-react";
+import { FileUp, RefreshCw, Scissors } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../../../../components/Button";
 import { EmptyState } from "../../../../components/EmptyState";
@@ -65,6 +65,22 @@ export function TemplateStep({
     }
   }
 
+  async function extractFromTender() {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await window.projects.extractTemplateFromTender(projectId);
+      if (result.status === "invalid") setError(result.message);
+      if (result.status === "imported") await refreshWorkbench();
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "从招标原件抽章失败，请重试。",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function refreshWorkbench() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["workbench", projectId] }),
@@ -86,6 +102,14 @@ export function TemplateStep({
           重新扫描字段
         </Button>
       )}
+      <Button
+        icon={Scissors}
+        disabled={busy}
+        unavailable={isDemoMode ? "演示模式仅供预览" : undefined}
+        onClick={extractFromTender}
+      >
+        从招标原件抽章
+      </Button>
       <Button
         icon={FileUp}
         disabled={busy}
@@ -114,7 +138,7 @@ export function TemplateStep({
           <EmptyState
             icon={FileUp}
             title="还没有投标模版"
-            description="完整投标需要一份商务底稿（招标文件里的投标文件格式，或已填好的 Word 底稿）。导入后按标题切出章节范围，字段清单随后生成。"
+            description="完整投标需要一份商务底稿。可从已导入的招标 Word 原件抽出「投标文件格式」章，也可直接导入独立底稿；随后按标题切章并生成字段清单。"
             className="py-16"
           />
         </div>
