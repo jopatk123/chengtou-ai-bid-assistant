@@ -5370,3 +5370,40 @@ test("报价由人工录数字，程序算合计大写并在差额或大小写�
     await app.close();
   }
 });
+
+test("规则表面板在字段确认后出现，无目录时提示先确认评分映射", async () => {
+  const draft = test.info().outputPath("规则表底稿.docx");
+  await writeTemplateDraft(draft, ["备注"]);
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    const create = page.getByRole("dialog", { name: "新建投标项目" });
+    await create
+      .getByRole("textbox", { name: "项目名称" })
+      .fill("规则表入口测试");
+    await create.getByRole("radio", { name: /独立商务标/ }).click();
+    await create.getByRole("button", { name: "创建项目" }).click();
+    const steps = page.getByRole("navigation", { name: "主流程步骤" });
+    await steps.getByRole("button", { name: /写作与回填/ }).click();
+    await page.getByRole("button", { name: "前往投标模版" }).click();
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [file],
+      });
+    }, draft);
+    await page.getByRole("button", { name: "导入商务底稿" }).click();
+    await page.getByRole("button", { name: "确认字段清单" }).click();
+    await steps.getByRole("button", { name: /写作与回填/ }).click();
+
+    const rules = page.getByRole("region", { name: "规则表" });
+    await expect(rules).toBeVisible();
+    await expect(rules.getByText(/请先确认一级目录与评分映射/)).toBeVisible();
+    await expect(
+      rules.getByRole("button", { name: "确认规则表" }),
+    ).toBeDisabled();
+  } finally {
+    await app.close();
+  }
+});
