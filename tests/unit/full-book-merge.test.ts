@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import JSZip from "jszip";
 import { mergeTechnicalAndBusinessDocx } from "../../apps/desktop/src/main/modules/business/full-book-merge";
@@ -72,5 +74,46 @@ describe("mergeTechnicalAndBusinessDocx", () => {
     expect(doc).toContain("以下为商务底稿");
     expect(doc).toContain("<w:sectPr>");
     expect(doc.match(/<w:sectPr>/g)?.length).toBe(1);
+  });
+
+  it("合册时把商务附件图拷入技术包并改写 rId", async () => {
+    const png = readFileSync(resolve("resources/brand/logo-mark.png"));
+    const tech = await minimalDocx(
+      `<w:p><w:r><w:t>技术章</w:t></w:r></w:p><w:sectPr/>`,
+    );
+    const bizZip = await JSZip.loadAsync(
+      await minimalDocx(
+        `<w:p><w:r><w:drawing><wp:inline><a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed="rIdFill1"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p><w:sectPr/>`,
+      ),
+    );
+    bizZip.file("word/media/fill-1.png", png);
+    bizZip.folder("word/_rels")?.file(
+      "document.xml.rels",
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rIdFill1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/fill-1.png"/>
+</Relationships>`,
+    );
+    const techZip = await JSZip.loadAsync(tech);
+    techZip.folder("word/_rels")?.file(
+      "document.xml.rels",
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`,
+    );
+    const merged = await mergeTechnicalAndBusinessDocx(
+      Buffer.from(await techZip.generateAsync({ type: "nodebuffer" })),
+      Buffer.from(await bizZip.generateAsync({ type: "nodebuffer" })),
+    );
+    const out = await JSZip.loadAsync(merged);
+    const doc = await out.file("word/document.xml")!.async("string");
+    expect(doc).not.toContain('r:embed="rIdFill1"');
+    expect(doc).toMatch(/r:embed="rId\d+"/);
+    const rels = await out
+      .file("word/_rels/document.xml.rels")!
+      .async("string");
+    expect(rels).toMatch(/fullbook-rId\d+\.png/);
+    expect([...out.file(/word\/media\/fullbook-rId\d+\.png/)].length).toBe(1);
   });
 });

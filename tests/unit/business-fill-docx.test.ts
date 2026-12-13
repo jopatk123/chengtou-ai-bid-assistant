@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { expect, test } from "vitest";
 import JSZip from "jszip";
 import {
@@ -9,6 +11,34 @@ import {
 
 const body = (inner: string) =>
   `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${inner}</w:body></w:document>`;
+
+async function blankWithRels(inner: string): Promise<Buffer> {
+  const zip = new JSZip();
+  zip.file(
+    "[Content_Types].xml",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>`,
+  );
+  zip.folder("_rels")?.file(
+    ".rels",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`,
+  );
+  zip.folder("word")?.file("document.xml", body(inner));
+  zip.folder("word/_rels")?.file(
+    "document.xml.rels",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+</Relationships>`,
+  );
+  return Buffer.from(await zip.generateAsync({ type: "nodebuffer" }));
+}
 
 test("顶层段落与表格按文档顺序编号，表格里的嵌套段落不另成块", () => {
   const xml = body(
@@ -117,4 +147,42 @@ test("表格空单元格按原句写入并清掉占位符", async () => {
   expect(xml).toContain("总监");
   expect(xml).not.toContain("＿＿");
   expect(xml).toMatch(/<w:tbl>[\s\S]*王五[\s\S]*总监[\s\S]*<\/w:tbl>/);
+});
+
+test("附件字段按 image_ids 嵌入行内图并登记关系", async () => {
+  const blank = await blankWithRels(
+    "<w:p><w:r><w:t>营业执照复印件：</w:t></w:r></w:p>",
+  );
+  const png = readFileSync(resolve("resources/brand/logo-mark.png"));
+  const result = await renderBusinessDraft(
+    blank,
+    [
+      {
+        id: "a1",
+        chapter_id: "c1",
+        name: "营业执照复印件",
+        context: "营业执照复印件：",
+        status: "filled",
+        value_json: JSON.stringify("已附"),
+        image_ids_json: JSON.stringify(["img-1"]),
+        signature: 0,
+        kind: "attachment",
+      },
+    ],
+    [{ id: "c1", startBlock: 0, endBlock: 1 }],
+    () => [{ id: "img-1", bytes: png }],
+  );
+  expect(result.filled).toBe(1);
+  expect(result.skipped).toEqual([]);
+  const out = await JSZip.loadAsync(result.output);
+  const xml = await out.file("word/document.xml")!.async("string");
+  expect(xml).toContain('r:embed="rIdFill1"');
+  expect(xml).toContain("<w:drawing>");
+  expect(xml).toContain("xmlns:pic=");
+  expect(out.file("word/media/fill-1.png")).toBeTruthy();
+  const rels = await out.file("word/_rels/document.xml.rels")!.async("string");
+  expect(rels).toContain('Id="rIdFill1"');
+  expect(rels).toContain('Target="media/fill-1.png"');
+  const types = await out.file("[Content_Types].xml")!.async("string");
+  expect(types).toContain('Extension="png"');
 });
