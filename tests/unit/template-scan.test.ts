@@ -34,6 +34,8 @@ test("标签后已有内容的不算字段，避免把正文当成空位", () =>
   const found = scanTemplateFields(
     [
       block("paragraph", "致：福州海关缉私局"),
+      block("paragraph", "地址：福州  鼓楼区"),
+      block("table", "备注", [["备注"], ["保留说明＿＿元"], ["甲  乙"]]),
       block("paragraph", "本投标文件由我方编制。"),
     ],
     chapters,

@@ -20,7 +20,7 @@ export interface TemplateFieldCandidate {
 }
 
 const LABELED = /^\s*([^：:]{1,20})[：:]\s*(.*)$/;
-const PLACEHOLDER_ONLY = /[＿_]{2,}|[\u3000\s]{2,}|^[（(]\s*[)）]$/;
+const PLACEHOLDER_ONLY = /^(?:[＿_]{2,}|[（(]\s*[)）])$/;
 const CHECKBOX = /[□☐☑]/;
 const ATTACHMENT = /附件|复印件|扫描件|证件图片|营业执照|资质证书/;
 const SIGNATURE = /盖章|签字|签名|公章|手印|法人章/;
@@ -47,6 +47,18 @@ export function isBlankValue(value: string): boolean {
   return text === "" || PLACEHOLDER_ONLY.test(text);
 }
 
+/** 合并标题行下方若有多列完整表头，按第二行定位字段。 */
+function tableHeaderIndex(rows: string[][]) {
+  const count = (row: string[]) => row.filter((value) => value.trim()).length;
+  return rows.length > 2 &&
+    rows[0].length < rows[1].length &&
+    count(rows[0]) <= 1 &&
+    count(rows[1]) >= 2 &&
+    count(rows[1]) === rows[1].length
+    ? 1
+    : 0;
+}
+
 /**
  * 表格空单元格的位置原句：含整行表头、列名与数据行号，
  * 避免同一行多个空列共用同一指纹导致重扫/回填串位。
@@ -57,6 +69,33 @@ export function tableCellContext(
   dataRow: number,
 ): string {
   return `${header.join(" | ")} · ${columnName}（第 ${dataRow} 行）`;
+}
+
+/** 扫描与回填共用相同顺序，包括 XML 里受保护、无法写入的候选格。 */
+export function tableFieldSlots(rows: string[][]) {
+  const slots: {
+    row: number;
+    column: number;
+    name: string;
+    context: string;
+  }[] = [];
+  if (rows.length < 2) return slots;
+  const headerIndex = tableHeaderIndex(rows);
+  const header = rows[headerIndex];
+  rows.forEach((cells, row) => {
+    if (row <= headerIndex) return;
+    cells.forEach((text, column) => {
+      const name = header[column]?.trim();
+      if (!name || CHECKBOX.test(name) || !isBlankValue(text)) return;
+      slots.push({
+        row,
+        column,
+        name,
+        context: tableCellContext(header, name, row - headerIndex),
+      });
+    });
+  });
+  return slots;
 }
 
 /**
@@ -80,26 +119,17 @@ export function scanTemplateFields(
     if (!chapterId) return;
 
     if (block.kind === "table") {
-      const rows = block.rows ?? [];
-      if (rows.length < 2) return;
-      const header = rows[0];
-      // 表头下的空单元格：每一列都是一个待填字段，重复条目按行号区分。
-      rows.slice(1).forEach((row, rowIndex) => {
-        row.forEach((cell, column) => {
-          if (!isBlankValue(cell)) return;
-          const name = (header[column] ?? "").trim();
-          if (!name || CHECKBOX.test(name)) return;
-          candidates.push({
-            chapterId,
-            name,
-            subject: subjectOf(name),
-            fillBy: SIGNATURE.test(name) ? "manual" : "ai",
-            kind: "text",
-            signature: SIGNATURE.test(name),
-            context: tableCellContext(header, name, rowIndex + 1),
-          });
+      for (const { name, context } of tableFieldSlots(block.rows ?? [])) {
+        candidates.push({
+          chapterId,
+          name,
+          subject: subjectOf(name),
+          fillBy: SIGNATURE.test(name) ? "manual" : "ai",
+          kind: "text",
+          signature: SIGNATURE.test(name),
+          context,
         });
-      });
+      }
       return;
     }
 

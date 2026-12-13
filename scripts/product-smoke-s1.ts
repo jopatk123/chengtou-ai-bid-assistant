@@ -2,10 +2,16 @@
  * 本地成品冒烟：S1 抽章 → 文本/表格/附件回填 → 合册。
  * 产物写到 test-results/product-smoke/，不入仓。
  */
+import assert from "node:assert/strict";
+import { chaptersFromBlocks } from "../apps/desktop/src/main/modules/template/template-chapters";
+import { scanTemplateFields } from "../apps/desktop/src/main/modules/template/template-scan";
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import JSZip from "jszip";
-import { extractBlocks } from "../apps/desktop/src/main/infra/content/docx-blocks";
+import {
+  extractBlocks,
+  extractTemplateBlocks,
+} from "../apps/desktop/src/main/infra/content/docx-blocks";
 import {
   findBidFormatRange,
   sliceDocxByBlocks,
@@ -119,6 +125,43 @@ async function main() {
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, "s1-format-draft.docx"), draft);
 
+  // 用真实抽章结果走完扫描、回填和合册，合成底稿另测确定的图片与表格坐标。
+  const sourceBlocks = await extractTemplateBlocks(draft);
+  assert.equal(sourceBlocks.length, range.endBlock - range.startBlock);
+  const chapters = chaptersFromBlocks(sourceBlocks, range.title).map(
+    (chapter, i) => ({ ...chapter, id: String(i) }),
+  );
+  const candidates = scanTemplateFields(sourceBlocks, chapters).filter(
+    (field) => field.kind === "text" && !field.signature,
+  );
+  assert.ok(candidates.length);
+  const sampleFill = await renderBusinessDraft(
+    draft,
+    candidates.map((field, i) => ({
+      id: String(i),
+      chapter_id: field.chapterId,
+      name: field.name,
+      context: field.context,
+      kind: field.kind,
+      signature: 0,
+      status: "filled",
+      value_json: JSON.stringify(`样例字段[${i}]`),
+    })),
+    chapters,
+  );
+  assert.deepEqual(sampleFill.skipped, []);
+  const sampleBook = await mergeTechnicalAndBusinessDocx(
+    await minimalTech(),
+    sampleFill.output,
+  );
+  const bookXml = await (
+    await JSZip.loadAsync(sampleBook)
+  )
+    .file("word/document.xml")!
+    .async("string");
+  assert.ok(sampleFill.filled > 0);
+  assert.equal(bookXml.match(/样例字段\[\d+\]/g)?.length, sampleFill.filled);
+  writeFileSync(join(outDir, "s1-full-book.docx"), sampleBook);
   const blank = await syntheticBlank();
   const pngBytes = readFileSync(png);
   const filled = await renderBusinessDraft(
@@ -177,7 +220,16 @@ async function main() {
   );
   writeFileSync(join(outDir, "full-book-smoke.docx"), book);
 
+  assert.equal(filled.filled, 4);
+  assert.deepEqual(filled.skipped, []);
+  const media = (await JSZip.loadAsync(book)).file(
+    /word\/media\/fullbook-.*\.png$/,
+  );
+  assert.equal(media.length, 1);
+  assert.deepEqual(await media[0].async("nodebuffer"), pngBytes);
   const report = {
+    sampleFilled: sampleFill.filled,
+    sampleSkipped: sampleFill.skipped.length,
     formatRange: range,
     draftBytes: draft.byteLength,
     filled: filled.filled,

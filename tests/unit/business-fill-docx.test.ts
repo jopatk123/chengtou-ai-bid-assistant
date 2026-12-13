@@ -1,3 +1,5 @@
+import { extractTemplateBlocks } from "../../apps/desktop/src/main/infra/content/docx-blocks";
+import { scanTemplateFields } from "../../apps/desktop/src/main/modules/template/template-scan";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "vitest";
@@ -190,4 +192,78 @@ test("附件字段按 image_ids 嵌入行内图并登记关系", async () => {
   expect(rels).toContain('Target="media/fill-1.png"');
   const types = await out.file("[Content_Types].xml")!.async("string");
   expect(types).toContain('Extension="png"');
+});
+
+test("跨列表题与纵向合并不改变后续空格归属，已有备注原样保留", async () => {
+  const cell = (text: string, props = "") =>
+    `<w:tc><w:tcPr>${props}</w:tcPr><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+  const blank = await blankWithRels(`<w:tbl>
+ <w:tr>${cell("人员表", '<w:gridSpan w:val="3"/>')}</w:tr>
+ <w:tr>${cell("采购包")}${cell("姓名")}${cell("备注")}</w:tr>
+ <w:tr>${cell("一", '<w:vMerge w:val="restart"/>')}${cell("甲")}${cell("说明＿＿元")}</w:tr>
+ <w:tr>${cell("", "<w:vMerge/>")}${cell("乙")}${cell("")}</w:tr>
+ </w:tbl>`);
+  const chapters = [{ id: "c1", startBlock: 0, endBlock: 1 }];
+  const fields = scanTemplateFields(
+    await extractTemplateBlocks(blank),
+    chapters,
+  );
+  expect(fields.map((f) => f.name)).toEqual(["备注"]);
+  const result = await renderBusinessDraft(
+    blank,
+    [
+      {
+        id: "1",
+        chapter_id: "c1",
+        name: "备注",
+        context: fields[0].context,
+        status: "filled",
+        kind: "text",
+        signature: 0,
+        value_json: JSON.stringify("补充说明"),
+      },
+    ],
+    chapters,
+  );
+  expect(result.skipped).toEqual([]);
+  const [table] = await extractTemplateBlocks(result.output);
+  expect(table.rows?.[2][2]).toBe("说明＿＿元");
+  expect(table.rows?.[3][1]).toBe("乙");
+  expect(table.rows?.[3][2]).toBe("补充说明");
+});
+
+test("同章同表头遇到域时留空，后表不会误用前表的值", async () => {
+  const table = (content: string) =>
+    `<w:tbl><w:tr><w:tc><w:p><w:r><w:t>姓名</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc><w:p>${content}</w:p></w:tc></w:tr></w:tbl>`;
+  const blank = await blankWithRels(
+    table('<w:fldSimple w:instr="DATE"/>') + table(""),
+  );
+  const chapters = [{ id: "c", startBlock: 0, endBlock: 2 }];
+  const fields = scanTemplateFields(
+    await extractTemplateBlocks(blank),
+    chapters,
+  );
+  expect(fields).toHaveLength(2);
+  const result = await renderBusinessDraft(
+    blank,
+    fields.map((field, i) => ({
+      id: String(i),
+      chapter_id: "c",
+      name: field.name,
+      kind: "text",
+      context: field.context,
+      status: "filled",
+      signature: 0,
+      value_json: JSON.stringify(i ? "后表" : "前表"),
+    })),
+    chapters,
+  );
+  expect(result.skipped.map((item) => item.fieldId)).toEqual(["0"]);
+  const xml = await (
+    await JSZip.loadAsync(result.output)
+  )
+    .file("word/document.xml")!
+    .async("string");
+  expect(xml).not.toContain("前表");
+  expect(xml).toContain("后表");
 });

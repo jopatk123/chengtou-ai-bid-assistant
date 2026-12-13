@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { SourceBlock, TemplateSummary } from "@chengtou/contracts";
-import { extractBlocks } from "../../infra/content/docx-blocks";
+import { extractTemplateBlocks } from "../../infra/content/docx-blocks";
 import { readFieldRows, writeFieldsSidecar } from "./template-field-sidecar";
 import {
   scanTemplateFields,
@@ -135,7 +135,7 @@ export async function rescanTemplateFields(
     if (!before) throw new Error("还没有投标模版，请先导入商务底稿。");
     if (before.status === "confirmed")
       throw new Error("字段清单已确认，请先点「重新编辑」。");
-    const blocks = await extractBlocks(
+    const blocks = await extractTemplateBlocks(
       readFileSync(templateDraftPath(folder, before.version)),
     );
     db.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");

@@ -11,7 +11,14 @@ function nodeText(node: Node): string {
   return node.tagName === "p" ? text + "\n" : text;
 }
 
-export async function extractBlocks(buffer: Buffer): Promise<SourceBlock[]> {
+export function extractTemplateBlocks(buffer: Buffer) {
+  return extractBlocks(buffer, true);
+}
+
+export async function extractBlocks(
+  buffer: Buffer,
+  templateGrid = false,
+): Promise<SourceBlock[]> {
   const { value } = await mammoth.convertToHtml(
     { buffer },
     {
@@ -33,19 +40,43 @@ export async function extractBlocks(buffer: Buffer): Promise<SourceBlock[]> {
     const tag = node.tagName;
     if (tag === "table") {
       const rows: string[][] = [];
+      // 模版回填按 Word 网格定位。跨行、跨列覆盖的位置保留数组空洞，
+      // 使 forEach 只扫描实际单元格。普通招标原件仍用紧凑文本。
+      const occupiedUntil: number[] = [];
       function collectRows(el: DefaultTreeAdapterTypes.Element) {
         for (const child of el.childNodes) {
           if (!("tagName" in child)) continue;
-          if (child.tagName === "tr")
-            rows.push(
-              child.childNodes
-                .filter(
-                  (cell) =>
-                    "tagName" in cell && ["td", "th"].includes(cell.tagName),
-                )
-                .map((cell) => nodeText(cell).trim()),
-            );
-          else collectRows(child);
+          if (child.tagName !== "tr") {
+            collectRows(child);
+            continue;
+          }
+          const row: string[] = [];
+          let column = 0;
+          for (const cell of child.childNodes) {
+            if (!("tagName" in cell) || !["td", "th"].includes(cell.tagName))
+              continue;
+            if (!templateGrid) {
+              row.push(nodeText(cell).trim());
+              continue;
+            }
+            while (occupiedUntil[column] > rows.length) column++;
+            const span = (name: string, max: number) =>
+              Math.min(
+                max,
+                Math.max(
+                  1,
+                  Number(
+                    cell.attrs.find((attr) => attr.name === name)?.value,
+                  ) || 1,
+                ),
+              );
+            const width = span("colspan", 1000);
+            const height = span("rowspan", 65534);
+            row[column] = nodeText(cell).trim();
+            for (let i = 0; i < width; i++)
+              occupiedUntil[column++] = rows.length + height;
+          }
+          rows.push(row);
         }
       }
       collectRows(node);

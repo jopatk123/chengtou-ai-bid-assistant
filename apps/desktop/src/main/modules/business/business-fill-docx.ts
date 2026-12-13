@@ -21,11 +21,11 @@ import type {
 } from "@chengtou/contracts";
 import { draftEmbeddableImage } from "../../draft-docx";
 import { wordNamespaces } from "../../draft-word-ml";
-import { extractBlocks } from "../../infra/content/docx-blocks";
+import { extractTemplateBlocks } from "../../infra/content/docx-blocks";
 import { libraryAssetPath } from "../library/assets";
 import { libraryPath } from "../library/library-location";
 import { readFieldRows } from "../template/template-field-sidecar";
-import { isBlankValue, tableCellContext } from "../template/template-scan";
+import { isBlankValue, tableFieldSlots } from "../template/template-scan";
 
 /** 回填时可嵌入的资信库图片。 */
 export type BusinessFillImage = {
@@ -37,7 +37,7 @@ const EMU_PER_PIXEL = 9525;
 /** 附件图默认不超过约 3 英寸宽，避免撑破版心。 */
 const ATTACHMENT_MAX_CX = 2_743_200;
 
-/** 与 extractBlocks 的 ordinal 对齐的顶层块范围。 */
+/** 与 extractTemplateBlocks 的 ordinal 对齐的顶层块范围。 */
 export interface DocumentBlockRange {
   ordinal: number;
   kind: "paragraph" | "table";
@@ -52,7 +52,7 @@ const BODY_CLOSE = "</w:body>";
 const TAG = /<(\/?)([A-Za-z_][\w.:-]*)([^>]*)>/g;
 
 /**
- * 枚举 `<w:body>` 的直接段落/表格块，序号与 `extractBlocks` 一致：
+ * 枚举 `<w:body>` 的直接段落/表格块，序号与 `extractTemplateBlocks` 一致：
  * mammoth 把顶层段落转成 `<p>`/`<hN>`、表格转成 `<table>`，表格单元格里的
  * 嵌套段落不另成块，所以这里也用深度计数跳过嵌套的 `w:p`。
  */
@@ -144,7 +144,7 @@ export function rangeText(xml: string, range: DocumentBlockRange): string {
   return texts.map((match) => unescapeWordText(match[1])).join("");
 }
 
-/** 表格单元格内可写入位置；坐标与 extractBlocks.rows 一致。 */
+/** 表格单元格内可写入位置；坐标与 extractTemplateBlocks.rows 一致。 */
 export interface TableCellTarget {
   row: number;
   column: number;
@@ -157,7 +157,7 @@ export interface TableCellTarget {
 
 /**
  * 枚举表格里每个单元格的首段写入点。嵌套表用深度跳过；
- * 合并单元格仍按出现次序占列，与扫描时的矩形表口径一致。
+ * 横向合并按 gridSpan 占列，纵向合并的延续格不写入。
  */
 export function tableCellTargets(
   xml: string,
@@ -212,7 +212,17 @@ export function tableCellTargets(
       cellDepth--;
       if (cellDepth === 0 && cellStart >= 0) {
         const cellEnd = match.index + match[0].length;
-        const first = firstParagraphWritePoint(xml, cellStart, cellEnd);
+        const props =
+          /<w:tcPr\b[^>]*>([\s\S]*?)<\/w:tcPr>/.exec(
+            xml.slice(cellStart, cellEnd),
+          )?.[1] ?? "";
+        const width =
+          Number(/<w:gridSpan\b[^>]*w:val=["'](\d+)["']/.exec(props)?.[1]) || 1;
+        const merge = /<w:vMerge\b[^>]*>/.exec(props)?.[0];
+        const first =
+          merge && !/w:val=["']restart["']/.test(merge)
+            ? null
+            : firstParagraphWritePoint(xml, cellStart, cellEnd);
         if (first)
           cells.push({
             row,
@@ -221,6 +231,7 @@ export function tableCellTargets(
             insertAt: first.insertAt,
             clearRuns: first.clearRuns,
           });
+        column += width - 1;
         cellStart = -1;
       }
     }
@@ -476,7 +487,7 @@ export async function renderBusinessDraft(
       (range) => range.kind === "table" || rangeText(xml, range).trim() !== "",
     )
     .map((range, ordinal) => ({ ...range, ordinal }));
-  const blocks = await extractBlocks(blank);
+  const blocks = await extractTemplateBlocks(blank);
   if (ranges.length !== blocks.length)
     throw new Error("底稿块结构与 XML 不一致，拒绝回填以免写错位置。");
 
@@ -491,10 +502,10 @@ export async function renderBusinessDraft(
     verify: string;
     clearRuns?: Array<{ start: number; end: number }>;
   };
-  const positions = new Map<string, WriteTarget[]>();
+  const positions = new Map<string, (WriteTarget | null)[]>();
   const positionKey = (chapter: string, context: string) =>
     JSON.stringify([chapter, context.trim()]);
-  const pushTarget = (key: string, target: WriteTarget) => {
+  const pushTarget = (key: string, target: WriteTarget | null) => {
     const group = positions.get(key) ?? [];
     group.push(target);
     positions.set(key, group);
@@ -512,26 +523,19 @@ export async function renderBusinessDraft(
       continue;
     }
     if (range.kind !== "table" || block.kind !== "table") continue;
-    const tableRows = block.rows ?? [];
-    if (tableRows.length < 2) continue;
-    const header = tableRows[0];
-    const cells = tableCellTargets(xml, range);
-    // 与段落相同：从文档末尾往前登记，pop 时仍按扫描的从左到右、从上到下取。
-    for (let cellIndex = cells.length - 1; cellIndex >= 0; cellIndex--) {
-      const cell = cells[cellIndex];
-      if (cell.row === 0) continue;
-      const columnName = (header[cell.column] ?? "").trim();
-      if (!columnName || !isBlankValue(cell.text)) continue;
-      const expected = tableRows[cell.row]?.[cell.column];
-      if (expected === undefined || !isBlankValue(expected)) continue;
+    const cells = new Map(
+      tableCellTargets(xml, range).map((cell) => [
+        `${cell.row}:${cell.column}`,
+        cell,
+      ]),
+    );
+    for (const slot of tableFieldSlots(block.rows ?? []).reverse()) {
+      const cell = cells.get(`${slot.row}:${slot.column}`);
       pushTarget(
-        positionKey(chapter, tableCellContext(header, columnName, cell.row)),
-        {
-          insertAt: cell.insertAt,
-          // 空单元格/占位符只按行列登记，不走段落原文核对。
-          verify: "",
-          clearRuns: cell.clearRuns,
-        },
+        positionKey(chapter, slot.context),
+        cell && isBlankValue(cell.text)
+          ? { insertAt: cell.insertAt, verify: "", clearRuns: cell.clearRuns }
+          : null,
       );
     }
   }

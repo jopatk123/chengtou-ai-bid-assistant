@@ -10,7 +10,7 @@ import {
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { SourceBlock, TemplateSummary } from "@chengtou/contracts";
-import { extractBlocks } from "../../infra/content/docx-blocks";
+import { extractTemplateBlocks } from "../../infra/content/docx-blocks";
 import { readWritingOutlineFromDatabase } from "../outline/writing-outline";
 import {
   chaptersFromBlocks,
@@ -45,7 +45,7 @@ export async function importTemplateDraft(
   }
   let blocks: SourceBlock[];
   try {
-    blocks = await extractBlocks(buffer);
+    blocks = await extractTemplateBlocks(buffer);
   } catch {
     throw new Error("无法读取所选文件，请确认它是未加密的 .docx 文档。");
   }
