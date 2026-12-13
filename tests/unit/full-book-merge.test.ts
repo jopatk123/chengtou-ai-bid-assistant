@@ -117,3 +117,50 @@ describe("mergeTechnicalAndBusinessDocx", () => {
     expect([...out.file(/word\/media\/fullbook-rId\d+\.png/)].length).toBe(1);
   });
 });
+
+it("新旧关系编号交叉时仍保持图片顺序、重复引用和绘图编号独立", async () => {
+  const tech = await JSZip.loadAsync(
+    await minimalDocx('<w:p><wp:docPr id="1"/></w:p>'),
+  );
+  const biz = await JSZip.loadAsync(
+    await minimalDocx(
+      '<w:p><wp:docPr id="1"/><a:blip r:embed="rId5"/><a:blip r:embed="rId2"/><a:blip r:embed="rId5"/></w:p>',
+    ),
+  );
+  const path = "word/_rels/document.xml.rels";
+  tech.file(
+    path,
+    '<Relationships><Relationship Id="rId1" Target="styles.xml"/></Relationships>',
+  );
+  biz.file(
+    path,
+    "<Relationships>" +
+      [5, 2]
+        .map(
+          (n) =>
+            `<Relationship Id="rId${n}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${n}.png"/>`,
+        )
+        .join("") +
+      "</Relationships>",
+  );
+  for (const n of [5, 2]) biz.file(`word/media/${n}.png`, String(n));
+  const out = await JSZip.loadAsync(
+    await mergeTechnicalAndBusinessDocx(
+      await tech.generateAsync({ type: "nodebuffer" }),
+      await biz.generateAsync({ type: "nodebuffer" }),
+    ),
+  );
+  const xml = await out.file("word/document.xml")!.async("string");
+  expect(xml.match(/r:embed="[^"]+"/g)).toEqual([
+    'r:embed="rId2"',
+    'r:embed="rId3"',
+    'r:embed="rId2"',
+  ]);
+  expect(xml).toContain('<wp:docPr id="2"/>');
+  expect(await out.file("word/media/fullbook-rId2.png")!.async("string")).toBe(
+    "5",
+  );
+  expect(await out.file("word/media/fullbook-rId3.png")!.async("string")).toBe(
+    "2",
+  );
+});

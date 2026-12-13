@@ -1,3 +1,8 @@
+import {
+  lastDrawingId,
+  imageRelationships,
+  openRelationships,
+} from "./word-images";
 /**
  * M2-02-06：以只读的 blank.docx 为基底，把已确认字段值写回底稿对应段落与表格单元格。
  *
@@ -538,7 +543,11 @@ export async function renderBusinessDraft(
     bytes: Buffer;
   }> = [];
   let mediaIndex = 0;
-  let drawingId = 0;
+  let drawingId = lastDrawingId(xml);
+  const relsPath = "word/_rels/document.xml.rels";
+  const relsFile = zip.file(relsPath);
+  let rels = openRelationships((await relsFile?.async("string")) ?? "");
+  const taken = imageRelationships(rels);
   let filled = 0;
   let na = 0;
   for (const row of rows) {
@@ -617,7 +626,12 @@ export async function renderBusinessDraft(
               : info.format === "gif"
                 ? "image/gif"
                 : "image/bmp";
-        mediaIndex += 1;
+        do {
+          mediaIndex++;
+        } while (
+          taken.has(`rIdFill${mediaIndex}`) ||
+          zip.file(`word/media/fill-${mediaIndex}.${extension}`)
+        );
         drawingId += 1;
         const relationshipId = `rIdFill${mediaIndex}`;
         const part = `media/fill-${mediaIndex}.${extension}`;
@@ -697,13 +711,10 @@ export async function renderBusinessDraft(
   });
 
   if (media.length) {
-    const relsPath = "word/_rels/document.xml.rels";
     const typesPath = "[Content_Types].xml";
-    const relsFile = zip.file(relsPath);
     const typesFile = zip.file(typesPath);
     if (!relsFile || !typesFile)
       throw new Error("空白底稿缺少关系或内容类型部件，无法嵌入附件。");
-    let rels = await relsFile.async("string");
     let types = await typesFile.async("string");
     for (const item of media) {
       zip.file(`word/${item.part}`, item.bytes, {

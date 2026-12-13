@@ -1,3 +1,8 @@
+import {
+  lastDrawingId,
+  imageRelationships,
+  openRelationships,
+} from "./word-images";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import JSZip from "jszip";
@@ -84,42 +89,37 @@ async function remapBusinessImages(
   businessBlocks: string,
   techDoc: string,
 ): Promise<{ body: string }> {
-  const embeds = [...businessBlocks.matchAll(/r:embed="(rId[^"]+)"/g)].map(
-    (match) => match[1],
+  const embed = /\br:embed\s*=\s*["']([^"']+)["']/g;
+  const embeds = new Set(
+    [...businessBlocks.matchAll(embed)].map((match) => match[1]),
   );
-  if (!embeds.length) return { body: businessBlocks };
+  let drawingId = lastDrawingId(techDoc);
+  const body = businessBlocks.replace(
+    /(<wp:docPr\b[^>]*?\sid\s*=\s*["'])\d+(["'])/g,
+    (_, start: string, end: string) => start + ++drawingId + end,
+  );
+  if (!embeds.size) return { body };
 
   const bizRelsFile = bizZip.file("word/_rels/document.xml.rels");
   const techRelsFile = techZip.file("word/_rels/document.xml.rels");
   const typesFile = techZip.file("[Content_Types].xml");
   if (!bizRelsFile || !techRelsFile || !typesFile)
     throw new Error("合册合并失败：缺少关系或内容类型部件。");
-  const bizRels = await bizRelsFile.async("string");
-  let techRels = await techRelsFile.async("string");
+  const bizRels = imageRelationships(await bizRelsFile.async("string"));
+  let techRels = openRelationships(await techRelsFile.async("string"));
   let types = await typesFile.async("string");
-
-  let nextId =
-    Math.max(
-      0,
-      ...[...techRels.matchAll(/Id="rId(\d+)"/g)].map((match) =>
-        Number(match[1]),
-      ),
-      ...[...techDoc.matchAll(/r:embed="rId(\d+)"/g)].map((match) =>
-        Number(match[1]),
-      ),
-    ) + 1;
-
-  let body = businessBlocks;
-  const used = new Set<string>();
+  const taken = imageRelationships(techRels);
+  let nextId = 1;
+  const mapped = new Map<string, string>();
   for (const oldId of embeds) {
-    if (used.has(oldId)) continue;
-    used.add(oldId);
-    const rel = new RegExp(
-      `<Relationship[^>]*Id="${oldId}"[^>]*\\/?>`,
-      "i",
-    ).exec(bizRels);
-    if (!rel) throw new Error(`合册合并失败：商务底稿缺少图片关系 ${oldId}。`);
-    const target = /Target="([^"]+)"/.exec(rel[0])?.[1];
+    const rel = bizRels.get(oldId);
+    if (
+      !rel ||
+      !/\/image["']/.test(rel) ||
+      /TargetMode\s*=\s*["']External/.test(rel)
+    )
+      throw new Error(`合册合并失败：商务底稿缺少图片关系 ${oldId}。`);
+    const target = /\bTarget\s*=\s*["']([^"']+)["']/.exec(rel)?.[1];
     if (!target) throw new Error(`合册合并失败：图片关系 ${oldId} 无目标。`);
     const sourcePath = target.startsWith("/")
       ? target.slice(1)
@@ -130,6 +130,11 @@ async function remapBusinessImages(
     if (!media) throw new Error(`合册合并失败：找不到商务图片 ${sourcePath}。`);
     const bytes = await media.async("nodebuffer");
     const extension = sourcePath.split(".").pop()?.toLowerCase() || "bin";
+    while (
+      taken.has(`rId${nextId}`) ||
+      techZip.file(`word/media/fullbook-rId${nextId}.${extension}`)
+    )
+      nextId++;
     const newId = `rId${nextId++}`;
     const newPart = `media/fullbook-${newId}.${extension}`;
     techZip.file(`word/${newPart}`, bytes, {
@@ -159,7 +164,7 @@ async function remapBusinessImages(
         "</Types>",
         `<Default Extension="${extension}" ContentType="${contentType}"/></Types>`,
       );
-    body = body.split(`r:embed="${oldId}"`).join(`r:embed="${newId}"`);
+    mapped.set(oldId, newId);
   }
 
   techZip.file("word/_rels/document.xml.rels", techRels, {
@@ -170,7 +175,10 @@ async function remapBusinessImages(
     date: typesFile.date,
     createFolders: false,
   });
-  return { body };
+  // 一次替换，避免新编号恰好是后续图片的旧编号。
+  return {
+    body: body.replace(embed, (_, id: string) => `r:embed="${mapped.get(id)}"`),
+  };
 }
 
 function extractBodyInner(documentXml: string): string {
