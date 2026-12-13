@@ -82,3 +82,48 @@ test("目录里的第七章带页码时仍切正文标题", async () => {
     "一、投标函",
   ]);
 });
+
+test("排除引用、目录和下一章，保留无文字的分页和图片，清理末条关系不破坏闭标签", async () => {
+  const zip = await JSZip.loadAsync(
+    await makeDocx(
+      p("第七章 投标文件格式 52") +
+        p("见投标文件格式") +
+        p("第七章 投标文件格式") +
+        '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' +
+        p("投标函") +
+        '<w:p><w:r><w:pict><v:imagedata xmlns:v="urn:schemas-microsoft-com:vml" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="logo"/></w:pict></w:r></w:p>' +
+        p("第八章 合同条款"),
+    ),
+  );
+  const path = "word/_rels/document.xml.rels";
+  zip.file(
+    path,
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      ["logo", "other", "unused"]
+        .map(
+          (id, i) =>
+            `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${i === 2 ? "unused" : "logo"}.png"/>`,
+        )
+        .join("") +
+      "</Relationships>",
+  );
+  zip.file("word/media/logo.png", "logo");
+  zip.file("word/media/unused.png", "unused");
+  const blank = await zip.generateAsync({ type: "nodebuffer" });
+  const blocks = await extractBlocks(blank);
+  expect(findBidFormatRange(blocks.slice(0, 2))).toBeNull();
+  expect(findBidFormatRange(blocks)).toMatchObject({
+    startBlock: 2,
+    endBlock: 4,
+  });
+  const result = await JSZip.loadAsync(await sliceDocxByBlocks(blank, 2, 4));
+  const xml = await result.file("word/document.xml")!.async("string");
+  expect(xml).toContain('w:type="page"');
+  expect(xml).toContain('r:id="logo"');
+  expect(xml).not.toContain("第八章");
+  expect(result.file("word/media/logo.png")).toBeTruthy();
+  expect(result.file("word/media/unused.png")).toBeNull();
+  expect(await result.file(path)!.async("string")).toMatch(
+    /Id="logo"[^>]*\/><\/Relationships>$/,
+  );
+});

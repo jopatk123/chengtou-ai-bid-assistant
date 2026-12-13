@@ -4,14 +4,15 @@
  * 块序号与 `extractBlocks` / `documentBlockRanges` 对齐：空顶层段落不占号，
  * 表格整表一块。切出的正文保留原 WordML，并尽量保留原样式与被引用的媒体。
  */
+import { posix } from "node:path";
 import JSZip from "jszip";
 import type { SourceBlock } from "@chengtou/contracts";
 import { documentBlockRanges, rangeText } from "../business/business-fill-docx";
 import { extractBlocks } from "../../infra/content/docx-blocks";
 
 const BODY_OPEN = /<w:body(?:\s[^>]*)?>/;
-const SECT_PR = /<w:sectPr\b[\s\S]*?<\/w:sectPr>/;
-const EMBED_RID = /r:embed="(rId\d+)"/g;
+const SECT_PR = /<w:sectPr\b(?:[^>]*\/>|[^>]*>[\s\S]*?<\/w:sectPr>)/;
+const CHAPTER = /^第[一二三四五六七八九十百零〇两\d０-９]+([章节篇])/u;
 
 export interface DocxSliceRange {
   startBlock: number;
@@ -19,41 +20,45 @@ export interface DocxSliceRange {
   title: string;
 }
 
-/** 去掉目录页码尾巴，便于和正文标题比对。 */
-function formatTitleKey(text: string): string {
-  return text
-    .replace(/\t+\d+\s*$/u, "")
-    .replace(/[\s\u3000]/g, "")
-    .trim();
-}
-
-/** 在标准化块里找「投标文件格式」章，找不到返回 null。 */
+/** 跳过目录页码、表格和正文中的交叉引用，遇到下一章即止。 */
 export function findBidFormatRange(
   blocks: SourceBlock[],
 ): DocxSliceRange | null {
   const candidates = blocks
     .map((block, index) => ({ block, index }))
     .filter(({ block }) => {
-      const key = formatTitleKey(block.text);
+      const key = block.text.replace(/\s/g, "");
       return (
-        key.includes("投标文件格式") &&
-        (block.kind === "heading" ||
-          /^第.+[章节篇]/.test(key) ||
-          key.length <= 20)
+        block.kind !== "table" &&
+        /^[:：、.．]?投标文件格式(?:[（(].+[）)])?$/.test(
+          key.replace(CHAPTER, ""),
+        )
       );
     });
-  if (!candidates.length) return null;
-  // 目录常先出现「第七章 …\t页码」，正文标题样式或更靠后的命中优先。
   const chosen =
     candidates.find(({ block }) => block.kind === "heading") ??
-    [...candidates]
-      .reverse()
-      .find(({ block }) => !/\t\d+\s*$/u.test(block.text)) ??
-    candidates[candidates.length - 1];
+    candidates.at(-1);
+  if (!chosen) return null;
+  const { block, index } = chosen;
+  const unit = CHAPTER.exec(block.text.replace(/\s/g, ""))?.[1] ?? "章";
+  const end = blocks.findIndex((next, i) => {
+    if (i <= index || next.kind === "table") return false;
+    const title = next.text.replace(/\s/g, "");
+    const chapter = CHAPTER.exec(title);
+    return (
+      (chapter?.[1] === unit &&
+        !/[，。；]/.test(title) &&
+        title.length <= 50) ||
+      (!chapter &&
+        block.level !== undefined &&
+        next.level !== undefined &&
+        next.level <= block.level)
+    );
+  });
   return {
-    startBlock: chosen.index,
-    endBlock: blocks.length,
-    title: chosen.block.text.replace(/\t+\d+\s*$/u, "").trim(),
+    startBlock: index,
+    endBlock: end < 0 ? blocks.length : end,
+    title: block.text.trim(),
   };
 }
 
@@ -83,11 +88,10 @@ export async function sliceDocxByBlocks(
   const bodyClose = xml.lastIndexOf("</w:body>");
   if (bodyClose < 0) throw new Error("原件 w:body 未闭合，无法抽章。");
 
-  const ranges = documentBlockRanges(xml)
-    .filter(
-      (range) => range.kind === "table" || rangeText(xml, range).trim() !== "",
-    )
-    .map((range, ordinal) => ({ ...range, ordinal }));
+  const all = documentBlockRanges(xml);
+  const ranges = all.filter(
+    (range) => range.kind === "table" || rangeText(xml, range).trim() !== "",
+  );
   const blocks = await extractBlocks(buffer);
   if (ranges.length !== blocks.length)
     throw new Error("原件块结构与 XML 不一致，拒绝抽章以免切错位置。");
@@ -96,7 +100,11 @@ export async function sliceDocxByBlocks(
       `抽章范围超出正文（共 ${ranges.length} 块，请求到第 ${endBlock} 块）。`,
     );
 
-  const selected = ranges.slice(startBlock, endBlock);
+  // 空段、分页与独立图片不占块号，但属于所选章节。
+  const selected = all.slice(
+    ranges[startBlock].ordinal,
+    ranges[endBlock]?.ordinal,
+  );
   const bodyInner = selected
     .map((range) => xml.slice(range.start, range.end))
     .join("");
@@ -129,32 +137,46 @@ async function pruneUnusedMedia(zip: JSZip, documentXml: string) {
   const relsFile = zip.file("word/_rels/document.xml.rels");
   if (!relsFile) return;
   const rels = await relsFile.async("string");
-  const used = new Set<string>();
-  for (const match of documentXml.matchAll(EMBED_RID)) used.add(match[1]);
-  // 保留非图片关系（样式、主题等）；图片只留仍被引用的。
-  const kept: string[] = [];
-  const dropTargets = new Set<string>();
-  for (const part of rels.split(/(?=<Relationship\b)/)) {
-    if (!part.includes("<Relationship")) {
-      kept.push(part);
-      continue;
-    }
-    const id = /Id="(rId\d+)"/.exec(part)?.[1];
-    const type = /Type="([^"]+)"/.exec(part)?.[1] ?? "";
-    const target = /Target="([^"]+)"/.exec(part)?.[1];
-    const image = /\/image$/.test(type);
-    if (image && id && !used.has(id)) {
-      if (target) dropTargets.add(target.replace(/^\.\//, ""));
-      continue;
-    }
-    kept.push(part);
+  const used = new Set(
+    [
+      ...documentXml.matchAll(/\br:(?:embed|id|link)\s*=\s*["']([^"']+)["']/g),
+    ].map((match) => match[1]),
+  );
+  const removed = new Set<string>();
+  const retained = new Set<string>();
+  // 页眉、页脚等部件可能与正文共用同一媒体文件。
+  function targetPath(file: string, tag: string) {
+    const target = /\bTarget\s*=\s*["']([^"']+)["']/.exec(tag)?.[1];
+    if (!target || /TargetMode\s*=\s*["']External/.test(tag)) return;
+    return posix
+      .resolve("/", posix.dirname(posix.dirname(file)), target)
+      .slice(1);
   }
-  zip.file("word/_rels/document.xml.rels", kept.join(""), {
-    date: relsFile.date,
-    createFolders: false,
+  const relation = /<Relationship\b[^>]*\/>/g;
+  const next = rels.replace(relation, (tag) => {
+    const id = /\bId\s*=\s*["']([^"']+)["']/.exec(tag)?.[1];
+    const path = targetPath(relsFile.name, tag);
+    if (!path) return tag;
+    if (
+      id &&
+      !used.has(id) &&
+      /\/image["']/.test(tag) &&
+      path.startsWith("word/media/")
+    ) {
+      removed.add(path);
+      return "";
+    }
+    retained.add(path);
+    return tag;
   });
-  for (const target of dropTargets) {
-    const path = target.startsWith("word/") ? target : `word/${target}`;
-    zip.remove(path);
+  if (!removed.size) return;
+  for (const file of zip.file(/\.rels$/)) {
+    if (file.name === relsFile.name) continue;
+    for (const [tag] of (await file.async("string")).matchAll(relation)) {
+      const path = targetPath(file.name, tag);
+      if (path) retained.add(path);
+    }
   }
+  zip.file(relsFile.name, next, { date: relsFile.date, createFolders: false });
+  for (const path of removed) if (!retained.has(path)) zip.remove(path);
 }
