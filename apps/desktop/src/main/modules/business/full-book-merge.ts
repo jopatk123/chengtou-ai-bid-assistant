@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import JSZip from "jszip";
 
@@ -24,12 +24,35 @@ export async function mergeTechnicalAndBusinessDocx(
   const pageBreak =
     '<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:t xml:space="preserve">（以下为商务底稿）</w:t></w:r></w:p>';
   const { beforeSect, sect } = splitSect(techBody);
-  const mergedInner = beforeSect + pageBreak + stripSect(bizBody) + sect;
+  const businessBlocks = splitSect(bizBody).beforeSect;
+  // 商务文档的关系编号只在原包内有效，直接复制可能把图片指向技术稿里的另一张图。
+  if (/\br:(?:id|embed|link)\s*=/.test(businessBlocks))
+    throw new Error(
+      "商务正文含图片、链接或分节页眉等外部关系，暂不支持合册，请先单独核对底稿。",
+    );
+  const mergedInner = beforeSect + pageBreak + businessBlocks + sect;
   const mergedDoc = techDoc.replace(
     /<w:body\b[^>]*>[\s\S]*<\/w:body>/,
-    `<w:body>${mergedInner}</w:body>`,
+    () => `<w:body>${mergedInner}</w:body>`,
   );
-  techZip.file("word/document.xml", mergedDoc);
+  // Word 常在文档根声明 w14 等正文使用的扩展前缀。
+  const root = /<w:document\b[^>]*>/;
+  const techRoot = root.exec(techDoc)?.[0] ?? "";
+  const bizRoot = root.exec(bizDoc)?.[0] ?? "";
+  const namespaces = [
+    ...bizRoot.matchAll(/\sxmlns:([\w.-]+)=(?:"[^"]*"|'[^']*')/g),
+  ]
+    .filter(([, prefix]) => !techRoot.includes(`xmlns:${prefix}=`))
+    .map(([declaration]) => declaration)
+    .join("");
+  techZip.file(
+    "word/document.xml",
+    mergedDoc.replace(root, (tag) => tag.slice(0, -1) + namespaces + ">"),
+    {
+      date: techZip.file("word/document.xml")!.date,
+      createFolders: false,
+    },
+  );
   return Buffer.from(await techZip.generateAsync({ type: "nodebuffer" }));
 }
 
@@ -40,16 +63,16 @@ function extractBodyInner(documentXml: string): string {
 }
 
 function splitSect(body: string): { beforeSect: string; sect: string } {
-  const match = /(<w:sectPr\b[\s\S]*<\/w:sectPr>)\s*$/.exec(body);
-  if (!match) return { beforeSect: body, sect: "" };
-  return {
-    beforeSect: body.slice(0, match.index),
-    sect: match[1],
-  };
-}
-
-function stripSect(body: string): string {
-  return body.replace(/<w:sectPr\b[\s\S]*<\/w:sectPr>\s*$/, "");
+  // 正文中间也可能有段落级分节，只有最后一个直接子节点属于文档尾部。
+  const index = body.lastIndexOf("<w:sectPr");
+  if (
+    index < 0 ||
+    !/^<w:sectPr\b(?:[^>]*\/>|[^>]*>[\s\S]*?<\/w:sectPr>)\s*$/.test(
+      body.slice(index),
+    )
+  )
+    return { beforeSect: body, sect: "" };
+  return { beforeSect: body.slice(0, index), sect: body.slice(index) };
 }
 
 /** 保存合册失败现场，便于按范围重试。 */
@@ -75,18 +98,4 @@ export async function saveFullBookFailureScene(
     "utf8",
   );
   return dir;
-}
-
-export async function readFilledDraftBuffer(
-  folder: string,
-  templateVersion: number,
-): Promise<Buffer | null> {
-  try {
-    return await readFile(
-      join(folder, "template", `v${templateVersion}`, "filled.docx"),
-    );
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw error;
-  }
 }

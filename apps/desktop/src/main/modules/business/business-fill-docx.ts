@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import JSZip from "jszip";
 import type {
+  BusinessDraftSnapshot,
   BusinessFilledDraftResult,
   BusinessFilledDraftSkip,
 } from "@chengtou/contracts";
@@ -188,6 +189,37 @@ export async function buildFromBlank(
   blank: Buffer,
   rows: ReturnType<typeof readFieldRows>,
 ): Promise<BusinessFilledDraftResult> {
+  const chapters = readBusinessChapters(folder, version);
+  const { output, filled, na, skipped } = await renderBusinessDraft(
+    blank,
+    rows,
+    chapters,
+  );
+  const relative = join("template", `v${version}`, "filled.docx");
+  const path = join(folder, relative);
+  if (existsSync(path)) chmodSync(path, 0o600);
+  writeFileSync(path, output, { mode: 0o600 });
+  return { status: "written", path: relative, filled, na, skipped };
+}
+
+export function readBusinessChapters(
+  folder: string,
+  version: number,
+): BusinessDraftSnapshot["chapters"] {
+  return JSON.parse(
+    readFileSync(
+      join(folder, "template", `v${version}`, "chapters.json"),
+      "utf8",
+    ),
+  );
+}
+
+/** 合册直接使用内存结果，不读取或覆盖用户另行生成的 filled.docx。 */
+export async function renderBusinessDraft(
+  blank: Buffer,
+  rows: BusinessDraftSnapshot["fields"],
+  chapters: BusinessDraftSnapshot["chapters"],
+) {
   const zip = await JSZip.loadAsync(blank);
   const document = zip.file("word/document.xml");
   if (!document) throw new Error("空白底稿缺少 word/document.xml。");
@@ -202,12 +234,6 @@ export async function buildFromBlank(
   if (ranges.length !== blocks.length)
     throw new Error("底稿块结构与 XML 不一致，拒绝回填以免写错位置。");
 
-  const chapters = JSON.parse(
-    readFileSync(
-      join(folder, "template", `v${version}`, "chapters.json"),
-      "utf8",
-    ),
-  ) as { id: string; startBlock: number; endBlock: number }[];
   const chapterAt = (ordinal: number) =>
     chapters.find(
       (chapter) => ordinal >= chapter.startBlock && ordinal < chapter.endBlock,
@@ -308,9 +334,5 @@ export async function buildFromBlank(
     type: "nodebuffer",
     compression: "DEFLATE",
   });
-  const relative = join("template", `v${version}`, "filled.docx");
-  const path = join(folder, relative);
-  if (existsSync(path)) chmodSync(path, 0o600);
-  writeFileSync(path, output, { mode: 0o600 });
-  return { status: "written", path: relative, filled, na, skipped };
+  return { output, filled, na, skipped };
 }

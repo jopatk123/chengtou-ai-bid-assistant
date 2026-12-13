@@ -1,3 +1,4 @@
+import type { RuleTable } from "./rule-table";
 import type { SectionDraftCandidate } from "./section-draft";
 
 import type { StyleTemplateConfig } from "./style-template";
@@ -58,7 +59,19 @@ export interface DraftExportStyle {
   config: StyleTemplateConfig;
 }
 
+export interface BusinessDraftSnapshot {
+  version: number;
+  blankSha256: string;
+  chapters: { id: string; startBlock: number; endBlock: number }[];
+  fields: Record<string, string | number | null>[];
+  staleIds: string[];
+}
+
 export interface TechnicalDraftSnapshot {
+  /** 未设置时沿用旧版技术标快照。 */
+  workMode?: "full";
+  ruleTables?: RuleTable[];
+  business?: BusinessDraftSnapshot;
   format: "technical-draft-v1";
   headingLayout?: "single-number-v1" | "single-number-v2";
   /**
@@ -125,7 +138,8 @@ export type DraftExportWarning =
   | FigurePlaceholderWarning
   | FigureUnavailableWarning
   | UnverifiedFactWarning
-  | RuleTableWarning;
+  | RuleTableWarning
+  | { kind: "business"; message: string };
 
 export type DraftExportReview =
   | { status: "outline_required" | "fact_required" }
@@ -179,7 +193,10 @@ export const MAX_DRAFT_EXPORT_HISTORY = 20;
 export type DraftChecklistGroup = {
   title: string;
   tasks: string[];
-} & ({ step: "facts" } | { step: "writing" | "outline"; chapterId: string });
+} & (
+  | { step: "facts" | "template" }
+  | { step: "writing" | "outline"; chapterId: string }
+);
 
 export interface DraftExportPageState {
   checklist: DraftChecklistGroup[];
@@ -232,7 +249,8 @@ export function finalExportBlockers(review: DraftExportReview): string[] {
       );
     else if (warning.kind === "figure_unavailable")
       blockers.push(`「${warning.title}」${warning.figures} 张配图无法导出`);
-    else if (warning.kind === "rule_table") blockers.push(warning.message);
+    else if (warning.kind === "rule_table" || warning.kind === "business")
+      blockers.push(warning.message);
     else blockers.push(`事实「${warning.label}」未核实`);
   }
   return blockers;

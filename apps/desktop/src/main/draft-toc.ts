@@ -77,6 +77,7 @@ export function verifyDraftToc(
   const names = new Set<string>();
   const ids = new Set<string>();
   const codes: string[] = [];
+  let frontCodeCount = 0;
   let bookmark: string | undefined;
   let field: "instruction" | "result" | undefined;
   let instruction = "";
@@ -109,6 +110,7 @@ export function verifyDraftToc(
         field = "result";
       } else if (type === "end" && field === "result") {
         codes.push(instruction.trim());
+        if (!names.size) frontCodeCount++;
         field = undefined;
       } else throw failure("域起止标记不配对");
     } else if (node.name === "w:instrText") {
@@ -130,9 +132,13 @@ export function verifyDraftToc(
   for (const target of targets) {
     if (!names.has(target)) throw failure("页码引用指向不存在的书签 " + target);
   }
+  // 正文规则表可多次引用任意章节，只有目录页必须恰好引用首章一次。
+  const frontTargets = codes
+    .slice(0, frontCodeCount)
+    .filter((code) => /^PAGEREF\b/.test(code));
   if (
-    targets.length !== (anchors.length ? 1 : 0) ||
-    targets[0] !== anchors[0]?.name
+    frontTargets.length !== (anchors.length ? 1 : 0) ||
+    frontTargets[0]?.split(/\s+/)[1] !== anchors[0]?.name
   )
     throw failure("正文起始页必须且只能引用首章一次");
 }

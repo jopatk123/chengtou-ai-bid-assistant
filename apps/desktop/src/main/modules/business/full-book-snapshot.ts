@@ -1,0 +1,157 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
+import { pendingMarker } from "@chengtou/contracts";
+import type {
+  BusinessDraftSnapshot,
+  DraftExportWarning,
+  TechnicalDraftSnapshot,
+} from "@chengtou/contracts";
+import { staleOwners } from "../dependencies/dependency";
+import { readFieldRows } from "../template/template-field-sidecar";
+import { listConfirmedRuleTables } from "./business-rule-tables";
+import {
+  readBusinessChapters,
+  renderBusinessDraft,
+} from "./business-fill-docx";
+import {
+  mergeTechnicalAndBusinessDocx,
+  saveFullBookFailureScene,
+} from "./full-book-merge";
+
+function blankFile(folder: string, version: number) {
+  const blank = readFileSync(
+    join(folder, "template", `v${version}`, "blank.docx"),
+  );
+  return { blank, sha: createHash("sha256").update(blank).digest("hex") };
+}
+
+export function fullBookInputs(
+  db: DatabaseSync,
+  folder: string,
+): Pick<TechnicalDraftSnapshot, "workMode" | "business" | "ruleTables"> {
+  const mode = db.prepare("SELECT mode FROM project LIMIT 1").get()?.mode;
+  if (mode !== "full") return {};
+  const result = {
+    workMode: "full" as const,
+    ruleTables: listConfirmedRuleTables(db),
+  };
+  const template = db
+    .prepare(
+      "SELECT id,version,status FROM template ORDER BY version DESC LIMIT 1",
+    )
+    .get();
+  if (template?.status !== "confirmed") return result;
+  const version = Number(template.version);
+  const fields = readFieldRows(db, String(template.id));
+  const stale = new Set(staleOwners(db, "template_field"));
+  const staleIds = fields
+    .map((row) => String(row.id))
+    .filter((id) => stale.has(id));
+  let blankSha256: string;
+  let chapters: BusinessDraftSnapshot["chapters"];
+  try {
+    blankSha256 = blankFile(folder, version).sha;
+    chapters = readBusinessChapters(folder, version);
+  } catch (error) {
+    // 文件被移走时项目仍须能打开，历史导出件也应能独立校验。
+    if (
+      (error as NodeJS.ErrnoException).code === "ENOENT" ||
+      error instanceof SyntaxError
+    )
+      return result;
+    throw error;
+  }
+  return {
+    ...result,
+    business: {
+      version,
+      blankSha256,
+      chapters,
+      fields,
+      staleIds,
+    },
+  };
+}
+
+export function businessWarnings(
+  business?: BusinessDraftSnapshot,
+): DraftExportWarning[] {
+  if (!business)
+    return [
+      { kind: "business", message: "请先导入并确认当前商务模版，才能合册。" },
+    ];
+  const warnings: DraftExportWarning[] = [];
+  const stale = new Set(business.staleIds);
+  for (const field of business.fields) {
+    if (stale.has(String(field.id)))
+      warnings.push({
+        kind: "business",
+        message: `商务字段「${field.name}」待复核。`,
+      });
+    else if (
+      pendingMarker.test(
+        String(field.status === "na" ? field.na_reason : field.value_json),
+      )
+    )
+      warnings.push({
+        kind: "business",
+        message: `商务字段「${field.name}」仍有待填写或待复核标记。`,
+      });
+    else if (
+      field.required &&
+      field.status !== "na" &&
+      (field.status !== "filled" ||
+        field.signature ||
+        field.kind === "attachment")
+    )
+      warnings.push({
+        kind: "business",
+        message: `商务必填项「${field.name}」未能回填，请核对。`,
+      });
+  }
+  return warnings;
+}
+
+export async function renderFullBook(
+  folder: string,
+  technical: Buffer,
+  business: BusinessDraftSnapshot | undefined,
+  final: boolean,
+) {
+  try {
+    if (!business) throw new Error("请先导入并确认当前商务模版，才能合册。");
+    const { blank, sha } = blankFile(folder, business.version);
+    if (sha !== business.blankSha256)
+      throw new Error("商务空白底稿已变化，无法按快照合册。");
+    const stale = new Set(business.staleIds);
+    const fields = business.fields.map((row) =>
+      stale.has(String(row.id)) ? { ...row, status: "unresolved" } : row,
+    );
+    const { output, skipped } = await renderBusinessDraft(
+      blank,
+      fields,
+      business.chapters,
+    );
+    if (final) {
+      const required = new Set(
+        fields.filter((row) => row.required).map((row) => row.id),
+      );
+      const missing = skipped.filter((item) => required.has(item.fieldId));
+      if (missing.length)
+        throw new Error(
+          "合册定稿缺少必填项：" + missing.map((item) => item.name).join("、"),
+        );
+    }
+    return await mergeTechnicalAndBusinessDocx(technical, output);
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : "合册合并失败。";
+    await saveFullBookFailureScene(folder, {
+      stage: "merge",
+      message,
+      technicalBytes: technical.length,
+    });
+    throw cause;
+  }
+}

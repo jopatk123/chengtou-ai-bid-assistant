@@ -20,13 +20,6 @@ import {
 } from "./draft-export";
 import { measureDraftExport } from "./draft-export-stats";
 import { readLibraryStyleTemplate } from "./modules/library/style-templates";
-import {
-  mergeTechnicalAndBusinessDocx,
-  readFilledDraftBuffer,
-  saveFullBookFailureScene,
-} from "./modules/business/full-book-merge";
-import { buildBusinessFilledDraft } from "./modules/business/business-fill-docx";
-
 /** 导出套用的样式模板来源；不传时按样式加入快照之前的内置版式。 */
 type StyleOption = { libraryFile?: string; styleId?: string | null };
 
@@ -129,6 +122,7 @@ type FileRow = {
   words: number | null;
   placeholders: number | null;
   review_key: string;
+  work_mode: string;
   toc: unknown;
   style_name: unknown;
   style_version: unknown;
@@ -136,6 +130,7 @@ type FileRow = {
 
 const fileColumns = `f.snapshot_id, f.mode, f.sha256, f.published_at, f.words,
        f.placeholders, s.review_key,
+       COALESCE(json_extract(s.snapshot_json, '$.workMode'), 'technical') AS work_mode,
        json_extract(s.snapshot_json, '$.toc') AS toc,
        json_extract(s.snapshot_json, '$.style.name') AS style_name,
        json_extract(s.snapshot_json, '$.style.version') AS style_version
@@ -175,7 +170,7 @@ async function summarize(
 ): Promise<DraftExportFileSummary> {
   const id = String(row.snapshot_id);
   const { mode } = row;
-  const workMode = readProjectWorkMode(folder);
+  const workMode = row.work_mode;
   return {
     id,
     mode,
@@ -234,17 +229,20 @@ export async function publishDraftExport(
   if (!isMode(mode)) throw new Error("导出件类型无效。");
   const style = resolveDraftExportStyle(option);
   if (style === null) throw new Error("样式模板不存在，请重新选择。");
-  const { id } = freezeDraftExport(folder, reviewKey, style ?? null, mode);
+  const { id, snapshot } = freezeDraftExport(
+    folder,
+    reviewKey,
+    style ?? null,
+    mode,
+  );
   const directory = await exportFolder(folder);
-  const workMode = readProjectWorkMode(folder);
+  const workMode = snapshot.workMode;
   const path = join(directory, fileName(id, mode, workMode));
-  let contents = await renderFrozenDraftExport(folder, id, {
+  const contents = await renderFrozenDraftExport(folder, id, {
     publishing: true,
     mode,
   });
-  if (workMode === "full") {
-    contents = await maybeMergeFullBook(folder, contents);
-  }
+
   const sha = checksum(contents);
   const prior = getFileRow(folder, id, mode);
   if (prior && prior.sha256 !== sha)
@@ -305,9 +303,9 @@ export async function verifiedDraftExportPath(
   id: string,
   mode: DraftExportMode = "draft",
 ): Promise<string> {
-  const workMode = readProjectWorkMode(folder);
-  const name = fileName(id, mode, workMode);
   const row = getFileRow(folder, id, mode);
+  const workMode = row?.work_mode;
+  const name = fileName(id, mode, workMode);
   if (
     !row ||
     (await verifyFile(folder, id, String(row.sha256), mode, workMode)) !==
@@ -315,63 +313,4 @@ export async function verifiedDraftExportPath(
   )
     throw new Error("导出文件不存在或已被修改，无法定位原导出件。");
   return join(await exportFolder(folder), name);
-}
-
-function readProjectWorkMode(folder: string): string {
-  const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
-  try {
-    return String(
-      db.prepare("SELECT mode FROM project LIMIT 1").get()?.mode ?? "technical",
-    );
-  } finally {
-    db.close();
-  }
-}
-
-async function maybeMergeFullBook(
-  folder: string,
-  technical: Buffer,
-): Promise<Buffer> {
-  const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
-  let version: number | undefined;
-  try {
-    const row = db
-      .prepare(
-        "SELECT version FROM template WHERE status='confirmed' ORDER BY version DESC LIMIT 1",
-      )
-      .get() as { version: number } | undefined;
-    version = row?.version;
-  } finally {
-    db.close();
-  }
-  if (version === undefined) {
-    // 尚无确认模版时仍导出技术部分，结果页由预检提示缺商务。
-    return technical;
-  }
-  let business = await readFilledDraftBuffer(folder, version);
-  if (!business) {
-    // 幂等生成一次回填底稿再合并。
-    buildBusinessFilledDraft(folder);
-    business = await readFilledDraftBuffer(folder, version);
-  }
-  if (!business) {
-    await saveFullBookFailureScene(folder, {
-      stage: "missing_filled",
-      message: "完整投标缺少商务回填底稿，未能合并合册。",
-      technicalBytes: technical.length,
-    });
-    throw new Error("完整投标缺少商务回填底稿，请先生成带值的 Word 底稿。");
-  }
-  try {
-    return await mergeTechnicalAndBusinessDocx(technical, business);
-  } catch (cause) {
-    const message = cause instanceof Error ? cause.message : "合册合并失败。";
-    await saveFullBookFailureScene(folder, {
-      stage: "merge",
-      message,
-      technicalBytes: technical.length,
-      businessPath: join("template", `v${version}`, "filled.docx"),
-    });
-    throw cause instanceof Error ? cause : new Error(message);
-  }
 }

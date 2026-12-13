@@ -1,3 +1,4 @@
+import { listConfirmedRuleTables } from "./modules/business/business-rule-tables";
 import {
   assembleDraftSnapshot,
   draftFigures,
@@ -32,7 +33,11 @@ import {
   buildTechnicalDraftDocx,
   technicalDraftParagraphs,
 } from "./draft-docx";
-import { listConfirmedRuleTables } from "./modules/business/business-rule-tables";
+import {
+  fullBookInputs,
+  businessWarnings,
+  renderFullBook,
+} from "./modules/business/full-book-snapshot";
 import { missingRulePageTargets } from "./modules/business/rule-table-word-ml";
 import { staleOwners } from "./modules/dependencies/dependency";
 import { hasTable } from "./infra/db/table-columns";
@@ -79,8 +84,9 @@ function preflight(
   const assembled = assembleDraftSnapshot(db, folder, style);
   if (assembled.status !== "ready") return assembled;
   const { snapshot, figures, unavailable } = assembled;
+  Object.assign(snapshot, fullBookInputs(db, folder));
   const { chapters } = snapshot;
-  technicalDraftParagraphs(snapshot);
+  technicalDraftParagraphs(snapshot, undefined, undefined, snapshot.ruleTables);
   const warnings: DraftExportWarning[] = [
     ...chapters.flatMap((chapter) => {
       if (chapter.status !== "ready") return [];
@@ -112,6 +118,9 @@ function preflight(
     }),
     ...unverifiedFactWarnings(db, chapters),
     ...ruleTableWarnings(db, chapters),
+    ...(snapshot.workMode === "full"
+      ? businessWarnings(snapshot.business)
+      : []),
   ];
   return {
     status: "ready",
@@ -149,6 +158,19 @@ function ruleTableWarnings(
       message: "规则表尚未全部确认，或上游变化后仍待复核。",
     });
   const confirmed = listConfirmedRuleTables(db);
+  for (const table of confirmed) {
+    for (const [index, row] of table.result.rows.entries()) {
+      if (
+        Object.values(row).some(
+          (value) => typeof value === "string" && pendingMarker.test(value),
+        )
+      )
+        warnings.push({
+          kind: "rule_table",
+          message: `${table.tableKey === "score_index" ? "评分索引表" : "偏离表"}第 ${index + 1} 行仍有待填写或待复核标记。`,
+        });
+    }
+  }
   const chapterIds = new Set(chapters.map((c) => c.id));
   for (const message of missingRulePageTargets(confirmed, chapterIds))
     warnings.push({ kind: "rule_table", message });
@@ -174,6 +196,7 @@ export function readExportProgress(
     return "stale";
   const chapters = readDraftChapters(db, outline, period);
   const chapterJson = JSON.stringify(chapters);
+  const inputs = fullBookInputs(db, folder);
   // 旧版重导可能最后完成。按快照查成功记录，命中当前版本即停止，不受展示条数限制。
   const published = db.prepare(
     `SELECT s.review_key, s.snapshot_json FROM draft_export_snapshot s
@@ -185,6 +208,9 @@ export function readExportProgress(
     if (digest(json) !== row.review_key) continue;
     const saved = JSON.parse(json) as TechnicalDraftSnapshot;
     if (
+      saved.workMode === inputs.workMode &&
+      JSON.stringify(saved.business) === JSON.stringify(inputs.business) &&
+      JSON.stringify(saved.ruleTables) === JSON.stringify(inputs.ruleTables) &&
       saved.projectName === projectName &&
       saved.outlineConfirmationId === outline.confirmation.id &&
       saved.factConfirmationId === period.confirmation.id &&
@@ -320,20 +346,19 @@ export function renderFrozenDraftExport(
 ): Promise<Buffer> {
   const locked = readFrozenDraftExport(folder, id);
   if (!locked) throw new Error("未找到锁定的导出快照。");
-  const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
-  let ruleTables: ReturnType<typeof listConfirmedRuleTables> = [];
-  try {
-    const mode = String(
-      db.prepare("SELECT mode FROM project LIMIT 1").get()?.mode ?? "technical",
-    );
-    if (mode !== "technical") ruleTables = listConfirmedRuleTables(db);
-  } finally {
-    db.close();
-  }
-  return buildTechnicalDraftDocx(
+  const technical = buildTechnicalDraftDocx(
     locked.snapshot,
     snapshotImageReader(folder, locked.snapshot, options?.publishing),
     locked.snapshot.finalLayout ? options?.mode : "draft",
-    ruleTables,
+    locked.snapshot.ruleTables,
+  );
+  if (locked.snapshot.workMode !== "full") return technical;
+  return technical.then((bytes) =>
+    renderFullBook(
+      folder,
+      bytes,
+      locked.snapshot.business,
+      options?.mode === "final",
+    ),
   );
 }

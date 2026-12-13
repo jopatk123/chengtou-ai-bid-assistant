@@ -83,7 +83,7 @@ export function missingRulePageTargets(
   for (const table of tables) {
     if (table.result.key !== "score_index") continue;
     for (const row of table.result.rows) {
-      if (row.page && !chapterIds.has(row.page.chapterId))
+      if (!row.page || !chapterIds.has(row.page.chapterId))
         missing.push(`评分项「${row.scoreName}」引用的章节不在本次导出范围。`);
     }
   }

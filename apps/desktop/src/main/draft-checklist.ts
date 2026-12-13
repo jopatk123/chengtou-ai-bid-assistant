@@ -82,6 +82,7 @@ export function draftChecklist(
       for (const w of review.warnings) {
         if (
           w.kind === "unverified_fact" ||
+          w.kind === "business" ||
           w.kind === "rule_table" ||
           w.chapterId !== chapter.id
         )
@@ -107,10 +108,14 @@ export function draftChecklist(
     if (factTasks.length)
       result.push({ title: "项目事实", step: "facts", tasks: factTasks });
     const ruleTasks = review.warnings.flatMap((w) =>
-      w.kind === "rule_table" ? [w.message] : [],
+      w.kind === "rule_table" || w.kind === "business" ? [w.message] : [],
     );
     if (ruleTasks.length)
-      result.push({ title: "规则表", step: "facts", tasks: ruleTasks });
+      result.push({
+        title: "商务底稿与规则表",
+        step: "template",
+        tasks: ruleTasks,
+      });
   }
   return result;
 }

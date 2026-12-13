@@ -75,6 +75,8 @@ export function LocalDraftExportStep({
         ? review.chapters
         : [];
   const pending = chapters.filter(draftChapterNeedsAttention).length;
+  const full =
+    review?.status === "ready" && review.snapshot.workMode === "full";
   const warnings = review?.status === "ready" ? review.warnings : [];
   const figureWarnings = warnings.filter(
     (warning): warning is FigurePlaceholderWarning =>
@@ -103,11 +105,11 @@ export function LocalDraftExportStep({
     <StepFrame
       step="export"
       status={status}
-      description="导出可编辑的技术标草稿或定稿。请在 WPS 更新域后核对目录与页码。"
+      description={`导出可编辑的${full ? "合册" : "技术标"}草稿或定稿。请在 WPS 更新域后核对目录与页码。`}
     >
       <div className="space-y-4 p-5">
         <Section
-          title="技术标导出预检"
+          title={full ? "合册导出预检" : "技术标导出预检"}
           description="导出会锁定此处看到的目录与已采用正文，文件保存在项目的 exports 文件夹。"
           actions={
             <Button
@@ -304,6 +306,7 @@ export function LocalDraftExportStep({
                       query.isFetching ||
                       publish.isPending ||
                       verifiedCurrent ||
+                      (full && !review.snapshot.business) ||
                       library.isError ||
                       !hasStyle
                     }

@@ -31,6 +31,33 @@ async function minimalDocx(bodyInner: string): Promise<Buffer> {
 }
 
 describe("mergeTechnicalAndBusinessDocx", () => {
+  it("保留目录分节后的技术和商务正文、字面量及扩展命名空间", async () => {
+    const section = "<w:p><w:pPr><w:sectPr><w:type/></w:sectPr></w:pPr></w:p>";
+    const tech = await minimalDocx(section + "<w:p>技术正文</w:p><w:sectPr/>");
+    const biz = await JSZip.loadAsync(
+      await minimalDocx(
+        section + '<w:p w14:paraId="12345678">商务$&amp;正文</w:p><w:sectPr/>',
+      ),
+    );
+    const original = await biz.file("word/document.xml")!.async("string");
+    biz.file(
+      "word/document.xml",
+      original.replace("<w:document ", '<w:document xmlns:w14="urn:word14" '),
+    );
+    const merged = await mergeTechnicalAndBusinessDocx(
+      tech,
+      await biz.generateAsync({ type: "nodebuffer" }),
+    );
+    const doc = await (
+      await JSZip.loadAsync(merged)
+    )
+      .file("word/document.xml")!
+      .async("string");
+    expect(doc).toContain('xmlns:w14="urn:word14"');
+    expect(doc).toMatch(/技术正文.*商务\$&amp;正文.*<w:sectPr\/>/s);
+    expect(doc.split(section)).toHaveLength(3);
+  });
+
   it("把商务正文接到技术稿 sectPr 之前", async () => {
     const technical = await minimalDocx(
       `<w:p><w:r><w:t>技术章</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>`,

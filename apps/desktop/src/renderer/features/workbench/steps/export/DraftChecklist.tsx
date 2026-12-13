@@ -23,7 +23,7 @@ export function DraftChecklist({
         {groups.map((group) => (
           <div
             className="py-2"
-            key={group.step === "facts" ? "facts" : group.chapterId}
+            key={"chapterId" in group ? group.chapterId : group.step}
           >
             <div className="flex items-center justify-between gap-2">
               <strong>{group.title}</strong>
@@ -46,7 +46,9 @@ export function DraftChecklist({
                   ? "打开章节"
                   : group.step === "facts"
                     ? "核实事实"
-                    : "查看目录"}
+                    : group.step === "template"
+                      ? "查看投标模版"
+                      : "查看目录"}
               </Button>
             </div>
             <ul className="ml-4 list-disc break-words">
