@@ -78,7 +78,8 @@ function value(row: FieldRow, reviewIds: Set<string>): BusinessFieldValue {
     ...(row.na_reason && { naReason: String(row.na_reason) }),
     signature: row.signature === 1,
     required: row.required === 1,
-    ...(reviewIds.has(String(row.id)) && { needsReview: true }),
+    ...(row.status === "filled" &&
+      reviewIds.has(String(row.id)) && { needsReview: true }),
   };
 }
 
@@ -106,11 +107,13 @@ function manualItems(rows: FieldRow[]): BusinessManualItem[] {
 /** 按底稿章节顺序汇总审核用的逐章统计，含没有字段的章节。 */
 function chapterStates(
   chapters: { id: string; title: string }[],
-  rows: FieldRow[],
+  rows: BusinessFieldValue[],
 ): BusinessChapterState[] {
   return chapters.map((chapter) => {
-    const own = rows.filter((row) => String(row.chapter_id) === chapter.id);
-    const filled = own.filter((row) => row.status === "filled").length;
+    const own = rows.filter((row) => row.chapterId === chapter.id);
+    const filled = own.filter(
+      (row) => row.status === "filled" && !row.needsReview,
+    ).length;
     const na = own.filter((row) => row.status === "na").length;
     return {
       id: chapter.id,
@@ -137,9 +140,11 @@ export function readBusinessFill(folder: string): BusinessFillState {
         : (completed?.reviewKey ?? null);
     const current = !!reviewKey && completed?.reviewKey === reviewKey;
     const rows = summary ? readFieldRows(db, summary.id) : [];
-    const reviewFieldIds = staleOwners(db, "template_field");
-    const reviewIds = new Set(reviewFieldIds);
+    const reviewIds = new Set(staleOwners(db, "template_field"));
     const values = rows.map((row) => value(row, reviewIds));
+    const reviewFieldIds = values
+      .filter((item) => item.needsReview)
+      .map((item) => item.fieldId);
     return {
       confirmed: summary?.status === "confirmed",
       authorityResolved: values.filter(
@@ -148,7 +153,7 @@ export function readBusinessFill(folder: string): BusinessFillState {
           item.source &&
           ["credential", "tender", "fact"].includes(item.source),
       ).length,
-      chapters: summary ? chapterStates(summary.chapters, rows) : [],
+      chapters: summary ? chapterStates(summary.chapters, values) : [],
       values,
       manual: manualItems(rows),
       reviewFieldIds,
@@ -243,19 +248,15 @@ export function resolveBusinessAuthorities(
     throw new Error("字段清单尚未确认，请先确认字段清单。");
   const stamp = new Date().toISOString();
   const rows = readFieldRows(db, summary.id);
-  // 刷新权威来源时保留已有 AI 候选和无法确定的原因，避免补填一项清空其他项。
-  db.prepare(
-    `UPDATE template_field
-     SET value_json=NULL,value_source=NULL,image_ids_json=NULL,unresolved_reason=NULL,
-         status='pending',version=version+1,updated_at=?
-     WHERE template_id=? AND status NOT IN ('na','stale') AND value_source IN ('credential','tender','fact','rule')`,
-  ).run(stamp, summary.id);
+  // 刷新不能代替用户复核，保留待复核字段的原值和上游版本。
+  const reviewIds = new Set(staleOwners(db, "template_field"));
   const entries = readAuthorities(db, libraryPath());
   let resolved = 0;
   for (const row of rows) {
     const id = String(row.id);
     if (row.status === "na") continue;
     if (
+      reviewIds.has(id) ||
       row.status === "stale" ||
       row.value_source === "user" ||
       row.signature === 1 ||
@@ -306,6 +307,12 @@ export function resolveBusinessAuthorities(
       continue;
     }
     replaceDependencies(db, { type: "template_field", id }, []);
+    if (
+      ["credential", "tender", "fact", "rule"].includes(
+        String(row.value_source),
+      )
+    )
+      setValue(db, id, { status: "pending" }, stamp);
     if (row.fill_by === "rule")
       setValue(
         db,
@@ -324,6 +331,7 @@ export function propagateSharedGroups(
   db: DatabaseSync,
   templateId: string,
   stamp: string,
+  editedId?: string,
 ): void {
   const rows = readFieldRows(db, templateId);
   const groups = new Map<string, FieldRow[]>();
@@ -338,19 +346,35 @@ export function propagateSharedGroups(
         ...(groups.get(String(row.shared_group_key)) ?? []),
         row,
       ]);
+  if (!groups.size) return;
+  const reviewIds = new Set(staleOwners(db, "template_field"));
   for (const group of groups.values()) {
-    const source = group.find((row) => row.value_json && row.status !== "na");
+    const source =
+      group.find((row) => row.id === editedId) ??
+      group.find((row) => row.value_source === "user" && row.status !== "na") ??
+      group.find((row) => row.value_json && reviewIds.has(String(row.id))) ??
+      group.find((row) => row.value_json && row.status !== "na");
     if (!source) continue;
     for (const row of group) {
       if (row.id === source.id || row.status === "na") continue;
-      if (row.value_source === "user") continue;
+      if (
+        source.id !== editedId &&
+        (reviewIds.has(String(row.id)) ||
+          (row.value_json === source.value_json &&
+            row.value_source === source.value_source &&
+            row.image_ids_json === source.image_ids_json))
+      )
+        continue;
       setValue(
         db,
         String(row.id),
         {
           value: valueOf(source),
-          source: String(source.value_source) as BusinessValueSource,
-          status: "filled",
+          source: source.value_source
+            ? (String(source.value_source) as BusinessValueSource)
+            : undefined,
+          imageIds: imageIds(source),
+          status: source.value_json ? "filled" : "pending",
         },
         stamp,
       );
@@ -431,7 +455,7 @@ export function setBusinessFieldValue(
     );
     // 人工接管：该字段不再随上游版本待复核。
     dropDependencies(db, "template_field", [fieldId]);
-    propagateSharedGroups(db, summary.id, stamp);
+    propagateSharedGroups(db, summary.id, stamp, fieldId);
     writeFieldsSidecar(db, folder, summary.id);
   });
   return readBusinessFill(folder);

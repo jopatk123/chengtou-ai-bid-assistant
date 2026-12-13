@@ -2,18 +2,26 @@ import {
   technicalAnalysisKeys,
   type AnalysisConfirmation,
 } from "@chengtou/contracts";
+import { readFactAuthorities } from "../../apps/desktop/src/main/modules/business/business-authorities";
 import { confirmAnalysis } from "../../apps/desktop/src/main/analysis-results";
 import { withProject } from "../../apps/desktop/src/main/infra/db/project-transaction";
 import { configureLibraryPath } from "../../apps/desktop/src/main/modules/library/library-location";
 import { saveLibraryProfile } from "../../apps/desktop/src/main/modules/library/company-profile";
 import {
   readBusinessFill,
+  readBusinessFillMaterial,
   resolveBusinessAuthorities,
   reviewBusinessField,
   setBusinessFieldValue,
 } from "../../apps/desktop/src/main/modules/business/business-fill";
-import { confirmTemplate } from "../../apps/desktop/src/main/modules/template/template-field-edit";
+import {
+  confirmTemplate,
+  reopenTemplate,
+  setTemplateFieldNa,
+  mergeTemplateFields,
+} from "../../apps/desktop/src/main/modules/template/template-field-edit";
 import { importTemplateDraft } from "../../apps/desktop/src/main/modules/template/template-import";
+import { migrateProject } from "../../apps/desktop/src/main/project-schema";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -108,6 +116,53 @@ function bumpAnalysis(folder: string, version: number) {
   }
 }
 
+test("V50 项目升级后保留事实和章节依赖，并支持报价", async () => {
+  const { folder, cleanup } = await setup();
+  const db = new DatabaseSync(join(folder, "project.db"));
+  try {
+    db.exec(`
+      DROP TABLE pricing_item;
+      DROP TABLE pricing_summary;
+      DROP TABLE rule_table;
+      DROP TABLE dependency;
+      CREATE TABLE dependency (
+        owner_type TEXT NOT NULL CHECK (owner_type IN ('fact_item','section_adoption')),
+        owner_id TEXT NOT NULL,
+        dep_type TEXT NOT NULL CHECK (dep_type IN ('analysis','fact','knowledge')),
+        dep_id TEXT NOT NULL,
+        dep_version INTEGER NOT NULL CHECK (dep_version > 0),
+        PRIMARY KEY (owner_type,owner_id,dep_type,dep_id)
+      );
+      CREATE INDEX dependency_dep ON dependency (dep_type,dep_id);
+      INSERT INTO dependency VALUES
+        ('fact_item','f1','knowledge','doc',2),
+        ('section_adoption','s1','fact','f1',3),
+        ('section_adoption','s1','analysis','projectInfo',1);
+      PRAGMA user_version=50;
+    `);
+    const refs = db
+      .prepare("SELECT * FROM dependency ORDER BY owner_id,dep_type")
+      .all();
+    migrateProject(db);
+    migrateProject(db);
+    expect(
+      db.prepare("SELECT * FROM dependency ORDER BY owner_id,dep_type").all(),
+    ).toEqual(refs);
+    for (const table of ["pricing_item", "pricing_summary", "rule_table"])
+      expect(
+        db
+          .prepare(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+          )
+          .get(table),
+      ).toBeTruthy();
+    expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+  } finally {
+    db.close();
+    cleanup();
+  }
+});
+
 test("V52 放开依赖表取值范围并建规则表", async () => {
   const project = await setup();
   try {
@@ -177,6 +232,16 @@ test("解析项变化只标引用它的字段，不整体清空其它值", async
       "测试建设集团",
     );
 
+    expect(stale.chapters.reduce((n, c) => n + c.pending, 0)).toBe(
+      before.chapters.reduce((n, c) => n + c.pending, 0) + 1,
+    );
+    withProject(project.folder, (db) =>
+      resolveBusinessAuthorities(project.folder, db),
+    );
+    expect(readBusinessFill(project.folder).reviewFieldIds).toEqual([id]);
+    const material = readBusinessFillMaterial(project.folder);
+    if (material.status === "ready")
+      expect(material.data.fields.map((field) => field.id)).not.toContain(id);
     const reviewed = reviewBusinessField(project.folder, id);
     expect(reviewed.reviewFieldIds).toEqual([]);
     expect(reviewed.values.find((item) => item.fieldId === id)?.value).toBe(
@@ -249,7 +314,85 @@ test("事实变化只标引用该事实的字段，复核后按当前版本重�
       }),
     );
     expect(readBusinessFill(project.folder).reviewFieldIds).toEqual([]);
+
+    withProject(project.folder, (database) => {
+      database.exec(
+        "INSERT INTO dependency(owner_type,owner_id,dep_type,dep_id,dep_version) VALUES('fact_item','f1','knowledge','missing',1)",
+      );
+      expect(readFactAuthorities(database)).toEqual([]);
+      resolveBusinessAuthorities(project.folder, database);
+    });
+    const missing = readBusinessFill(project.folder);
+    expect(missing.reviewFieldIds).toEqual([id]);
+    expect(missing.values.find((v) => v.fieldId === id)?.value).toBe(
+      "测试采购人",
+    );
   } finally {
     project.cleanup();
+  }
+});
+
+test("新底稿不继承旧版本的待复核数量", async () => {
+  const { folder, cleanup } = await setup();
+  try {
+    withProject(folder, (db) => resolveBusinessAuthorities(folder, db));
+    bumpAnalysis(folder, 2);
+    expect(readBusinessFill(folder).reviewFieldIds).toHaveLength(1);
+    const draft = join(folder, "新版.docx");
+    await writeTemplateDraft(draft, ["项目编号"]);
+    await importTemplateDraft(folder, draft);
+    confirmTemplate(folder);
+    expect(readBusinessFill(folder).reviewFieldIds).toEqual([]);
+  } finally {
+    cleanup();
+  }
+});
+
+test.each(["不适用", "合并"])(
+  "重新编辑模版时%s会移除原字段依赖",
+  async (action) => {
+    const { folder, cleanup } = await setup();
+    try {
+      withProject(folder, (db) => resolveBusinessAuthorities(folder, db));
+      const id = fieldId(folder, "项目编号");
+      reopenTemplate(folder);
+      if (action === "不适用") setTemplateFieldNa(folder, id, "无编号");
+      else
+        mergeTemplateFields(
+          folder,
+          [fieldId(folder, "致函单位"), id],
+          "致函单位",
+        );
+      expect(dependencies(folder)).toEqual([]);
+    } finally {
+      cleanup();
+    }
+  },
+);
+
+test("共用组从任意位置改值或清空都同步接管依赖", async () => {
+  const { folder, cleanup } = await setup();
+  try {
+    withProject(folder, (db) => {
+      db.exec(
+        "UPDATE template_field SET shared_group_key='test' WHERE name IN ('项目编号','致函单位')",
+      );
+      resolveBusinessAuthorities(folder, db);
+    });
+    const id = fieldId(folder, "致函单位");
+    expect(dependencies(folder)).toHaveLength(2);
+    bumpAnalysis(folder, 2);
+    expect(readBusinessFill(folder).reviewFieldIds).toHaveLength(2);
+    const edited = setBusinessFieldValue(folder, id, "人工修改");
+    expect(edited.values.filter((v) => v.value === "人工修改")).toHaveLength(2);
+    expect(dependencies(folder)).toEqual([]);
+    const cleared = setBusinessFieldValue(
+      folder,
+      fieldId(folder, "项目编号"),
+      null,
+    );
+    expect(cleared.values.some((v) => v.value === "人工修改")).toBe(false);
+  } finally {
+    cleanup();
   }
 });

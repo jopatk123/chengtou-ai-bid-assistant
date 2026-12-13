@@ -8,6 +8,7 @@ import type {
   TemplateFillBy,
   TemplateSummary,
 } from "@chengtou/contracts";
+import { dropDependencies } from "../dependencies/dependency";
 import { withProject } from "../../infra/db/project-transaction";
 import {
   FIELD_COLUMNS,
@@ -161,6 +162,7 @@ export function mergeTemplateFields(
       `UPDATE template_field SET name=?,shared_group_key=?,version=version+1,updated_at=?
        WHERE id=?`,
     ).run(name.trim(), String(kept.id), stamp, kept.id);
+    dropDependencies(db, "template_field", fieldIds.slice(1));
     const remove = db.prepare("DELETE FROM template_field WHERE id=?");
     for (const row of found) if (row.id !== kept.id) remove.run(row.id);
     touch(db, stamp);
@@ -241,6 +243,7 @@ export function setTemplateFieldNa(
       stamp,
       fieldId,
     );
+    dropDependencies(db, "template_field", [fieldId]);
     touch(db, stamp);
     writeFieldsSidecar(db, folder, templateId);
     return summary(db);

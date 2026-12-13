@@ -201,9 +201,8 @@ export function readFactAuthorities(db: DatabaseSync): AuthorityEntry[] {
         : "fact";
     const id = String(row.id);
     const version = currentDependencyVersion(db, { type: "fact", id });
-    const dependency: AuthorityDependency | undefined =
-      version === null ? undefined : { type: "fact", id, version };
-    push(entries, label, value, source, false, dependency);
+    if (version === null) continue;
+    push(entries, label, value, source, false, { type: "fact", id, version });
   }
   return entries;
 }

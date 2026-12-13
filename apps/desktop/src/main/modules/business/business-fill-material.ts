@@ -7,6 +7,7 @@ import {
   matchKey,
   readAuthorities,
 } from "./business-authorities";
+import { staleOwners } from "../dependencies/dependency";
 import { libraryPath } from "../library/library-location";
 import {
   buildMessages,
@@ -71,8 +72,10 @@ export function prepareBusinessFillMaterial(
 
     const rows = readFieldRows(db, summary.id);
     const chapterIds = new Set(summary.chapters.map((chapter) => chapter.id));
+    const reviewIds = new Set(staleOwners(db, "template_field"));
     const targets = rows.filter(
       (row) =>
+        !reviewIds.has(String(row.id)) &&
         row.status !== "na" &&
         row.status !== "stale" &&
         row.fill_by === "ai" &&
