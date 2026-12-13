@@ -1,6 +1,9 @@
+import { prepareWritingProject } from "./support/writing-project";
 import { expect, test } from "vitest";
 import {
   buildRuleTables,
+  readRuleTableDraftMaterial,
+  applyRuleTableDraftReply,
   confirmRuleTables,
   readRuleTables,
   updateRuleTableCell,
@@ -136,5 +139,47 @@ test("无目录确认时编制被拒绝", () => {
     }
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("规则表起草拒绝漏格、重复格和确认后迟到的回复，失败时整批回滚", async () => {
+  const project = await prepareWritingProject();
+  const { folder } = project;
+  try {
+    const before = buildRuleTables(folder);
+    const preview = readRuleTableDraftMaterial(folder);
+    const cells = preview.material.cells.map(({ tableId, rowId, column }) => ({
+      tableId,
+      rowId,
+      column,
+      value: "已列入巡检安排",
+    }));
+    expect(cells.length).toBeGreaterThan(1);
+    const apply = (reply: typeof cells) =>
+      withProject(folder, (db) =>
+        applyRuleTableDraftReply(db, preview.reviewKey, { cells: reply }),
+      );
+    expect(() => apply(cells.slice(1))).toThrow("数量");
+    expect(() => apply([...cells.slice(0, -1), cells[0]])).toThrow("重复");
+    expect(readRuleTables(folder)).toEqual(before);
+    expect(() =>
+      updateRuleTableCell(folder, {
+        ...cells[0],
+        rowId: "removed",
+        column: "summary",
+      }),
+    ).toThrow("行已变化");
+    const confirmed = confirmRuleTables(folder);
+    expect(() => apply(cells)).toThrow("已过期");
+    expect(readRuleTables(folder)).toEqual(confirmed);
+    const current = readRuleTableDraftMaterial(folder);
+    expect(
+      withProject(folder, (db) =>
+        applyRuleTableDraftReply(db, current.reviewKey, { cells }),
+      ),
+    ).toBe(cells.length);
+    expect(readRuleTables(folder).allConfirmed).toBe(false);
+  } finally {
+    project.cleanup();
   }
 });

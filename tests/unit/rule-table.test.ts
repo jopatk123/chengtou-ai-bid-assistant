@@ -1,3 +1,4 @@
+import { convertSectionMarkdown } from "../../apps/desktop/src/main/infra/content/section-markdown";
 import { describe, expect, it } from "vitest";
 import {
   builtinColumns,
@@ -26,6 +27,33 @@ describe("rule-table contracts", () => {
 });
 
 describe("parseDeviationFromParagraphs", () => {
+  it("从采用后的结构化正文提取响应，跳过无关表格并按各自的列序读取", () => {
+    const markdown = [
+      "表：人员",
+      "| 姓名 | 岗位 |",
+      "| --- | --- |",
+      "| 李四 | 经理 |",
+      "",
+      "表：响应",
+      "| 投标响应 | 技术和服务要求 | 是否偏离 |",
+      "| --- | --- | --- |",
+      "| 每日巡检 | 运维服务 | 无偏离 |",
+    ].join("\n");
+    const converted = convertSectionMarkdown(markdown, "test");
+    if (!converted.ok) throw new Error(converted.issue.message);
+    for (const rows of [
+      parseDeviationFromParagraphs(["已压平"], "sec", converted.html),
+      parseDeviationFromParagraphs([markdown], "sec"),
+    ]) {
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        requirement: "运维服务",
+        response: "每日巡检",
+        conclusion: "无偏离",
+      });
+    }
+  });
+
   it("从 Markdown 响应表抽出偏离行", () => {
     const paragraphs = [
       [

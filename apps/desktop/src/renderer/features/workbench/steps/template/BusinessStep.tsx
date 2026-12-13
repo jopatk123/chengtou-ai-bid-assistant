@@ -36,7 +36,7 @@ export function BusinessStep({
       description={
         step === "writing"
           ? "核对商务字段，按章处理需要人工确认的事项。"
-          : "核对商务回填、报价与规则表。独立商务标可生成回填底稿；完整投标在导出步骤合并技术稿与商务底稿。"
+          : "当前可生成商务回填底稿。请核对留白、签章和附件。规则表仅随完整投标合册导出。"
       }
       actions={<Button onClick={onTemplate}>前往投标模版</Button>}
     >

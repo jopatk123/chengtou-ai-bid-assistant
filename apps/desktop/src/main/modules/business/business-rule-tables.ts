@@ -26,6 +26,7 @@ import { readAnalysisFromDatabase } from "../../analysis-results";
 import { withProject } from "../../infra/db/project-transaction";
 import { hasTable } from "../../infra/db/table-columns";
 import { readOutlineSelectionFromDatabase } from "../../outline-confirmation";
+import { sectionPreviewBlocks } from "../../infra/content/section-html-blocks";
 import { readDraftChapters } from "../../draft-snapshot";
 import { readServicePeriodFromDatabase } from "../../project-facts";
 import {
@@ -37,10 +38,6 @@ import {
 } from "../dependencies/dependency";
 
 type Row = Record<string, SQLOutputValue>;
-
-function text(value: SQLOutputValue | undefined): string | null {
-  return value === null || value === undefined ? null : String(value);
-}
 
 function projectId(db: DatabaseSync): string {
   const row = db.prepare("SELECT id FROM project LIMIT 1").get() as
@@ -186,29 +183,59 @@ function buildScoreIndexRows(
   return rows;
 }
 
-/** 从已采用的逐项响应表 Markdown 抽偏离表行。 */
+/** 已采用正文的 paragraphs 已压平表格，优先从结构化正文读取每张表。 */
 export function parseDeviationFromParagraphs(
   paragraphs: readonly string[],
   sourceSectionId: string,
+  contentHtml?: string,
 ): DeviationRow[] {
-  const lines = paragraphs.flatMap((p) => p.split("\n"));
-  const tableLines = lines.filter((line) => /^\|/.test(line.trim()));
-  if (tableLines.length < 3) return [];
-  const header = tableLines[0]
-    .split("|")
-    .map((c) => c.trim())
-    .filter(Boolean);
+  if (contentHtml)
+    return sectionPreviewBlocks(contentHtml).flatMap((block) =>
+      block.kind === "table"
+        ? deviationRows(block.headings, block.rows, sourceSectionId)
+        : [],
+    );
+  // 兼容仍保存 Markdown 管道表的旧正文。
+  const lines = paragraphs
+    .flatMap((p) => p.split("\n"))
+    .map((line) => line.trim());
+  const split = (line: string) =>
+    line
+      .slice(1, -1)
+      .split("|")
+      .map((cell) => cell.trim());
+  const rows: DeviationRow[] = [];
+  for (let i = 0; i + 2 < lines.length; i++) {
+    if (
+      !lines[i].startsWith("|") ||
+      !/^\|(?:\s*:?-+:?\s*\|)+$/.test(lines[i + 1])
+    )
+      continue;
+    const header = split(lines[i]);
+    const body: string[][] = [];
+    i += 2;
+    while (lines[i]?.startsWith("|") && lines[i].endsWith("|")) {
+      if (lines[i + 1]?.match(/^\|(?:\s*:?-+:?\s*\|)+$/)) break;
+      body.push(split(lines[i++]));
+    }
+    rows.push(...deviationRows(header, body, sourceSectionId));
+    i--;
+  }
+  return rows;
+}
+
+function deviationRows(
+  header: string[],
+  body: string[][],
+  sourceSectionId: string,
+): DeviationRow[] {
   const reqIdx = header.findIndex((h) => /要求|评审/.test(h));
   const respIdx = header.findIndex((h) => /响应|应答/.test(h));
   const concIdx = header.findIndex((h) => /偏离|偏差|结论/.test(h));
   if (reqIdx < 0) return [];
   const rows: DeviationRow[] = [];
-  for (const line of tableLines.slice(2)) {
-    const cells = line
-      .split("|")
-      .map((c) => c.trim())
-      .filter((_, i, arr) => i > 0 && i < arr.length - 1);
-    if (!cells.length) continue;
+  for (const cells of body) {
+    if (cells.length !== header.length) continue;
     const requirement = cells[reqIdx] ?? "";
     if (!requirement || /^-+$/.test(requirement)) continue;
     rows.push({
@@ -236,7 +263,11 @@ function buildDeviationRows(
     for (const chapter of draftChapters) {
       if (chapter.status !== "ready") continue;
       rows.push(
-        ...parseDeviationFromParagraphs(chapter.paragraphs, chapter.id),
+        ...parseDeviationFromParagraphs(
+          chapter.paragraphs,
+          chapter.id,
+          chapter.contentHtml,
+        ),
       );
     }
     if (rows.length) return rows;
@@ -269,11 +300,19 @@ function mergeEditable(
     };
   }
   if (next.key === "deviation" && previous.key === "deviation") {
-    const byReq = new Map(previous.rows.map((r) => [r.requirement, r]));
+    // 同名要求按来源章节和出现次序一一匹配，防止刷新后多行共用同一个编号。
+    const byReq = new Map<string, DeviationRow[]>();
+    const key = (row: DeviationRow) =>
+      JSON.stringify([row.sourceSectionId, row.requirement]);
+    for (const row of previous.rows) {
+      const matches = byReq.get(key(row)) ?? [];
+      matches.push(row);
+      byReq.set(key(row), matches);
+    }
     return {
       key: "deviation",
       rows: next.rows.map((row) => {
-        const old = byReq.get(row.requirement);
+        const old = byReq.get(key(row))?.shift();
         if (!old) return row;
         return {
           ...row,
@@ -503,6 +542,8 @@ export function updateRuleTableCell(
       throw new Error("规则表改格参数无效。");
     const table = readStored(db).find((t) => t.id === input.tableId);
     if (!table) throw new Error("找不到该规则表。");
+    if (!table.result.rows.some((row) => row.id === input.rowId))
+      throw new Error("规则表行已变化，请刷新后重试。");
     if (!editableRuleColumns(table.tableKey).includes(input.column))
       throw new Error("该列由程序维护，不能手工改。");
     const value =
@@ -615,6 +656,19 @@ function draftCells(tables: RuleTable[]): RuleTableDraftCell[] {
   return cells;
 }
 
+function draftReviewKey(tables: RuleTable[], materialJson: string) {
+  const versions = tables.map(({ id, version, status, needsReview }) => [
+    id,
+    version,
+    status,
+    needsReview,
+  ]);
+  return createHash("sha256")
+    .update(JSON.stringify(versions))
+    .update(materialJson)
+    .digest("hex");
+}
+
 export function readRuleTableDraftMaterial(
   folder: string,
 ): RuleTableDraftMaterialReview {
@@ -627,7 +681,7 @@ export function readRuleTableDraftMaterial(
       cells,
     };
     const materialJson = JSON.stringify(material);
-    const reviewKey = createHash("sha256").update(materialJson).digest("hex");
+    const reviewKey = draftReviewKey(tables, materialJson);
     return {
       reviewKey,
       material,
@@ -649,7 +703,7 @@ export function applyRuleTableDraftReply(
     format: "rule-table-draft:v1",
     cells,
   } satisfies RuleTableDraftMaterial);
-  const expected = createHash("sha256").update(materialJson).digest("hex");
+  const expected = draftReviewKey(tables, materialJson);
   if (reviewKey !== expected) throw new Error("规则表材料已过期，请重新预览。");
   if (
     !reply ||
@@ -671,6 +725,8 @@ export function applyRuleTableDraftReply(
   const allowed = new Map(
     cells.map((c) => [`${c.tableId}\0${c.rowId}\0${c.column}`, c]),
   );
+  if (updates.length !== cells.length)
+    throw new Error("模型回复的单元格数量与发送材料不符。");
   let applied = 0;
   const stamp = new Date().toISOString();
   for (const item of updates) {
@@ -683,7 +739,8 @@ export function applyRuleTableDraftReply(
     )
       throw new Error("模型回复含非法单元格。");
     const key = `${item.tableId}\0${item.rowId}\0${item.column}`;
-    if (!allowed.has(key)) throw new Error("模型回复含材料外的单元格。");
+    if (!allowed.delete(key))
+      throw new Error("模型回复含重复或材料外的单元格。");
     const value = item.value.trim();
     if (!value || value.length > 500)
       throw new Error("模型回复的单元格内容无效。");
@@ -725,5 +782,3 @@ export function listConfirmedRuleTables(db: DatabaseSync): RuleTable[] {
     (t) => t.status === "confirmed" && !t.needsReview,
   );
 }
-
-void text;

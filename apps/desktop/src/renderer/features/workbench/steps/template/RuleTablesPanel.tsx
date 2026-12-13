@@ -52,8 +52,10 @@ export function RuleTablesPanel({ projectId, demo, onChanged }: Props) {
   const [draftPreview, setDraftPreview] = useState<{
     reviewKey: string;
     bytes: number;
+    materialJson: string;
     cells: number;
   } | null>(null);
+  const config = settings.data?.status === "ready" ? settings.data : undefined;
   const unavailable = demo ? "演示模式仅供预览" : undefined;
 
   const refresh = async () => {
@@ -248,6 +250,7 @@ export function RuleTablesPanel({ projectId, demo, onChanged }: Props) {
                 setDraftPreview({
                   reviewKey: preview.reviewKey,
                   bytes: preview.bytes,
+                  materialJson: preview.materialJson,
                   cells: preview.material.cells.length,
                 });
               })
@@ -272,7 +275,7 @@ export function RuleTablesPanel({ projectId, demo, onChanged }: Props) {
       <p className="text-xs text-fg-subtle">
         评分索引与偏离表由程序按已确认目录建行；页码导出时写域，人工只核对叙述格与结论。
       </p>
-      {alert}
+      {!edit && !draftPreview && alert}
       {(data?.issues ?? [])
         .filter((i) => i.kind !== "unconfirmed")
         .map((issue) => (
@@ -365,6 +368,7 @@ export function RuleTablesPanel({ projectId, demo, onChanged }: Props) {
           </>
         }
       >
+        {alert}
         <Field label="内容">
           <Input
             value={edit?.value ?? ""}
@@ -379,30 +383,20 @@ export function RuleTablesPanel({ projectId, demo, onChanged }: Props) {
         open={Boolean(draftPreview)}
         onOpenChange={(open) => !open && setDraftPreview(null)}
         title="发送规则表叙述格起草"
-        description="页码与评分项名称由程序维护，不会交给模型。"
+        description="发送内容可能包含评分项名称、分值、章节标题和要求摘要。页码与偏离结论由程序或人工维护。"
         footer={
           <>
             <Button onClick={() => setDraftPreview(null)}>取消</Button>
             <Button
               variant="primary"
               disabled={
-                busy ||
-                !(
-                  settings.data &&
-                  "revision" in settings.data &&
-                  settings.data.revision
-                ) ||
-                !draftPreview ||
-                draftPreview.cells === 0
+                busy || !config || !draftPreview || draftPreview.cells === 0
               }
               onClick={() => {
                 if (!draftPreview) return;
                 act(
                   async () => {
-                    const revision =
-                      settings.data && "revision" in settings.data
-                        ? settings.data.revision
-                        : undefined;
+                    const revision = config?.revision;
                     if (!revision) throw new Error("请先配置文本模型。");
                     const result = await window.projects.runRuleTableDraft(
                       projectId,
@@ -430,6 +424,16 @@ export function RuleTablesPanel({ projectId, demo, onChanged }: Props) {
           将发送 {draftPreview?.cells ?? 0} 个待填叙述格（约{" "}
           {draftPreview?.bytes ?? 0} 字节）给已配置的文本模型。
         </p>
+        {!config && <p>请先配置文本模型。</p>}
+        {draftPreview && (
+          <details>
+            <summary>查看发送材料</summary>
+            <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all">
+              {draftPreview.materialJson}
+            </pre>
+          </details>
+        )}
+        {alert}
         {draftPreview?.cells === 0 && (
           <p className="text-sm text-fg-subtle">当前没有需要 AI 补的单元格。</p>
         )}

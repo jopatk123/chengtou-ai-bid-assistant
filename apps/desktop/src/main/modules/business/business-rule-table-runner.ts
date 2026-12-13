@@ -76,6 +76,7 @@ export class RuleTableDraftRunner {
         4096,
         controller.signal,
       );
+      if (controller.signal.aborted) return { status: "cancelled" };
       if (!received.ok) {
         if (received.reason === "cancelled") return { status: "cancelled" };
         return {
