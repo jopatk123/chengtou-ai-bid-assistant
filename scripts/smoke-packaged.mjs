@@ -10,12 +10,24 @@ import { _electron as electron } from "@playwright/test";
  * 覆盖三件只在安装包里才会暴露的事：应用能起、助手二进制随包分发并用包内路径运行、
  * 打包态仍能导入 PDF 与 XLSX（pdfjs 的 worker 解析在 asar 里和开发态不同）。
  *
- * 用法：`npm run package:mac` 之后 `node scripts/smoke-packaged.mjs`
+ * 用法：`npm run package:mac` 或 `npm run package:win` 之后 `node scripts/smoke-packaged.mjs`
  */
 
-const app = resolve("release/mac-arm64/城投 AI 投标助理.app");
-const binary = join(app, "Contents/MacOS/城投 AI 投标助理");
-if (!existsSync(binary)) throw new Error(`找不到打包产物：${binary}`);
+// 打包产物按平台分支：mac 是 .app 包，Windows 是 win-unpacked 里直接放的可执行文件。
+const [app, binary] =
+  process.platform === "darwin"
+    ? (() => {
+        const bundle = resolve("release/mac-arm64/城投 AI 投标助理.app");
+        return [bundle, join(bundle, "Contents/MacOS/城投 AI 投标助理")];
+      })()
+    : [
+        resolve("release/win-unpacked"),
+        resolve("release/win-unpacked/城投 AI 投标助理.exe"),
+      ];
+if (!existsSync(binary))
+  throw new Error(
+    `找不到打包产物：${binary}（先运行 npm run package:${process.platform === "darwin" ? "mac" : "win"}）`,
+  );
 
 /* eslint-disable no-undef -- page.evaluate 里的 window 属于渲染进程上下文。 */
 const profile = mkdtempSync(join(tmpdir(), "bid-profile-"));
