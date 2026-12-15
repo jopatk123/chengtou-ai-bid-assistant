@@ -67,6 +67,25 @@ test("按配置的尺寸请求一张图，取回原图并读出格式、尺寸�
 });
 
 test.each([
+  ["https://model.invalid", "https://model.invalid/v1/images/generations"],
+  ["https://model.invalid/", "https://model.invalid/v1/images/generations"],
+  [
+    "https://model.invalid/api/v1",
+    "https://model.invalid/api/v1/images/generations",
+  ],
+])("只填根地址时按 OpenAI 兼容约定补 /v1（%s）", async (baseUrl, expected) => {
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(reply("https://cdn.invalid/image.jpg"))
+    .mockResolvedValueOnce(new Response(png(1920, 1080)));
+  await expect(
+    generateImage({ ...model, baseUrl }, prompt, size, undefined, request),
+  ).resolves.toMatchObject({ ok: true });
+  const [url] = request.mock.calls[0];
+  expect(String(url)).toBe(expected);
+});
+
+test.each([
   "http://model.invalid/v1",
   "https://user@model.invalid/v1",
   "https://model.invalid/v1?key=invalid",

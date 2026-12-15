@@ -7,17 +7,17 @@
 
 | 项 | 值 |
 | --- | --- |
-| Base URL | `https://token.ctxjj.com:8443` |
-| OpenAI 兼容地址 | `https://token.ctxjj.com:8443/v1` |
+| 网关根地址 | `https://token.ctxjj.com:8443`（浏览器打开是网关首页，不是 API 地址） |
+| OpenAI 兼容地址 | `https://token.ctxjj.com:8443/v1` —— **应用「设置 → 文本模型 / 图像模型」的 Base URL 填这个**（应用会对只填到域名/端口的根地址自动补 `/v1`，但手动写全更清晰） |
 | 认证方式 | `Authorization: Bearer <Key>` |
 | Claude 协议认证 | `x-api-key: <文本 Key>` |
 
 ## 两个 Key
 
-| 用途 | Key | 可用模型 |
+| 用途 | Key | 可用模型（2026-12-15 `/v1/models` 实测） |
 | --- | --- | --- |
-| 文本 | `sk-1Q11hHGSZ6fxL8rAus36fR81Ydp8qjTe9Wr6xmbkCV3p8mR7` | `deepseek-flash`（对话、文本生成） |
-| 视频/图像 | `sk-GxkRkM7un8dCVAgjSJrPnv33igUjUd1Q6dyrQt2E65rtd1L0` | `doubao-seedream-5-0-flash-260915`（生图）、`doubao-seedance-2-0-260128`（生视频） |
+| 文本 | `sk-1Q11hHGSZ6fxL8rAus36fR81Ydp8qjTe9Wr6xmbkCV3p8mR7` | `glm-5.4`（推荐：对话、文本生成、JSON 对象模式）、`glm-5.3-flashx`、`glm-5.3-flash`（后两者为推理模型，短 `max_tokens` 会被思考耗尽正文）；**`deepseek-flash` 已无权限（403）** |
+| 视频/图像 | `sk-GxkRkM7un8dCVAgjSJrPnv33igUjUd1Q6dyrQt2E65rtd1L0` | 生图：`doubao-seedream-5-0-flash-260915`（推荐）、`doubao-seedream-5-0-pro-260628`、`doubao-seedream-5-5-261028`；生视频：`doubao-seedance-2-5-flash-261115`、`doubao-seedance-2-0-260128`、`doubao-seedance-2-0-mini-260615` |
 
 ## 验证命令
 
@@ -40,7 +40,7 @@ curl "https://token.ctxjj.com:8443/v1/dashboard/billing/usage?start_date=2026-11
 curl https://token.ctxjj.com:8443/v1/chat/completions \
   -H "Authorization: Bearer <文本 Key>" \
   -H "Content-Type: application/json" \
-  -d '{"model":"deepseek-flash","messages":[{"role":"user","content":"只回复两个字：可用"}],"max_tokens":256}'
+  -d '{"model":"glm-5.4","messages":[{"role":"user","content":"只回复两个字：可用"}],"max_tokens":512}'
 ```
 
 生图：
@@ -54,7 +54,8 @@ curl https://token.ctxjj.com:8443/v1/images/generations \
 
 ## 注意事项
 
-- **`deepseek-flash` 是推理模型**：`reasoning_content` 计入 `completion_tokens`。`max_tokens` 过小（如 16）时思考过程会耗尽额度，返回正文为空且 `finish_reason=length`。配置时应保证 `max_tokens ≥ 256`，并把「正文为空 + length」作为排查该参数的信号。
+- **文本 Key 当前可用模型都是推理模型**（`glm-5.4` / `glm-5.3-flashx` / `glm-5.3-flash`；`deepseek-flash` 已无权限，返回 403）：`reasoning_content` 计入 `completion_tokens`，`max_tokens` 过小会被思考耗尽，返回正文为空且 `finish_reason=length`（应用报「模型返回的不完整」）。2026-12-15 实测 `glm-5.4` 的 JSON 对象模式连接测试通过（`max_tokens=512`，约 3 秒），`glm-5.3-flash` 同参数 512 tokens 全用于思考、正文为空。连接测试与短调用首选 `glm-5.4`，`max_tokens` 至少 512。
+- **应用里 Base URL 必须填 OpenAI 兼容地址 `https://token.ctxjj.com:8443/v1`**（至少带 `/v1`）：只填网关根地址会 POST 到网关首页，返回 HTTP 200 的 HTML 页面，应用解析 JSON 失败，表现为「模型返回的格式与当前设置不符」或「图像模型返回的格式无法识别」。应用自 2026-12-15 起对只填到域名/端口的地址自动补 `/v1`；更早的安装包仍须手填完整地址。
 - 生图接口返回的是带签名的临时 URL（火山 TOS，`X-Tos-Expires=86400`），需要下载落盘，不能长期引用。
 - 视频模型已在 `/v1/models` 中确认存在，但本项目尚未验证视频生成接口；提交视频任务会消耗额度且不可取消，验证时用最短时长。
 - 余额/用量接口的字段名不可信：`soft_limit_usd`/`hard_limit_usd`/`system_hard_limit_usd` 实际是**人民币元**，`total_usage` 单位是**分（¥0.01）**，详见下文「余额与用量」。
@@ -105,3 +106,10 @@ curl https://token.ctxjj.com:8443/v1/images/generations \
 道路照明巡检和解析合成样本的跟进记录见 [阶段 0 验证记录](validation/phase-0.md)。调用后的文本 Key 总额度为 ¥1,000.00，累计用量 1330.89804 分，折算剩余约 ¥986.69。
 
 道路照明图像样本调用后，视频/图像 Key 总额度为 ¥500.00，累计用量 1295.97192 分，折算剩余约 ¥487.04。
+
+## 2026-12-15 模型权限与配置排查记录
+
+- 文本 Key 的可用模型变为 `glm-5.4`、`glm-5.3-flashx`、`glm-5.3-flash`，`deepseek-flash` 返回 403 `This token has no access to model deepseek-flash`；图像 Key 新增 `doubao-seedream-5-0-pro-260628`、`doubao-seedream-5-5-261028`、`doubao-seedance-2-5-flash-261115`、`doubao-seedance-2-0-mini-260615`，`doubao-seedream-5-0-flash-260915` 仍可用。
+- 应用设置里 Base URL 只填 `https://token.ctxjj.com:8443` 时，`POST /chat/completions` 与 `POST /images/generations` 都落到网关首页并返回 HTTP 200 的 HTML，应用解析失败、提示「模型返回的格式与当前设置不符」/「图像模型返回的格式无法识别」；补上 `/v1` 后路径正确。应用已改为对只填到域名/端口的根地址自动补 `/v1`。
+- 连接测试等效请求实测：`glm-5.4`（`response_format: json_object`、`max_tokens=512`）3.1 秒、`finish_reason=stop`、正文 `{"status":"ok"}`，`reasoning_tokens=127`；`glm-5.3-flash` 同参数 12.3 秒、512 tokens 全部用于思考、正文为空、`finish_reason=length`。
+- 当前额度（2026-12-15 查询）：文本 Key 总额度 ¥1,000.00，累计用量 1412.12806 分，剩余约 **¥985.88**；视频/图像 Key 总额度 ¥500.00，累计用量 1295.97192 分，剩余约 **¥487.04**。

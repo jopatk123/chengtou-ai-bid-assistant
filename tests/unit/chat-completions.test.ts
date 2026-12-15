@@ -46,6 +46,26 @@ test("sends JSON mode to the configured provider and reads the final reply and u
 });
 
 test.each([
+  ["https://model.invalid", "https://model.invalid/v1/chat/completions"],
+  ["https://model.invalid/", "https://model.invalid/v1/chat/completions"],
+  [
+    "https://model.invalid/api/v1",
+    "https://model.invalid/api/v1/chat/completions",
+  ],
+])("只填根地址时按 OpenAI 兼容约定补 /v1（%s）", async (baseUrl, expected) => {
+  const request = vi.fn<typeof fetch>().mockResolvedValue(
+    Response.json({
+      choices: [{ finish_reason: "stop", message: { content: "OK" } }],
+    }),
+  );
+  await expect(
+    completeText({ ...model, baseUrl }, messages, 512, undefined, request),
+  ).resolves.toMatchObject({ ok: true, content: "OK" });
+  const [url] = request.mock.calls[0];
+  expect(String(url)).toBe(expected);
+});
+
+test.each([
   "http://model.invalid/v1",
   "https://user@model.invalid/v1",
   "https://model.invalid/v1?mode=unsafe",

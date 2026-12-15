@@ -50,7 +50,9 @@ function endpoint(baseUrl: string): URL | undefined {
   )
     return;
 
-  url.pathname = url.pathname.replace(/\/+$/, "") + "/images/generations";
+  // 只填到域名/端口的根地址按 OpenAI 兼容约定补 /v1，避免请求打到网关首页（返回 HTML）。
+  const path = url.pathname.replace(/\/+$/, "");
+  url.pathname = (path || "/v1") + "/images/generations";
   return url;
 }
 
