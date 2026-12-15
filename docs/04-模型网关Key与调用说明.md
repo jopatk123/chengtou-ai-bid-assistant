@@ -63,7 +63,7 @@ curl https://token.ctxjj.com:8443/v1/images/generations \
 
 ## 余额与用量
 
-实测时间：2026-12-08。网关是 new-api（响应头 `x-new-api-version: v1.0.0-rc.46-custom`），`/api/status` 公开了关键配置：`quota_display_type=CNY`、`usd_exchange_rate=7.3`、`quota_per_unit=500000`。
+实测时间：2026-12-08（下表为当时快照；此后总额度上调、模型清单也有变化，最新余额见文末各日期记录）。网关是 new-api（响应头 `x-new-api-version: v1.0.0-rc.46-custom`），`/api/status` 公开了关键配置：`quota_display_type=CNY`、`usd_exchange_rate=7.3`、`quota_per_unit=500000`。
 
 | 项 | 文本 Key | 视频/图像 Key |
 | --- | --- | --- |
@@ -91,7 +91,7 @@ curl https://token.ctxjj.com:8443/v1/images/generations \
 
 对账实测：一次 `deepseek-flash` 调用（3439 输入 + 51 输出 tokens）计 `0.72854` 分，按上表算得 ¥0.006878 + ¥0.000408 ≈ 0.7286 分，吻合。
 
-## 实测记录
+## 实测记录（2026-12-08，模型清单此后有变，以文末 2026-12-15 记录为准）
 
 | 项目 | 文本 Key | 视频/图像 Key |
 | --- | --- | --- |
@@ -112,4 +112,5 @@ curl https://token.ctxjj.com:8443/v1/images/generations \
 - 文本 Key 的可用模型变为 `glm-5.4`、`glm-5.3-flashx`、`glm-5.3-flash`，`deepseek-flash` 返回 403 `This token has no access to model deepseek-flash`；图像 Key 新增 `doubao-seedream-5-0-pro-260628`、`doubao-seedream-5-5-261028`、`doubao-seedance-2-5-flash-261115`、`doubao-seedance-2-0-mini-260615`，`doubao-seedream-5-0-flash-260915` 仍可用。
 - 应用设置里 Base URL 只填 `https://token.ctxjj.com:8443` 时，`POST /chat/completions` 与 `POST /images/generations` 都落到网关首页并返回 HTTP 200 的 HTML，应用解析失败、提示「模型返回的格式与当前设置不符」/「图像模型返回的格式无法识别」；补上 `/v1` 后路径正确。应用已改为对只填到域名/端口的根地址自动补 `/v1`。
 - 连接测试等效请求实测：`glm-5.4`（`response_format: json_object`、`max_tokens=512`）3.1 秒、`finish_reason=stop`、正文 `{"status":"ok"}`，`reasoning_tokens=127`；`glm-5.3-flash` 同参数 12.3 秒、512 tokens 全部用于思考、正文为空、`finish_reason=length`。
-- 当前额度（2026-12-15 查询）：文本 Key 总额度 ¥1,000.00，累计用量 1412.12806 分，剩余约 **¥985.88**；视频/图像 Key 总额度 ¥500.00，累计用量 1295.97192 分，剩余约 **¥487.04**。
+- 应用设置页实测（新构建、临时配置里故意只填根地址，由应用自动补 `/v1`）：文本模型 `glm-5.4` 点「测试连接」显示「连接正常（2801 毫秒）」；图像模型 `doubao-seedream-5-0-flash-260915` 点「测试生图」显示「连接正常：7738 毫秒，生成 1920×1080 的 JPEG（69335 字节）」。
+- 当前额度（2026-12-15 17:09 查询）：文本 Key 总额度 ¥1,000.00，累计用量 1412.44196 分，剩余约 **¥985.88**；视频/图像 Key 总额度 ¥500.00，累计用量 1307.97166 分，剩余约 **¥486.92**。
