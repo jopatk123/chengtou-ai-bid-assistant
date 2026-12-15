@@ -79,7 +79,7 @@ test("预览件写进项目 previews 目录，同一节重复预览覆盖同一�
       preview.contents,
     );
     expect(first.startsWith(join(project.folder, "previews"))).toBe(true);
-    expect(first).toMatch(/previews\/[0-9a-f]{16}\.docx$/);
+    expect(first).toMatch(/previews[/\\][0-9a-f]{16}\.docx$/);
     const again = writeSectionWordPreview(
       project.folder,
       chapterA,
