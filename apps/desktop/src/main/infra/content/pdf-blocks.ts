@@ -1,5 +1,6 @@
 import { gridEdges, crossPageScores, scoreGridHeader } from "./pdf-score-grid";
 import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 import type { SourceBlock } from "@chengtou/contracts";
 import { SourceReadError } from "../../source-format";
 import {
@@ -29,8 +30,10 @@ async function loadPdfjs(): Promise<PdfjsModule> {
     // （外部化依赖或 asarUnpack）。
     try {
       const require = createRequire(import.meta.url);
-      module.GlobalWorkerOptions.workerSrc =
-        require.resolve("pdfjs-dist/legacy/build/pdf.worker.mjs");
+      // pdfjs 用动态 import 加载 worker，Windows 盘符路径不是合法 ESM 说明符，须转成 file URL。
+      module.GlobalWorkerOptions.workerSrc = pathToFileURL(
+        require.resolve("pdfjs-dist/legacy/build/pdf.worker.mjs"),
+      ).href;
     } catch {
       module.GlobalWorkerOptions.workerSrc = "";
     }
