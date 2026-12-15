@@ -14,16 +14,15 @@ import { _electron as electron } from "@playwright/test";
  */
 
 // 打包产物按平台分支：mac 是 .app 包，Windows 是 win-unpacked 里直接放的可执行文件。
-const [app, binary] =
+// 默认在 release/ 下找；旧产物被外部进程占用、另打了新目录时可用 BID_RELEASE_DIR 指定。
+const releaseDir = resolve(process.env.BID_RELEASE_DIR ?? "release");
+const binary =
   process.platform === "darwin"
-    ? (() => {
-        const bundle = resolve("release/mac-arm64/城投 AI 投标助理.app");
-        return [bundle, join(bundle, "Contents/MacOS/城投 AI 投标助理")];
-      })()
-    : [
-        resolve("release/win-unpacked"),
-        resolve("release/win-unpacked/城投 AI 投标助理.exe"),
-      ];
+    ? join(
+        releaseDir,
+        "mac-arm64/城投 AI 投标助理.app/Contents/MacOS/城投 AI 投标助理",
+      )
+    : join(releaseDir, "win-unpacked/城投 AI 投标助理.exe");
 if (!existsSync(binary))
   throw new Error(
     `找不到打包产物：${binary}（先运行 npm run package:${process.platform === "darwin" ? "mac" : "win"}）`,
@@ -39,6 +38,12 @@ const electronApp = await electron.launch({
 try {
   const page = await electronApp.firstWindow();
   await page.waitForSelector("text=城投 AI 投标助理", { timeout: 30_000 });
+  // 菜单栏应是中文，而不是 Electron 的英文默认模板。
+  const menuLabels = await electronApp.evaluate(({ Menu }) =>
+    Menu.getApplicationMenu()?.items.map((item) => item.label),
+  );
+  if (!menuLabels?.includes("文件"))
+    throw new Error(`应用菜单不是中文：${menuLabels?.join(" / ")}`);
   const result = await page.evaluate(async () => {
     const project = await window.projects.create("打包冒烟");
     await window.projects.open(project.id);
