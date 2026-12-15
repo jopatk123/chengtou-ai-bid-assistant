@@ -13,16 +13,20 @@ import { _electron as electron } from "@playwright/test";
  * 用法：`npm run package:mac` 或 `npm run package:win` 之后 `node scripts/smoke-packaged.mjs`
  */
 
-// 打包产物按平台分支：mac 是 .app 包，Windows 是 win-unpacked 里直接放的可执行文件。
-// 默认在 release/ 下找；旧产物被外部进程占用、另打了新目录时可用 BID_RELEASE_DIR 指定。
+// 打包产物按平台分支：mac 是 .app 包；Windows 既支持安装包旁的 win-unpacked，
+// 也支持 BID_RELEASE_DIR 直接指向绿色版目录（可执行文件就在目录根）。
+// 旧产物被外部进程占用、另打了新目录时可用 BID_RELEASE_DIR 指定。
 const releaseDir = resolve(process.env.BID_RELEASE_DIR ?? "release");
+const winBinary = existsSync(join(releaseDir, "城投 AI 投标助理.exe"))
+  ? join(releaseDir, "城投 AI 投标助理.exe")
+  : join(releaseDir, "win-unpacked/城投 AI 投标助理.exe");
 const binary =
   process.platform === "darwin"
     ? join(
         releaseDir,
         "mac-arm64/城投 AI 投标助理.app/Contents/MacOS/城投 AI 投标助理",
       )
-    : join(releaseDir, "win-unpacked/城投 AI 投标助理.exe");
+    : winBinary;
 if (!existsSync(binary))
   throw new Error(
     `找不到打包产物：${binary}（先运行 npm run package:${process.platform === "darwin" ? "mac" : "win"}）`,
