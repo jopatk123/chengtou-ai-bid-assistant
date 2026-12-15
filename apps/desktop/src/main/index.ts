@@ -271,6 +271,7 @@ import {
 } from "electron";
 import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { installApplicationMenu } from "./app-menu";
 
 const WINDOW_BACKGROUND = { light: "#f2f4f5", dark: "#0f1417" } as const;
 
@@ -325,6 +326,7 @@ async function openWindow() {
 }
 
 app.whenReady().then(async () => {
+  installApplicationMenu();
   const userData = app.getPath("userData");
   const projects = new ProjectStore(
     join(userData, "projects"),

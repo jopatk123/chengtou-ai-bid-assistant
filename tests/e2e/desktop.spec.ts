@@ -56,6 +56,15 @@ test("桌面应用加载本地页面并正常退出", async () => {
   try {
     const page = await app.firstWindow();
     await expect(page).toHaveTitle("城投 AI 投标助理");
+    // 应用菜单必须是中文：Electron 不设置菜单时会挂英文默认模板。
+    const menuLabels = await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()?.items.map((item) => item.label),
+    );
+    expect(menuLabels).toEqual(
+      process.platform === "darwin"
+        ? ["城投 AI 投标助理", "文件", "编辑", "视图", "窗口"]
+        : ["文件", "编辑", "视图", "窗口"],
+    );
     await expect(page.getByRole("main")).toBeAttached();
     await expect(
       page.locator('meta[http-equiv="Content-Security-Policy"]'),
