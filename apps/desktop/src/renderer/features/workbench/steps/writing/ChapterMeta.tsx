@@ -151,11 +151,7 @@ export function HistoryView({
                   <Badge tone="done">当前</Badge>
                 ) : (
                   <span className="ml-auto">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      unavailable={notYet()}
-                    >
+                    <Button size="sm" variant="ghost" unavailable={notYet()}>
                       对比
                     </Button>
                   </span>

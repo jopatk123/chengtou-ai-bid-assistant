@@ -111,11 +111,7 @@ function DemoFactsStep({
           <Button icon={Sparkles} unavailable={notYet()}>
             起草事实
           </Button>
-          <Button
-            variant="primary"
-            icon={CheckCircle2}
-            unavailable={notYet()}
-          >
+          <Button variant="primary" icon={CheckCircle2} unavailable={notYet()}>
             确认事实
           </Button>
         </>

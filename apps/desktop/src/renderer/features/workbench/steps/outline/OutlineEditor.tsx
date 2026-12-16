@@ -237,11 +237,7 @@ function EditorRow({ row, open, onToggle, scores }: EditorRowProps) {
                   </p>
                 )}
               </div>
-              <Button
-                size="sm"
-                icon={PencilLine}
-                unavailable={notYet()}
-              >
+              <Button size="sm" icon={PencilLine} unavailable={notYet()}>
                 编辑节点
               </Button>
             </div>

@@ -175,19 +175,11 @@ function FactRow({
                 </dd>
               </dl>
               <div className="flex shrink-0 flex-col items-end gap-1.5">
-                <Button
-                  size="sm"
-                  icon={PencilLine}
-                  unavailable={notYet()}
-                >
+                <Button size="sm" icon={PencilLine} unavailable={notYet()}>
                   编辑
                 </Button>
                 {fact.group === "people" && (
-                  <Button
-                    size="sm"
-                    icon={UserSearch}
-                    unavailable={notYet()}
-                  >
+                  <Button size="sm" icon={UserSearch} unavailable={notYet()}>
                     从资信库选人
                   </Button>
                 )}

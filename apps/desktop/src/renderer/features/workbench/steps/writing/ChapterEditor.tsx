@@ -87,11 +87,7 @@ export function ChapterEditor({ projectId, node, title }: ChapterEditorProps) {
             <Button size="sm" icon={FileText} unavailable={notYet()}>
               Word 预览
             </Button>
-            <IconButton
-              icon={Code2}
-              label="编辑源码"
-              unavailable={notYet()}
-            />
+            <IconButton icon={Code2} label="编辑源码" unavailable={notYet()} />
           </div>
         )}
       </div>
@@ -186,11 +182,7 @@ function BodyTab({ node, chapter }: { node: OutlineNode; chapter?: Chapter }) {
           </div>
           <p className="mt-1 pl-6">{candidate.reason}</p>
           <div className="mt-2 flex gap-1.5 pl-6">
-            <Button
-              size="sm"
-              icon={GitCompare}
-              unavailable={notYet()}
-            >
+            <Button size="sm" icon={GitCompare} unavailable={notYet()}>
               对比
             </Button>
             <Button size="sm" icon={Check} unavailable={notYet()}>
@@ -231,11 +223,7 @@ function BodyTab({ node, chapter }: { node: OutlineNode; chapter?: Chapter }) {
             title="本节尚未生成"
             description="生成时按写作计划装配评分项、原文片段、相关事实和知识库条目。"
             actions={
-              <Button
-                variant="primary"
-                icon={Sparkles}
-                unavailable={notYet()}
-              >
+              <Button variant="primary" icon={Sparkles} unavailable={notYet()}>
                 生成本节
               </Button>
             }
