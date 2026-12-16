@@ -30,8 +30,7 @@ export const CHAPTER_ATTRIBUTES = [
 export type ChapterAttribute = (typeof CHAPTER_ATTRIBUTES)[number];
 
 /**
- * 属性约束可用的内容模式（功能需求 §5.4 规则 2）。
- *
+ * 属性约束可用的内容模式。
  * 「目录」只能配「目录页」；「业绩」是商务佐证材料，不该交给 AI 写；
  * 「报价」只填空不创作，所以只有规则、模版和人工。
  */
@@ -80,14 +79,13 @@ export function chapterDraftFromChapter(
   };
 }
 
-/** 只有技术属性和通用属性的章节可以挂技术评分（功能需求 §5.4 规则 3）。 */
+/** 只有技术属性和通用属性的章节可以挂技术评分。 */
 export function chapterTakesScore(attribute: ChapterAttribute): boolean {
   return attribute === "technical" || attribute === "general";
 }
 
 /**
  * 按章节标题猜属性，作为新建章节和旧草稿的默认值（FR-OUT-02「默认属性合理」）。
- *
  * 只认标题里的关键词，判错时用户在界面上改属性即可；不猜内容模式，
  * 模式由属性带出，同样可改。
  */

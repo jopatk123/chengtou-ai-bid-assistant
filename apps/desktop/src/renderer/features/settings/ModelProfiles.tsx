@@ -13,7 +13,7 @@ import type {
 import { notYet, SIZE_LABEL } from "../shared/labels";
 import { Mono } from "./SettingRow";
 
-const UNAVAILABLE = notYet("M1-09-09");
+const UNAVAILABLE = notYet();
 
 export function TextModelList({ rows }: { rows: TextModelProfile[] }) {
   return (

@@ -64,21 +64,21 @@ export function ExportHistory({ records }: { records: ExportRecord[] }) {
                     size="sm"
                     icon={FolderOpen}
                     label="打开文件"
-                    unavailable={notYet("M1-07-06")}
+                    unavailable={notYet()}
                   />
                 ) : (
                   <IconButton
                     size="sm"
                     icon={SearchCode}
                     label="查看失败现场"
-                    unavailable={notYet("M2-04-04")}
+                    unavailable={notYet()}
                   />
                 )}
                 <IconButton
                   size="sm"
                   icon={RotateCcw}
                   label="按此快照重导"
-                  unavailable={notYet("M1-07-04")}
+                  unavailable={notYet()}
                 />
               </div>
             </li>

@@ -3,7 +3,7 @@ import { Sparkles } from "lucide-react";
 import { formatDateTime } from "../../lib/format";
 import type { Provenance } from "../../queries/viewModels";
 
-/** AI 生成标记：展开后显示用于哪些材料、由哪个任务生成、何时生成（功能需求 §5.1）。 */
+/** AI 生成标记：展开后显示用于哪些材料、由哪个任务生成、何时生成。 */
 export function AiMark({ provenance }: { provenance: Provenance }) {
   return (
     <Popover.Root>

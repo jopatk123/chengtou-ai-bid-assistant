@@ -18,7 +18,7 @@ export type MermaidRenderer = (source: string) => Promise<Uint8Array>;
 
 const MERMAID_MODE = "mermaid-local";
 const MAX_REASON_LENGTH = 300;
-/** 渲染失败重试一次；仍失败才记下原因（架构 §11.4）。 */
+/** 渲染失败重试一次；仍失败才记下原因。 */
 const ATTEMPTS = 2;
 
 /** 失败原因只留一句可读文字：不带堆栈和本机路径，过长时截断。 */

@@ -85,7 +85,7 @@ function DemoExportStep({
       }
       actions={
         <>
-          <Button icon={ScanLine} unavailable={notYet("M1-07-02")}>
+          <Button icon={ScanLine} unavailable={notYet()}>
             重新预检
           </Button>
           <Button
@@ -94,7 +94,7 @@ function DemoExportStep({
             unavailable={
               blocked
                 ? `有 ${blocked} 项阻止${kind === "draft" ? "草稿" : "定稿"}导出`
-                : notYet("M1-07-04")
+                : notYet()
             }
           >
             导出{kind === "draft" ? "草稿" : "定稿"}
@@ -131,7 +131,7 @@ function DemoExportStep({
               <dt className="text-fg-subtle">样式模板</dt>
               <dd className="flex items-center gap-3 text-fg">
                 {state.styleTemplate}
-                <Button size="sm" unavailable={notYet("M1-07-01")}>
+                <Button size="sm" unavailable={notYet()}>
                   更换
                 </Button>
               </dd>

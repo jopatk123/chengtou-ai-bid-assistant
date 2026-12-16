@@ -108,7 +108,7 @@ const build = (
   batchItems = new Map<string, SectionBatchItem[]>(),
 ) => buildTaskLogText({ tasks, batchItems, exportedAt: finishedAt });
 
-describe("任务日志文本（功能需求 FR-TSK-05）", () => {
+describe("任务日志文本（FR-TSK-05）", () => {
   it("按任务、阶段、对象记录，错误能定位到输入章节", () => {
     const text = build([modelRecord]);
     expect(text).toContain("任务数：1");

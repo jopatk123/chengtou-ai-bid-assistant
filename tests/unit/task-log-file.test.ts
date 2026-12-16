@@ -17,7 +17,7 @@ afterEach(async () => {
   await rm(folder, { recursive: true, force: true });
 });
 
-describe("任务日志文件（功能需求 FR-TSK-05）", () => {
+describe("任务日志文件（FR-TSK-05）", () => {
   it("按 UTF-8 写入用户选定的位置", async () => {
     const path = join(folder, "日志.txt");
     await writeTaskLogFile(path, "任务日志\n项目：测试项目\n");

@@ -45,7 +45,7 @@ export function OutlineEditor({ nodes, scoreItems }: OutlineEditorProps) {
       title="目录编辑"
       description="编号按树顺序计算；改名、排序不改变节点 ID。勾选的一级章节进入本次投标。"
       actions={
-        <Button size="sm" icon={Plus} unavailable={notYet("M1-03-06")}>
+        <Button size="sm" icon={Plus} unavailable={notYet()}>
           新增章节
         </Button>
       }
@@ -120,7 +120,7 @@ function EditorRow({ row, open, onToggle, scores }: EditorRowProps) {
       >
         <td className="px-2">
           {top && (
-            <Tooltip content={notYet("M1-03-07")}>
+            <Tooltip content={notYet()}>
               <span
                 role="checkbox"
                 aria-checked={included}
@@ -240,7 +240,7 @@ function EditorRow({ row, open, onToggle, scores }: EditorRowProps) {
               <Button
                 size="sm"
                 icon={PencilLine}
-                unavailable={notYet("M1-03-06")}
+                unavailable={notYet()}
               >
                 编辑节点
               </Button>

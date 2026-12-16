@@ -20,7 +20,7 @@ import {
 import { writeScannedFields } from "./template-field-store";
 import { readTemplateSummaryFromDatabase } from "./template-read";
 
-/** 模版文件按版本分目录保存，旧版本保留供历史快照重做（架构 §7.3.5）。 */
+/** 模版文件按版本分目录保存，旧版本保留供历史快照重做。 */
 export function templateVersionDir(folder: string, version: number): string {
   return join(folder, "template", `v${version}`);
 }

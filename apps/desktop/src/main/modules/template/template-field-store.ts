@@ -75,10 +75,9 @@ function insertCandidates(
 
 /**
  * 重扫当前版本：按位置对位迁移，不清空人工编辑过的字段。
- *
  * 命中现有定义的候选保持不变（名称、填法、必填、说明与值都留着）；
  * 新出现的空位补成待处理候选；底稿里消失的定义不删，标 `stale` 待复核，
- * 避免「重扫一次把人的判断和值全抹掉」（功能需求 §5.2 修改影响）。
+ * 避免「重扫一次把人的判断和值全抹掉」。
  */
 export function reconcileScannedFields(
   db: DatabaseSync,

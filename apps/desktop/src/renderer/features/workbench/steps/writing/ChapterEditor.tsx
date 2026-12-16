@@ -76,21 +76,21 @@ export function ChapterEditor({ projectId, node, title }: ChapterEditorProps) {
             <Button
               size="sm"
               icon={hasBody ? RotateCcw : Sparkles}
-              unavailable={notYet("M1-05-04")}
+              unavailable={notYet()}
             >
               {hasBody ? "重写本节" : "生成本节"}
             </Button>
-            <Button size="sm" unavailable={notYet("M1-05-08")}>
+            <Button size="sm" unavailable={notYet()}>
               扩写 / 压缩
               <ChevronDown className="size-3.5" />
             </Button>
-            <Button size="sm" icon={FileText} unavailable={notYet("M1-07-07")}>
+            <Button size="sm" icon={FileText} unavailable={notYet()}>
               Word 预览
             </Button>
             <IconButton
               icon={Code2}
               label="编辑源码"
-              unavailable={notYet("M1-05-06")}
+              unavailable={notYet()}
             />
           </div>
         )}
@@ -143,7 +143,7 @@ function BodyTab({ node, chapter }: { node: OutlineNode; chapter?: Chapter }) {
         <Notice tone="failed" icon={AlertOctagon} title="上次生成失败">
           {chapter.error}
           <span className="mt-2 block">
-            <Button size="sm" icon={RotateCcw} unavailable={notYet("M1-05-05")}>
+            <Button size="sm" icon={RotateCcw} unavailable={notYet()}>
               重试本节
             </Button>
           </span>
@@ -157,7 +157,7 @@ function BodyTab({ node, chapter }: { node: OutlineNode; chapter?: Chapter }) {
             ))}
           </ul>
           <span className="mt-2 flex gap-1.5">
-            <Button size="sm" icon={Check} unavailable={notYet("M1-03-08")}>
+            <Button size="sm" icon={Check} unavailable={notYet()}>
               确认保留
             </Button>
           </span>
@@ -189,18 +189,18 @@ function BodyTab({ node, chapter }: { node: OutlineNode; chapter?: Chapter }) {
             <Button
               size="sm"
               icon={GitCompare}
-              unavailable={notYet("M1-05-07")}
+              unavailable={notYet()}
             >
               对比
             </Button>
-            <Button size="sm" icon={Check} unavailable={notYet("M1-05-07")}>
+            <Button size="sm" icon={Check} unavailable={notYet()}>
               采用候选
             </Button>
             <Button
               size="sm"
               variant="ghost"
               icon={Trash2}
-              unavailable={notYet("M1-05-07")}
+              unavailable={notYet()}
             >
               丢弃
             </Button>
@@ -234,7 +234,7 @@ function BodyTab({ node, chapter }: { node: OutlineNode; chapter?: Chapter }) {
               <Button
                 variant="primary"
                 icon={Sparkles}
-                unavailable={notYet("M1-05-04")}
+                unavailable={notYet()}
               >
                 生成本节
               </Button>

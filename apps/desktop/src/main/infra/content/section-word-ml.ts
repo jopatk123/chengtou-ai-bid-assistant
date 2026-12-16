@@ -30,7 +30,7 @@ export type SectionImage = {
   height: number;
 };
 
-/** 图片无法嵌入时的占位文字（架构 §11.2）。 */
+/** 图片无法嵌入时的占位文字。 */
 export const FIGURE_PLACEHOLDER = "【待填写：图片无法导出】";
 
 const inlineStyles: Readonly<Record<string, TextStyle>> = {

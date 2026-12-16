@@ -93,7 +93,7 @@ export function OutlineStep({
       actions={
         <>
           {outline.length > 0 && (
-            <Button icon={Sparkles} unavailable={notYet("M1-03-04")}>
+            <Button icon={Sparkles} unavailable={notYet()}>
               生成子目录
             </Button>
           )}
@@ -108,7 +108,7 @@ export function OutlineStep({
             <Button
               variant="primary"
               icon={CheckCircle2}
-              unavailable={notYet("M1-03-07")}
+              unavailable={notYet()}
             >
               确认一级目录
             </Button>
@@ -171,7 +171,7 @@ export function OutlineStep({
                 <Button
                   variant="primary"
                   icon={Sparkles}
-                  unavailable={notYet("M1-03-01")}
+                  unavailable={notYet()}
                 >
                   生成一级目录
                 </Button>

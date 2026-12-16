@@ -100,13 +100,13 @@ function DemoWritingStep({
       }
       actions={
         <>
-          <Button icon={Layers} unavailable={notYet("M1-05-05")}>
+          <Button icon={Layers} unavailable={notYet()}>
             批量写作
           </Button>
           <Button
             variant="primary"
             icon={CheckCircle2}
-            unavailable={notYet("M1-09-02")}
+            unavailable={notYet()}
           >
             确认本步骤
           </Button>

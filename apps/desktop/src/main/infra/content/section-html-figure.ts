@@ -39,7 +39,7 @@ const imageOpen = /<img/y;
 const imageClose = /[ \t]*\/?>/y;
 
 /**
- * 配图区块的固定结构（功能需求 §5.7.1）：提示词 template、带 alt 的 img、图注 figcaption
+ * 配图区块的固定结构：提示词 template、带 alt 的 img、图注 figcaption
  * 各一个并依次出现。资源编号由程序绑定，模型输出的配图可以不带。
  */
 export function readSectionFigure(

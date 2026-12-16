@@ -5,7 +5,7 @@ import { dataSource } from "./dataSource";
 export type ExportKind = "draft" | "final";
 
 /**
- * 预检问题按功能需求 §5.9「预检与导出行为」归类：
+ * 预检问题按下列规则归类：
  * `always` 草稿与定稿都阻止；`final` 草稿保留占位并列入清单、定稿阻止；`never` 只记入清单。
  */
 export type BlockingRule = "always" | "final" | "never";

@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 /**
- * 导出快照是否锁定了这个资源文件（功能需求 §6.2）：被锁定的文件在替换、
+ * 导出快照是否锁定了这个资源文件：被锁定的文件在替换、
  * 生成失败和删除时都保留，快照才能按当时的图片重导。
  */
 export function snapshotLocksAssetFile(

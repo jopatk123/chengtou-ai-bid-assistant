@@ -120,7 +120,7 @@ export function saveOutlineScoreMapping(
     let reason: string | null = null;
     const decision = request.decision;
     if (decision?.kind === "chapter") {
-      // 技术评分只能挂技术或通用属性的章节（功能需求 §5.4 规则 3）。
+      // 技术评分只能挂技术或通用属性的章节。
       const chapter = basis.chapters.find(
         ({ id }) => id === decision.chapterId,
       );

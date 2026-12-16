@@ -38,7 +38,7 @@ function Divider({ vertical }: { vertical?: boolean }) {
   );
 }
 
-/** 工作台四区布局（功能需求 FR-PRJ-04）：左、右、底均可折叠和拖动，尺寸保存在本机。 */
+/** 工作台四区布局（FR-PRJ-04）：左、右、底均可折叠和拖动，尺寸保存在本机。 */
 export function WorkbenchLayout({
   data,
   header,

@@ -28,7 +28,7 @@ type SettingsSection = {
   body: ReactNode;
 };
 
-const EDIT = notYet("M1-09-09");
+const EDIT = notYet();
 
 function configSections(settings: AppSettings): SettingsSection[] {
   const edit = (
@@ -80,7 +80,7 @@ function configSections(settings: AppSettings): SettingsSection[] {
       id: "config-file",
       title: "配置文件",
       actions: (
-        <Button size="sm" unavailable={notYet("M1-00-05")}>
+        <Button size="sm" unavailable={notYet()}>
           打开所在文件夹
         </Button>
       ),

@@ -28,10 +28,10 @@ export function PlanView({ plan }: { plan?: WritingPlan }) {
           写作前生成，可编辑；重新生成计划不会改动已有正文。
         </span>
         <span className="ml-auto flex gap-1.5">
-          <Button size="sm" icon={PencilLine} unavailable={notYet("M1-05-01")}>
+          <Button size="sm" icon={PencilLine} unavailable={notYet()}>
             编辑计划
           </Button>
-          <Button size="sm" icon={RotateCcw} unavailable={notYet("M1-05-01")}>
+          <Button size="sm" icon={RotateCcw} unavailable={notYet()}>
             重新生成
           </Button>
         </span>
@@ -154,7 +154,7 @@ export function HistoryView({
                     <Button
                       size="sm"
                       variant="ghost"
-                      unavailable={notYet("M1-05-07")}
+                      unavailable={notYet()}
                     >
                       对比
                     </Button>

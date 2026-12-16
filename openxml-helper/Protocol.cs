@@ -31,7 +31,7 @@ public sealed record ReadyMessage(
     [property: JsonPropertyName("runtime")] string Runtime,
     [property: JsonPropertyName("version")] string Version);
 
-/// <summary>写入 result.json 的失败详情，错误码前缀与架构 §6 对齐。</summary>
+/// <summary>写入 result.json 的失败详情，错误码前缀区分环境问题与业务问题。</summary>
 public sealed record JobError(
     [property: JsonPropertyName("kind")] string Kind,
     [property: JsonPropertyName("code")] string Code,

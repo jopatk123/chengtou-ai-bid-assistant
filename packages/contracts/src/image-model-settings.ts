@@ -5,7 +5,7 @@ import type { FigureSize } from "./section-figure";
 /** 图像并发上限：默认 2（NFR-09），越界值保存时被拒绝（FR-SET-04）。 */
 export const IMAGE_CONCURRENCY = { min: 1, max: 4, default: 2 } as const;
 
-/** 渲染层可见的图像模型配置；密钥只留在主进程（架构 §12.2）。 */
+/** 渲染层可见的图像模型配置；密钥只留在主进程。 */
 export interface ImageModelPreferences {
   baseUrl: string;
   model: string;

@@ -1,6 +1,5 @@
 /**
- * Open XML 助手的线协议与动作返回值（架构 §10.1、§10.3）。
- *
+ * Open XML 助手的线协议与动作返回值。
  * 助手是独立进程，一次只跑一个任务；请求里的路径都是项目相对路径。
  * 这里只描述主进程需要校验和消费的字段，助手侧的 .NET 实现以这些类型为准。
  */
@@ -40,7 +39,7 @@ export interface OpenXmlJobError {
   message: string;
 }
 
-/** 错误码与架构 §6 一致：环境问题单独一类，界面据此提示检查文件与运行时。 */
+/** 环境问题单独一类，界面据此提示检查文件与运行时。 */
 export const OPENXML_ERROR_CODES = {
   environment: "OPENXML_ENVIRONMENT",
   jobFailed: "OPENXML_JOB_FAILED",
@@ -86,7 +85,7 @@ export interface OpenXmlListBlocks {
   blocks: OpenXmlBlock[];
 }
 
-/** 安装包里的助手版本记录（架构 §10.5）。 */
+/** 安装包里的助手版本记录。 */
 export interface OpenXmlManifest {
   target: string;
   rid: string;

@@ -170,7 +170,7 @@ export function ConfigFileRows({ file }: { file: ConfigFileState }) {
           ) : (
             <span className="text-fg-subtle">暂无备份</span>
           )}
-          <Button size="sm" unavailable={notYet("M1-00-05")}>
+          <Button size="sm" unavailable={notYet()}>
             从备份恢复
           </Button>
         </div>

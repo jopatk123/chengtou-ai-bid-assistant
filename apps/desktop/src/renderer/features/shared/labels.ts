@@ -200,9 +200,8 @@ export const MISSING_STRATEGY_META: Record<
 
 export const NOT_AVAILABLE = "该功能尚未开放";
 
-/** 未实现操作的置灰说明，指明计划实现它的工作包（实施路线图 §4.2）。 */
-export const notYet = (workPackage: string) =>
-  `该功能尚未开放（工作包 ${workPackage}）`;
+/** 未实现操作的置灰说明。 */
+export const notYet = () => NOT_AVAILABLE;
 
 export const GENERATION_META: Record<
   FigureGeneration,

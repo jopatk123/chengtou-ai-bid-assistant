@@ -1,4 +1,4 @@
-/** 补遗或澄清条款相对原文的改动类型（功能需求 FR-IMP-07）。 */
+/** 补遗或澄清条款相对原文的改动类型（FR-IMP-07）。 */
 export const ADDENDUM_CHANGE_KINDS = ["modify", "add", "repeal"] as const;
 export type AddendumChangeKind = (typeof ADDENDUM_CHANGE_KINDS)[number];
 

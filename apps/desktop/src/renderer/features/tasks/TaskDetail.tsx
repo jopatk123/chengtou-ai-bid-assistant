@@ -31,7 +31,7 @@ const LEVEL_CLASS = {
 export function TaskDetail({ task }: { task: TaskRecord }) {
   const navigate = useNavigation((state) => state.navigate);
   const status = TASK_STATUS_META[task.status];
-  const unavailable = notYet("M1-09-05");
+  const unavailable = notYet();
   const client = useQueryClient();
   const model = task.modelTask;
   const length = task.lengthTask;

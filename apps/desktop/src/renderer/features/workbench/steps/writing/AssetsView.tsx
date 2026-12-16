@@ -84,19 +84,19 @@ export function AssetsView({
                   size="sm"
                   icon={RotateCcw}
                   label="重新生成"
-                  unavailable={notYet("M1-06-02")}
+                  unavailable={notYet()}
                 />
                 <IconButton
                   size="sm"
                   icon={Replace}
                   label="替换图片"
-                  unavailable={notYet("M1-06-04")}
+                  unavailable={notYet()}
                 />
                 <IconButton
                   size="sm"
                   icon={Trash2}
                   label="删除"
-                  unavailable={notYet("M1-06-04")}
+                  unavailable={notYet()}
                 />
               </div>
             </div>

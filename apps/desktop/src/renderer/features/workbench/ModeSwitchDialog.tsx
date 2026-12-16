@@ -21,7 +21,7 @@ type ModeSwitchDialogProps = {
 };
 
 /**
- * 模式切换（功能需求 §4.2）：先展示影响，再由用户确认。
+ * 模式切换：先展示影响，再由用户确认。
  * 影响说明来自主进程的只读预览；有未结束任务时主进程会拒绝切换。
  */
 export function ModeSwitchDialog({

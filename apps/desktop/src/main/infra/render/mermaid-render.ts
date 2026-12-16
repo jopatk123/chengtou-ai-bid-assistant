@@ -166,7 +166,7 @@ async function render(source: string): Promise<Uint8Array> {
   }
 }
 
-/** 把一份 Mermaid 源码渲染成 PNG 字节（架构 §11.4）。失败时抛出可读的原因。 */
+/** 把一份 Mermaid 源码渲染成 PNG 字节。失败时抛出可读的原因。 */
 export function renderMermaid(source: string): Promise<Uint8Array> {
   if (source.length > MAX_FIGURE_SOURCE_LENGTH)
     return Promise.reject(new Error("配图提示词过长，无法渲染。"));

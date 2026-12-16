@@ -1,4 +1,4 @@
-/** 一致性台账与跨节核对（FR-WRT-08）。判定口径见 `docs/02-架构与技术路线.md` §7.3.6。 */
+/** 一致性台账与跨节核对（FR-WRT-08）。 */
 
 export type ConsistencyOrigin = "analysis" | "fact" | "section";
 

@@ -4,8 +4,7 @@ import process from "node:process";
 import type { OpenXmlManifest } from "@chengtou/contracts";
 
 /**
- * 助手二进制的定位（架构 §10.5）。
- *
+ * 助手二进制的定位。
  * 开发态读 `vendor/openxml-tools/<platform>-<arch>/`（`scripts/build-helper.mjs` 产出，
  * 不入库）；测试或临时验证可用 `OPENXML_HELPER_PATH` 指到别处的二进制。
  * 找不到时返回 `null`，由调用方给出「先构建助手」的说明，而不是抛得满屏都是。

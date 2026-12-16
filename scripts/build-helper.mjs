@@ -11,15 +11,13 @@ import { join, resolve } from "node:path";
 import process from "node:process";
 
 /**
- * 构建 Open XML 助手到 `vendor/openxml-tools/<platform>-<arch>/`（架构 §10.5）。
- *
+ * 构建 Open XML 助手到 `vendor/openxml-tools/<platform>-<arch>/`。
  * 产物不入库：任何装 .NET 10 SDK 的机器都能自己构建。manifest 记录仓库提交、
  * 目标运行时、二进制哈希和构建时间，供「设置 → 助手」与验收记录核对版本。
- *
  * 用法：`node scripts/build-helper.mjs`
  */
 
-// 目录名用平台标签（架构 §10.5），dotnet 的 RID 用另一套写法（macOS 是 osx-*）。
+// 目录名用平台标签，dotnet 的 RID 用另一套写法（macOS 是 osx-*）。
 const { target, rid } = (() => {
   if (process.platform === "darwin" && process.arch === "arm64")
     return { target: "darwin-arm64", rid: "osx-arm64" };

@@ -35,7 +35,7 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve(__dirname, "src/renderer/index.html"),
-          // 隐藏渲染窗口的入口：主进程用它把 Mermaid 源码渲染成 PNG（架构 §11.4）。
+          // 隐藏渲染窗口的入口：主进程用它把 Mermaid 源码渲染成 PNG。
           figure: resolve(__dirname, "src/renderer/figure/index.html"),
         },
       },

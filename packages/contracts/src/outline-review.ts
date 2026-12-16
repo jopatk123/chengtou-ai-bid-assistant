@@ -2,7 +2,6 @@ import type { TextModelFailure } from "./text-model-settings";
 
 /**
  * 目录审核意见（FR-OUT-08）：意见不自动修改目录，逐条由用户处理。
- * 判定口径见 `docs/02-架构与技术路线.md` §7.3.4。
  */
 export type OutlineReviewChecker = "program" | "ai";
 export type OutlineReviewSeverity = "error" | "warning" | "suggestion";

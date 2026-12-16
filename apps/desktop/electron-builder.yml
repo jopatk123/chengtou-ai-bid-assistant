@@ -1,4 +1,4 @@
-# electron-builder 配置（架构 §15.2）
+# electron-builder 配置
 #
 # electron-builder 自动带入生产依赖，PDF 导入运行时需要 pdfjs-dist 包内的 worker。
 # 助手二进制放 extraResources，落在 app 的 resources/openxml-tools/ 下，

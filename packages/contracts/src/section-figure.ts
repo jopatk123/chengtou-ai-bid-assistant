@@ -1,8 +1,8 @@
 import type { AssetKind } from "./asset";
 
 /**
- * 正文配图可用的生成方式，即 `figure` 的 `data-yb-generation`（功能需求 §5.7.1）。
- * 取值都是资源类型，绑定资源时直接作为资源类型；资信库图片和商务附件不进技术正文（架构 §12.3）。
+ * 正文配图可用的生成方式，即 `figure` 的 `data-yb-generation`。
+ * 取值都是资源类型，绑定资源时直接作为资源类型；资信库图片和商务附件不进技术正文。
  */
 export const FIGURE_GENERATIONS = [
   "ai_image",

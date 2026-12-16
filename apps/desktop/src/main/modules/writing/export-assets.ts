@@ -10,7 +10,7 @@ import { draftEmbeddableImage } from "../../draft-docx";
 import { readProjectAssetFromDatabase, storedAssetFile } from "./assets";
 
 /**
- * 按锁定的路径和内容指纹取图（架构 §11.2）：文件不在、内容已变或格式不能嵌入时
+ * 按锁定的路径和内容指纹取图：文件不在、内容已变或格式不能嵌入时
  * 返回 `null`，对应配图按占位导出。
  */
 export function readExportAsset(

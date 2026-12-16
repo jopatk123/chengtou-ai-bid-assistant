@@ -178,7 +178,7 @@ function FactRow({
                 <Button
                   size="sm"
                   icon={PencilLine}
-                  unavailable={notYet("M1-04-05")}
+                  unavailable={notYet()}
                 >
                   编辑
                 </Button>
@@ -186,7 +186,7 @@ function FactRow({
                   <Button
                     size="sm"
                     icon={UserSearch}
-                    unavailable={notYet("M1-04-04")}
+                    unavailable={notYet()}
                   >
                     从资信库选人
                   </Button>

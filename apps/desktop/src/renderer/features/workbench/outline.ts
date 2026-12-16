@@ -1,6 +1,6 @@
 import type { OutlineNode } from "../../queries/viewModels";
 
-/** 展示编号按树顺序实时计算，不作为权威数据（功能需求 §3.3 稳定 ID）。 */
+/** 展示编号按树顺序实时计算，不作为权威数据。 */
 export function numberedTitles(
   nodes: OutlineNode[],
   prefix = "",

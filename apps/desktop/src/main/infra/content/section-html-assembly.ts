@@ -3,7 +3,7 @@ import { validateSectionHtml } from "./section-html";
 export type SectionHtmlPart = { id: string; title: string; html: string };
 
 /**
- * 组装多节正文时核对区块 ID 跨节不重复（功能需求 §5.7.1）；单节校验只保证节内唯一。
+ * 组装多节正文时核对区块 ID 跨节不重复；单节校验只保证节内唯一。
  * 任一节未通过校验或 ID 重复时拒绝整份组装，并指出冲突的两个小节。
  */
 export function assertUniqueBlockIds(parts: readonly SectionHtmlPart[]): void {

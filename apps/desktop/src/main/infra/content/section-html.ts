@@ -11,7 +11,7 @@ import { at, attribute, readCharacter, tag } from "./section-html-scan";
 import { readSectionTable } from "./section-html-table";
 
 /**
- * Strict subset of the tender body format (FR-WRT §5.7).
+ * Strict subset of the tender body format.
  * This is a validator, not a sanitizer: callers must reject the whole result
  * on failure. It accepts paragraphs, flat lists, tables without merged cells
  * and standalone figures.

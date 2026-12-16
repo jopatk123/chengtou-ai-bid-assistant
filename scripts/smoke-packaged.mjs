@@ -5,11 +5,9 @@ import process from "node:process";
 import { _electron as electron } from "@playwright/test";
 
 /**
- * 打包后的冒烟验证（架构 §15.3 的本地部分）。
- *
+ * 打包后的冒烟验证。
  * 覆盖三件只在安装包里才会暴露的事：应用能起、助手二进制随包分发并用包内路径运行、
  * 打包态仍能导入 PDF 与 XLSX（pdfjs 的 worker 解析在 asar 里和开发态不同）。
- *
  * 用法：`npm run package:mac` 或 `npm run package:win` 之后 `node scripts/smoke-packaged.mjs`
  */
 

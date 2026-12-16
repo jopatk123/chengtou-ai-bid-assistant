@@ -16,7 +16,7 @@ const issue = (id: string, blocks: BlockingRule): PrecheckIssue => ({
   step: "writing",
 });
 
-describe("导出预检归类（功能需求 §5.9）", () => {
+describe("导出预检归类", () => {
   it("无法组装的问题草稿与定稿都阻止", () => {
     expect(issueOutcome(issue("a", "always"), "draft")).toBe("block");
     expect(issueOutcome(issue("a", "always"), "final")).toBe("block");

@@ -2,7 +2,7 @@ import type { DraftExportChapter } from "@chengtou/contracts";
 import { wordField, wordParagraph, wordRun } from "./draft-word-ml";
 import { attr, parseXml, type XmlNode } from "./infra/openxml/xml-node";
 
-/** 目录域：按三级标题生成可点击的目录，页码由办公软件更新域得到（架构 §10.4 路线 A）。 */
+/** 目录域：按三级标题生成可点击的目录，页码由办公软件更新域得到。 */
 const TOC_CODE = 'TOC \\o "1-3" \\h \\z \\u';
 const TOC_CACHED = "【目录待更新】请在 WPS 中全选后按 F9 更新域。";
 /** 目录可用菜单单独更新，页码引用只能按 F9 更新，缓存值写明做法。 */
@@ -61,7 +61,7 @@ export function tocParagraphs(
 }
 
 /**
- * 组装后复查正文里的书签与域（架构 §10.4）：书签起止配对且名称唯一，
+ * 组装后复查正文里的书签与域：书签起止配对且名称唯一，
  * 每个章节都有书签，域成对，目录域恰好一个，页码引用都指向已有书签。
  * 有出入说明组装逻辑有问题，宁可不写出文件也不能发布页码引用失效的导出件。
  */

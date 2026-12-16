@@ -30,7 +30,7 @@ export function ConsistencyView({
             : "尚未核对"
         }
         actions={
-          <Button size="sm" icon={RefreshCw} unavailable={notYet("M1-05-10")}>
+          <Button size="sm" icon={RefreshCw} unavailable={notYet()}>
             重新核对
           </Button>
         }

@@ -10,7 +10,7 @@ import type { Provenance } from "./viewModels";
 export type { AssetStatus, FigureGeneration, FigureSize };
 
 /**
- * 受限 HTML 正文解析后的顶层块（功能需求 §5.7.1 正文格式）。
+ * 受限 HTML 正文解析后的顶层块。
  * 渲染层只展示块结构，不直接注入 HTML。
  */
 export type ContentBlock =

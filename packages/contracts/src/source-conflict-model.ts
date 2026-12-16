@@ -4,7 +4,6 @@ import type { TextModelFailure } from "./text-model-settings";
 /**
  * 补遗冲突的模型补充识别（FR-IMP-07）：本地规则只认条款号和改动关键词，
  * 模型补充识别既无条款号也无关键词的补遗块，并为本地规则没定位到原文的条款补充原文出处。
- * 判定口径见 `docs/02-架构与技术路线.md` §7.3.2。
  */
 export type SourceConflictModelRunStatus =
   | "running"

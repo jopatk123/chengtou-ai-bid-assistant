@@ -140,7 +140,7 @@ const MIGRATIONS: { version: number; sql: string }[] = [
 ];
 
 /**
- * 资料库与项目库分离，版本记在 `library_meta`（架构 §7.4）。
+ * 资料库与项目库分离，版本记在 `library_meta`。
  * 每次打开都升级到当前版本；版本号不可读或比本程序新时拒绝打开，不做降级。
  */
 export function migrateLibrary(db: DatabaseSync) {

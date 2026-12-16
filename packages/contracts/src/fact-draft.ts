@@ -3,7 +3,6 @@ import type { TextModelFailure } from "./text-model-settings";
 
 /**
  * 事实起草（FR-FCT-02、FR-FCT-04）：模型只产出候选，事实表仍由用户采用。
- * 判定口径见 `docs/02-架构与技术路线.md` §7.3.6。
  */
 export type FactDraftRunStatus =
   | "running"

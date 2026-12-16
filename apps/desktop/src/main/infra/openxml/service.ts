@@ -24,8 +24,7 @@ import {
 import { locateHelper, type HelperLocation } from "./helper-binary";
 
 /**
- * 助手会话：一个项目一个进程，一次一个任务（架构 §10.1–10.2）。
- *
+ * 助手会话：一个项目一个进程，一次一个任务。
  * 职责边界：
  * - 队列：任务串行，前一个没结束不发下一个 `run`（助手对并发任务直接回失败）。
  * - 任务目录：`openxml-jobs/<job>/request.json` 进、`result.json` 出；成功即删，

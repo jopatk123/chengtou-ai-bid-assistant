@@ -13,7 +13,7 @@ release/
 *.tsbuildinfo
 .vite/
 
-# Open XML 助手构建产物（不入业务 git，见架构 §10.5；由 scripts/build-helper.* 从源码生成）
+# Open XML 助手构建产物（不入业务 git；由 scripts/build-helper.* 从源码生成）
 vendor/openxml-tools/
 
 # .NET 助手构建中间产物

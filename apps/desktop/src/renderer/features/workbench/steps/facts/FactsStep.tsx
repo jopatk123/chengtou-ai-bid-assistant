@@ -108,13 +108,13 @@ function DemoFactsStep({
       }
       actions={
         <>
-          <Button icon={Sparkles} unavailable={notYet("M1-04-02")}>
+          <Button icon={Sparkles} unavailable={notYet()}>
             起草事实
           </Button>
           <Button
             variant="primary"
             icon={CheckCircle2}
-            unavailable={notYet("M1-04-05")}
+            unavailable={notYet()}
           >
             确认事实
           </Button>
@@ -140,7 +140,7 @@ function DemoFactsStep({
               {MISSING_STRATEGY_META[sheet.defaultStrategy].description}
             </span>
             <span className="ml-auto">
-              <Button size="sm" unavailable={notYet("M1-04-03")}>
+              <Button size="sm" unavailable={notYet()}>
                 修改
               </Button>
             </span>

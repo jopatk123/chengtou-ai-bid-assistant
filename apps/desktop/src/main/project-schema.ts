@@ -920,7 +920,7 @@ export function migrateProject(db: DatabaseSync) {
       version >= 1 &&
       version < TEMPLATE_SCHEMA_VERSION
     ) {
-      // 投标模版：底稿与边车文件都按版本目录保存，字段值以 template_field 为准（架构 §7.3.5）。
+      // 投标模版：底稿与边车文件都按版本目录保存，字段值以 template_field 为准。
       db.exec(`CREATE TABLE IF NOT EXISTS template (
         id TEXT PRIMARY KEY,
         project_id TEXT NOT NULL REFERENCES project(id),
