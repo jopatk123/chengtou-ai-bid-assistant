@@ -374,3 +374,27 @@ function updateFieldValues(
     })),
   };
 }
+
+// 追加经用户核对的原文，沿用手工编辑的保护和版本失效逻辑。
+export function appendFinding(
+  db: DatabaseSync,
+  key: ItemKey,
+  scope: number,
+  version: number | undefined,
+  append: (current: unknown) => unknown,
+) {
+  const previous = latest(db, key);
+  if (lockedVersion(db) !== scope || (previous?.version ?? 0) !== version)
+    throw new Error("范围或解析版本已变化，请刷新后重试。");
+  const current = previous && JSON.parse(String(previous.payload_json));
+  if (current?.manual || (previous && previous.scope_version !== scope))
+    throw new Error("存在人工结论或旧范围结果，请先核对该项。");
+  publishResult(
+    db,
+    key,
+    scope,
+    previous,
+    append(current?.editedFields ?? current),
+    null,
+  );
+}

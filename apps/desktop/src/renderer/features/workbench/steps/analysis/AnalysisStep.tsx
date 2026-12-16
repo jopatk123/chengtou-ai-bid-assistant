@@ -1,3 +1,4 @@
+import { TenderPanel } from "./TenderPanel";
 import { queryClient } from "../../../../queries/projects";
 import {
   technicalAnalysisKeys,
@@ -205,7 +206,8 @@ export function AnalysisStep({
     );
   }
   async function runAll() {
-    if (!scopeVersion || busy || batch.current || !pending.length) return;
+    if (!scopeVersion || busy || batch.current) return false;
+    if (!pending.length) return true;
     const controller = new AbortController();
     batch.current = controller;
     const ok = await execute(async () => {
@@ -228,6 +230,7 @@ export function AnalysisStep({
     }, "批量执行中断，已保存的单项结果可在核对范围后继续使用。");
     if (!ok) setProgress("");
     batch.current = null;
+    return ok && !controller.signal.aborted;
   }
   function confirm() {
     if (!ready || !scopeVersion) return;
@@ -269,7 +272,7 @@ export function AnalysisStep({
     <StepFrame
       step="analysis"
       status={status}
-      description="按 18 类解析项提取招标要求，每项结果附原文出处；必选项全部有效后才能确认本步骤。"
+      description="本地提取六项必选内容，智能解析可补查评分、风险和响应要求。核对后确认。"
       summary={
         <>
           <Metric
@@ -332,7 +335,7 @@ export function AnalysisStep({
         <EmptyState
           icon={ScanSearch}
           title="尚未执行招标解析"
-          description="确认投标范围后，可在这里执行 18 类解析。"
+          description="请先确认投标范围。"
           className="h-full"
         />
       ) : (
@@ -384,6 +387,18 @@ export function AnalysisStep({
             ))}
           </nav>
           <div className="min-w-0 flex-1 overflow-auto p-5">
+            {scopeVersion && (
+              <TenderPanel
+                key={data.project.id + ":" + scopeVersion}
+                data={data}
+                busy={busy}
+                scope={scopeVersion}
+                prepare={runAll}
+                version={(key) =>
+                  controls.get(key)?.state?.result?.version ?? 0
+                }
+              />
+            )}
             {info && (
               <p className="mb-3 text-sm text-fg-muted">
                 {control?.description}

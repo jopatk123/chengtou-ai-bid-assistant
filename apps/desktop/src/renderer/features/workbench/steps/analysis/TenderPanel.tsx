@@ -1,0 +1,353 @@
+import { useTenderState } from "./useTenderState";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import {
+  findingGroups,
+  type TechnicalAnalysisKey,
+  type TenderFinding,
+} from "@chengtou/contracts";
+import { Sparkles } from "lucide-react";
+import { useState } from "react";
+import { Button } from "../../../../components/Button";
+import { textModelSettingsKey } from "../../../../queries/textModel";
+import { queryClient } from "../../../../queries/projects";
+import type { WorkbenchSnapshot } from "../../../../queries/viewModels";
+import { SourceRef } from "../../SourceRef";
+
+export function TenderPanel({
+  data,
+  scope,
+  busy,
+  prepare,
+  version,
+}: {
+  data: WorkbenchSnapshot;
+  scope: number;
+  busy: boolean;
+  prepare: () => Promise<boolean>;
+  version: (key: TechnicalAnalysisKey) => number;
+}) {
+  const id = data.project.id;
+  const [filter, setFilter] = useState("");
+  const [pending, setPending] = useState(false);
+  const [open, setOpen] = useState(true);
+  const settings = useQuery({
+    queryKey: textModelSettingsKey,
+    queryFn: () => window.settings.readTextModel(),
+  });
+  const config = settings.data?.status === "ready" ? settings.data : undefined;
+  const state = useTenderState(id, scope);
+  const report = state.data?.report;
+  const mappings = useQuery({
+    queryKey: ["tenderMapping", id, scope, data.savedAt],
+    queryFn: () => window.projects.readOutlineScoreMappings(id),
+    refetchOnMount: "always",
+    enabled: !!report && !!data.technicalScores?.confirmedAt,
+  });
+  const action = useMutation({
+    mutationFn: async (work: () => Promise<void>) => work(),
+    onSettled: async () => {
+      await Promise.all([
+        state.refetch(),
+        queryClient.invalidateQueries({ queryKey: ["workbench", id] }),
+        queryClient.invalidateQueries({ queryKey: ["projects"] }),
+      ]);
+    },
+  });
+  const running = state.data?.progress;
+  const disabled = busy || action.isPending || !!running;
+  function run() {
+    if (!config) return;
+    setOpen(true);
+    setFilter("");
+    setPending(false);
+    action.mutate(async () => {
+      if (!(await prepare())) return;
+      const request = window.projects.runTenderAgent(
+        id,
+        scope,
+        config.revision,
+      );
+      void state.refetch();
+      await request;
+    });
+  }
+  function review(index: number, status: TenderFinding["status"]) {
+    if (!report) return;
+    const key = findingGroups[report.findings[index].group];
+    action.mutate(() =>
+      window.projects.reviewTenderFinding(id, {
+        scope,
+        reportId: report.id,
+        index,
+        status,
+        resultVersion: key ? version(key) : undefined,
+      }),
+    );
+  }
+  const rows = report?.findings.map((f, index) => ({ f, index })) ?? [];
+  const groups = Object.keys(findingGroups).filter((group) =>
+    rows.some(({ f }) => f.group === group),
+  );
+  const visible = rows.filter(
+    ({ f }) =>
+      (!filter || f.group === filter) && (!pending || f.status === "待核对"),
+  );
+  const scores = data.technicalScores?.result;
+  const current = scores?.scopeVersion === scope ? scores : undefined;
+  function scoreOf(f: TenderFinding) {
+    return f.group === "技术评分"
+      ? current?.items.find(
+          (item) =>
+            item.sourceKey === [f.fileId, f.generation, f.ordinal].join(":") &&
+            item.row === f.row,
+        )
+      : undefined;
+  }
+  function alreadyIncluded(f: TenderFinding) {
+    const key = findingGroups[f.group];
+    if (!key || key === "techRequirements") return false;
+    const result = {
+      projectInfo: data.projectInfo,
+      partAInfo: data.purchaser,
+      deliveryAndServiceRequirements: data.delivery,
+      responseFileRequirements: data.responseRequirements,
+      projectOverview: data.projectOverview,
+    }[key]?.result;
+    if (!result || result.scopeVersion !== scope) return false;
+    return "fields" in result
+      ? result.fields.some(
+          (field) => field.label === f.label && field.value === f.quote,
+        )
+      : result.clauses.some((c) => c.text === f.quote);
+  }
+  return (
+    <section className="mb-4 space-y-2 rounded-lg border border-line bg-surface p-4 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="font-semibold">智能解析与响应清单</h3>
+        {report && (
+          <span className="text-fg-muted">
+            {rows.length} 条 ·{" "}
+            {rows.filter(({ f }) => f.status === "待核对").length} 待核对
+          </span>
+        )}
+        <div className="ml-auto flex gap-2">
+          {report && (
+            <Button size="sm" onClick={() => setOpen(!open)}>
+              {open ? "收起清单" : "展开清单"}
+            </Button>
+          )}
+          {running ? (
+            <Button
+              size="sm"
+              onClick={() => void window.projects.cancelTenderAgent(id, scope)}
+            >
+              停止智能解析
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              icon={Sparkles}
+              variant="primary"
+              disabled={disabled || !config}
+              onClick={run}
+            >
+              {action.isPending
+                ? "处理中…"
+                : report
+                  ? "重新智能解析"
+                  : "发送并智能解析"}
+            </Button>
+          )}
+        </div>
+      </div>
+      <p className="text-xs text-fg-muted">
+        {config ? (
+          <>
+            先补跑本地待办，再分段发送锁定范围的正文和表格至{" "}
+            {config.model.model}（{config.model.baseUrl}
+            ），跳过检测到的敏感行。采纳将追加到对应解析项，需重新确认。
+          </>
+        ) : (
+          "请在设置中配置文本模型，或使用上方本地批量解析。"
+        )}
+      </p>
+      {config &&
+        config.model.timeoutMs < 120000 &&
+        config.model.model.startsWith("glm-5") && (
+          <p className="text-xs text-stale-fg">
+            当前单次超时 {config.model.timeoutMs / 1000}{" "}
+            秒。长文分析建议在文本模型设置中调至 180 秒。
+          </p>
+        )}
+      {running && <p role="status">{running}</p>}
+      {(action.error || state.error) && (
+        <p role="alert" className="text-failed-fg">
+          {(action.error ?? state.error)?.message}
+        </p>
+      )}
+      {report && open && (
+        <>
+          <p className="text-xs text-fg-muted">
+            {report.model} · {new Date(report.createdAt).toLocaleString()} ·{" "}
+            {report.segments} 段 · {report.calls} 次调用 · 续用 {report.reused}{" "}
+            次结果 · 跳过 {report.excluded} 行 · 未通过校验 {report.rejected}{" "}
+            条。引用已匹配原文，判断和遗漏请人工核对。
+          </p>
+          {report.warnings.map((w) => (
+            <p key={w} className="text-stale-fg">
+              {w}
+            </p>
+          ))}
+          {current?.items.length ? (
+            <p>
+              当前技术评分 {current.items.length} 项，共{" "}
+              {Number(
+                current.items
+                  .reduce((sum, item) => sum + item.points, 0)
+                  .toFixed(4),
+              )}{" "}
+              分，另有{" "}
+              {
+                rows.filter(
+                  ({ f }) =>
+                    f.group === "技术评分" &&
+                    !scoreOf(f) &&
+                    f.status === "待核对",
+                ).length
+              }{" "}
+              条候选待核对。
+            </p>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-3">
+            <select
+              aria-label="筛选清单类别"
+              className="rounded-md border border-line bg-surface p-1"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            >
+              <option value="">全部类别</option>
+              {groups.map((g) => (
+                <option key={g} value={g}>
+                  {g} · {rows.filter(({ f }) => f.group === g).length}
+                </option>
+              ))}
+            </select>
+            <label className="flex items-center gap-1">
+              <input
+                type="checkbox"
+                checked={pending}
+                onChange={(e) => setPending(e.target.checked)}
+              />
+              仅待核对
+            </label>
+            <span>
+              否决风险 {rows.filter(({ f }) => f.group === "否决风险").length} ·
+              疑点 {rows.filter(({ f }) => f.group === "疑点").length}
+            </span>
+          </div>
+          <div className="max-h-96 divide-y divide-line overflow-auto">
+            {!visible.length && <p className="py-3">该筛选下没有条款。</p>}
+            {visible.map(({ f, index }) => {
+              const score = scoreOf(f);
+              const included = alreadyIncluded(f);
+              const mapping =
+                score &&
+                mappings.data?.items.find((item) => item.scoreId === score.id);
+              const decision = mapping?.decision;
+              const chapter =
+                decision?.kind === "chapter"
+                  ? mappings.data?.chapters.find(
+                      (c) => c.id === decision.chapterId,
+                    )
+                  : undefined;
+              return (
+                <article key={index} className="space-y-1 py-3 break-words">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <strong
+                      className={
+                        ["否决风险", "疑点"].includes(f.group)
+                          ? "text-failed-fg"
+                          : "text-accent-text"
+                      }
+                    >
+                      {f.group}
+                    </strong>
+                    <strong>
+                      {f.label} {f.points && f.points + " 分"}
+                    </strong>
+                    <span className="ml-auto text-xs">{f.status}</span>
+                  </div>
+                  <blockquote className="border-l-2 border-line pl-2 text-fg-muted">
+                    {f.quote}
+                  </blockquote>
+                  <SourceRef
+                    target={{
+                      fileId: f.fileId,
+                      ordinal: f.ordinal,
+                      generation: f.generation,
+                      row: f.row,
+                      label: f.location,
+                    }}
+                  />
+                  <p>AI 建议 · {f.action}</p>
+                  {included && (
+                    <p className="text-fg-muted">当前解析已包含这条原文。</p>
+                  )}
+                  {score && (
+                    <p>
+                      已提取 {score.points} 分 ·{" "}
+                      {mapping?.status === "mapped"
+                        ? chapter?.title
+                        : decision?.kind === "not_applicable"
+                          ? "目录标记不适用"
+                          : "待映射章节"}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {f.status === "待核对" ? (
+                      <>
+                        {findingGroups[f.group] && !score && !included && (
+                          <Button
+                            size="sm"
+                            disabled={disabled}
+                            onClick={() => review(index, "已采纳")}
+                          >
+                            采纳并追加原文
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          disabled={disabled}
+                          onClick={() => review(index, "已核对")}
+                        >
+                          已核对
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={disabled}
+                          onClick={() => review(index, "不适用")}
+                        >
+                          不适用
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        size="sm"
+                        disabled={disabled}
+                        onClick={() => review(index, "待核对")}
+                      >
+                        重新核对
+                        {f.status === "已采纳" ? "（保留已追加内容）" : ""}
+                      </Button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

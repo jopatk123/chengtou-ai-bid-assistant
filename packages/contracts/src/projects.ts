@@ -610,6 +610,19 @@ export interface ProjectBridge {
   technicalScores(id: string): Promise<TechnicalScoreState>;
   runTechnicalScores(id: string, version: AnalysisRunVersion): Promise<void>;
   projectInfo(id: string): Promise<ProjectInfoState>;
+  tenderState(
+    id: string,
+    scope: number,
+  ): Promise<{
+    report: import("./tender-agent").TenderReport | null;
+    progress: string | null;
+  }>;
+  runTenderAgent(id: string, scope: number, revision: string): Promise<void>;
+  cancelTenderAgent(id: string, scope: number): Promise<void>;
+  reviewTenderFinding(
+    id: string,
+    request: import("./tender-agent").ReviewFinding,
+  ): Promise<void>;
   runProjectInfo(id: string, scopeVersion: AnalysisRunVersion): Promise<void>;
   previewRange(id: string): Promise<RangePreview>;
   confirmRange(id: string, token: string): Promise<number>;

@@ -21,7 +21,10 @@ import {
   mergeTemplateFields,
 } from "../../apps/desktop/src/main/modules/template/template-field-edit";
 import { importTemplateDraft } from "../../apps/desktop/src/main/modules/template/template-import";
-import { migrateProject } from "../../apps/desktop/src/main/project-schema";
+import {
+  migrateProject,
+  PROJECT_SCHEMA_VERSION,
+} from "../../apps/desktop/src/main/project-schema";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -169,7 +172,7 @@ test("V52 放开依赖表取值范围并建规则表", async () => {
     const db = new DatabaseSync(join(project.folder, "project.db"));
     try {
       expect(db.prepare("PRAGMA user_version").get()).toMatchObject({
-        user_version: 52,
+        user_version: PROJECT_SCHEMA_VERSION,
       });
       expect(
         db

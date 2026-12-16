@@ -208,6 +208,14 @@ const projects: ProjectBridge = {
   runTechnicalScores: (id, version) =>
     ipcRenderer.invoke("analysis.runTechnicalScores", id, version),
   projectInfo: (id) => ipcRenderer.invoke("analysis.projectInfo", id),
+  tenderState: (id, scope) =>
+    ipcRenderer.invoke("analysis.tenderState", id, scope),
+  runTenderAgent: (id, scope, revision) =>
+    ipcRenderer.invoke("analysis.runTenderAgent", id, scope, revision),
+  cancelTenderAgent: (id, scope) =>
+    ipcRenderer.invoke("analysis.cancelTenderAgent", id, scope),
+  reviewTenderFinding: (id, request) =>
+    ipcRenderer.invoke("analysis.reviewTenderFinding", id, request),
   runProjectInfo: (id, version) =>
     ipcRenderer.invoke("analysis.runProjectInfo", id, version),
   scopes: (id) => ipcRenderer.invoke("scope.list", id),

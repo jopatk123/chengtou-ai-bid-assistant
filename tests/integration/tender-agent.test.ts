@@ -1,0 +1,336 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { expect, test } from "vitest";
+import { ProjectStore } from "../../apps/desktop/src/main/projects";
+import { importSource } from "../../apps/desktop/src/main/project-sources";
+import { convertSource } from "../../apps/desktop/src/main/source-conversion";
+import {
+  confirmScope,
+  projectScopes,
+} from "../../apps/desktop/src/main/bid-scopes";
+import {
+  confirmRange,
+  previewRange,
+} from "../../apps/desktop/src/main/working-range";
+import { TenderAgent } from "../../apps/desktop/src/main/modules/analysis/report";
+import { analyze } from "../../apps/desktop/src/main/modules/analysis/agent";
+import { technicalScores } from "../../apps/desktop/src/main/technical-scores";
+import {
+  projectOverview,
+  runProjectOverview,
+} from "../../apps/desktop/src/main/project-overview";
+import {
+  editAnalysisFields,
+  saveManualConclusion,
+} from "../../apps/desktop/src/main/analysis-results";
+import { withProject } from "../../apps/desktop/src/main/infra/db/project-transaction";
+import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
+const model = {
+  apiKey: "fixture-secret",
+  model: "test",
+  baseUrl: "http://localhost",
+  jsonMode: true,
+  timeoutMs: 10000,
+};
+const settings = { select: () => ({ status: "ready" as const, model }) };
+const reply = (result: unknown) => ({
+  ok: true as const,
+  content: JSON.stringify(result),
+  elapsedMs: 5,
+});
+const send: typeof completeText = async (_, messages) => {
+  const content = messages[1].content;
+  expect(content).not.toMatch(/LOT-A|010-0000000|lot-scores.docx/);
+  const { data, task } = JSON.parse(content);
+  if (task.startsWith("交叉")) return reply({ findings: [] });
+  const idOf = (term: string) =>
+    data.find((row: { text: string }) => row.text.includes(term)).id;
+  const score = {
+    id: idOf("管网维护方案"),
+    group: "技术评分",
+    label: "管网维护方案",
+    points: 12.5,
+    quote: "覆盖巡检和应急修复得 12.5 分。",
+    action: "说明应急修复措施",
+  };
+  const overview = {
+    id: idOf("每月检查"),
+    group: "项目概述",
+    label: "工作范围",
+    quote: "每月检查管网。",
+    action: "纳入月度巡检计划",
+  };
+  return reply({
+    findings: [
+      score,
+      score,
+      { ...score, points: 2 },
+      { ...score, quote: "虚构" },
+      overview,
+      { ...overview, id: 999 },
+    ],
+  });
+};
+async function fixture() {
+  const root = mkdtempSync(join(tmpdir(), "tender-agent-"));
+  const store = new ProjectStore(root);
+  const folder = store.projectFolder(store.create("智能解析").id);
+  const { sourceId } = await importSource(
+    folder,
+    resolve("resources/fixtures/lot-scores.docx"),
+  );
+  await convertSource(folder, sourceId);
+  const options = projectScopes(folder);
+  confirmScope(folder, options.revision, options.candidates[1].id);
+  const scope = confirmRange(folder, previewRange(folder).token);
+  return {
+    folder,
+    scope,
+    cleanup: () => rmSync(root, { recursive: true, force: true }),
+  };
+}
+test("限定标段、核实分值和引用，采纳只追加并保护人工结果", async () => {
+  const { folder, scope, cleanup } = await fixture();
+  try {
+    const agent = new TenderAgent(settings, send);
+    runProjectOverview(folder, scope);
+    editAnalysisFields(folder, "projectOverview", {
+      scopeVersion: scope,
+      resultVersion: 1,
+      values: ["人工范围"],
+    });
+    await agent.run(folder, scope, "r");
+    const report = agent.state(folder, scope).report!;
+    expect(report).toMatchObject({ calls: 2, rejected: 3, excluded: 2 });
+    expect(report.findings.map((f) => f.group)).toEqual([
+      "技术评分",
+      "项目概述",
+    ]);
+    expect(technicalScores(folder).result).toBeNull();
+    const request = {
+      scope,
+      reportId: report.id,
+      index: 0,
+      status: "已采纳" as const,
+      resultVersion: 0,
+    };
+    agent.review(folder, request);
+    expect(technicalScores(folder).result?.items[0]).toMatchObject({
+      points: 12.5,
+      row: 2,
+    });
+    expect(() =>
+      agent.review(folder, { ...request, resultVersion: 1 }),
+    ).toThrow("已存在");
+    expect(() =>
+      agent.review(folder, { ...request, index: 1, resultVersion: 1 }),
+    ).toThrow("版本");
+    agent.review(folder, { ...request, index: 1, resultVersion: 2 });
+    expect(projectOverview(folder).result?.clauses.map((c) => c.text)).toEqual([
+      "人工范围",
+      "每月检查管网。",
+    ]);
+    expect(() => runProjectOverview(folder, scope)).toThrow("人工");
+    await agent.run(folder, scope, "r");
+    expect(
+      agent.state(folder, scope).report?.findings.map((f) => f.status),
+    ).toEqual(["已采纳", "已采纳"]);
+    expect(() => agent.review(folder, request)).toThrow("清单");
+  } finally {
+    cleanup();
+  }
+});
+test("失败、取消和范围变更均不发布，人工结论不可覆盖", async () => {
+  const { folder, scope, cleanup } = await fixture();
+  try {
+    const agent = new TenderAgent(settings, send);
+    await agent.run(folder, scope, "r");
+    const report = agent.state(folder, scope).report!;
+    saveManualConclusion(folder, {
+      scopeVersion: scope,
+      resultVersion: 0,
+      key: "projectOverview",
+      state: "not_applicable",
+      reason: "人工核实",
+    });
+    expect(() =>
+      agent.review(folder, {
+        reportId: report.id,
+        index: 1,
+        status: "已采纳",
+        resultVersion: 1,
+        scope,
+      }),
+    ).toThrow("人工结论");
+    const invalid = new TenderAgent(settings, async () => reply({}));
+    await expect(invalid.run(folder, scope, "r")).rejects.toThrow("有效");
+    const task = agent.run(folder, scope, "r");
+    const second = agent.run(folder, scope, "r");
+    agent.cancel(folder, scope);
+    await Promise.all([
+      expect(task).rejects.toThrow("停止"),
+      expect(second).rejects.toThrow("运行"),
+    ]);
+    expect(agent.state(folder, scope).report?.id).toBe(report.id);
+    const stale = agent.run(folder, scope, "r");
+    withProject(folder, (db) =>
+      db.exec("UPDATE step_state SET status='stale' WHERE step_key='import'"),
+    );
+    await expect(stale).rejects.toThrow("变化");
+    expect(agent.state(folder, scope).report).toBeNull();
+  } finally {
+    cleanup();
+  }
+});
+test("模型按需跨段查阅，只接受已展示的证据，普通要求不得直接判为否决", async () => {
+  const copy = {
+    name: "test",
+    revision: "r",
+    scopeId: "s",
+    addendumDecisions: [],
+    files: [
+      {
+        id: "f",
+        generation: 1,
+        name: "a",
+        blocks: [
+          "另见附表",
+          "甲".repeat(3900),
+          "乙".repeat(3900),
+          "附表：提供方案",
+        ].map((text, ordinal) => ({
+          text,
+          ordinal,
+          kind: "paragraph" as const,
+        })),
+      },
+    ],
+  };
+  let calls = 0;
+  const candidate = {
+    id: 4,
+    quote: "提供方案",
+    label: "提交方案",
+    group: "否决风险",
+    action: "附上方案",
+  };
+  const result = await analyze(
+    copy,
+    1,
+    model,
+    new AbortController().signal,
+    async (_, messages) => {
+      calls++;
+      if (calls === 1) return reply({ search: "附表", findings: [candidate] });
+      if (calls === 2)
+        expect(JSON.parse(messages[1].content).data.related[0].id).toBe(4);
+      return reply({ findings: [candidate] });
+    },
+  );
+  expect(result).toMatchObject({
+    calls: 3,
+    rejected: 1,
+    findings: [{ group: "疑点" }],
+  });
+});
+
+test("复核看到整张评分表，超时后重用成功分段且完成后清除断点", async () => {
+  const { folder, scope, cleanup } = await fixture();
+  try {
+    let calls = 0;
+    const agent = new TenderAgent(settings, async (...args) => {
+      calls++;
+      const { task, data } = JSON.parse(args[1][1].content);
+      if (task.startsWith("交叉")) {
+        expect(JSON.stringify(data)).toContain("管网维护方案");
+        if (calls === 2)
+          return { ok: false, reason: "timeout", elapsedMs: 10000 };
+      }
+      return send(...args);
+    });
+    await expect(agent.run(folder, scope, "r")).rejects.toThrow("超时");
+    expect(agent.state(folder, scope).report).toBeNull();
+    await agent.run(folder, scope, "r");
+    expect(agent.state(folder, scope).report).toMatchObject({
+      calls: 1,
+      reused: 1,
+    });
+    await agent.run(folder, scope, "r");
+    expect(agent.state(folder, scope).report).toMatchObject({
+      calls: 2,
+      reused: 0,
+    });
+  } finally {
+    cleanup();
+  }
+});
+
+test("盖章要求不扩写成骑缝章，复核换标题不重复，评分行不能被表头割裂", async () => {
+  const quote = "投标文件未盖公章的，按无效投标处理。";
+  const copy = {
+    scopeId: "s",
+    name: "合成测试",
+    revision: "r",
+    addendumDecisions: [],
+    files: [
+      {
+        name: "测试",
+        id: "f",
+        generation: 1,
+        blocks: [
+          { kind: "paragraph" as const, text: quote, ordinal: 1 },
+          {
+            kind: "table" as const,
+            text: "",
+            ordinal: 2,
+            rows: [
+              ["技术评分项", "分值", "评分标准"],
+              [
+                "巡检方案",
+                "8分",
+                "组织、进度、质量、应急每缺一项扣2分，扣完为止。",
+              ],
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const risk = {
+    id: 1,
+    label: "盖章要求",
+    quote,
+    action: "副本和骑缝均须加盖",
+    group: "否决风险",
+  };
+  const score = {
+    id: 3,
+    label: "巡检方案",
+    quote: "组织、进度、质量、应急每缺一项扣2分，扣完为止。",
+    action: "逐项展开",
+    group: "技术评分",
+    points: 8,
+  };
+  const result = await analyze(
+    copy,
+    1,
+    model,
+    new AbortController().signal,
+    async (_, messages) => {
+      const { task, data } = JSON.parse(messages[1].content);
+      if (task.startsWith("交叉")) {
+        expect(data.map((e: { id: number }) => e.id)).toEqual([1, 2, 3]);
+        return reply({
+          findings: [
+            { ...risk, label: "没盖章无效", quote: quote.slice(0, -1) },
+          ],
+        });
+      }
+      return reply({ findings: [risk, score] });
+    },
+  );
+  expect(result.findings).toHaveLength(2);
+  expect(result.findings[0].action).not.toMatch(/副本|骑缝/);
+  expect(result.findings[1]).toMatchObject({ points: 8, row: 2 });
+});

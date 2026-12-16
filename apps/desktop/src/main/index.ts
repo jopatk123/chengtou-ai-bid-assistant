@@ -1,3 +1,4 @@
+import { TenderAgent } from "./modules/analysis/report";
 import {
   confirmSuboutline,
   readSuboutline,
@@ -1495,6 +1496,23 @@ app.whenReady().then(async () => {
     "source.decideAddendum",
     (_, id: string, key: string, decision: AddendumDecisionKind) =>
       decideAddendumConflict(projects.projectFolder(id), key, decision),
+  );
+  const tenderAgent = new TenderAgent(textModelSettings);
+  ipcMain.handle("analysis.tenderState", (_, id: string, scope: number) =>
+    tenderAgent.state(projects.projectFolder(id), scope),
+  );
+  ipcMain.handle(
+    "analysis.runTenderAgent",
+    (_, id: string, scope: number, revision: string) =>
+      tenderAgent.run(projects.projectFolder(id), scope, revision),
+  );
+  ipcMain.handle("analysis.cancelTenderAgent", (_, id: string, scope: number) =>
+    tenderAgent.cancel(projects.projectFolder(id), scope),
+  );
+  ipcMain.handle(
+    "analysis.reviewTenderFinding",
+    (_, id: string, request: import("@chengtou/contracts").ReviewFinding) =>
+      tenderAgent.review(projects.projectFolder(id), request),
   );
   const conflictModelRunner = new ConflictModelRunner(textModelSettings);
   ipcMain.handle("source.readConflictModel", (_, id: string) =>

@@ -1,3 +1,4 @@
+import { useTenderState } from "../analysis/useTenderState";
 import { DraftChecklist } from "./DraftChecklist";
 import {
   draftChapterNeedsAttention,
@@ -28,10 +29,21 @@ import { StepFrame } from "../StepFrame";
 export function LocalDraftExportStep({
   projectId,
   status,
+  scope,
+  onReview,
 }: {
   projectId: string;
+  scope: number | null;
+  onReview: () => void;
   status: StepStatus;
 }) {
+  const tender = useTenderState(projectId, scope);
+  const unchecked =
+    tender.data?.report?.findings.filter((f) => f.status === "待核对") ?? [];
+  const risks = unchecked.filter(
+    (f) =>
+      f.group === "否决风险" || f.group === "强制要求" || f.group === "疑点",
+  );
   const styleId = useDraftStyleId(projectId);
   const library = useQuery({
     queryKey: ["library", "styles"],
@@ -108,6 +120,24 @@ export function LocalDraftExportStep({
       description={`导出可编辑的${full ? "合册" : "技术标"}草稿或定稿。请在 WPS 更新域后核对目录与页码。`}
     >
       <div className="space-y-4 p-5">
+        {(unchecked.length > 0 || tender.data?.progress) && (
+          <Notice tone="stale" title="招标响应清单" icon={TriangleAlert}>
+            {tender.data?.progress ? "智能解析仍在进行。" : null}
+            {unchecked.length > 0 && (
+              <>
+                尚有 {unchecked.length} 条待核对，其中 {risks.length}{" "}
+                条涉及否决风险、强制要求或疑点。
+                {risks
+                  .slice(0, 3)
+                  .map((f) => f.label)
+                  .join("、")}{" "}
+              </>
+            )}
+            <Button size="sm" onClick={onReview}>
+              返回招标解析核对
+            </Button>
+          </Notice>
+        )}
         <Section
           title={full ? "合册导出预检" : "技术标导出预检"}
           description="导出会锁定此处看到的目录与已采用正文，文件保存在项目的 exports 文件夹。"

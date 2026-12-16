@@ -499,6 +499,116 @@ async function prepareFirstLot(
   });
 }
 
+test("智能解析按原文采纳后重开确认，清单可重新读取", async () => {
+  const app = await launch();
+  const server = createServer(async (req, res) => {
+    let body = "";
+    req.setEncoding("utf8");
+    for await (const chunk of req) body += chunk;
+    const input = JSON.parse(JSON.parse(body).messages[1].content);
+    const line = input.data.find((e: { text: string }) =>
+      e.text.includes("每周巡检主机"),
+    );
+    const findings = line
+      ? [
+          {
+            id: line.id,
+            label: "巡检范围",
+            group: "项目概述",
+            quote: "每周巡检主机。",
+            action: "编制巡检周计划",
+          },
+          {
+            id: line.id,
+            label: "巡检频次",
+            group: "采购需求",
+            quote: "每周巡检主机。",
+            action: "核对巡检频次",
+          },
+        ]
+      : [];
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(
+      JSON.stringify({
+        choices: [
+          {
+            finish_reason: "stop",
+            message: { content: JSON.stringify({ findings }) },
+          },
+        ],
+      }),
+    );
+  });
+  try {
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const address = server.address();
+    if (!address || typeof address === "string")
+      throw new Error("模型测试服务未启动");
+    const page = await app.firstWindow();
+    const id = await prepareFirstLot(
+      app,
+      page,
+      resolve("resources/fixtures/lot-scores.docx"),
+    );
+    await page.evaluate(async (baseUrl) => {
+      const config = await window.settings.readTextModel();
+      if (config.status !== "empty") throw new Error("模型配置应为空");
+      await window.settings.saveTextModel({
+        expectedRevision: config.revision,
+        model: {
+          baseUrl,
+          model: "analysis-test",
+          jsonMode: true,
+          timeoutMs: 5000,
+        },
+        apiKey: "fixture-key",
+      });
+    }, `http://127.0.0.1:${address.port}/v1`);
+    await page.reload();
+    await openProjectList(page);
+    await page.getByRole("row").filter({ hasText: "手工建章测试" }).click();
+    await page
+      .getByRole("navigation", { name: "主流程步骤" })
+      .getByRole("button", { name: /招标解析/ })
+      .click();
+
+    await page.getByRole("button", { name: "发送并智能解析" }).click();
+    await expect(page.getByText(/编制巡检周计划/)).toBeVisible();
+    await page.getByRole("button", { name: "采纳并追加原文" }).click();
+    await expect(page.getByText("已采纳", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "确认解析结果" }),
+    ).toBeEnabled();
+    const result = await page.evaluate(async (id) => {
+      const overview = await window.projects.projectOverview(id);
+      const state = await window.projects.tenderState(
+        id,
+        overview.lockedVersion!,
+      );
+      return {
+        texts: overview.result?.clauses.map((c) => c.text),
+        status: state.report?.findings.find((f) => f.group === "项目概述")
+          ?.status,
+      };
+    }, id);
+    expect(result).toEqual({
+      texts: ["本标段承担设备巡检。", "每周巡检主机。"],
+      status: "已采纳",
+    });
+    await page
+      .getByRole("navigation", { name: "主流程步骤" })
+      .getByRole("button", { name: /复核与导出/ })
+      .click();
+    await expect(page.getByText(/尚有 1 条待核对/)).toBeVisible();
+    await page.getByRole("button", { name: "返回招标解析核对" }).click();
+    await page.getByRole("button", { name: "已核对", exact: true }).click();
+    await expect(page.getByText(/2 条 · 0 待核对/)).toBeVisible();
+  } finally {
+    server.close();
+    await app.close();
+  }
+});
 test("AI 目录先预览再采纳，映射随草稿保存且不代替确认", async () => {
   const app = await launch();
   const server = createServer((req, res) => {

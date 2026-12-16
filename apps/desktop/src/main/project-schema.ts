@@ -23,7 +23,7 @@ export const PRICING_SCHEMA_VERSION = 51;
 /** 规则表与放开取值范围的 dependency 表从该版本起存在（M2-02-07 / M2-03-03）。 */
 export const RULE_TABLE_SCHEMA_VERSION = 52;
 
-export const PROJECT_SCHEMA_VERSION = RULE_TABLE_SCHEMA_VERSION;
+export const PROJECT_SCHEMA_VERSION = 53;
 
 /** 批量写作表从该版本起存在，旧项目库没有这两张表。 */
 export const SECTION_BATCH_SCHEMA_VERSION = 26;
@@ -1113,6 +1113,12 @@ export function migrateProject(db: DatabaseSync) {
         );
         CREATE INDEX IF NOT EXISTS rule_table_chapter ON rule_table (chapter_node_id);
         PRAGMA user_version=${RULE_TABLE_SCHEMA_VERSION};`);
+    }
+    if (typeof version === "number" && version >= 1 && version < 53) {
+      db.exec(`CREATE TABLE IF NOT EXISTS tender_report (
+        scope_version INTEGER PRIMARY KEY REFERENCES scope_version(version),
+        report_json TEXT NOT NULL
+      ); PRAGMA user_version=53;`);
     }
     if (
       db.prepare("PRAGMA user_version").get()?.user_version !==

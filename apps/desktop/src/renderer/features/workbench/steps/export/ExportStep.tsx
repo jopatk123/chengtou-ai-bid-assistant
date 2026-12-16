@@ -38,7 +38,12 @@ export function ExportStep({
   onLocate: (step: StepKey, nodeId?: string) => void;
 }) {
   return data.technicalScores ? (
-    <LocalDraftExportStep projectId={data.project.id} status={status} />
+    <LocalDraftExportStep
+      projectId={data.project.id}
+      status={status}
+      scope={data.technicalScores.lockedVersion}
+      onReview={() => onLocate("analysis")}
+    />
   ) : (
     <DemoExportStep data={data} status={status} onLocate={onLocate} />
   );
