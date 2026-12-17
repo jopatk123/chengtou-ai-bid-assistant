@@ -15,11 +15,32 @@ import type {
   AnalysisItem,
   OutlineNode,
   ScoreItem,
+  SourceTarget,
 } from "../../../../queries/viewModels";
 import { ANALYSIS_STATE_META, NOT_AVAILABLE } from "../../../shared/labels";
 import { AiMark } from "../../AiMark";
 import { numberedTitles } from "../../outline";
 import { SourceRef } from "../../SourceRef";
+import { readableExtractedText } from "./readable-criterion";
+
+function AnalysisValue({
+  text,
+  source,
+}: {
+  text: string;
+  source?: SourceTarget;
+}) {
+  return (
+    <p className="min-w-0 max-w-full whitespace-pre-wrap break-words leading-relaxed text-fg">
+      {readableExtractedText(text)}
+      {source && (
+        <span className="mt-1.5 block max-w-full">
+          <SourceRef target={source} />
+        </span>
+      )}
+    </p>
+  );
+}
 
 type AnalysisDetailProps = {
   editor?: import("react").ReactNode;
@@ -39,6 +60,7 @@ export function AnalysisDetail({
   const state = ANALYSIS_STATE_META[item.state];
   return (
     <Section
+      className="min-w-0 max-w-full"
       title={
         <span className="flex items-center gap-2">
           {item.title}
@@ -103,19 +125,18 @@ function Body({
   switch (body.kind) {
     case "fields":
       return (
-        <dl className="selectable grid grid-cols-[8rem_1fr] border-t border-line text-sm">
+        <dl className="selectable grid min-w-0 grid-cols-[7.5rem_minmax(0,1fr)] border-t border-line text-sm">
           {body.fields.map((field, index) => (
             <div key={index} className="contents">
               <dt className="border-b border-line bg-subtle px-3 py-2 text-fg-muted">
                 {field.label}
               </dt>
-              <dd className="flex items-center gap-2 border-b border-line px-3 py-2">
+              <dd className="min-w-0 border-b border-line px-3 py-2">
                 {field.value ? (
-                  <span className="text-fg">{field.value}</span>
+                  <AnalysisValue text={field.value} source={field.source} />
                 ) : (
                   <span className="text-fg-subtle italic">招标文件未提供</span>
                 )}
-                {field.source && <SourceRef target={field.source} />}
               </dd>
             </div>
           ))}
@@ -128,19 +149,21 @@ function Body({
           className="selectable list-disc space-y-2 pl-5"
         >
           {body.clauses.map((clause, index) => (
-            <li key={index}>
-              <span className="mr-2 whitespace-pre-wrap">{clause.text}</span>
-              <SourceRef target={clause.source} />
+            <li key={index} className="min-w-0">
+              <AnalysisValue text={clause.text} source={clause.source} />
             </li>
           ))}
         </ul>
       );
     case "text":
       return (
-        <div className="selectable space-y-2.5">
+        <div className="selectable min-w-0 space-y-2.5">
           {body.paragraphs.map((paragraph) => (
-            <p key={paragraph} className="text-md leading-relaxed text-fg">
-              {paragraph}
+            <p
+              key={paragraph}
+              className="text-md leading-relaxed whitespace-pre-wrap break-words text-fg"
+            >
+              {readableExtractedText(paragraph)}
             </p>
           ))}
           <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs text-fg-subtle">
@@ -161,55 +184,52 @@ function Body({
           (id) => scoreItems.find((item) => item.id === id) ?? [],
         );
       const titles = numberedTitles(outline);
+      const showMapping = outline.length > 0;
       return (
-        <div className="overflow-x-auto">
+        <div className="min-w-0">
           {rows.length > 0 && (
             <table
               aria-label="解析评分项"
-              className="selectable w-full min-w-[680px] border-collapse text-left text-sm"
+              className="selectable w-full table-fixed border-collapse text-left text-sm"
             >
               <thead className="bg-subtle text-xs text-fg-muted">
                 <tr className="h-8">
-                  <th className="w-40 border border-line px-3 font-medium">
+                  <th className="w-[28%] border border-line px-3 font-medium whitespace-nowrap">
                     评分项
                   </th>
-                  <th className="w-16 border border-line px-3 text-right font-medium">
+                  <th className="w-14 border border-line px-3 text-right font-medium whitespace-nowrap">
                     分值
                   </th>
-                  <th className="border border-line px-3 font-medium">
+                  <th className="border border-line px-3 font-medium whitespace-nowrap">
                     评分标准
-                  </th>
-                  <th className="w-32 border border-line px-3 font-medium">
-                    出处
-                  </th>
-                  <th className="w-44 border border-line px-3 font-medium">
-                    响应章节
                   </th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((row) => (
-                  <tr key={row.id}>
-                    <td className="border border-line px-3 py-2 font-medium text-fg">
-                      {row.name}
+                  <tr key={row.id} className="align-top">
+                    <td className="min-w-0 border border-line px-3 py-2 font-medium break-words text-fg">
+                      {readableExtractedText(row.name)}
+                      {showMapping && (
+                        <div className="mt-1.5 text-xs font-normal text-fg-muted">
+                          {row.mappedNodeId ? (
+                            titles.get(row.mappedNodeId)
+                          ) : row.category === "business" ? (
+                            "商务回填使用"
+                          ) : (
+                            <Badge tone="stale">未映射</Badge>
+                          )}
+                        </div>
+                      )}
                     </td>
-                    <td className="border border-line px-3 py-2 text-right font-semibold text-accent-text tabular-nums">
+                    <td className="border border-line px-3 py-2 text-right font-semibold whitespace-nowrap text-accent-text tabular-nums">
                       {row.points}
                     </td>
-                    <td className="border border-line px-3 py-2 text-fg-muted">
-                      {row.criterion}
-                    </td>
-                    <td className="border border-line px-3 py-2">
-                      <SourceRef target={row.source} />
-                    </td>
-                    <td className="border border-line px-3 py-2 text-xs text-fg-muted">
-                      {row.mappedNodeId ? (
-                        titles.get(row.mappedNodeId)
-                      ) : row.category === "business" ? (
-                        "商务回填使用"
-                      ) : (
-                        <Badge tone="stale">未映射</Badge>
-                      )}
+                    <td className="min-w-0 border border-line px-3 py-2">
+                      <AnalysisValue
+                        text={row.criterion}
+                        source={row.source}
+                      />
                     </td>
                   </tr>
                 ))}
@@ -220,7 +240,7 @@ function Body({
                   <td className="border border-line px-3 py-1.5 text-right font-semibold tabular-nums">
                     {rows.reduce((sum, row) => sum + row.points, 0)}
                   </td>
-                  <td colSpan={3} className="border border-line" />
+                  <td className="border border-line" />
                 </tr>
               </tbody>
             </table>
@@ -229,9 +249,11 @@ function Body({
             <section className="mt-3 space-y-2">
               <h4 className="text-sm font-semibold">通用评分说明</h4>
               {body.rules?.map((rule, index) => (
-                <p key={index} className="text-sm">
-                  {rule.text} <SourceRef target={rule.source} />
-                </p>
+                <AnalysisValue
+                  key={index}
+                  text={rule.text}
+                  source={rule.source}
+                />
               ))}
             </section>
           )}
@@ -249,11 +271,10 @@ function Body({
               {body.explicit.map((risk) => (
                 <li
                   key={risk.text}
-                  className="flex items-start gap-2 rounded-md border border-line px-3 py-2 text-sm text-fg"
+                  className="flex min-w-0 items-start gap-2 rounded-md border border-line px-3 py-2 text-sm"
                 >
                   <AlertOctagon className="mt-0.5 size-3.5 shrink-0 text-failed-fg" />
-                  <span className="flex-1">{risk.text}</span>
-                  <SourceRef target={risk.source} />
+                  <AnalysisValue text={risk.text} source={risk.source} />
                 </li>
               ))}
             </ul>

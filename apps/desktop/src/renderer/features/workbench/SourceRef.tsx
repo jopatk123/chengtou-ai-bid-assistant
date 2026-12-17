@@ -16,10 +16,11 @@ export function SourceRef({ target }: { target: SourceTarget }) {
         event.stopPropagation();
         revealSource(target);
       }}
-      className="inline-flex h-5 shrink-0 items-center gap-1 rounded-sm border border-line bg-subtle px-1.5 align-middle text-2xs font-medium whitespace-nowrap text-fg-muted transition-colors hover:border-accent hover:bg-accent-soft hover:text-accent-text"
+      title={label}
+      className="inline-flex h-5 max-w-full min-w-0 items-center gap-1 rounded-sm border border-line bg-subtle px-1.5 align-middle text-2xs font-medium text-fg-muted transition-colors hover:border-accent hover:bg-accent-soft hover:text-accent-text"
     >
-      <Quote className="size-2.5" strokeWidth={2.25} />
-      {label}
+      <Quote className="size-2.5 shrink-0" strokeWidth={2.25} />
+      <span className="min-w-0 truncate">{label}</span>
     </button>
   );
 }
