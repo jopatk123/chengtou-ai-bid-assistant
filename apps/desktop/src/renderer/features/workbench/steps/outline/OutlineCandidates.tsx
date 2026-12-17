@@ -185,6 +185,7 @@ function ChapterEditor({
       : (draft?.chapters.map(chapterDraftFromChapter) ?? []);
   const chapters: OutlineDraftChapter[] = edit?.request.chapters ?? saved;
   const [preview, setPreview] = useState(false);
+  const [showCandidates, setShowCandidates] = useState(!draft);
   const selectedId = useWorkbenchUi((s) => s.selectedNodeId);
   const select = useWorkbenchUi((s) => s.selectNode);
   const active =
@@ -231,7 +232,16 @@ function ChapterEditor({
   };
   const limits = budgetOutline(budgetRows);
   const total = chapters.reduce(
-    (sum, c) => sum + (c.contentMode === "ai" ? (c.targetWords ?? 0) : 0),
+    (sum, c) =>
+      sum +
+      (c.contentMode === "ai"
+        ? (c.targetWords ??
+          800 *
+            (c.sections?.reduce(
+              (n, s) => n + Math.max(1, s.children.length),
+              0,
+            ) || 1))
+        : 0),
     0,
   );
   const duplicates = chapters.filter((c, i) =>
@@ -331,7 +341,10 @@ function ChapterEditor({
           </label>
         )}
         {!!candidates.length && (
-          <details open={(!draft && !edit) || undefined}>
+          <details
+            open={showCandidates}
+            onToggle={(e) => setShowCandidates(e.currentTarget.open)}
+          >
             <summary className="cursor-pointer text-sm text-accent-text">
               从招标原文选章（{candidates.length}）
             </summary>

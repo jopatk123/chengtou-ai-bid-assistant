@@ -1,3 +1,5 @@
+import { useOutlineSelection } from "../../queries/outlineSelection";
+import { Badge } from "../../components/Badge";
 import { ScoreList } from "./ScoreList";
 import { Tab, Tabs, TabsContent, TabsList } from "../../components/Tabs";
 import type {
@@ -15,6 +17,7 @@ type ReferencePanelProps = {
   sources: SourceFile[];
   scoreItems: ScoreItem[];
   outline: OutlineNode[];
+  analysisRevision?: string;
 };
 
 export function ReferencePanel({
@@ -22,8 +25,15 @@ export function ReferencePanel({
   sources,
   scoreItems,
   outline,
+  analysisRevision,
 }: ReferencePanelProps) {
   const tab = useWorkbenchUi((state) => state.referenceTab);
+  const selection = useOutlineSelection(
+    projectId,
+    tab === "scores" && !!analysisRevision,
+    analysisRevision,
+  );
+  const review = selection.data?.review;
   const setTab = useWorkbenchUi((state) => state.setReferenceTab);
   return (
     <Tabs
@@ -43,7 +53,37 @@ export function ReferencePanel({
         <SourceViewer files={sources} />
       </TabsContent>
       <TabsContent value="scores" className="min-h-0 flex-1 overflow-auto">
-        <ScoreList items={scoreItems} outline={outline} />
+        <ScoreList
+          items={scoreItems}
+          outline={outline}
+          renderMapping={
+            analysisRevision
+              ? (item) => {
+                  if (selection.isError)
+                    return <Badge tone="stale">目录读取失败</Badge>;
+                  if (selection.isPending) return null;
+                  const entry = review?.coverage.find(
+                    (row) => row.scoreId === item.id,
+                  );
+                  const decision = entry?.decision;
+                  if (decision?.kind === "not_applicable")
+                    return (
+                      <span className="text-xs text-fg-muted">
+                        不适用 · {decision.reason}
+                      </span>
+                    );
+                  const chapter =
+                    decision?.kind === "chapter" &&
+                    review?.chapters.find((c) => c.id === decision.chapterId);
+                  return chapter && entry?.status === "mapped" ? (
+                    <Badge tone="done">主响应 · {chapter.title}</Badge>
+                  ) : (
+                    <Badge tone="stale">待关联章节</Badge>
+                  );
+                }
+              : undefined
+          }
+        />
       </TabsContent>
       <TabsContent value="facts" className="min-h-0 flex-1 overflow-auto">
         <FactReferenceList projectId={projectId} outline={outline} />

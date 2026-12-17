@@ -344,6 +344,35 @@ test("整份目录确认保留节点编号，AI 重编可撤回，旧预览不�
       needsReview: false,
     });
     expect(read().review!.blockingScoreIds).toEqual([]);
+
+    // 同一章的小节被整批替换后，恢复必须找回原节点和它的正文关联。
+    const current = read().workspace!;
+    saveOutlineDraft(folder, {
+      ...request,
+      initialMappings: undefined,
+      replaceKey: current.key,
+      expectedVersion: current.version,
+      chapters: [
+        {
+          ...current.chapters[0],
+          sections: [{ title: "重新拆分", children: [] }],
+        },
+      ],
+    });
+    confirm();
+    expect(readWritingOutline(folder)[1].id).not.toBe(initial.id);
+    const updated = read().workspace!;
+    saveOutlineDraft(folder, {
+      ...request,
+      restoreBackup: true,
+      replaceKey: updated.key,
+      expectedVersion: updated.version,
+    });
+    confirm();
+    expect(readWritingOutline(folder)[1]).toMatchObject({
+      id: initial.id,
+      title: "人工调整",
+    });
   } finally {
     basis.cleanup();
   }

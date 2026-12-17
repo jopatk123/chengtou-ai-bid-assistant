@@ -1,8 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, TriangleAlert } from "lucide-react";
-
 import { Button } from "../../../../components/Button";
-
 import { Notice } from "../../../../components/Notice";
 import { formatDateTime } from "../../../../lib/format";
 import {
@@ -33,7 +31,7 @@ export function OutlineConfirmationNotice({
     return (
       <Notice tone="stale" icon={TriangleAlert} title="目录有改动，确认后生效">
         上次确认于 {formatDateTime(confirmed.confirmedAt)}
-        。投标范围、解析、选章或评分映射已变化，旧快照已保留，不作为当前目录。
+        。请核对最新章节和评分关联，旧版正文已保留。
       </Notice>
     );
   if (confirmed)

@@ -148,6 +148,11 @@ export function WorkbenchLayout({
               onResize={track("right")}
             >
               <ReferencePanel
+                analysisRevision={
+                  data.technicalScores?.confirmedAt
+                    ? data.technicalScores.analysisRevision
+                    : undefined
+                }
                 projectId={data.project.id}
                 sources={data.sources}
                 scoreItems={data.scoreItems}

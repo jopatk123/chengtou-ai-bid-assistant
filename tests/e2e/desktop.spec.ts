@@ -782,6 +782,8 @@ for (const direct of [true, false])
           await expect(
             page.getByRole("button", { name: "继续下一步" }),
           ).toBeEnabled();
+          await page.getByRole("tab", { name: /评分项/ }).click();
+          await expect(page.getByText("主响应 · 设备巡检方案")).toBeVisible();
           await page.getByText("查看全部评分依据").click();
           await page.getByLabel("设备巡检方案的主响应章节").selectOption("");
           refine = true;
