@@ -1,3 +1,4 @@
+import { TemplateReview, needsReview } from "./TemplateReview";
 import type {
   TemplateChapterPreview,
   TemplateField,
@@ -64,6 +65,18 @@ export function TemplateFieldEditor({
   const [naReason, setNaReason] = useState("");
   const [preview, setPreview] = useState<TemplateChapterPreview | null>(null);
 
+  const [filter, setFilter] = useState(
+    template.fields.length ? "chapters" : "all",
+  );
+  const [batch, setBatch] = useState<TemplateField[]>([]);
+  const visible = template.fields.filter(
+    (field) =>
+      filter === "all" ||
+      (filter === "review" && needsReview(field)) ||
+      (filter === "sign" && field.signature) ||
+      (filter === "attachment" && field.kind === "attachment") ||
+      filter === "chapter:" + field.chapterId,
+  );
   const confirmed = template.status === "confirmed";
   const editable = !confirmed && !demo;
 
@@ -109,76 +122,6 @@ export function TemplateFieldEditor({
           {error}
         </div>
       )}
-      <div className="overflow-hidden rounded-md border border-line bg-surface">
-        <table className="w-full border-collapse text-sm">
-          <thead className="bg-subtle text-xs text-fg-muted">
-            <tr className="h-8 border-b border-line text-left">
-              <th className="px-4 font-medium">章节</th>
-              <th className="w-28 px-2 font-medium">目录归属</th>
-              <th className="w-32 px-2 font-medium">块范围</th>
-              <th className="w-20 px-2 font-medium">字段</th>
-              <th className="w-20 px-4 text-right font-medium">效果</th>
-            </tr>
-          </thead>
-          <tbody>
-            {template.chapters.map((chapter) => (
-              <tr
-                key={chapter.id}
-                className="h-9 border-b border-line last:border-b-0"
-              >
-                <td className="px-4">
-                  <span className="block truncate text-fg">
-                    {chapter.title}
-                  </span>
-                </td>
-                <td className="px-2">
-                  {chapter.inOutline ? (
-                    <Badge outline>已对上目录</Badge>
-                  ) : (
-                    <span className="text-xs text-fg-subtle">目录里没有</span>
-                  )}
-                </td>
-                <td className="px-2 text-xs text-fg-subtle tabular-nums">
-                  {chapter.startBlock}–{chapter.endBlock}
-                </td>
-                <td className="px-2 text-xs text-fg-subtle tabular-nums">
-                  {chapter.fieldCount}
-                </td>
-                <td className="px-4 text-right">
-                  <Button
-                    size="sm"
-                    icon={Eye}
-                    disabled={busy}
-                    onClick={async () => {
-                      setBusy(true);
-                      setError("");
-                      try {
-                        setPreview(
-                          await window.projects.previewTemplateChapter(
-                            projectId,
-                            chapter.id,
-                          ),
-                        );
-                      } catch (cause) {
-                        setError(
-                          cause instanceof Error
-                            ? cause.message
-                            : "预览失败，请重试。",
-                        );
-                      } finally {
-                        setBusy(false);
-                      }
-                    }}
-                  >
-                    预览
-                  </Button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
       <div className="overflow-hidden rounded-md border border-line bg-surface">
         <div className="flex h-9 items-center justify-between gap-3 border-b border-line bg-subtle px-4">
           <span className="text-xs font-medium text-fg-muted">
@@ -233,10 +176,128 @@ export function TemplateFieldEditor({
             )}
           </div>
         </div>
-        {template.fields.length === 0 ? (
+        <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
+          {Object.entries({
+            chapters: "按章节",
+            review: "待核对",
+            sign: "签章",
+            attachment: "附件",
+            all: "全部字段",
+          }).map(([id, label]) => (
+            <Button
+              key={id}
+              size="sm"
+              variant={filter === id ? "primary" : "ghost"}
+              onClick={() => setFilter(id)}
+            >
+              {label}
+            </Button>
+          ))}
+          <Select
+            aria-label="按章节筛选"
+            className="max-w-56"
+            value={filter.startsWith("chapter:") ? filter : ""}
+            onChange={(event) => setFilter(event.target.value || "chapters")}
+          >
+            <option value="">选择章节</option>
+            {template.chapters.map((chapter, i) => (
+              <option key={chapter.id} value={"chapter:" + chapter.id}>
+                {i + 1}. {chapter.title}
+              </option>
+            ))}
+          </Select>
+        </div>
+        {filter === "chapters" ? (
+          <>
+            <TemplateReview
+              template={template}
+              disabled={busy || !editable}
+              onInspect={(id) => setFilter("chapter:" + id)}
+              onNa={(title, fields) => {
+                setBatch(fields);
+                setNaField(fields[0]);
+                setNaReason(title + "不适用于本项目");
+              }}
+            />
+            <div className="overflow-hidden rounded-md border border-line bg-surface">
+              <table className="w-full border-collapse text-sm">
+                <thead className="bg-subtle text-xs text-fg-muted">
+                  <tr className="h-8 border-b border-line text-left">
+                    <th className="px-4 font-medium">章节</th>
+                    <th className="w-32 px-2 font-medium">适用范围</th>
+                    <th className="w-20 px-2 font-medium">字段</th>
+                    <th className="w-20 px-4 text-right font-medium">效果</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {template.chapters.map((chapter) => (
+                    <tr
+                      key={chapter.id}
+                      className="h-9 border-b border-line last:border-b-0"
+                    >
+                      <td className="px-4">
+                        <button
+                          className="block truncate text-accent-text hover:underline"
+                          onClick={() => setFilter("chapter:" + chapter.id)}
+                        >
+                          {chapter.title}
+                        </button>
+                      </td>
+                      <td className="px-2">
+                        {chapter.fieldCount === 0
+                          ? "仅原文"
+                          : template.fields.some(
+                                (f) =>
+                                  f.chapterId === chapter.id &&
+                                  f.status !== "na",
+                              )
+                            ? "已纳入"
+                            : "不适用"}
+                      </td>
+                      <td className="px-2 text-xs text-fg-subtle tabular-nums">
+                        {chapter.fieldCount}
+                      </td>
+                      <td className="px-4 text-right">
+                        <Button
+                          size="sm"
+                          icon={Eye}
+                          disabled={busy}
+                          onClick={async () => {
+                            setBusy(true);
+                            setError("");
+                            try {
+                              setPreview(
+                                await window.projects.previewTemplateChapter(
+                                  projectId,
+                                  chapter.id,
+                                ),
+                              );
+                            } catch (cause) {
+                              setError(
+                                cause instanceof Error
+                                  ? cause.message
+                                  : "预览失败，请重试。",
+                              );
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                        >
+                          预览
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        ) : template.fields.length === 0 ? (
           <p className="px-4 py-6 text-sm text-fg-subtle">
             底稿里没有认出待填字段。换一份含「标签：」空位或表格空单元格的底稿，或重新扫描字段。
           </p>
+        ) : !visible.length ? (
+          <p className="p-4 text-sm text-fg-muted">当前范围没有对应位置。</p>
         ) : (
           <table className="w-full border-collapse text-sm">
             <thead className="text-xs text-fg-muted">
@@ -252,7 +313,7 @@ export function TemplateFieldEditor({
               </tr>
             </thead>
             <tbody>
-              {template.fields.map((field) => (
+              {visible.map((field) => (
                 <FieldRow
                   key={field.id}
                   field={field}
@@ -269,6 +330,7 @@ export function TemplateFieldEditor({
                   }
                   onEdit={() => openEdit(field)}
                   onNa={() => {
+                    setBatch([]);
                     setNaField(field);
                     setNaReason("");
                   }}
@@ -287,7 +349,7 @@ export function TemplateFieldEditor({
         open={Boolean(editing)}
         onOpenChange={(open) => !open && closeEdit()}
         title="核对字段定义"
-        description="AI 已给出候选，这里只做判断题；改完即写回字段清单。"
+        description="请对照原句核对填写要求，保存后更新清单。"
         footer={
           <>
             <Button disabled={busy} onClick={closeEdit}>
@@ -420,7 +482,13 @@ export function TemplateFieldEditor({
         open={Boolean(naField)}
         onOpenChange={(open) => !open && setNaField(null)}
         title="标记不适用"
-        description="不适用的字段不计入缺项，导出时保留说明。"
+        description={
+          batch.length
+            ? "本节 " +
+              batch.length +
+              " 处将清除已有值并标记不适用，导出时保留说明。"
+            : "不适用的字段不计入缺项，导出时保留说明。"
+        }
         footer={
           <>
             <Button disabled={busy} onClick={() => setNaField(null)}>
@@ -454,7 +522,7 @@ export function TemplateFieldEditor({
                     () =>
                       window.projects.setTemplateFieldNa(
                         projectId,
-                        naField.id,
+                        batch.length ? batch.map((f) => f.id) : naField.id,
                         naReason,
                       ),
                     () => setNaField(null),

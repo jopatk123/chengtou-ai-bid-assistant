@@ -43,10 +43,14 @@ export function BusinessStep({
       <div className="space-y-4 p-5">
         {confirmed ? (
           <>
-            <BusinessFillPanel {...panelProps} />
+            <BusinessFillPanel {...panelProps} reviewOnly={step === "export"} />
             <BusinessReviewPanel {...panelProps} />
-            <PricingPanel {...panelProps} />
-            <RuleTablesPanel {...panelProps} />
+            {step === "writing" && (
+              <>
+                <PricingPanel {...panelProps} />
+                <RuleTablesPanel {...panelProps} />
+              </>
+            )}
           </>
         ) : (
           <p className="text-sm text-fg-subtle">

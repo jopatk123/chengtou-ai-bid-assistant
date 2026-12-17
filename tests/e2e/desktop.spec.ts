@@ -4964,23 +4964,28 @@ test("完整投标可导入商务底稿并按标题切出章节范围", async ()
     }, draft);
     await page.getByRole("button", { name: "导入商务底稿" }).click();
 
-    // 封面与两个标题各成一章，章节表格里能看到底稿标题和块范围。
-    await expect(page.getByText("封面与前置")).toBeVisible();
+    // 封面与两个标题各成一章，章节表格里能看到原文和填写位置。
+    await expect(
+      page.getByRole("button", { name: "封面与前置", exact: true }),
+    ).toBeVisible();
     await expect(page.getByRole("cell", { name: "投标函" })).toBeVisible();
     await expect(
       page.getByRole("cell", { name: "法定代表人身份证明" }),
     ).toBeVisible();
-    await expect(page.getByText("目录里没有").first()).toBeVisible();
+    await page.getByRole("button", { name: "更多操作", exact: true }).click();
     await expect(
-      page.getByRole("button", { name: "重新导入底稿" }),
+      page.getByRole("menuitem", { name: "重新导入底稿" }),
     ).toBeVisible();
 
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "全部字段" }).click();
     // 导入时已按本地规则扫出「项目名称：」这类空位，重扫不会叠加。
     await expect(page.getByText("字段清单 1")).toBeVisible();
     await expect(
       page.getByRole("cell", { name: "项目名称", exact: true }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "重新扫描字段" }).click();
+    await page.getByRole("button", { name: "更多操作", exact: true }).click();
+    await page.getByRole("menuitem", { name: "重新扫描字段" }).click();
     await expect(page.getByText("字段清单 1")).toBeVisible();
 
     // 目录未确认时章节按独立编号；重启后模版仍在。
@@ -5092,6 +5097,7 @@ test("完整投标用 AI 判定字段填法，建议写回后人工只需核对"
 
     await expect(page.getByText("AI 已分类")).toBeVisible();
     await expect(page.getByText("写回 1 个字段")).toBeVisible();
+    await page.getByRole("button", { name: "全部字段" }).click();
     await expect(page.getByText("填招标公告上的项目名称")).toBeVisible();
     const row = page.getByRole("row").filter({ hasText: "项目名称" });
     await expect(row.getByRole("cell", { name: "规则" })).toBeVisible();
@@ -5149,6 +5155,7 @@ test("字段清单可核对、合并拆分、按章预览并确认，确认后�
     ).toBeVisible();
     await preview.getByRole("button", { name: "关闭" }).last().click();
 
+    await page.getByRole("button", { name: "全部字段" }).click();
     // 人工只做判断题：改判填法、必填与说明。
     const firstRow = page.getByRole("row").filter({ hasText: "项目名称" });
     await firstRow.getByRole("button", { name: "改" }).click();
@@ -5173,6 +5180,7 @@ test("字段清单可核对、合并拆分、按章预览并确认，确认后�
     await expect(
       secondRow.getByRole("cell", { name: "不适用", exact: true }),
     ).toBeVisible();
+    await page.getByRole("button", { name: "按章节", exact: true }).click();
     await page.getByRole("button", { name: "预览" }).first().click();
     await expect(
       page
@@ -5185,6 +5193,7 @@ test("字段清单可核对、合并拆分、按章预览并确认，确认后�
       .last()
       .click();
 
+    await page.getByRole("button", { name: "全部字段" }).click();
     // 合并同义字段，再拆分回不同含义的字段。
     await page.getByRole("checkbox", { name: "选择 招标项目名称" }).check();
     await page.getByRole("checkbox", { name: "选择 项目编号" }).check();
@@ -5303,7 +5312,13 @@ test("商务回填由 AI 出候选，人工只在清单里兜底签章位", asyn
     await page.getByRole("button", { name: "导入商务底稿" }).click();
     await expect(page.getByText("字段清单 4")).toBeVisible();
     await page.getByRole("button", { name: "确认字段清单" }).click();
-    await expect(page.getByText("商务回填", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "商务回填状态" }),
+    ).toHaveCount(0);
+    await page.getByRole("button", { name: "前往商务回填" }).click();
+    await expect(
+      page.getByRole("region", { name: "商务回填状态" }),
+    ).toBeVisible();
     await expect(page.getByText("待回填")).toBeVisible();
 
     await page.getByRole("button", { name: "AI 回填剩余字段" }).click();
@@ -5336,6 +5351,7 @@ test("商务回填由 AI 出候选，人工只在清单里兜底签章位", asyn
       .click();
     await expect(fillState.getByText("已盖章")).toBeVisible();
 
+    await steps.getByRole("button", { name: /投标模板/ }).click();
     // 预览里能看到已填的值，而不是占位。
     await page.getByRole("button", { name: "预览" }).first().click();
     await expect(
@@ -5380,6 +5396,10 @@ test("商务审核按章分页，字段可编辑、可标不适用并跳转待�
     await page.getByRole("button", { name: "导入商务底稿" }).click();
     await expect(page.getByText("字段清单 4")).toBeVisible();
     await page.getByRole("button", { name: "确认字段清单" }).click();
+    await expect(
+      page.getByRole("region", { name: "商务回填状态" }),
+    ).toHaveCount(0);
+    await page.getByRole("button", { name: "前往商务回填" }).click();
 
     const chapters = page.getByRole("navigation", { name: "商务审核章节" });
     await expect(
@@ -5454,6 +5474,10 @@ test("商务回填可生成带值的 Word 底稿，重复生成结果一致", as
     await page.getByRole("button", { name: "导入商务底稿" }).click();
     await expect(page.getByText("字段清单 2")).toBeVisible();
     await page.getByRole("button", { name: "确认字段清单" }).click();
+    await expect(
+      page.getByRole("region", { name: "商务回填状态" }),
+    ).toHaveCount(0);
+    await page.getByRole("button", { name: "前往商务回填" }).click();
 
     const fillState = page.getByRole("region", { name: "商务回填状态" });
     await page.getByRole("button", { name: "生成回填底稿" }).click();
@@ -5522,7 +5546,13 @@ test("独立商务标从写作和导出进入商务审核，字段更新后提�
     }, draft);
     await page.getByRole("button", { name: "导入商务底稿" }).click();
     await page.getByRole("button", { name: "确认字段清单" }).click();
-    await expect(page.getByText("商务回填", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "商务回填状态" }),
+    ).toHaveCount(0);
+    await page.getByRole("button", { name: "前往商务回填" }).click();
+    await expect(
+      page.getByRole("region", { name: "商务回填状态" }),
+    ).toBeVisible();
     await steps.getByRole("button", { name: /复核与导出/ }).click();
     await expect(page.getByText(/当前可生成商务回填底稿/)).toBeVisible();
     await page.getByRole("button", { name: "生成回填底稿" }).click();
@@ -5714,6 +5744,72 @@ test("拖拽导入同名 Word 和盖章 PDF，提示重复版本并隐藏无关�
     await expect(
       page.getByRole("button", { name: "确认并开始本地解析" }),
     ).toBeEnabled();
+  } finally {
+    await app.close();
+  }
+});
+
+test("自动提取格式章，按节确认不适用并进入项目事实", async () => {
+  const draft = test.info().outputPath("招标原件.docx");
+  await writeTemplateDraft(
+    draft,
+    [],
+    [
+      {
+        heading: "第七章 投标文件格式",
+        labels: [
+          "项目名称",
+          "二-1联合体协议（若有）",
+          "牵头单位",
+          "联合体成员",
+        ],
+      },
+    ],
+  );
+  const zip = await JSZip.loadAsync(readFileSync(draft));
+  zip.file(
+    "word/document.xml",
+    (await zip.file("word/document.xml")!.async("string")).replace(
+      "联合体协议（若有）：",
+      "联合体协议（若有）",
+    ),
+  );
+  await writeFile(draft, await zip.generateAsync({ type: "nodebuffer" }));
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    const create = page.getByRole("dialog", { name: "新建投标项目" });
+    await create
+      .getByRole("textbox", { name: "项目名称" })
+      .fill("自动提取测试");
+    await create.getByRole("radio", { name: /完整投标/ }).click();
+    await create.getByRole("button", { name: "创建项目" }).click();
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [file],
+      });
+    }, draft);
+    await page.getByRole("button", { name: "添加文件" }).click();
+    await expect(page.getByLabel("招标原件.docx的文件角色")).toBeVisible();
+    await page
+      .getByRole("navigation", { name: "主流程步骤" })
+      .getByRole("button", { name: /投标模板/ })
+      .click();
+    await expect(page.getByText(/已从招标原件提取格式章/)).toBeVisible();
+    await page.getByRole("button", { name: "本节不适用" }).click();
+    const dialog = page.getByRole("dialog", { name: "标记不适用" });
+    await expect(dialog.getByText(/本节 2 处/)).toBeVisible();
+    await dialog.getByRole("button", { name: "标记不适用" }).click();
+    await expect(
+      page.getByRole("cell", { name: "不适用", exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "确认字段清单" }).click();
+    await page.getByRole("button", { name: "继续下一步" }).click();
+    await expect(
+      page.getByRole("heading", { name: "项目事实", exact: true }),
+    ).toBeVisible();
   } finally {
     await app.close();
   }

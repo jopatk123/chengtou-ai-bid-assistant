@@ -84,6 +84,11 @@ export function TemplateClassifyPanel({
 
   return (
     <div className="flex items-center gap-2">
+      {(problem || run.isError || latest?.status === "failed") && !running && (
+        <span role="alert" className="text-xs text-failed-fg">
+          {problem ?? "AI 识别未完成，已保留原清单。可重新分类。"}
+        </span>
+      )}
       <Badge tone={tone} dot>
         {label}
       </Badge>
@@ -111,7 +116,7 @@ export function TemplateClassifyPanel({
           if (!value) setConfirming(false);
         }}
         title="AI 判定字段填法"
-        description="只发送字段名、原句和章节标题，不发送字段值、证件号或本机路径。"
+        description="发送字段名、原句和章节标题。每批最多 48 个位置，全部通过校验后统一更新。"
         footer={
           <>
             <Button
@@ -159,16 +164,13 @@ export function TemplateClassifyPanel({
               <p className="text-xs text-fg-subtle">
                 模型：{config?.model.model ?? "未配置"}
               </p>
-              <ul className="space-y-1 text-xs text-fg-subtle">
-                {material.data.data.fields.slice(0, 6).map((field) => (
-                  <li key={field.id} className="truncate">
+              <ul className="max-h-56 space-y-1 overflow-auto text-xs text-fg-subtle">
+                {material.data.data.fields.map((field) => (
+                  <li key={field.id} className="break-words">
                     {field.name}
                     {field.context ? ` · ${field.context}` : ""}
                   </li>
                 ))}
-                {material.data.data.fields.length > 6 && (
-                  <li>…共 {material.data.data.fields.length} 个</li>
-                )}
               </ul>
             </>
           ) : material.data?.status === "blocked" ? (

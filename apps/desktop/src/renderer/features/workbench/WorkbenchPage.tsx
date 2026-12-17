@@ -1,6 +1,7 @@
 import { stepsForMode, type StepKey } from "@chengtou/contracts";
 import { FolderX } from "lucide-react";
-import { useEffect } from "react";
+import { Segmented } from "../../components/Tabs";
+import { useEffect, useState } from "react";
 import { Button } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
 import { useWorkbench } from "../../queries/projects";
@@ -88,7 +89,12 @@ export function WorkbenchPage({ projectId, step }: WorkbenchPageProps) {
       }
       onLocate={goto}
     >
-      <StepContent step={current} data={stepData} onLocate={goto} />
+      <StepContent
+        key={projectId}
+        step={current}
+        data={stepData}
+        onLocate={goto}
+      />
     </WorkbenchLayout>
   );
 }
@@ -102,6 +108,9 @@ function StepContent({
   data: WorkbenchSnapshot;
   onLocate: (step: StepKey, nodeId?: string) => void;
 }) {
+  const [writingView, setWritingView] = useState<"technical" | "business">(
+    "technical",
+  );
   const status = data.project.steps[step] ?? "not_started";
   if (
     data.project.mode === "business" &&
@@ -127,6 +136,11 @@ function StepContent({
     case "template":
       return (
         <TemplateStep
+          onNext={() => onLocate("facts")}
+          onWriting={() => {
+            setWritingView("business");
+            onLocate("writing");
+          }}
           projectId={data.project.id}
           status={status}
           template={data.template}
@@ -135,6 +149,35 @@ function StepContent({
     case "facts":
       return <FactsStep data={data} status={status} />;
     case "writing":
+      if (data.project.mode === "full")
+        return (
+          <div className="flex h-full flex-col">
+            <div className="border-b border-line bg-surface px-5 py-2">
+              <Segmented
+                label="写作内容"
+                value={writingView}
+                options={[
+                  { value: "technical", label: "技术正文" },
+                  { value: "business", label: "商务回填" },
+                ]}
+                onChange={setWritingView}
+              />
+            </div>
+            <div className="min-h-0 flex-1">
+              {writingView === "technical" ? (
+                <WritingStep data={data} status={status} />
+              ) : (
+                <BusinessStep
+                  step="writing"
+                  status={status}
+                  projectId={data.project.id}
+                  confirmed={data.template?.status === "confirmed"}
+                  onTemplate={() => onLocate("template")}
+                />
+              )}
+            </div>
+          </div>
+        );
       return <WritingStep data={data} status={status} />;
     case "export":
       return <ExportStep data={data} status={status} onLocate={onLocate} />;

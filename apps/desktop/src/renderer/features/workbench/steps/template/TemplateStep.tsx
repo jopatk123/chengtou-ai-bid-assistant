@@ -1,85 +1,40 @@
-import type { StepStatus, TemplateSummary } from "@chengtou/contracts";
+import type {
+  StepStatus,
+  TemplateSummary,
+  TemplateSourceChoice,
+  ImportTemplateResult,
+} from "@chengtou/contracts";
 import { FileUp, RefreshCw, Scissors } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Button } from "../../../../components/Button";
 import { EmptyState } from "../../../../components/EmptyState";
+import { Menu, MenuItem } from "../../../../components/Menu";
 import { isDemoMode } from "../../../../queries/dataSource";
 import { templateClassifyOptions } from "../../../../queries/templateClassify";
 import { queryClient } from "../../../../queries/projects";
 import { Metric, StepFrame } from "../StepFrame";
 import { TemplateClassifyPanel } from "./TemplateClassifyPanel";
-import { BusinessFillPanel } from "./BusinessFillPanel";
-import { BusinessReviewPanel } from "./BusinessReviewPanel";
-import { PricingPanel } from "./PricingPanel";
-import { RuleTablesPanel } from "./RuleTablesPanel";
 import { TemplateFieldEditor } from "./TemplateFieldEditor";
 
-type TemplateStepProps = {
+type Props = {
   projectId: string;
   status: StepStatus;
-  template: TemplateSummary | null | undefined;
+  template?: TemplateSummary | null;
+  onNext: () => void;
+  onWriting: () => void;
 };
-
-/**
- * 投标模板步骤。
- * 当前开放：导入 DOCX 底稿、按标题切出章节范围、查看章节与目录的对应关系、
- * 本地规则扫出字段候选、AI 判定字段填法、人工核对字段清单并确认。确认后开放商务回填与审核。
- */
 export function TemplateStep({
   projectId,
   status,
   template,
-}: TemplateStepProps) {
+  onNext,
+  onWriting,
+}: Props) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-
-  async function rescan() {
-    setBusy(true);
-    setError("");
-    try {
-      await window.projects.scanTemplateFields(projectId);
-      await refreshWorkbench();
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "扫描字段失败，请重试。",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function importDraft() {
-    setBusy(true);
-    setError("");
-    try {
-      const result = await window.projects.importTemplateDraft(projectId);
-      if (result.status === "invalid") setError(result.message);
-      if (result.status === "imported") await refreshWorkbench();
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "导入底稿失败，请重试。",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function extractFromTender() {
-    setBusy(true);
-    setError("");
-    try {
-      const result = await window.projects.extractTemplateFromTender(projectId);
-      if (result.status === "invalid") setError(result.message);
-      if (result.status === "imported") await refreshWorkbench();
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "从招标原件抽章失败，请重试。",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
+  const [choices, setChoices] = useState<TemplateSourceChoice[]>([]);
+  const attempted = useRef(false);
+  const confirmed = template?.status === "confirmed";
   async function refreshWorkbench() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["workbench", projectId] }),
@@ -88,133 +43,171 @@ export function TemplateStep({
       }),
     ]);
   }
-
-  const action = (
-    <>
-      {template && template.status !== "confirmed" && (
-        <Button
-          icon={RefreshCw}
-          disabled={busy}
-          unavailable={isDemoMode ? "演示模式仅供预览" : undefined}
-          onClick={rescan}
-        >
-          重新扫描字段
-        </Button>
-      )}
-      <Button
-        icon={Scissors}
-        disabled={busy}
-        unavailable={isDemoMode ? "演示模式仅供预览" : undefined}
-        onClick={extractFromTender}
-      >
-        从招标原件抽章
-      </Button>
-      <Button
-        icon={FileUp}
-        disabled={busy}
-        unavailable={isDemoMode ? "演示模式仅供预览" : undefined}
-        onClick={importDraft}
-      >
-        {template ? "重新导入底稿" : "导入商务底稿"}
-      </Button>
-    </>
-  );
-
-  if (!template) {
-    return (
-      <StepFrame
-        step="template"
-        status={status}
-        description="导入招标方给的商务底稿，建立章节范围，再扫描并分类字段。"
-        actions={action}
-      >
-        <div className="p-5">
-          {error && (
-            <div role="alert" className="mb-4">
-              {error}
-            </div>
-          )}
-          <EmptyState
-            icon={FileUp}
-            title="还没有投标模板"
-            description="完整投标需要一份商务底稿。可从已导入的招标 Word 原件抽出「投标文件格式」章，也可直接导入独立底稿；随后按标题切章并生成字段清单。"
-            className="py-16"
-          />
-        </div>
-      </StepFrame>
+  async function prepare(
+    call: () => Promise<ImportTemplateResult | TemplateSummary>,
+  ) {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await call();
+      if (result.status === "invalid") setError(result.message);
+      else if (result.status === "choose") setChoices(result.choices);
+      else if (result.status !== "cancelled") {
+        setChoices([]);
+        await refreshWorkbench();
+      }
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "准备模板失败，请重试。",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  function extract(sourceId?: string) {
+    return prepare(() =>
+      window.projects.extractTemplateFromTender(projectId, {
+        automatic: !template,
+        sourceId,
+      }),
     );
   }
-
-  const covered = template.chapters.filter((chapter) => chapter.inOutline);
+  useEffect(() => {
+    if (template || attempted.current || isDemoMode) return;
+    attempted.current = true;
+    void extract();
+  }, [projectId, template]);
+  const load = () =>
+    prepare(() => window.projects.importTemplateDraft(projectId));
+  const actions = template ? (
+    <Menu trigger={<Button disabled={busy || isDemoMode}>更多操作</Button>}>
+      {!confirmed && (
+        <MenuItem
+          icon={RefreshCw}
+          onSelect={() =>
+            void prepare(() => window.projects.scanTemplateFields(projectId))
+          }
+        >
+          重新扫描字段
+        </MenuItem>
+      )}
+      <MenuItem icon={Scissors} onSelect={() => void extract()}>
+        从招标原件抽章
+      </MenuItem>
+      <MenuItem icon={FileUp} onSelect={() => void load()}>
+        重新导入底稿
+      </MenuItem>
+    </Menu>
+  ) : (
+    <Button icon={FileUp} disabled={busy || isDemoMode} onClick={load}>
+      导入商务底稿
+    </Button>
+  );
+  const active = template?.fields.filter((f) => f.status !== "na") ?? [];
   return (
     <StepFrame
       step="template"
       status={status}
-      description={`底稿第 ${template.version} 版，共 ${template.blockCount} 个块、${template.chapters.length} 个章节。`}
-      summary={
-        <>
-          <Metric label="版本" value={`v${template.version}`} />
-          <Metric label="章节" value={template.chapters.length} />
-          <Metric
-            label="已归入目录"
-            value={`${covered.length}/${template.chapters.length}`}
-            tone={
-              covered.length === template.chapters.length
-                ? "normal"
-                : "attention"
-            }
-          />
-          <Metric label="字段" value={template.fields.length} />
-        </>
+      actions={actions}
+      description={
+        !template
+          ? "优先从招标 Word 原件提取格式章，也可以单独导入 DOCX。"
+          : confirmed
+            ? "模板已确认。下一步核对项目事实，随后在写作与回填中填写商务内容。"
+            : (template.sourceKind === "tender"
+                ? "已从招标原件提取格式章"
+                : "已导入独立底稿") +
+              "。请核对填写位置和适用范围，具体内容稍后回填。"
       }
-      actions={action}
+      summary={
+        template && (
+          <>
+            <Metric label="章节" value={template.chapters.length} />
+            <Metric label="填写位置" value={active.length} />
+            <Metric
+              label="签章"
+              value={active.filter((f) => f.signature).length}
+            />
+            <Metric
+              label="附件"
+              value={active.filter((f) => f.kind === "attachment").length}
+            />
+          </>
+        )
+      }
     >
       <div className="space-y-4 p-5">
-        {error && (
-          <div role="alert" className="mb-4">
-            {error}
-          </div>
-        )}
-        <div className="flex items-center justify-between gap-3 rounded-md border border-line bg-subtle px-4 py-2">
-          <p className="text-xs text-fg-subtle">
-            字段候选按本地规则生成（标签冒号后留空、表格空单元格、勾选项）；AI
-            分类只判定填法与必填，人在清单里核对、合并拆分并确认；确认后由权威数据与
-            AI 给出字段候选值，人工只在审核清单里兜底。
+        {busy && (
+          <p role="status" className="text-sm text-fg-muted">
+            正在准备模板并识别填写位置…
           </p>
-          {template.status !== "confirmed" && (
-            <TemplateClassifyPanel
-              projectId={projectId}
-              demo={isDemoMode}
-              onApplied={refreshWorkbench}
-            />
-          )}
-        </div>
-        <TemplateFieldEditor
-          key={template.id}
-          projectId={projectId}
-          template={template}
-          demo={isDemoMode}
-          onChanged={refreshWorkbench}
-        />
-        {template.status === "confirmed" && (
+        )}
+        {error && template && <div role="alert">{error}</div>}
+        {choices.length > 0 && (
+          <section className="space-y-2 rounded-md border border-line bg-surface p-4">
+            <h3 className="text-sm font-medium">
+              多份原件包含投标格式，请选择一份
+            </h3>
+            {choices.map((item) => (
+              <div
+                key={item.id}
+                className="flex items-center justify-between gap-3 text-sm"
+              >
+                <div>
+                  <p>
+                    {item.name} · {item.title}
+                  </p>
+                  <p className="text-xs text-fg-subtle">{item.preview}</p>
+                </div>
+                <Button disabled={busy} onClick={() => extract(item.id)}>
+                  采用此版本
+                </Button>
+              </div>
+            ))}
+            <Button size="sm" onClick={() => setChoices([])}>
+              取消选择
+            </Button>
+          </section>
+        )}
+        {!template && !busy && !choices.length && (
+          <EmptyState
+            icon={FileUp}
+            title="还没有投标模板"
+            description={error || "请导入商务底稿。"}
+            actions={
+              <Button disabled={isDemoMode} onClick={() => extract()}>
+                重新查找格式章
+              </Button>
+            }
+          />
+        )}
+        {template && (
           <>
-            <BusinessFillPanel
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-surface px-4 py-3">
+              {confirmed ? (
+                <>
+                  <Button onClick={onWriting}>前往商务回填</Button>
+                  <Button variant="primary" onClick={onNext}>
+                    继续下一步
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm text-fg-muted">
+                    已完成本地扫描。AI 可识别句中空位、必填项和填写条件。
+                  </p>
+                  <TemplateClassifyPanel
+                    projectId={projectId}
+                    demo={isDemoMode}
+                    onApplied={refreshWorkbench}
+                  />
+                </>
+              )}
+            </div>
+            <TemplateFieldEditor
+              key={template.id}
               projectId={projectId}
-              demo={isDemoMode}
-              onChanged={refreshWorkbench}
-            />
-            <BusinessReviewPanel
-              projectId={projectId}
-              demo={isDemoMode}
-              onChanged={refreshWorkbench}
-            />
-            <PricingPanel
-              projectId={projectId}
-              demo={isDemoMode}
-              onChanged={refreshWorkbench}
-            />
-            <RuleTablesPanel
-              projectId={projectId}
+              template={template}
               demo={isDemoMode}
               onChanged={refreshWorkbench}
             />

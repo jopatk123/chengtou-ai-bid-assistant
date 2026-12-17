@@ -20,6 +20,7 @@ import {
 } from "./BusinessFieldValueDialog";
 
 type Props = {
+  reviewOnly?: boolean;
   projectId: string;
   demo: boolean;
   onChanged: () => Promise<unknown> | void;
@@ -35,7 +36,12 @@ const SOURCE_LABEL: Record<string, string> = {
 };
 
 /** 商务回填（M2-02）：AI 出候选，权威数据优先，人工只做核对与兜底。 */
-export function BusinessFillPanel({ projectId, demo, onChanged }: Props) {
+export function BusinessFillPanel({
+  projectId,
+  demo,
+  onChanged,
+  reviewOnly,
+}: Props) {
   const client = useQueryClient();
   const options = businessFillOptions(projectId);
   const state = useQuery({
@@ -133,15 +139,17 @@ export function BusinessFillPanel({ projectId, demo, onChanged }: Props) {
           >
             人工事项 {data?.manual.length ?? 0}
           </Button>
-          <Button
-            size="sm"
-            icon={Database}
-            disabled={running || demo || authority.isPending}
-            unavailable={demo ? "演示模式仅供预览" : undefined}
-            onClick={() => authority.mutate()}
-          >
-            按权威数据取值
-          </Button>
+          {!reviewOnly && (
+            <Button
+              size="sm"
+              icon={Database}
+              disabled={running || demo || authority.isPending}
+              unavailable={demo ? "演示模式仅供预览" : undefined}
+              onClick={() => authority.mutate()}
+            >
+              按权威数据取值
+            </Button>
+          )}
           <Button
             size="sm"
             icon={FileDown}
@@ -157,19 +165,21 @@ export function BusinessFillPanel({ projectId, demo, onChanged }: Props) {
           >
             {draftBuild.isPending ? "生成中…" : "生成回填底稿"}
           </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            icon={Sparkles}
-            disabled={running || demo}
-            unavailable={demo ? "演示模式仅供预览" : undefined}
-            onClick={() => {
-              run.reset();
-              setConfirming(true);
-            }}
-          >
-            {running ? "回填中…" : "AI 回填剩余字段"}
-          </Button>
+          {!reviewOnly && (
+            <Button
+              size="sm"
+              variant="primary"
+              icon={Sparkles}
+              disabled={running || demo}
+              unavailable={demo ? "演示模式仅供预览" : undefined}
+              onClick={() => {
+                run.reset();
+                setConfirming(true);
+              }}
+            >
+              {running ? "回填中…" : "AI 回填剩余字段"}
+            </Button>
+          )}
         </div>
       </div>
       {(problem || authority.isError) && (
