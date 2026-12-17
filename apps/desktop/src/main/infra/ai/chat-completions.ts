@@ -6,6 +6,7 @@ export type TextModel = {
   model: string;
   jsonMode: boolean;
   timeoutMs: number;
+  reasoningEffort?: "high";
 };
 
 type Message = {
@@ -158,6 +159,7 @@ export async function completeText(
         model: model.model,
         messages,
         max_tokens: maxTokens,
+        reasoning_effort: model.reasoningEffort,
         ...(model.jsonMode ? { response_format: { type: "json_object" } } : {}),
       }),
       redirect: "manual",

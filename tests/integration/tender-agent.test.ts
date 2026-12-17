@@ -335,49 +335,172 @@ test("盖章要求不扩写成骑缝章，复核换标题不重复，评分行�
   expect(result.findings[1]).toMatchObject({ points: 8, row: 2 });
 });
 
-test("GLM 长文解析自动延长超时，仅对截断的请求增加输出额度", async () => {
-  const { folder, scope, cleanup } = await fixture();
-  try {
-    const glm = { ...model, model: "glm-5.3-flashx", timeoutMs: 60000 };
-    const limits: number[] = [];
-    const agent = new TenderAgent(
-      { select: () => ({ status: "ready", model: glm }) },
-      async (...args) => {
-        expect(args[0].timeoutMs).toBe(180000);
-        limits.push(args[2]);
-        if (limits.length === 1)
-          return { ok: false, reason: "incomplete", elapsedMs: 12 };
-        return send(...args);
+function denseCopy(texts: string[]) {
+  return {
+    scopeId: "s",
+    name: "合成",
+    revision: "r",
+    addendumDecisions: [],
+    files: [
+      {
+        name: "模拟",
+        id: "f",
+        generation: 1,
+        blocks: texts.map((text, ordinal) => ({
+          kind: "paragraph" as const,
+          text,
+          ordinal,
+        })),
       },
+    ],
+  };
+}
+const flashX = { ...model, model: "glm-5.3-flashx", timeoutMs: 60000 };
+const truncated = { ok: false, reason: "incomplete", elapsedMs: 12 } as const;
+type Line = { id: number; text: string };
+function findingsFor(rows: Line[]) {
+  return reply({
+    findings: rows.map(({ id, text }) => ({
+      id,
+      quote: text,
+      label: "终端",
+      group: "采购需求",
+      action: "提供设备",
+    })),
+  });
+}
+
+test("FlashX 高强度解析截断后逐层拆分，续跑跳过已拆的大段和已完成的小段", async () => {
+  const copy = denseCopy(["设备甲", "设备乙", "设备丙", "设备丁"]);
+  const requests: number[][] = [];
+  const checkpoint = new Map();
+  let fail = true;
+  const run = () =>
+    analyze(
+      copy,
+      1,
+      flashX,
+      new AbortController().signal,
+      async (config, messages, limit) => {
+        expect(config).toMatchObject({
+          timeoutMs: 180000,
+          reasoningEffort: "high",
+        });
+        expect(limit).toBe(16384);
+        const rows: Line[] = JSON.parse(messages[1].content).data;
+        requests.push(rows.map((r) => r.id));
+        if (rows.length > 1) return truncated;
+        if (fail && rows[0].id === 2)
+          return { ok: false, reason: "timeout", elapsedMs: 5 };
+        return findingsFor(rows);
+      },
+      undefined,
+      checkpoint,
     );
-    await agent.run(folder, scope, "r");
-    expect(limits).toEqual([8192, 16384, 8192]);
-    expect(glm.timeoutMs).toBe(60000);
-    expect(agent.state(folder, scope).report?.calls).toBe(3);
-  } finally {
-    cleanup();
-  }
+  await expect(run()).rejects.toThrow("超时");
+  fail = false;
+  const result = await run();
+  expect(requests).toEqual([
+    [1, 2, 3, 4],
+    [1, 2],
+    [1],
+    [2],
+    [2],
+    [3, 4],
+    [3],
+    [4],
+  ]);
+  expect(result.findings.map((f) => f.quote)).toEqual([
+    "设备甲",
+    "设备乙",
+    "设备丙",
+    "设备丁",
+  ]);
+  expect(result).toMatchObject({ calls: 4, reused: 1 });
+  expect(flashX.timeoutMs).toBe(60000);
+});
+
+test("交叉复核截断只拆复核，逐段核实证据并提示跨组复核", async () => {
+  const result = await analyze(
+    denseCopy(["甲无效", "乙无效"]),
+    1,
+    model,
+    new AbortController().signal,
+    async (config, messages) => {
+      expect(config.reasoningEffort).toBeUndefined();
+      const { task, data } = JSON.parse(messages[1].content);
+      if (!task.startsWith("交叉")) return reply({ findings: [] });
+      if (data.length > 1) return truncated;
+      return reply({
+        findings: [
+          {
+            id: data[0].id,
+            quote: data[0].text,
+            label: "无效",
+            group: "否决风险",
+            action: "核对",
+          },
+        ],
+      });
+    },
+  );
+  expect(result.calls).toBe(4);
+  expect(result.findings).toHaveLength(2);
+  expect(result.warnings.join()).toContain("分组复核");
 });
 
 test.each([
-  ["content_filter", 1, "内容过滤"],
-  ["incomplete", 2, "输出长度上限"],
+  ["content_filter", [16384], "内容过滤"],
+  ["incomplete", [16384, 32768], "输出长度上限"],
 ] as const)(
-  "解析遇到 %s 时限制重试次数且不发布半份报告",
-  async (reason, count, message) => {
-    const { folder, scope, cleanup } = await fixture();
-    try {
-      let calls = 0;
-      const agent = new TenderAgent(settings, async (config) => {
-        expect(config.timeoutMs).toBe(model.timeoutMs);
-        calls++;
-        return { ok: false, reason, elapsedMs: 5 };
-      });
-      await expect(agent.run(folder, scope, "r")).rejects.toThrow(message);
-      expect(calls).toBe(count);
-      expect(agent.state(folder, scope).report).toBeNull();
-    } finally {
-      cleanup();
-    }
+  "单行无法继续拆分时遇到 %s 有限重试",
+  async (reason, expected, message) => {
+    const limits: number[] = [];
+    await expect(
+      analyze(
+        denseCopy(["设备甲"]),
+        1,
+        flashX,
+        new AbortController().signal,
+        async (_, __, limit) => {
+          limits.push(limit);
+          return { ok: false, reason, elapsedMs: 5 };
+        },
+      ),
+    ).rejects.toThrow(message);
+    expect(limits).toEqual(expected);
   },
 );
+
+test("追查关联条款截断后保留原段，拆分关联行并分别校验", async () => {
+  const copy = denseCopy([
+    "甲".repeat(3900),
+    "乙".repeat(3900),
+    "附表设备一",
+    "附表设备二",
+  ]);
+  const related: number[][] = [];
+  const result = await analyze(
+    copy,
+    1,
+    model,
+    new AbortController().signal,
+    async (_, messages) => {
+      const { task, data } = JSON.parse(messages[1].content);
+      if (task.startsWith("逐项"))
+        return reply({
+          findings: [],
+          search: data[0].id === 1 ? "附表" : undefined,
+        });
+      expect(data.original.map((r: Line) => r.id)).toEqual([1]);
+      related.push(data.related.map((r: Line) => r.id));
+      if (data.related.length > 1) return truncated;
+      return findingsFor(data.related);
+    },
+  );
+  expect(related).toEqual([[3, 4], [3], [4]]);
+  expect(result.findings.map((f) => f.quote)).toEqual([
+    "附表设备一",
+    "附表设备二",
+  ]);
+});

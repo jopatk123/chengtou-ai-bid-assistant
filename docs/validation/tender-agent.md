@@ -8,6 +8,6 @@
 
 ## 可重复测试
 
-- `npm run test:integration -- tender-agent` 使用双标段 DOCX 和模拟模型，检查范围隔离、敏感列过滤、证据验证、跨段查阅、取消、续跑、重复采纳及人工结果保护。
+- `npm run test:integration -- tender-agent` 使用双标段 DOCX 和模拟模型，检查范围隔离、敏感列过滤、证据验证、跨段查阅、取消、连续截断拆分、高强度推理、续跑、重复采纳及人工结果保护。
 - `npm run build` 后执行 `env -u ELECTRON_RUN_AS_NODE npx playwright test --project=production -g '智能解析按原文'`。本地模拟服务验证真实桌面入口、采纳后的重新确认、导出提醒和返回核对。
 - 结果按锁定范围保存在项目库 V53 的 `tender_report` 表。查询旧范围不会显示为当前结果。原文定位使用文件、代次、块和可选行号。原文校验不保证建议语义正确，关键条件仍需人工核对。

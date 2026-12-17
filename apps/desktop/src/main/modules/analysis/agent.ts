@@ -41,7 +41,20 @@ function material(rows: Evidence[]) {
   }));
 }
 type Answer = { findings: unknown[]; search?: unknown; near?: unknown };
-export type Checkpoint = Map<string, Answer>;
+export type Checkpoint = Map<string, Answer | "split">;
+type Batch = { rows: Evidence[]; related?: Evidence[] };
+
+function bisect({ rows, related }: Batch): Batch[] | undefined {
+  // 追查时保留一侧作为上下文，另一侧按原文行切分，评分行不从中间截断。
+  const splitRelated = related && related.length > rows.length;
+  const target = splitRelated ? related : rows;
+  if (target.length < 2) return;
+  const middle = Math.ceil(target.length / 2);
+  return [target.slice(0, middle), target.slice(middle)].map((half) =>
+    splitRelated ? { rows, related: half } : { rows: half, related },
+  );
+}
+
 export async function analyze(
   copy: WorkingCopy,
   scope: number,
@@ -52,7 +65,8 @@ export async function analyze(
   checkpoint: Checkpoint = new Map(),
 ) {
   const { entries, excluded } = evidenceIndex(copy, model.apiKey);
-  const parts = segments(entries);
+  const flashX = /^glm-5\.3-flashx$/i.test(model.model.trim());
+  const parts = segments(entries, flashX ? 3600 : 7800);
   if (!parts.length) throw new Error("锁定范围内没有可发送的原文。");
   const report: TenderReport = {
     id: randomUUID(),
@@ -67,16 +81,21 @@ export async function analyze(
     warnings: [],
     findings: [],
   };
-  const analysisModel = { ...model, timeoutMs: tenderTimeoutMs(model) };
+  const analysisModel: TextModel = {
+    ...model,
+    timeoutMs: tenderTimeoutMs(model),
+    ...(flashX && { reasoningEffort: "high" as const }),
+  };
   const unique = new Set<string>();
-  async function ask(task: string, data: unknown) {
+  async function ask(task: string, data: unknown, canSplit: boolean) {
     signal.throwIfAborted();
     const content = JSON.stringify({ task, data });
     if (content.includes(model.apiKey) || containsLabeledSensitiveText(content))
       throw new Error("材料包含敏感字段，已停止发送。");
     const key = createHash("sha256").update(content).digest("hex");
     const completed = checkpoint.get(key);
-    if (completed) {
+    if (completed === "split" && canSplit) return;
+    if (completed && completed !== "split") {
       report.reused++;
       return completed;
     }
@@ -91,15 +110,20 @@ export async function analyze(
       signal.throwIfAborted();
       return result;
     }
-    let reply = await request(8192);
+    const limit = flashX ? 16384 : 8192;
+    let reply = await request(limit);
     if (!reply.ok && reply.reason === "incomplete") {
-      onProgress?.("回复达到长度上限，正在加大输出额度重试当前段…");
-      reply = await request(16384);
+      if (canSplit) {
+        checkpoint.set(key, "split");
+        return;
+      }
+      onProgress?.("正在提高输出上限重试当前小段…");
+      reply = await request(limit * 2);
     }
     if (!reply.ok) {
       if (reply.reason === "incomplete")
         throw new Error(
-          "本段重试后仍达到输出长度上限，已保留原结果。可换用支持更长输出的模型。",
+          "小段重试后仍达到输出长度上限。已保留原结果和已完成的分段，可重试续跑。",
         );
       if (reply.reason === "content_filter")
         throw new Error("模型服务对本段触发了内容过滤，已保留原结果。");
@@ -140,46 +164,73 @@ export async function analyze(
       report.findings.push(finding);
     }
   }
+  async function* read(
+    task: string,
+    batch: Batch,
+    depth = 0,
+  ): AsyncGenerator<{ batch: Batch; answer: Answer }> {
+    const { rows, related } = batch;
+    const data = related
+      ? { original: material(rows), related: material(related) }
+      : material(rows);
+    const halves = depth < 3 ? bisect(batch) : undefined;
+    const answer = await ask(task, data, !!halves);
+    if (answer) {
+      yield { batch, answer };
+      return;
+    }
+    if (!halves) throw new Error("无法继续拆分当前段。");
+    onProgress?.("回复达到长度上限，正在拆小当前段继续解析…");
+    for (const half of halves) yield* read(task, half, depth + 1);
+  }
+
   for (const [i, part] of parts.entries()) {
     onProgress?.("正在阅读原文 " + (i + 1) + "/" + parts.length);
-    const seen = new Map(part.map((e) => [e.id, e]));
-    const first = await ask("逐项提取本段，留意跨章节引用。", material(part));
-    collect(first.findings, seen);
-    const extra = lookup(
-      entries,
-      first.search,
-      first.near,
-      new Set(seen.keys()),
-    );
-    if (extra.length) {
+    for await (const {
+      batch: { rows },
+      answer,
+    } of read("逐项提取本段，留意跨章节引用。", { rows: part })) {
+      const seen = new Map(rows.map((e) => [e.id, e]));
+      collect(answer.findings, seen);
+      const extra = lookup(
+        entries,
+        answer.search,
+        answer.near,
+        new Set(seen.keys()),
+      );
+      if (!extra.length) continue;
       onProgress?.("正在追查关联条款 " + (i + 1) + "/" + parts.length);
-      extra.forEach((e) => seen.set(e.id, e));
-      const next = await ask("结合查阅结果补充遗漏，指出冲突。无需再次查找。", {
-        original: material(part),
-        related: material(extra),
-      });
-      collect(next.findings, seen);
+      for await (const next of read(
+        "结合查阅结果补充遗漏，指出冲突。无需再次查找。",
+        { rows, related: extra },
+      )) {
+        const evidence = next.batch.rows.concat(next.batch.related ?? []);
+        collect(next.answer.findings, new Map(evidence.map((e) => [e.id, e])));
+      }
     }
   }
   const reviews = reviewSegments(entries);
+  let reviewCount = 0;
   for (const [i, review] of reviews.entries()) {
     onProgress?.("正在交叉复核 " + (i + 1) + "/" + reviews.length);
-    const final = await ask(
-      "交叉复核各文件的分值、期限、否决条件与补遗。列出疑点和遗漏的否决风险，指出冲突条款原文。材料为节选，禁止凭未出现推断缺失。",
-      material(review),
-    );
-    collect(
-      final.findings.filter(
-        (f) =>
-          f &&
-          typeof f === "object" &&
-          "group" in f &&
-          (f.group === "疑点" || f.group === "否决风险"),
-      ),
-      new Map(review.map((e) => [e.id, e])),
-    );
+    for await (const { batch, answer: final } of read(
+      "交叉复核各文件的分值、期限、否决条件与补遗。仅返回疑点和遗漏的否决风险，指出冲突条款原文。材料为节选，禁止凭未出现推断缺失。无需再次查找。",
+      { rows: review },
+    )) {
+      reviewCount++;
+      collect(
+        final.findings.filter(
+          (f) =>
+            f &&
+            typeof f === "object" &&
+            "group" in f &&
+            (f.group === "疑点" || f.group === "否决风险"),
+        ),
+        new Map(batch.rows.map((e) => [e.id, e])),
+      );
+    }
   }
-  if (reviews.length > 1)
+  if (reviewCount > 1)
     report.warnings.push("关键条款已分组复核，跨组矛盾仍需核对。");
   if (report.rejected)
     report.warnings.push(

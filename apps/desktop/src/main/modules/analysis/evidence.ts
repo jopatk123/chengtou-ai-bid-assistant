@@ -75,11 +75,11 @@ export function evidenceIndex(copy: WorkingCopy, apiKey: string) {
   });
   return { entries, excluded };
 }
-export function segments(entries: Evidence[]) {
+export function segments(entries: Evidence[], limit = 7800) {
   const parts: Evidence[][] = [];
   let size = 0;
   for (const entry of entries) {
-    if (!parts.length || size + entry.text.length > 7800) {
+    if (!parts.length || size + entry.text.length > limit) {
       parts.push([]);
       size = 0;
     }
