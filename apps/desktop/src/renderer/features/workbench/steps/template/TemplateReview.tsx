@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Evidence } from "./applicability";
 import type { TemplateField, TemplateSummary } from "@chengtou/contracts";
 import { Button } from "../../../../components/Button";
@@ -27,6 +28,7 @@ export function TemplateReview({
   onInspect,
   onNa,
 }: Props) {
+  const [expanded, setExpanded] = useState(false);
   const items = template.chapters
     .map((chapter) => {
       const fields = template.fields.filter((f) => f.chapterId === chapter.id);
@@ -57,43 +59,59 @@ export function TemplateReview({
       <h3 className="border-b border-line px-4 py-3 text-sm font-medium">
         建议核对 · {items.length} 个章节
       </h3>
-      {items.map(({ chapter, active, questions, optional, basis }) => (
-        <div
-          key={chapter.id}
-          className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0"
-        >
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium">{chapter.title}</p>
-            <p className="mt-1 text-xs text-fg-subtle">
-              {basis ? (
-                <>
-                  建议本节标记不适用。依据《{basis.file}》“{basis.quote}”
-                </>
-              ) : optional ? (
-                "请确认本项目是否需要本节材料。"
-              ) : (
-                ""
-              )}
-              {questions.length > 0 &&
-                `需核对 ${questions.length} 处 · ${questions[0].instruction || questions[0].context || questions[0].name}`}
-            </p>
-          </div>
-          {optional && template.status !== "confirmed" && (
-            <Button
-              size="sm"
-              disabled={disabled}
-              onClick={() =>
-                onNa(chapter.title, active, basis?.quote.slice(0, 180))
-              }
-            >
-              本节不适用
+      {(expanded ? items : items.slice(0, 4)).map(
+        ({ chapter, active, questions, optional, basis }) => (
+          <div
+            key={chapter.id}
+            className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0"
+          >
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">{chapter.title}</p>
+              <p className="mt-1 line-clamp-2 text-xs text-fg-subtle">
+                {basis ? (
+                  <>
+                    建议本节标记不适用。原文“{basis.quote}” · {basis.file}
+                  </>
+                ) : optional ? (
+                  "请确认本项目是否需要本节材料。"
+                ) : (
+                  ""
+                )}
+                {!basis &&
+                  questions.length > 0 &&
+                  `需核对 ${questions.length} 处 · ${questions[0].instruction || questions[0].context || questions[0].name}`}
+              </p>
+            </div>
+            {optional && template.status !== "confirmed" && (
+              <Button
+                size="sm"
+                disabled={disabled}
+                onClick={() =>
+                  onNa(chapter.title, active, basis?.quote.slice(0, 180))
+                }
+              >
+                本节不适用
+              </Button>
+            )}
+            <Button size="sm" onClick={() => onInspect(chapter.id)}>
+              查看本节
             </Button>
-          )}
-          <Button size="sm" onClick={() => onInspect(chapter.id)}>
-            查看本节
+          </div>
+        ),
+      )}
+      {items.length > 4 && (
+        <div className="px-4 py-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded
+              ? "收起核对事项"
+              : `另有 ${items.length - 4} 个章节，展开全部`}
           </Button>
         </div>
-      ))}
+      )}
     </section>
   );
 }

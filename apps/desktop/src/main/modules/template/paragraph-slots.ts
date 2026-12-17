@@ -66,13 +66,36 @@ export function paragraphSlots(source: string): ParagraphSlot[] {
 
 // 没有冒号标签的句中提示。先锚定真实空位，再由模型结合上下文判断含义。
 function embeddedPrompts(text: string, flat: string): ParagraphSlot[] {
-  return [
-    ...flat.matchAll(/[（(](?:由投标人填写|填写[^（）()]{1,26})[）)]/g),
-  ].map((m, i) => ({
-    name: "待识别·第" + (i + 1) + "处",
-    context: text + " · 第" + (i + 1) + "处",
-    signature: false,
-    start: m.index,
-    end: m.index + m[0].length,
-  }));
+  const slots: ParagraphSlot[] = [];
+  for (const match of flat.matchAll(
+    /[（(](?:由投标人填写|填写[^（）()]{1,26})[）)]/g,
+  )) {
+    const label =
+      /^填写[“"‘]?(项目名称|项目编号|采购编号|招标编号|投标人全称)[”"’]?$/.exec(
+        match[0].slice(1, -1),
+      );
+    const order = slots.length + 1;
+    slots.push({
+      name: label?.[1] ?? "待识别·第" + order + "处",
+      context: text + " · 第" + order + "处",
+      signature: false,
+      start: match.index,
+      end: match.index + match[0].length,
+    });
+  }
+  let labelOrder = 0;
+  // “（项目编号：  ）”只在冒号后插入，保留括号和编号标签。
+  for (const match of flat.matchAll(
+    /[（(](项目编号|招标编号|采购编号|项目名称)[:：][）)]/g,
+  )) {
+    const offset = match.index + match[0].length - 1;
+    slots.push({
+      name: match[1],
+      context: text + " · 第" + ++labelOrder + "个标签空位",
+      signature: false,
+      start: offset,
+      end: offset,
+    });
+  }
+  return slots.sort((a, b) => a.start - b.start);
 }

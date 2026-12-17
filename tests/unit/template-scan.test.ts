@@ -99,3 +99,23 @@ test("不属于任何章节的块不产生字段", () => {
   );
   expect(found).toEqual([]);
 });
+
+test("明确标签直接关联，模糊提示交给 AI，附件原句保留", () => {
+  const fields = scanTemplateFields(
+    [
+      block(
+        "paragraph",
+        "我方参加（填写“项目名称”）项目（项目编号：　），由（填写“全名”）签署。",
+      ),
+      block("paragraph", "附：营业执照复印件"),
+    ],
+    chapters,
+  );
+  expect(fields.map((f) => f.name)).toEqual([
+    "项目名称",
+    "项目编号",
+    "待识别·第2处",
+    "营业执照复印件",
+  ]);
+  expect(fields[3].kind).toBe("attachment");
+});

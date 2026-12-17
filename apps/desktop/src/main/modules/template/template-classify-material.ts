@@ -48,7 +48,7 @@ function clip(text: string): string {
 }
 
 /**
- * 准备字段分类材料。只发字段名、原句和章节标题：字段值、证件号、本机路径都不进材料。
+ * 准备字段分类材料。发送字段名、原句、章节标题和候选段落，不附加回填值。
  */
 export function prepareClassifyMaterial(
   summary: TemplateSummary | null,

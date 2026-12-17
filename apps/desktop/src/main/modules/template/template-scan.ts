@@ -157,6 +157,22 @@ export function scanTemplateFields(
       return;
     }
 
+    const attachmentLine =
+      /^附(?:件)?[:：]\s*([^。；：:]{1,60}(?:复印件|扫描件|证明材料))[。]?$/u.exec(
+        text,
+      );
+    if (attachmentLine) {
+      candidates.push({
+        chapterId,
+        name: attachmentLine[1],
+        subject: "投标人",
+        signature: false,
+        fillBy: "ai",
+        kind: "attachment",
+        context: text,
+      });
+      return;
+    }
     const slots = paragraphSlots(text);
     if (slots.length) {
       for (const { name, context, signature } of slots)

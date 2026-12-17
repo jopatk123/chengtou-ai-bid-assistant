@@ -57,7 +57,19 @@ test.skipIf(!file)(
       })),
       chapters,
     );
-    expect(result.skipped).toHaveLength(29);
-    expect(result.filled).toBe(fields.length - 29);
+    const attachments = fields.filter((f) => f.kind === "attachment");
+    expect(attachments.map((f) => f.name)).toContain(
+      "单位负责人、投标人代表的身份证正反面复印件",
+    );
+    expect(result.skipped).toHaveLength(29 + attachments.length);
+    expect(result.filled).toBe(fields.length - result.skipped.length);
+    const output = await extractTemplateBlocks(result.output);
+    expect(
+      output.some((block) =>
+        block.text
+          .replace(/\s/g, "")
+          .includes("关于回填测试项目（项目编号：回填测试）"),
+      ),
+    ).toBe(true);
   },
 );
