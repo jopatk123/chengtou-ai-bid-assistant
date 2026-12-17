@@ -193,47 +193,36 @@ export function savePricingItem(
   folder: string,
   input: PricingItemInput,
 ): PricingState {
+  return writePricingRows(folder, [input]);
+}
+
+export function appendPricingItems(folder: string, inputs: PricingItemInput[]) {
+  if (
+    !Array.isArray(inputs) ||
+    !inputs.length ||
+    inputs.some(
+      (row) =>
+        row.id ||
+        !parseDecimalString(row.quantity) ||
+        (row.unitPrice && !parseDecimalString(row.unitPrice)),
+    )
+  )
+    throw new Error("请核对导入分项的数量和单价。");
+  return writePricingRows(folder, inputs);
+}
+
+function writePricingRows(folder: string, inputs: PricingItemInput[]) {
   return withProject(folder, (db) => {
     const now = new Date().toISOString();
     const id = projectId(db);
-    const name = input.name.trim();
-    if (!name) throw new Error("分项名称不能为空。");
-    if (name.length > 120) throw new Error("分项名称过长。");
-    const quantity = clean(input.quantity);
-    const unitPrice = clean(input.unitPrice);
-    const existing = input.id
-      ? (db
-          .prepare(
-            `SELECT ${ITEM_COLUMNS} FROM pricing_item WHERE id=? AND project_id=?`,
-          )
-          .get(input.id, id) as Row | undefined)
-      : undefined;
-    if (input.id && !existing) throw new Error("要修改的报价分项不存在。");
-    const amountFen = multiplyToFen(quantity, unitPrice);
-    if (
-      amountFen === null &&
-      parseDecimalString(quantity) &&
-      parseDecimalString(unitPrice)
-    )
-      throw new Error("分项金额超出金额范围，请检查数量与单价。");
-    const spec = clean(input.spec);
-    const unit = clean(input.unit);
-    const source =
-      input.source ??
-      (existing?.source as PricingItem["source"] | undefined) ??
-      "user";
-    const sortOrder = existing
-      ? Number(existing.sort_order)
-      : Number(
-          (
-            db
-              .prepare(
-                "SELECT COALESCE(MAX(sort_order), 0) + 1 AS next FROM pricing_item WHERE project_id=?",
-              )
-              .get(id) as { next: number }
-          ).next,
-        );
-    db.prepare(
+    let nextOrder = Number(
+      db
+        .prepare(
+          "SELECT COALESCE(MAX(sort_order),0)+1 AS next FROM pricing_item WHERE project_id=?",
+        )
+        .get(id)?.next,
+    );
+    const upsert = db.prepare(
       `INSERT INTO pricing_item
          (${ITEM_COLUMNS}, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -242,19 +231,49 @@ export function savePricingItem(
          quantity=excluded.quantity, unit_price=excluded.unit_price,
          amount_fen=excluded.amount_fen, sort_order=excluded.sort_order,
          source=excluded.source, updated_at=excluded.updated_at`,
-    ).run(
-      existing ? String(existing.id) : randomUUID(),
-      id,
-      name,
-      spec,
-      unit,
-      quantity,
-      unitPrice,
-      amountFen,
-      sortOrder,
-      source,
-      now,
     );
+    for (const input of inputs) {
+      const name = input.name.trim();
+      if (!name) throw new Error("分项名称不能为空。");
+      if (name.length > 120) throw new Error("分项名称过长。");
+      const quantity = clean(input.quantity);
+      const unitPrice = clean(input.unitPrice);
+      const existing = input.id
+        ? (db
+            .prepare(
+              `SELECT ${ITEM_COLUMNS} FROM pricing_item WHERE id=? AND project_id=?`,
+            )
+            .get(input.id, id) as Row | undefined)
+        : undefined;
+      if (input.id && !existing) throw new Error("要修改的报价分项不存在。");
+      const amountFen = multiplyToFen(quantity, unitPrice);
+      if (
+        amountFen === null &&
+        parseDecimalString(quantity) &&
+        parseDecimalString(unitPrice)
+      )
+        throw new Error("分项金额超出金额范围，请检查数量与单价。");
+      const spec = clean(input.spec);
+      const unit = clean(input.unit);
+      const source =
+        input.source ??
+        (existing?.source as PricingItem["source"] | undefined) ??
+        "user";
+      const sortOrder = existing ? Number(existing.sort_order) : nextOrder++;
+      upsert.run(
+        existing ? String(existing.id) : randomUUID(),
+        id,
+        name,
+        spec,
+        unit,
+        quantity,
+        unitPrice,
+        amountFen,
+        sortOrder,
+        source,
+        now,
+      );
+    }
     touchProject(db, now);
     recount(db, now);
     return state(db);

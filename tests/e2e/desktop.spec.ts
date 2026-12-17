@@ -5697,7 +5697,13 @@ test("报价由人工录数字，程序算合计大写并在差额或大小写�
       await expect(dialog).toHaveCount(0);
     }
 
-    await addItem("土石方", "12.5", "8");
+    await pricing.getByRole("button", { name: "导入分项" }).click();
+    const imported = page.getByRole("dialog", { name: "导入报价分项" });
+    await imported
+      .getByLabel("粘贴报价表")
+      .fill("分项名称\t数量\t单价\n土石方\t12.5\t8");
+    await expect(imported.getByText("100.00")).toBeVisible();
+    await imported.getByRole("button", { name: "追加 1 项" }).click();
     await expect(pricing.getByText("壹佰元整")).toBeVisible();
     await addItem("运输", "3", "1.005");
     await expect(pricing.getByText("¥ 103.02")).toBeVisible();

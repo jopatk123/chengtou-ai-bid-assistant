@@ -1,3 +1,4 @@
+import { PricingImport } from "./PricingImport";
 import type { PricingItem } from "@chengtou/contracts";
 import { formatFen } from "@chengtou/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -50,6 +51,7 @@ export function PricingPanel({ projectId, demo, onChanged }: Props) {
   const client = useQueryClient();
   const options = pricingOptions(projectId);
   const state = useQuery(options);
+  const [importing, setImporting] = useState(false);
   const [itemForm, setItemForm] = useState<ItemForm | null>(null);
   const [declaredForm, setDeclaredForm] = useState<DeclaredForm | null>(null);
   const [busy, setBusy] = useState(false);
@@ -200,6 +202,13 @@ export function PricingPanel({ projectId, demo, onChanged }: Props) {
           </Button>
           <Button
             size="sm"
+            disabled={busy || demo}
+            onClick={() => setImporting(true)}
+          >
+            导入分项
+          </Button>
+          <Button
+            size="sm"
             disabled={busy}
             unavailable={unavailable}
             onClick={() => {
@@ -275,9 +284,16 @@ export function PricingPanel({ projectId, demo, onChanged }: Props) {
         empty="还没有报价分项，点「新增分项」录入数量与单价。"
       />
       <p className="text-xs text-fg-subtle">
-        报价数字由人工录入；分项金额、合计与中文大写由程序按十进制计算，改动任一分项都会撤销确认。
+        报价可导入或手工录入，分项金额、合计与中文大写由程序按十进制计算，改动任一分项都会撤销确认。
       </p>
 
+      {importing && (
+        <PricingImport
+          projectId={projectId}
+          close={() => setImporting(false)}
+          refresh={refresh}
+        />
+      )}
       <Dialog
         open={Boolean(itemForm)}
         onOpenChange={(open) => !open && closeForm()}

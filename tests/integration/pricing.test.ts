@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { expect, test } from "vitest";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import {
+  appendPricingItems,
   confirmPricing,
   deletePricingItem,
   readPricing,
@@ -226,6 +227,25 @@ test("分项或合计溢出时保留原有已确认报价", () => {
       ).toThrow(/超出金额范围/);
       expect(readPricing(project.folder)).toEqual(confirmed);
     }
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("报价追加整批提交，错误行回滚先前分项", () => {
+  const project = setup();
+  try {
+    const item = { name: "巡检", quantity: "2", unitPrice: "120" };
+    expect(() =>
+      appendPricingItems(project.folder, [item, { ...item, name: "" }]),
+    ).toThrow();
+    expect(readPricing(project.folder).items).toEqual([]);
+    const result = appendPricingItems(project.folder, [
+      item,
+      { ...item, name: "运输", unitPrice: "5.50" },
+    ]);
+    expect(result.summary.totalFen).toBe(25100);
+    expect(result.items.map((row) => row.name)).toEqual(["巡检", "运输"]);
   } finally {
     project.cleanup();
   }

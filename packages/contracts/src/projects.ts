@@ -723,6 +723,11 @@ export interface ProjectBridge {
   /** 报价分项、合计、大写与校验问题。 */
   readPricing(id: string): Promise<PricingState>;
   /** 新增或编辑一个报价分项；金额由程序算，任何改动都撤销报价确认。 */
+  pickPricingWorkbook(): Promise<SourceBlock[] | null>;
+  appendPricingItems(
+    id: string,
+    items: PricingItemInput[],
+  ): Promise<PricingState>;
   savePricingItem(id: string, input: PricingItemInput): Promise<PricingState>;
   deletePricingItem(id: string, itemId: string): Promise<PricingState>;
   /** 填申报总价、样表大写金额与含税说明；空串表示清空。 */

@@ -295,6 +295,9 @@ const projects: ProjectBridge = {
   openBusinessFilledDraft: (id) =>
     ipcRenderer.invoke("business.openFilledDraft", id),
   readPricing: (id) => ipcRenderer.invoke("business.readPricing", id),
+  pickPricingWorkbook: () => ipcRenderer.invoke("business.pickPricingWorkbook"),
+  appendPricingItems: (id, items) =>
+    ipcRenderer.invoke("business.appendPricingItems", id, items),
   savePricingItem: (id, input) =>
     ipcRenderer.invoke("business.savePricingItem", id, input),
   deletePricingItem: (id, itemId) =>

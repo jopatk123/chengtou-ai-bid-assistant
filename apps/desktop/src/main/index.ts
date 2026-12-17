@@ -1,3 +1,5 @@
+import { readFile as readWorkbook } from "node:fs/promises";
+import { extractXlsxBlocks } from "./infra/content/xlsx-blocks";
 import { assistSection } from "./modules/writing/section-assist";
 import type { SectionAssistRequest } from "@chengtou/contracts";
 import { locateFormatHeading } from "./modules/template/template-locate";
@@ -193,6 +195,7 @@ import {
   deletePricingItem,
   readPricing,
   savePricingItem,
+  appendPricingItems,
   setPricingDeclared,
 } from "./modules/business/business-pricing";
 import { BusinessFillRunner } from "./modules/business/business-fill-runner";
@@ -1248,6 +1251,22 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle("business.readPricing", (_, id: string) =>
     readPricing(projects.projectFolder(id)),
+  );
+  ipcMain.handle("business.pickPricingWorkbook", async (event) => {
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    if (!owner) return null;
+    const { canceled, filePaths } = await dialog.showOpenDialog(owner, {
+      title: "选择报价清单",
+      properties: ["openFile"],
+      filters: [{ name: "Excel", extensions: ["xlsx"] }],
+    });
+    if (canceled || !filePaths.length) return null;
+    return extractXlsxBlocks(await readWorkbook(filePaths[0]));
+  });
+  ipcMain.handle(
+    "business.appendPricingItems",
+    (_, id: string, items: PricingItemInput[]) =>
+      appendPricingItems(projects.projectFolder(id), items),
   );
   ipcMain.handle(
     "business.savePricingItem",
