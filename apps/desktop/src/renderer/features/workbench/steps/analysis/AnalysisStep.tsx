@@ -254,7 +254,7 @@ export function AnalysisStep({
       ok &&
       route.name === "workbench" &&
       route.projectId === data.project.id &&
-      route.step === "analysis"
+      (route.step ?? data.project.lastStep) === "analysis"
     )
       navigate({ ...route, step: "outline" });
   }
@@ -465,7 +465,7 @@ export function AnalysisStep({
           className="h-full"
         />
       ) : (
-        <div className="space-y-4 p-4">
+        <div id="analysis-report" className="space-y-4 p-4">
           {progress && (
             <p role="status" className="text-sm">
               {progress}

@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { textModelSettingsKey } from "../../../../queries/textModel";
 import { ConfirmRange } from "./ConfirmRange";
 import { ConflictModelPanel } from "./ConflictModelPanel";
 import { ScopeSelection } from "./ScopeSelection";
@@ -197,11 +199,26 @@ export function ImportStep({
   const pending = data.addenda.filter(
     (item) => item.decision === "pending",
   ).length;
+  const completed =
+    status === "completed" && !isDemoMode && choice === opts?.confirmedId;
+  const settings = useQuery({
+    queryKey: textModelSettingsKey,
+    enabled: hasFiles && !isDemoMode,
+    queryFn: () => window.settings.readTextModel(),
+  });
+  const config =
+    hasFiles && !completed && !isDemoMode && settings.data?.status === "ready"
+      ? settings.data
+      : undefined;
   return (
     <StepFrame
       step="import"
       status={status}
-      description="可同时添加招标文件、附件、补遗和澄清。扫描件请先识别文字。"
+      description={
+        config
+          ? `智能解析将锁定范围的正文和表格发送至 ${config.model.model}（${config.model.baseUrl}）`
+          : "可同时添加招标文件、附件、补遗和澄清。扫描件请先识别文字。"
+      }
       actions={
         <>
           {hasFiles && (
@@ -220,11 +237,8 @@ export function ImportStep({
                 revision={opts?.revision}
                 busy={busy}
                 setBusy={setBusy}
-                completed={
-                  status === "completed" &&
-                  !isDemoMode &&
-                  choice === opts?.confirmedId
-                }
+                completed={completed}
+                modelRevision={config?.revision}
                 refresh={refreshSources}
                 unavailable={
                   isDemoMode

@@ -1,5 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
-import { textModelSettingsKey } from "../../../../queries/textModel";
 import { useNavigation } from "../../../../stores/navigation";
 import { useState } from "react";
 import { CheckCircle2 } from "lucide-react";
@@ -14,6 +12,7 @@ export function ConfirmRange({
   busy,
   setBusy,
   completed,
+  modelRevision,
   unavailable,
   refresh,
 }: {
@@ -23,6 +22,7 @@ export function ConfirmRange({
   busy: boolean;
   setBusy: (busy: boolean) => void;
   completed: boolean;
+  modelRevision?: string;
   unavailable?: string;
   refresh: () => Promise<unknown>;
 }) {
@@ -30,13 +30,7 @@ export function ConfirmRange({
   const [preview, setPreview] = useState<RangePreview>();
 
   const [error, setError] = useState("");
-  const settings = useQuery({
-    queryKey: textModelSettingsKey,
-    queryFn: () => window.settings.readTextModel(),
-  });
-  const config =
-    !completed && settings.data?.status === "ready" ? settings.data : undefined;
-  async function proceed(modelRevision?: string) {
+  async function proceed(revisionToSend?: string) {
     if (!choice || !revision || busy) return;
     setBusy(true);
     setError("");
@@ -61,7 +55,7 @@ export function ConfirmRange({
       )
         navigate(
           { name: "workbench", projectId, step: "analysis" },
-          completed ? undefined : { scope, revision: modelRevision },
+          completed ? undefined : { scope, revision: revisionToSend },
         );
     } catch {
       setError("未能确认范围，请核对文件、标段及补遗后重试。");
@@ -95,14 +89,8 @@ export function ConfirmRange({
           查看已锁定范围
         </Button>
       )}
-      {config && (
+      {modelRevision && (
         <>
-          <span
-            className="max-w-44 break-all text-xs text-fg-muted"
-            title={config.model.baseUrl}
-          >
-            将锁定范围的正文和表格发送至 {config.model.model}
-          </span>
           <Button
             disabled={busy}
             unavailable={unavailable}
@@ -117,11 +105,11 @@ export function ConfirmRange({
         icon={CheckCircle2}
         unavailable={unavailable}
         disabled={busy}
-        onClick={() => proceed(config?.revision)}
+        onClick={() => proceed(modelRevision)}
       >
         {completed
           ? "进入招标解析"
-          : config
+          : modelRevision
             ? "确认并开始智能解析"
             : "确认并开始本地解析"}
       </Button>

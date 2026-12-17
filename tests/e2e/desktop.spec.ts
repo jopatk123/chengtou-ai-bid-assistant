@@ -677,6 +677,13 @@ test("智能解析按原文采纳后重开确认，清单可重新读取", async
     await expect(
       page.getByRole("button", { name: "确认并进入目录编制" }),
     ).toBeEnabled();
+    const contents = page.getByRole("navigation", { name: "报告目录" });
+    await contents.getByRole("button", { name: /技术评分要求/ }).click();
+    await expect(
+      page.getByRole("table", { name: "解析评分项" }),
+    ).toBeInViewport();
+    await contents.getByRole("button", { name: /核对清单/ }).click();
+    await expect(page.getByText("招标解读报告")).toBeInViewport();
     const count = received;
     await page.reload();
     await expect(

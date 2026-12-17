@@ -1,3 +1,4 @@
+import { ReportContents } from "./steps/analysis/ReportContents";
 import type { StepKey } from "@chengtou/contracts";
 import { useEffect, useState, type ReactNode } from "react";
 import {
@@ -20,6 +21,7 @@ type Pane = "left" | "right" | "bottom";
 const BOTTOM_HEADER_HEIGHT = 37;
 
 type WorkbenchLayoutProps = {
+  step: StepKey;
   data: WorkbenchSnapshot;
   header: (panes: PaneToggles) => ReactNode;
   stepBar: ReactNode;
@@ -40,6 +42,7 @@ function Divider({ vertical }: { vertical?: boolean }) {
 
 /** 工作台四区布局（FR-PRJ-04）：左、右、底均可折叠和拖动，尺寸保存在本机。 */
 export function WorkbenchLayout({
+  step,
   data,
   header,
   stepBar,
@@ -110,7 +113,16 @@ export function WorkbenchLayout({
               groupResizeBehavior="preserve-pixel-size"
               onResize={track("left")}
             >
-              <OutlineTree nodes={data.outline} scoreItems={data.scoreItems} />
+              {step === "analysis" &&
+              !data.outline.length &&
+              data.projectInfo?.lockedVersion ? (
+                <ReportContents items={data.analysis} />
+              ) : (
+                <OutlineTree
+                  nodes={data.outline}
+                  scoreItems={data.scoreItems}
+                />
+              )}
             </Panel>
             <Divider />
             <Panel id="content" minSize={520}>

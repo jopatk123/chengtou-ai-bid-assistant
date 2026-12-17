@@ -67,6 +67,7 @@ export function WorkbenchPage({ projectId, step }: WorkbenchPageProps) {
 
   return (
     <WorkbenchLayout
+      step={current}
       data={stepData}
       header={(panes) => (
         <ProjectHeader
