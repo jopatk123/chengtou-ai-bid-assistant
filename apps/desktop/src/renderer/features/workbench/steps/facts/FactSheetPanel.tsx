@@ -1,5 +1,7 @@
 import {
   factNeedsVerification,
+  factPendingReview,
+  hasFactValue,
   type FactMissingStrategy,
   type FactSheet,
   type FactSourceKind,
@@ -26,6 +28,7 @@ import {
   MISSING_STRATEGY_META,
 } from "../../../shared/labels";
 
+import { FactReview } from "./FactReview";
 import { FactImport } from "./FactImport";
 
 const TEXTAREA =
@@ -65,6 +68,7 @@ type DraftItem = {
 type DraftGroup = { id: string; title: string };
 
 type Draft = {
+  version: number;
   defaultStrategy: FactMissingStrategy;
   groups: DraftGroup[];
   items: DraftItem[];
@@ -72,6 +76,7 @@ type Draft = {
 
 function toDraft(sheet: FactSheet): Draft {
   return {
+    version: sheet.version,
     defaultStrategy: sheet.defaultStrategy,
     groups: sheet.groups.map(({ id, title }) => ({ id, title })),
     items: sheet.items.map((item) => ({
@@ -119,6 +124,7 @@ export function FactSheetPanel({ projectId }: { projectId: string }) {
   const references = useQuery(referencesOptions);
   const navigate = useNavigation((state) => state.navigate);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [advanced, setAdvanced] = useState(false);
   const sheet = query.data;
   const current = draft ?? (sheet ? toDraft(sheet) : null);
   const dirty = draft !== null;
@@ -131,13 +137,21 @@ export function FactSheetPanel({ projectId }: { projectId: string }) {
       window.projects.saveFactSheet(projectId, request),
     onSuccess: (result) => {
       client.setQueryData(options.queryKey, result.sheet);
-      if (result.status === "saved") setDraft(null);
+      if (result.status === "saved") {
+        void client.invalidateQueries({ queryKey: ["projects"] });
+        setDraft(null);
+        void client.invalidateQueries({ queryKey: ["workbench", projectId] });
+      }
     },
   });
   const confirm = useMutation({
     mutationFn: (expectedVersion: number) =>
       window.projects.confirmFactSheet(projectId, { expectedVersion }),
-    onSuccess: (result) => client.setQueryData(options.queryKey, result.sheet),
+    onSuccess: (result) => {
+      client.setQueryData(options.queryKey, result.sheet);
+      void client.invalidateQueries({ queryKey: ["projects"] });
+      void client.invalidateQueries({ queryKey: ["workbench", projectId] });
+    },
   });
   const verify = useMutation({
     mutationFn: (itemId: string) =>
@@ -148,52 +162,112 @@ export function FactSheetPanel({ projectId }: { projectId: string }) {
     onSuccess: (result) => {
       client.setQueryData(options.queryKey, result.sheet);
       // 核实后引用它的正文转为待复核，引用列表的待复核标记随之变化。
-      void client.invalidateQueries({ queryKey: referencesOptions.queryKey });
+      void client.invalidateQueries({ queryKey: ["workbench", projectId] });
+      void client.invalidateQueries({ queryKey: ["projects"] });
     },
   });
 
   const update = (next: Draft) => setDraft(next);
+  const pending = sheet?.items.some((item) =>
+    factPendingReview(item, sheet.defaultStrategy),
+  );
   const confirmed =
-    !!sheet && sheet.version > 0 && sheet.confirmedVersion === sheet.version;
+    !!sheet &&
+    !sheet.needsReview &&
+    sheet.version > 0 &&
+    sheet.confirmedVersion === sheet.version;
 
   return (
     <Section
       title="事实表"
-      description="全文统一口径；每条须标明来源，修改后须重新确认才用于写作。"
+      description={
+        advanced
+          ? "编辑后请保存事实表，并重新确认。"
+          : "修改取值后离开输入框即保存草稿。缺项及未核实的 AI 值不会用于写作。"
+      }
       actions={
         <div className="flex items-center gap-2">
           {sheet && !dirty && confirmed && (
-            <Badge tone="done">V{sheet.version} 已确认</Badge>
+            <Badge tone="done">
+              V{sheet.version} 已确认{pending && !advanced ? " · 仍有待办" : ""}
+            </Badge>
           )}
           {sheet && !dirty && sheet.needsReview && (
             <Badge tone="stale">V{sheet.version} 待重新确认</Badge>
           )}
           <Button
             size="sm"
-            disabled={!dirty || !sheet || save.isPending}
-            onClick={() => {
-              if (current && sheet)
-                save.mutate(toRequest(current, sheet.version));
-            }}
+            disabled={dirty || save.isPending}
+            onClick={() => setAdvanced(!advanced)}
           >
-            {save.isPending ? "正在保存…" : "保存事实表"}
+            {advanced ? "返回核对" : "更多操作"}
           </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={
-              dirty ||
-              !sheet ||
-              sheet.items.length === 0 ||
-              confirmed ||
-              confirm.isPending
-            }
-            onClick={() => {
-              if (sheet) confirm.mutate(sheet.version);
-            }}
-          >
-            {confirm.isPending ? "正在确认…" : "确认事实"}
-          </Button>
+          {(advanced || dirty) && (
+            <Button
+              size="sm"
+              disabled={
+                !dirty ||
+                !sheet ||
+                save.isPending ||
+                current?.version !== sheet.version
+              }
+              onClick={() => {
+                if (current && sheet)
+                  save.mutate(toRequest(current, current.version));
+              }}
+            >
+              {save.isPending ? "正在保存…" : "保存事实表"}
+            </Button>
+          )}
+          {!advanced && (confirmed || sheet?.items.length === 0) ? (
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={dirty || save.isPending || verify.isPending}
+              onClick={() =>
+                navigate({ name: "workbench", projectId, step: "writing" })
+              }
+            >
+              进入写作与回填
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={
+                dirty ||
+                !sheet ||
+                sheet.items.length === 0 ||
+                confirmed ||
+                save.isPending ||
+                verify.isPending ||
+                confirm.isPending
+              }
+              onClick={() => {
+                if (sheet)
+                  confirm.mutate(sheet.version, {
+                    onSuccess: (result) => {
+                      if (
+                        !advanced &&
+                        result.status === "confirmed" &&
+                        !pending
+                      )
+                        navigate({
+                          name: "workbench",
+                          projectId,
+                          step: "writing",
+                        });
+                    },
+                  });
+              }}
+            >
+              {confirm.isPending
+                ? "正在确认…"
+                : advanced || pending
+                  ? "确认事实"
+                  : "确认并进入写作"}
+            </Button>
+          )}
         </div>
       }
     >
@@ -214,16 +288,19 @@ export function FactSheetPanel({ projectId }: { projectId: string }) {
               </p>
             </Notice>
           )}
-          {save.data?.status === "conflict" && (
+          {((dirty && current.version !== sheet.version) ||
+            confirm.data?.status === "conflict") && (
             <Notice tone="stale" icon={TriangleAlert} title="事实表已被更新">
               <p className="mb-2">
                 当前版本为 V{sheet.version}
-                ，本页修改仍保留。可核对后重新保存，或放弃修改重新读取。
+                ，本页修改仍保留。请复制需要保留的修改后重新读取，避免覆盖新内容。
               </p>
               <Button
                 size="sm"
                 onClick={() => {
                   setDraft(null);
+                  save.reset();
+                  confirm.reset();
                   void query.refetch();
                 }}
               >
@@ -239,341 +316,405 @@ export function FactSheetPanel({ projectId }: { projectId: string }) {
               </p>
             </Notice>
           )}
-          <FactImport
-            existing={current.items}
-            groups={current.groups.length}
-            disabled={save.isPending || confirm.isPending || verify.isPending}
-            onAdd={(title, items) => {
-              const groupId = crypto.randomUUID();
-              update({
-                ...current,
-                groups: [...current.groups, { id: groupId, title }],
-                items: [
-                  ...current.items,
-                  ...items.map(({ label, value, sourceNote }): DraftItem => ({
-                    id: crypto.randomUUID(),
-                    groupId,
-                    label,
-                    value,
-                    sourceNote,
-                    sourceKind: "user",
-                    valueStrategy: "inherit",
-                  })),
-                ],
-              });
-            }}
-          />
-          <Field label="缺值方式（项目默认）">
-            <select
-              className={SELECT}
-              value={current.defaultStrategy}
-              onChange={(event) =>
-                update({
-                  ...current,
-                  defaultStrategy: event.target.value as FactMissingStrategy,
-                })
+          {!advanced ? (
+            <FactReview
+              sheet={sheet}
+              busy={
+                save.isPending || confirm.isPending || verify.isPending || dirty
               }
+              verify={(id) => verify.mutate(id)}
+              change={(item, value, omit) => {
+                const next = {
+                  ...current,
+                  items: current.items.map((row) =>
+                    row.id !== item.id
+                      ? row
+                      : {
+                          ...row,
+                          value,
+                          valueStrategy: omit
+                            ? ("omit" as const)
+                            : row.valueStrategy === "omit"
+                              ? ("inherit" as const)
+                              : row.valueStrategy,
+                          ...(omit
+                            ? {}
+                            : {
+                                sourceKind: "user" as const,
+                                sourceNote: (
+                                  "人工修订 · " +
+                                  row.sourceNote.replace(/^人工修订 · /u, "")
+                                ).slice(0, 200),
+                              }),
+                        },
+                  ),
+                };
+                setDraft(next);
+                save.mutate(toRequest(next, next.version));
+              }}
+            />
+          ) : (
+            <fieldset
+              disabled={save.isPending || confirm.isPending || verify.isPending}
+              className="space-y-4"
             >
-              {MISSING_STRATEGIES.map((value) => (
-                <option key={value} value={value}>
-                  {MISSING_STRATEGY_META[value].label}
-                </option>
-              ))}
-            </select>
-          </Field>
+              <FactImport
+                existing={current.items}
+                groups={current.groups.length}
+                disabled={
+                  save.isPending || confirm.isPending || verify.isPending
+                }
+                onAdd={(title, items) => {
+                  const groupId = crypto.randomUUID();
+                  update({
+                    ...current,
+                    groups: [...current.groups, { id: groupId, title }],
+                    items: [
+                      ...current.items,
+                      ...items.map(
+                        ({ label, value, sourceNote }): DraftItem => ({
+                          id: crypto.randomUUID(),
+                          groupId,
+                          label,
+                          value,
+                          sourceNote,
+                          sourceKind: "user",
+                          valueStrategy: "inherit",
+                        }),
+                      ),
+                    ],
+                  });
+                }}
+              />
+              <Field label="缺值方式（项目默认）">
+                <select
+                  className={SELECT}
+                  value={current.defaultStrategy}
+                  onChange={(event) =>
+                    update({
+                      ...current,
+                      defaultStrategy: event.target
+                        .value as FactMissingStrategy,
+                    })
+                  }
+                >
+                  {MISSING_STRATEGIES.filter(
+                    (v) => v !== "fabricate" || current.defaultStrategy === v,
+                  ).map((value) => (
+                    <option key={value} value={value}>
+                      {MISSING_STRATEGY_META[value].label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
 
-          {current.groups.map((group) => (
-            <section
-              key={group.id}
-              aria-label={group.title || "未命名分组"}
-              className="rounded-md border border-line"
-            >
-              <header className="flex items-end gap-2 border-b border-line bg-subtle p-3">
-                <div className="min-w-0 flex-1">
-                  <Field label="分组标题">
-                    <Input
-                      value={group.title}
-                      onChange={(event) =>
+              {current.groups.map((group) => (
+                <section
+                  key={group.id}
+                  aria-label={group.title || "未命名分组"}
+                  className="rounded-md border border-line"
+                >
+                  <header className="flex items-end gap-2 border-b border-line bg-subtle p-3">
+                    <div className="min-w-0 flex-1">
+                      <Field label="分组标题">
+                        <Input
+                          value={group.title}
+                          onChange={(event) =>
+                            update({
+                              ...current,
+                              groups: current.groups.map((candidate) =>
+                                candidate.id === group.id
+                                  ? { ...candidate, title: event.target.value }
+                                  : candidate,
+                              ),
+                            })
+                          }
+                        />
+                      </Field>
+                    </div>
+                    <Button
+                      size="sm"
+                      onClick={() =>
                         update({
                           ...current,
-                          groups: current.groups.map((candidate) =>
-                            candidate.id === group.id
-                              ? { ...candidate, title: event.target.value }
-                              : candidate,
+                          items: [
+                            ...current.items,
+                            {
+                              id: crypto.randomUUID(),
+                              groupId: group.id,
+                              label: "",
+                              value: "",
+                              valueStrategy: "inherit",
+                              sourceKind: "user",
+                              sourceNote: "",
+                            },
+                          ],
+                        })
+                      }
+                    >
+                      新增条目
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      onClick={() =>
+                        update({
+                          ...current,
+                          groups: current.groups.filter(
+                            (candidate) => candidate.id !== group.id,
+                          ),
+                          items: current.items.filter(
+                            (item) => item.groupId !== group.id,
                           ),
                         })
                       }
-                    />
-                  </Field>
-                </div>
-                <Button
-                  size="sm"
-                  onClick={() =>
-                    update({
-                      ...current,
-                      items: [
-                        ...current.items,
-                        {
-                          id: crypto.randomUUID(),
-                          groupId: group.id,
-                          label: "",
-                          value: "",
-                          valueStrategy: "inherit",
-                          sourceKind: "user",
-                          sourceNote: "",
-                        },
-                      ],
-                    })
-                  }
-                >
-                  新增条目
-                </Button>
-                <Button
-                  size="sm"
-                  variant="danger"
-                  onClick={() =>
-                    update({
-                      ...current,
-                      groups: current.groups.filter(
-                        (candidate) => candidate.id !== group.id,
-                      ),
-                      items: current.items.filter(
-                        (item) => item.groupId !== group.id,
-                      ),
-                    })
-                  }
-                >
-                  删除分组
-                </Button>
-              </header>
-              <ul>
-                {current.items
-                  .filter((item) => item.groupId === group.id)
-                  .map((item) => {
-                    const saved = savedItems.get(item.id);
-                    const status = saved?.status;
-                    const itemReferences = references.data?.[item.id] ?? [];
-                    const needsVerification =
-                      item.sourceKind === "ai" &&
-                      (!saved || factNeedsVerification(saved));
-                    return (
-                      <li
-                        key={item.id}
-                        className="space-y-2 border-t border-line p-3 first:border-t-0"
-                      >
-                        <div className="grid gap-2 md:grid-cols-2">
-                          <Field label="事实名">
-                            <Input
-                              value={item.label}
-                              onChange={(event) =>
-                                update({
-                                  ...current,
-                                  items: current.items.map((candidate) =>
-                                    candidate.id === item.id
-                                      ? {
-                                          ...candidate,
-                                          label: event.target.value,
-                                        }
-                                      : candidate,
-                                  ),
-                                })
-                              }
-                            />
-                          </Field>
-                          <Field label="缺值方式">
-                            <select
-                              className={SELECT}
-                              value={item.valueStrategy}
-                              onChange={(event) =>
-                                update({
-                                  ...current,
-                                  items: current.items.map((candidate) =>
-                                    candidate.id === item.id
-                                      ? {
-                                          ...candidate,
-                                          valueStrategy: event.target
-                                            .value as FactValueStrategy,
-                                        }
-                                      : candidate,
-                                  ),
-                                })
-                              }
-                            >
-                              {VALUE_STRATEGIES.map(({ value, label }) => (
-                                <option key={value} value={value}>
-                                  {label}
-                                </option>
-                              ))}
-                            </select>
-                          </Field>
-                        </div>
-                        <Field
-                          label="统一口径"
-                          hint={item.value.trim() ? undefined : "当前缺值"}
-                        >
-                          <textarea
-                            className={TEXTAREA}
-                            rows={2}
-                            value={item.value}
-                            onChange={(event) =>
-                              update({
-                                ...current,
-                                items: current.items.map((candidate) =>
-                                  candidate.id === item.id
-                                    ? {
-                                        ...candidate,
-                                        value: event.target.value,
-                                      }
-                                    : candidate,
-                                ),
-                              })
-                            }
-                          />
-                        </Field>
-                        <div className="grid gap-2 md:grid-cols-2">
-                          <Field label="来源类型">
-                            <select
-                              className={SELECT}
-                              value={item.sourceKind}
-                              onChange={(event) =>
-                                update({
-                                  ...current,
-                                  items: current.items.map((candidate) =>
-                                    candidate.id === item.id
-                                      ? {
-                                          ...candidate,
-                                          sourceKind: event.target
-                                            .value as FactSourceKind,
-                                        }
-                                      : candidate,
-                                  ),
-                                })
-                              }
-                            >
-                              {SOURCE_KINDS.map((value) => (
-                                <option key={value} value={value}>
-                                  {FACT_SOURCE_META[value].label}
-                                </option>
-                              ))}
-                            </select>
-                          </Field>
-                          <Field
-                            label="来源说明"
-                            hint={
-                              item.sourceBlock
-                                ? "保留原文定位，保存时一并保留"
-                                : undefined
-                            }
+                    >
+                      删除分组
+                    </Button>
+                  </header>
+                  <ul>
+                    {current.items
+                      .filter((item) => item.groupId === group.id)
+                      .map((item) => {
+                        const saved = savedItems.get(item.id);
+                        const status = saved?.status;
+                        const itemReferences = references.data?.[item.id] ?? [];
+                        const needsVerification =
+                          item.sourceKind === "ai" &&
+                          hasFactValue(item.value) &&
+                          (!saved || factNeedsVerification(saved));
+                        return (
+                          <li
+                            key={item.id}
+                            className="space-y-2 border-t border-line p-3 first:border-t-0"
                           >
-                            <Input
-                              value={item.sourceNote}
-                              onChange={(event) =>
-                                update({
-                                  ...current,
-                                  items: current.items.map((candidate) =>
-                                    candidate.id === item.id
-                                      ? {
-                                          ...candidate,
-                                          sourceNote: event.target.value,
-                                        }
-                                      : candidate,
-                                  ),
-                                })
-                              }
-                            />
-                          </Field>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          {!dirty && status && (
-                            <Badge tone={STATUS_META[status].tone}>
-                              {STATUS_META[status].label}
-                            </Badge>
-                          )}
-                          {item.sourceKind === "ai" && (
-                            <Badge tone={needsVerification ? "stale" : "done"}>
-                              {needsVerification
-                                ? "AI 补全，待核实"
-                                : "AI 补全，已核实"}
-                            </Badge>
-                          )}
-                          {!dirty && needsVerification && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              disabled={verify.isPending}
-                              onClick={() => verify.mutate(item.id)}
-                            >
-                              核实补全值
-                            </Button>
-                          )}
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="ml-auto"
-                            onClick={() =>
-                              update({
-                                ...current,
-                                items: current.items.filter(
-                                  (candidate) => candidate.id !== item.id,
-                                ),
-                              })
-                            }
-                          >
-                            删除条目
-                          </Button>
-                        </div>
-                        {!dirty && (
-                          <div className="flex flex-wrap items-center gap-2 text-xs text-fg-subtle">
-                            <span>引用章节</span>
-                            {needsVerification && itemReferences.length > 0 && (
-                              <Badge tone="stale">引用了未核实的补全值</Badge>
-                            )}
-                            {itemReferences.length === 0 ? (
-                              <span>暂无已采用正文引用</span>
-                            ) : (
-                              itemReferences.map((reference) => (
-                                <Button
-                                  key={reference.chapterId}
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() =>
-                                    navigate({
-                                      name: "workbench",
-                                      projectId,
-                                      step: "writing",
-                                      chapterId: reference.chapterId,
+                            <div className="grid gap-2 md:grid-cols-2">
+                              <Field label="事实名">
+                                <Input
+                                  value={item.label}
+                                  onChange={(event) =>
+                                    update({
+                                      ...current,
+                                      items: current.items.map((candidate) =>
+                                        candidate.id === item.id
+                                          ? {
+                                              ...candidate,
+                                              label: event.target.value,
+                                            }
+                                          : candidate,
+                                      ),
+                                    })
+                                  }
+                                />
+                              </Field>
+                              <Field label="缺值方式">
+                                <select
+                                  className={SELECT}
+                                  value={item.valueStrategy}
+                                  onChange={(event) =>
+                                    update({
+                                      ...current,
+                                      items: current.items.map((candidate) =>
+                                        candidate.id === item.id
+                                          ? {
+                                              ...candidate,
+                                              valueStrategy: event.target
+                                                .value as FactValueStrategy,
+                                            }
+                                          : candidate,
+                                      ),
                                     })
                                   }
                                 >
-                                  {reference.chapterLabel ?? "已移出目录的小节"}
-                                  {reference.needsReview ? "（待复核）" : ""}
+                                  {VALUE_STRATEGIES.filter(
+                                    (v) =>
+                                      v.value !== "fabricate" ||
+                                      item.valueStrategy === v.value,
+                                  ).map(({ value, label }) => (
+                                    <option key={value} value={value}>
+                                      {label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </Field>
+                            </div>
+                            <Field
+                              label="统一口径"
+                              hint={item.value.trim() ? undefined : "当前缺值"}
+                            >
+                              <textarea
+                                className={TEXTAREA}
+                                rows={2}
+                                value={item.value}
+                                onChange={(event) =>
+                                  update({
+                                    ...current,
+                                    items: current.items.map((candidate) =>
+                                      candidate.id === item.id
+                                        ? {
+                                            ...candidate,
+                                            value: event.target.value,
+                                          }
+                                        : candidate,
+                                    ),
+                                  })
+                                }
+                              />
+                            </Field>
+                            <div className="grid gap-2 md:grid-cols-2">
+                              <Field label="来源类型">
+                                <select
+                                  className={SELECT}
+                                  value={item.sourceKind}
+                                  onChange={(event) =>
+                                    update({
+                                      ...current,
+                                      items: current.items.map((candidate) =>
+                                        candidate.id === item.id
+                                          ? {
+                                              ...candidate,
+                                              sourceKind: event.target
+                                                .value as FactSourceKind,
+                                            }
+                                          : candidate,
+                                      ),
+                                    })
+                                  }
+                                >
+                                  {SOURCE_KINDS.map((value) => (
+                                    <option key={value} value={value}>
+                                      {FACT_SOURCE_META[value].label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </Field>
+                              <Field
+                                label="来源说明"
+                                hint={
+                                  item.sourceBlock
+                                    ? "保留原文定位，保存时一并保留"
+                                    : undefined
+                                }
+                              >
+                                <Input
+                                  value={item.sourceNote}
+                                  onChange={(event) =>
+                                    update({
+                                      ...current,
+                                      items: current.items.map((candidate) =>
+                                        candidate.id === item.id
+                                          ? {
+                                              ...candidate,
+                                              sourceNote: event.target.value,
+                                            }
+                                          : candidate,
+                                      ),
+                                    })
+                                  }
+                                />
+                              </Field>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              {!dirty && status && (
+                                <Badge tone={STATUS_META[status].tone}>
+                                  {STATUS_META[status].label}
+                                </Badge>
+                              )}
+                              {item.sourceKind === "ai" &&
+                                hasFactValue(item.value) && (
+                                  <Badge
+                                    tone={needsVerification ? "stale" : "done"}
+                                  >
+                                    {needsVerification
+                                      ? "AI 补全，待核实"
+                                      : "AI 补全，已核实"}
+                                  </Badge>
+                                )}
+                              {!dirty && needsVerification && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  disabled={verify.isPending}
+                                  onClick={() => verify.mutate(item.id)}
+                                >
+                                  核实补全值
                                 </Button>
-                              ))
+                              )}
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="ml-auto"
+                                onClick={() =>
+                                  update({
+                                    ...current,
+                                    items: current.items.filter(
+                                      (candidate) => candidate.id !== item.id,
+                                    ),
+                                  })
+                                }
+                              >
+                                删除条目
+                              </Button>
+                            </div>
+                            {!dirty && (
+                              <div className="flex flex-wrap items-center gap-2 text-xs text-fg-subtle">
+                                <span>引用章节</span>
+                                {needsVerification &&
+                                  itemReferences.length > 0 && (
+                                    <Badge tone="stale">
+                                      引用了未核实的补全值
+                                    </Badge>
+                                  )}
+                                {itemReferences.length === 0 ? (
+                                  <span>暂无已采用正文引用</span>
+                                ) : (
+                                  itemReferences.map((reference) => (
+                                    <Button
+                                      key={reference.chapterId}
+                                      size="sm"
+                                      variant="ghost"
+                                      onClick={() =>
+                                        navigate({
+                                          name: "workbench",
+                                          projectId,
+                                          step: "writing",
+                                          chapterId: reference.chapterId,
+                                        })
+                                      }
+                                    >
+                                      {reference.chapterLabel ??
+                                        "已移出目录的小节"}
+                                      {reference.needsReview
+                                        ? "（待复核）"
+                                        : ""}
+                                    </Button>
+                                  ))
+                                )}
+                              </div>
                             )}
-                          </div>
-                        )}
-                      </li>
-                    );
-                  })}
-              </ul>
-            </section>
-          ))}
+                          </li>
+                        );
+                      })}
+                  </ul>
+                </section>
+              ))}
 
-          <Button
-            size="sm"
-            onClick={() =>
-              update({
-                ...current,
-                groups: [
-                  ...current.groups,
-                  { id: crypto.randomUUID(), title: "" },
-                ],
-              })
-            }
-          >
-            新增分组
-          </Button>
-
+              <Button
+                size="sm"
+                onClick={() =>
+                  update({
+                    ...current,
+                    groups: [
+                      ...current.groups,
+                      { id: crypto.randomUUID(), title: "" },
+                    ],
+                  })
+                }
+              >
+                新增分组
+              </Button>
+            </fieldset>
+          )}
           {save.isError && (
             <p role="alert" className="text-stale-fg">
               {save.error instanceof Error

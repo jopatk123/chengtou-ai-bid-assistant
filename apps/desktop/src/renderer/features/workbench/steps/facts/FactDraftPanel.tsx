@@ -132,7 +132,8 @@ export function FactDraftPanel({ projectId }: { projectId: string }) {
     onSettled: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: options.queryKey }),
-        client.invalidateQueries({ queryKey: sheetOptions.queryKey }),
+        client.invalidateQueries({ queryKey: ["workbench", projectId] }),
+        client.invalidateQueries({ queryKey: ["projects"] }),
         client.invalidateQueries({ queryKey: ["tasks"] }),
       ]),
   });

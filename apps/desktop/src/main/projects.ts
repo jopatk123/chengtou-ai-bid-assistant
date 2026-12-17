@@ -1,3 +1,4 @@
+import { factPendingReview } from "@chengtou/contracts";
 import { readKnowledgeUsage } from "./modules/library/knowledge-usage";
 import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
 import { readFactSheetFromDatabase } from "./modules/facts/fact-sheet";
@@ -358,7 +359,11 @@ export class ProjectStore {
         const sheet = readFactSheetFromDatabase(db);
         // 事实表为空时不要求确认；一旦有条目，确认版本落后即待确认或待复核。
         const sheetPending =
-          sheet.items.length > 0 && sheet.confirmedVersion !== sheet.version;
+          sheet.items.length > 0 &&
+          (sheet.confirmedVersion !== sheet.version ||
+            sheet.items.some((item) =>
+              factPendingReview(item, sheet.defaultStrategy),
+            ));
         if (service.needsReview || sheet.needsReview) steps.facts = "stale";
         else if (service.confirmation && !sheetPending)
           steps.facts = "completed";

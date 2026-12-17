@@ -1,6 +1,7 @@
 import {
   hasFactValue,
   factNeedsVerification,
+  factPendingReview,
   STEP_KEYS,
   STEP_LABELS,
   type FactSheet,
@@ -181,9 +182,8 @@ export function buildTodos(input: TodoInput): TodoItem[] {
   const placeholderFacts =
     input.facts?.items.filter(
       (item) =>
-        (item.valueStrategy === "inherit"
-          ? input.facts?.defaultStrategy
-          : item.valueStrategy) === "placeholder" && !hasFactValue(item.value),
+        !hasFactValue(item.value) &&
+        factPendingReview(item, input.facts!.defaultStrategy),
     ) ?? [];
   if (placeholderFacts.length)
     todos.push({

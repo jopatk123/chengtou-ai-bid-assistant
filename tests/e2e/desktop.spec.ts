@@ -1331,6 +1331,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     const factSheet = page.locator("section").filter({
       has: page.getByRole("heading", { name: "事实表", exact: true }),
     });
+    await factSheet.getByRole("button", { name: "更多操作" }).click();
     await expect(
       factSheet.getByRole("button", { name: "确认事实" }),
     ).toBeDisabled();
@@ -1394,6 +1395,9 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       factSheet.getByText("AI 补全，待核实", { exact: true }),
     ).toBeVisible();
+    await expect(flow.getByRole("button", { name: /项目事实/ })).toContainText(
+      "待确认",
+    );
     await factSheet.getByRole("button", { name: "核实补全值" }).click();
     await expect(
       factSheet.getByText("AI 补全，已核实", { exact: true }),
@@ -1405,7 +1409,13 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(flow.getByRole("button", { name: /项目事实/ })).toContainText(
       "已完成",
     );
-    await openWriting();
+    await factSheet.getByRole("button", { name: "返回核对" }).click();
+    await factSheet.getByLabel("搜索事实").fill("投标人名称");
+    const inlineValue = factSheet.getByLabel("投标人名称统一口径");
+    await inlineValue.fill("福建省二建建设集团有限公司");
+    await inlineValue.blur();
+    await expect(factSheet.getByText("V4 待重新确认")).toBeVisible();
+    await factSheet.getByRole("button", { name: "确认并进入写作" }).click();
     await expect(
       page.getByLabel("写作章节").locator("option:checked"),
     ).toHaveText("应急修复方案");
@@ -3762,6 +3772,10 @@ test("项目事实按资格要求从资信库选人，写入人员事实并在�
 
     await expect(row.getByText("张伟")).toBeVisible();
     await expect(row.getByText("已选定")).toBeVisible();
+    await expect(
+      factSheet.getByText("项目负责人姓名", { exact: true }),
+    ).toBeVisible();
+    await factSheet.getByRole("button", { name: "更多操作" }).click();
     expect(await fieldValues(factSheet, "事实名")).toContain("项目负责人姓名");
     expect(await fieldValues(factSheet, "统一口径")).toContain("张伟");
     expect(await fieldValues(factSheet, "统一口径")).toContain(
@@ -3798,6 +3812,7 @@ test("项目事实按资格要求从资信库选人，写入人员事实并在�
     // 清除选择后人员事实一并移除，角色回到未选定。
     await row.getByRole("button", { name: "清除" }).click();
     await expect(row.getByText("未选定")).toBeVisible();
+    await factSheet.getByRole("button", { name: "更多操作" }).click();
     expect(await fieldValues(factSheet, "事实名")).not.toContain(
       "项目负责人姓名",
     );

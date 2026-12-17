@@ -77,6 +77,18 @@ export function factNeedsVerification(
   return item.sourceKind === "ai" && item.verifiedVersion !== item.version;
 }
 
+export function factPendingReview(
+  item: FactItem,
+  defaultStrategy: FactMissingStrategy,
+) {
+  if (hasFactValue(item.value)) return factNeedsVerification(item);
+  return (
+    (item.valueStrategy === "inherit"
+      ? defaultStrategy
+      : item.valueStrategy) === "placeholder"
+  );
+}
+
 export interface FactSheet {
   /** 表版本，从 0 起；每次内容变化递增。 */
   version: number;

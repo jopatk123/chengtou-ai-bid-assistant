@@ -122,7 +122,8 @@ function merge(sheet: FactSheet, candidates: FactDraftCandidate[]): Merge {
       : undefined;
     if (
       existing &&
-      (hasFactValue(existing.value) ||
+      (existing.valueStrategy === "omit" ||
+        hasFactValue(existing.value) ||
         !hasFactValue(
           valueFor(candidate, strategyFor(original.get(existing.id), sheet)),
         ))
