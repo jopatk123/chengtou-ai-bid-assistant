@@ -49,7 +49,7 @@ describe("待办汇总", () => {
       todos.map(({ id, kind, step, title }) => [id, kind, step, title]),
     ).toEqual([
       ["step-stale-import", "stale", "import", "导入招标文件需复核"],
-      ["step-confirm-outline", "confirm", "outline", "目录待确认"],
+      ["step-confirm-outline", "confirm", "outline", "目录编制待确认"],
     ]);
   });
 

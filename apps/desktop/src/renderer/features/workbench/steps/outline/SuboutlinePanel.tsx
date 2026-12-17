@@ -1,6 +1,10 @@
+import type { ScoreItem } from "../../../../queries/viewModels";
+import { ChapterSuggestion } from "./ChapterSuggestion";
+import { SourceRef } from "../../SourceRef";
 import type {
   OutlineSelectionConfirmation,
   SuboutlineEditNode,
+  SectionGuidance,
   SuboutlineState,
 } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -14,10 +18,12 @@ import { suggestSuboutline } from "./suboutline-suggestion";
 export function SuboutlinePanel({
   projectId,
   confirmation,
+  scores,
   stale,
 }: {
   projectId: string;
   confirmation: OutlineSelectionConfirmation;
+  scores: ScoreItem[];
   stale: boolean;
 }) {
   const [selectedRoot, setSelectedRoot] = useState("");
@@ -26,6 +32,17 @@ export function SuboutlinePanel({
   >({});
   const roots = confirmation.snapshot.chapters;
   const root = roots.find(({ id }) => id === selectedRoot) ?? roots[0];
+  const tree = useQuery({
+    queryKey: ["writing-outline", projectId, confirmation.id],
+    queryFn: () => window.projects.readWritingOutline(projectId),
+  });
+  const associated = confirmation.snapshot.coverage.flatMap(
+    ({ decision, scoreId }) =>
+      decision?.kind === "chapter" && decision.chapterId === root?.id
+        ? [scoreId]
+        : [],
+  );
+  const linked = scores.filter((s) => associated.includes(s.id));
   const queryKey = ["suboutline", projectId, root?.id, confirmation.id];
   const query = useQuery({
     queryKey,
@@ -44,38 +61,93 @@ export function SuboutlinePanel({
       description="选择一级章节，细化写作小节并确认。"
     >
       {root && (
-        <div className="space-y-3">
-          <Field label="所属一级章节">
-            <select
-              className="max-w-full rounded-md border border-line-strong bg-surface px-2 py-1.5 text-fg"
-              value={root.id}
-              onChange={(event) => setSelectedRoot(event.target.value)}
+        <div className="@container">
+          <div className="grid items-start gap-4 @4xl:grid-cols-[15rem_minmax(0,1fr)]">
+            <nav
+              aria-label="已确认目录树"
+              className="max-h-96 overflow-auto rounded-lg border border-line bg-subtle p-2 text-sm"
             >
-              {roots.map(({ id, title }) => (
-                <option key={id} value={id}>
-                  {title}
-                </option>
+              {tree.data?.map((n) => (
+                <button
+                  key={n.id}
+                  type="button"
+                  onClick={() => setSelectedRoot(n.rootId)}
+                  className={
+                    "block w-full rounded px-2 py-1.5 text-left hover:bg-muted " +
+                    (root.id === n.rootId
+                      ? "bg-accent-soft text-accent-text "
+                      : "") +
+                    (n.depth === 1 ? "font-semibold" : "text-xs")
+                  }
+                  style={{ paddingLeft: n.depth * 10 }}
+                >
+                  {n.number} {n.title} {n.needsReview ? "· 待复核" : ""}{" "}
+                  {n.targetWords && " · " + n.targetWords + " 字"}
+                </button>
               ))}
-            </select>
-          </Field>
-          {query.isPending ? (
-            <p role="status">正在读取子目录…</p>
-          ) : query.isError ? (
-            <Button onClick={() => void query.refetch()}>重试读取子目录</Button>
-          ) : (
-            <SuboutlineForm
-              key={draftKey}
-              draft={drafts[draftKey]}
-              onDraft={(nodes) =>
-                setDrafts((current) => ({ ...current, [draftKey]: nodes }))
-              }
-              projectId={projectId}
-              rootId={root.id}
-              queryKey={queryKey}
-              state={query.data}
-              stale={stale || query.isFetching}
-            />
-          )}
+              {tree.isError && (
+                <Button onClick={() => void tree.refetch()}>重读目录树</Button>
+              )}
+            </nav>
+            <div className="min-w-0 space-y-3">
+              <Field label="所属一级章节">
+                <select
+                  className="max-w-full rounded-md border border-line-strong bg-surface px-2 py-1.5 text-fg"
+                  value={root.id}
+                  onChange={(event) => setSelectedRoot(event.target.value)}
+                >
+                  {roots.map(({ id, title }) => (
+                    <option key={id} value={id}>
+                      {title}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              {root.note && (
+                <p className="text-sm text-fg-muted">{root.note}</p>
+              )}
+              {linked.length > 0 && (
+                <div className="space-y-1 text-sm">
+                  {linked.map((s) => (
+                    <div
+                      key={s.id}
+                      className="flex flex-wrap items-center gap-2"
+                    >
+                      <span className="font-medium text-accent-text">
+                        {s.name} · {s.points} 分
+                      </span>
+                      <SourceRef target={s.source} />
+                      <span className="text-fg-muted">{s.criterion}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {query.isPending ? (
+                <p role="status">正在读取子目录…</p>
+              ) : query.isError ? (
+                <Button onClick={() => void query.refetch()}>
+                  重试读取子目录
+                </Button>
+              ) : (
+                <SuboutlineForm
+                  key={draftKey}
+                  scores={linked}
+                  number={String(roots.indexOf(root) + 1)}
+                  ai={root.contentMode === "ai"}
+                  budget={root.targetWords}
+                  draft={drafts[draftKey]}
+                  onDraft={(nodes) =>
+                    setDrafts((current) => ({ ...current, [draftKey]: nodes }))
+                  }
+                  projectId={projectId}
+                  rootId={root.id}
+                  queryKey={queryKey}
+                  state={query.data}
+                  stale={stale || query.isFetching}
+                />
+              )}
+            </div>
+          </div>
         </div>
       )}
     </Section>
@@ -92,6 +164,10 @@ function move<T>(values: T[], from: number, to: number): T[] {
 function SuboutlineForm({
   projectId,
   rootId,
+  ai,
+  budget,
+  number,
+  scores,
   queryKey,
   state,
   stale,
@@ -100,6 +176,10 @@ function SuboutlineForm({
 }: {
   projectId: string;
   rootId: string;
+  ai: boolean;
+  budget?: number;
+  number: string;
+  scores: ScoreItem[];
   queryKey: readonly unknown[];
   state: SuboutlineState;
   stale: boolean;
@@ -109,7 +189,7 @@ function SuboutlineForm({
   const original = state.saved?.nodes ?? [];
   const nodes = draft ?? original;
   const setNodes = onDraft;
-  const [target, setTarget] = useState(3200);
+  const [target, setTarget] = useState(budget ?? 3200);
   const [perLeaf, setPerLeaf] = useState(800);
   const client = useQueryClient();
   const suggestion = suggestSuboutline(
@@ -118,6 +198,14 @@ function SuboutlineForm({
     state.scoreTitles,
     original,
   );
+  const assigned = new Set(
+    nodes.flatMap((n) =>
+      (n.children.length ? n.children : [n]).flatMap((leaf) =>
+        leaf.scoreIds?.length ? leaf.scoreIds : scores.map((s) => s.id),
+      ),
+    ),
+  );
+  const unassigned = scores.filter((s) => !assigned.has(s.id));
   const changed = JSON.stringify(nodes) !== JSON.stringify(original);
   const editable =
     !stale && state.status === "ready" && !!state.outlineConfirmationId;
@@ -166,6 +254,22 @@ function SuboutlineForm({
         <p className="text-sm text-fg-muted">请先确认当前一级目录。</p>
       )}
       <fieldset disabled={!editable || save.isPending} className="space-y-3">
+        {ai && (
+          <ChapterSuggestion
+            projectId={projectId}
+            rootId={rootId}
+            state={state}
+            scores={scores}
+            number={number}
+            onApply={setNodes}
+          />
+        )}
+        {nodes.length > 0 && unassigned.length > 0 && (
+          <p role="status" className="text-sm text-stale-fg">
+            以下评分未指定小节，将由全章共同响应：
+            {unassigned.map((s) => s.name).join("、")}
+          </p>
+        )}
         <div className="grid items-end gap-2 sm:grid-cols-[1fr_1fr_auto]">
           <Field label="本章目标字数">
             <Input
@@ -193,7 +297,8 @@ function SuboutlineForm({
         {suggestion ? (
           <p className="text-xs text-fg-muted">
             建议 {suggestion.leaves} 节，平均约{" "}
-            {Math.round(target / suggestion.leaves)} 字。
+            {Math.round(target / suggestion.leaves)}{" "}
+            字。此处仅用于本地拆节，生成建议会替换编辑区的目录。正文预算请在一级章节调整。
           </p>
         ) : (
           <p className="text-xs text-stale-fg">
@@ -248,6 +353,15 @@ function SuboutlineForm({
                     移除二级节
                   </Button>
                 </div>
+                {!node.children.length && (
+                  <Guidance
+                    item={node}
+                    scores={scores}
+                    onChange={(patch) =>
+                      update(index, (item) => ({ ...item, ...patch }))
+                    }
+                  />
+                )}
                 <ol className="mt-2 space-y-2 border-l border-line pl-3">
                   {node.children.map((child, childIndex) => (
                     <li
@@ -304,6 +418,18 @@ function SuboutlineForm({
                       >
                         移除三级节
                       </Button>
+                      <Guidance
+                        item={child}
+                        scores={scores}
+                        onChange={(patch) =>
+                          update(index, (item) => ({
+                            ...item,
+                            children: item.children.map((c, j) =>
+                              j === childIndex ? { ...c, ...patch } : c,
+                            ),
+                          }))
+                        }
+                      />
                     </li>
                   ))}
                 </ol>
@@ -357,5 +483,52 @@ function SuboutlineForm({
         </p>
       )}
     </form>
+  );
+}
+
+function Guidance({
+  item,
+  scores,
+  onChange,
+}: {
+  item: SectionGuidance;
+  scores: ScoreItem[];
+  onChange: (patch: SectionGuidance) => void;
+}) {
+  return (
+    <div className="mt-1 w-full space-y-1 text-xs text-fg-muted">
+      <input
+        aria-label="小节写作要点"
+        className="w-full rounded border border-line bg-subtle px-2 py-1"
+        value={item.focus ?? ""}
+        maxLength={200}
+        placeholder="小节写作要点（可选）"
+        onChange={(e) => onChange({ focus: e.target.value })}
+      />
+      {scores.length > 1 && (
+        <div className="flex flex-wrap gap-3">
+          {scores.map((s) => (
+            <label key={s.id} className="flex items-center gap-1">
+              <input
+                type="checkbox"
+                checked={!item.scoreIds?.length || item.scoreIds.includes(s.id)}
+                onChange={(e) => {
+                  const current = item.scoreIds?.length
+                    ? item.scoreIds
+                    : scores.map((s) => s.id);
+                  onChange({
+                    scoreIds: e.target.checked
+                      ? [...current, s.id]
+                      : current.filter((id) => id !== s.id),
+                  });
+                }}
+              />
+              {s.name}
+            </label>
+          ))}
+          <span>未勾选时继承全章评分</span>
+        </div>
+      )}
+    </div>
   );
 }

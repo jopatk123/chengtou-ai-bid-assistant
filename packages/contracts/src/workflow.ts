@@ -16,7 +16,7 @@ export type StepKey = (typeof STEP_KEYS)[number];
 export const STEP_LABELS: Record<StepKey, string> = {
   import: "导入招标文件",
   analysis: "招标解析",
-  outline: "目录",
+  outline: "目录编制",
   template: "投标模板",
   facts: "项目事实",
   writing: "写作与回填",

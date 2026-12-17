@@ -200,3 +200,42 @@ test("分节方案随确认生效，写作计划继承要点、评分和字数�
     basis.cleanup();
   }
 });
+
+test("完整投标保留格式章，独立技术标排除商务章，单章细化遵循已确认的模式", () => {
+  const candidates = [
+    { id: "a", title: "投标函" },
+    { id: "b", title: "投标报价表" },
+  ];
+  const chapters = candidates.map((_, i) => ({
+    candidate: "T" + (i + 1),
+    reason: "原文规定",
+    scores: [],
+  }));
+  expect(
+    resolveProposal({ chapters }, candidates, [], "full").chapters.map(
+      (c) => c.chapter.contentMode,
+    ),
+  ).toEqual(["template", "rule"]);
+  expect(() =>
+    resolveProposal({ chapters }, candidates, [], "technical"),
+  ).toThrow();
+  const single = {
+    ...chapters[0],
+    sections: [
+      {
+        title: "服务管理",
+        children: [
+          { title: "巡检流程", focus: "说明分工", scores: [], children: [] },
+        ],
+      },
+    ],
+  };
+  expect(
+    resolveProposal(
+      { chapters: [single] },
+      [{ id: "c", title: "服务承诺方案" }],
+      [],
+      "chapter",
+    ).chapters[0].chapter.sections,
+  ).toHaveLength(1);
+});

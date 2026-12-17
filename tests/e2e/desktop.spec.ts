@@ -662,6 +662,7 @@ test("智能解析按原文采纳后重开确认，清单可重新读取", async
 });
 test("AI 目录先预览再采纳，映射随草稿保存且不代替确认", async () => {
   const app = await launch();
+  let refine = false;
   const server = createServer((req, res) => {
     req.resume();
     res.writeHead(200, { "Content-Type": "application/json" });
@@ -674,9 +675,17 @@ test("AI 目录先预览再采纳，映射随草稿保存且不代替确认", as
               content: JSON.stringify({
                 chapters: [
                   {
-                    candidate: null,
+                    candidate: refine ? "T1" : null,
                     title: "设备巡检方案",
                     reason: "响应巡检频次",
+                    sections: [
+                      {
+                        title: refine ? "夜间巡检安排" : "巡检安排",
+                        focus: "说明频次和排班",
+                        scores: ["S1"],
+                        children: [],
+                      },
+                    ],
                     scores: ["S1"],
                   },
                 ],
@@ -720,12 +729,15 @@ test("AI 目录先预览再采纳，映射随草稿保存且不代替确认", as
       .getByRole("navigation", { name: "主流程步骤" })
       .getByRole("button", { name: /目录/ })
       .click();
-    await page.getByRole("button", { name: "发送并生成建议" }).click();
+    await page.getByRole("button", { name: "发送并生成完整目录" }).click();
     await expect(page.getByText("响应巡检频次")).toBeVisible();
     expect(
       await page.evaluate((id) => window.projects.readOutlineDraft(id), id),
     ).toBeNull();
+    await expect(page.getByText("说明频次和排班")).toBeVisible();
+    await page.getByLabel("AI 写作总字数").fill("1600");
     await page.getByRole("button", { name: "采纳目录和评分映射" }).click();
+    await expect(page.getByLabel("本章预算")).toHaveValue("1600");
     await expect(page.getByLabel("第 1 章标题")).toHaveValue("设备巡检方案");
     await expect(
       page.getByRole("button", { name: "确认一级目录", exact: true }),
@@ -738,6 +750,24 @@ test("AI 目录先预览再采纳，映射随草稿保存且不代替确认", as
         )
       )?.items[0].status,
     ).toBe("mapped");
+    await page
+      .getByRole("button", { name: "确认一级目录", exact: true })
+      .click();
+    await page.getByRole("button", { name: "确认并锁定" }).click();
+    await expect(
+      page.getByRole("navigation", { name: "已确认目录树" }),
+    ).toContainText("巡检安排");
+    await expect(page.getByLabel("小节写作要点")).toHaveValue("说明频次和排班");
+    refine = true;
+    await page.getByRole("button", { name: "AI 细化本章" }).click();
+    await page.getByRole("button", { name: "采纳到编辑区" }).click();
+    await expect(page.getByLabel("二级标题 1", { exact: true })).toHaveValue(
+      "夜间巡检安排",
+    );
+    await page.getByRole("button", { name: "放弃修改", exact: true }).click();
+    await expect(page.getByLabel("二级标题 1", { exact: true })).toHaveValue(
+      "巡检安排",
+    );
   } finally {
     server.close();
     await app.close();

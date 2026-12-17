@@ -77,6 +77,8 @@ export function WorkbenchPage({ projectId, step }: WorkbenchPageProps) {
       )}
       stepBar={
         <StepBar
+          projectId={projectId}
+          blocking={data.project.blockingScoreCount}
           mode={data.project.mode}
           steps={data.project.steps}
           current={current}

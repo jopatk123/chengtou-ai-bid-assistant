@@ -4,6 +4,7 @@ import {
   type StepStatus,
   type WorkMode,
 } from "@chengtou/contracts";
+import { useIsMutating } from "@tanstack/react-query";
 import { AlertTriangle, Check } from "lucide-react";
 import { Fragment } from "react";
 import { Tooltip } from "../../components/Tooltip";
@@ -12,6 +13,8 @@ import type { StepStates } from "../../queries/viewModels";
 import { STEP_META, STEP_STATUS_META } from "../shared/labels";
 
 type StepBarProps = {
+  projectId: string;
+  blocking?: number;
   mode: WorkMode;
   steps: StepStates;
   current: StepKey;
@@ -34,7 +37,17 @@ const STATUS_TEXT: Record<StepStatus, string> = {
   stale: "text-stale-fg",
 };
 
-export function StepBar({ mode, steps, current, onSelect }: StepBarProps) {
+export function StepBar({
+  projectId,
+  blocking,
+  mode,
+  steps,
+  current,
+  onSelect,
+}: StepBarProps) {
+  const generating = useIsMutating({
+    mutationKey: ["generateOutline", projectId],
+  });
   const keys = stepsForMode(mode);
   return (
     <nav
@@ -42,7 +55,22 @@ export function StepBar({ mode, steps, current, onSelect }: StepBarProps) {
       className="flex h-14 shrink-0 items-center border-b border-line bg-surface px-4"
     >
       {keys.map((key, index) => {
-        const status = steps[key] ?? "not_started";
+        const status =
+          key === "outline" && generating
+            ? "in_progress"
+            : (steps[key] ?? "not_started");
+        const label =
+          key !== "outline"
+            ? STEP_STATUS_META[status].label
+            : generating
+              ? "生成中"
+              : status === "not_started"
+                ? steps.analysis === "completed"
+                  ? "待生成"
+                  : "待解析"
+                : status === "in_progress" && blocking
+                  ? blocking + " 项待处理"
+                  : STEP_STATUS_META[status].label;
         const active = key === current;
         const done = status === "completed";
         return (
@@ -58,7 +86,7 @@ export function StepBar({ mode, steps, current, onSelect }: StepBarProps) {
               />
             )}
             <Tooltip
-              content={`${STEP_META[key].label} · ${STEP_STATUS_META[status].label}`}
+              content={`${STEP_META[key].label} · ${label}`}
               side="bottom"
             >
               <button
@@ -98,7 +126,7 @@ export function StepBar({ mode, steps, current, onSelect }: StepBarProps) {
                     {STEP_META[key].label}
                   </span>
                   <span className={cn("block text-2xs", STATUS_TEXT[status])}>
-                    {STEP_STATUS_META[status].label}
+                    {label}
                   </span>
                 </span>
               </button>

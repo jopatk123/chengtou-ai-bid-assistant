@@ -41,12 +41,15 @@ export function readWritingOutlineFromDatabase(
       (hasChildren && saved.outlineConfirmationId !== confirmation.id);
     const leaves =
       saved?.nodes.flatMap((n) => (n.children.length ? n.children : [n])) ?? [];
-    const assigned = new Set(leaves.flatMap((n) => n.scoreIds ?? []));
+
     const mapped = confirmation.snapshot.coverage.flatMap(
       ({ scoreId, decision }) =>
         decision?.kind === "chapter" && decision.chapterId === root.id
           ? [scoreId]
           : [],
+    );
+    const assigned = new Set(
+      leaves.flatMap((n) => (n.scoreIds?.length ? n.scoreIds : mapped)),
     );
     // 新映射或移除小节后，未细分的评分仍由全章共同响应。
     function guidance(node: SectionGuidance): SectionGuidance {

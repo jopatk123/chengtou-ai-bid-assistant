@@ -7,7 +7,7 @@ test("优先采用已有评分名称，字数不足整节时仍为剩余内容�
     nodes: [
       { title: "巡检", children: [] },
       { title: "复核", children: [] },
-      { title: "技术响应 1", children: [] },
+      { title: "需求理解与实施目标", children: [] },
     ],
   });
 });
@@ -24,12 +24,12 @@ test("重新生成建议时保留同一路径的节点及正文关联", () => {
   const confirmed = [
     {
       id: "group",
-      title: "响应分组 1",
+      title: "第1阶段实施安排",
       children: [{ id: "leaf", title: "复核" }],
     },
     {
       id: "other",
-      title: "响应分组 2",
+      title: "第2阶段实施安排",
       children: [{ id: "other-leaf", title: "巡检" }],
     },
   ];
@@ -39,7 +39,7 @@ test("重新生成建议时保留同一路径的节点及正文关联", () => {
     { title: "巡检" },
     { id: "leaf", title: "复核" },
   ]);
-  expect(suggestSuboutline(100, 100, ["响应分组 2"], confirmed)?.nodes).toEqual(
-    [{ id: "other", title: "响应分组 2", children: [] }],
-  );
+  expect(
+    suggestSuboutline(100, 100, ["第2阶段实施安排"], confirmed)?.nodes,
+  ).toEqual([{ id: "other", title: "第2阶段实施安排", children: [] }]);
 });

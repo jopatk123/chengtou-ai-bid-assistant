@@ -27,8 +27,20 @@ export function suggestSuboutline(
       ),
   );
   const chosen = [...titles].slice(0, leaves);
-  for (let suffix = 1; chosen.length < leaves; suffix++) {
-    const title = "技术响应 " + suffix;
+  const topics = [
+    "需求理解与实施目标",
+    "工作流程与任务分工",
+    "人员组织与资源保障",
+    "进度安排与节点控制",
+    "质量检查与验收标准",
+    "异常处理与改进措施",
+  ];
+  for (let suffix = 0; chosen.length < leaves; suffix++) {
+    const topic = topics[suffix % topics.length];
+    const title =
+      suffix < topics.length
+        ? topic
+        : "第" + (Math.floor(suffix / topics.length) + 1) + "阶段" + topic;
     if (!titles.has(title)) chosen.push(title);
   }
   function section(
@@ -37,7 +49,7 @@ export function suggestSuboutline(
   ): SuboutlineEditNode {
     const saved = confirmed.find((node) => node.title === title);
     return {
-      ...(saved?.id && { id: saved.id }),
+      ...saved,
       title,
       children: childTitles.map(
         (childTitle) =>
@@ -50,7 +62,7 @@ export function suggestSuboutline(
   const nodes = groups
     ? Array.from({ length: groups }, (_, index) =>
         section(
-          "响应分组 " + (index + 1),
+          "第" + (index + 1) + "阶段实施安排",
           chosen.slice(index * groupSize, (index + 1) * groupSize),
         ),
       )

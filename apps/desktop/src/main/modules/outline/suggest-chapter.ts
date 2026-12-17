@@ -50,7 +50,7 @@ export async function suggestChapter(
     send,
   );
   check();
-  const proposal = resolveProposal(reply, [root], scores);
+  const proposal = resolveProposal(reply, [root], scores, "chapter");
   const { chapter } = proposal.chapters[0];
   if (
     proposal.chapters.length !== 1 ||

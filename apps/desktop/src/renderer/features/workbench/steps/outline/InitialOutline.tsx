@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { budgetOutline } from "./word-budget";
+import { SectionPreview } from "./SectionPreview";
 import { initialOutlineRequest } from "@chengtou/contracts";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Sparkles } from "lucide-react";
@@ -22,6 +25,7 @@ export function InitialOutline({
   });
   const config = settings.data?.status === "ready" ? settings.data : undefined;
   const proposal = useMutation({
+    mutationKey: ["generateOutline", projectId],
     mutationFn: async () => {
       if (!config) throw new Error("请先配置文本模型。");
       return window.projects.suggestInitialOutline(
@@ -31,13 +35,15 @@ export function InitialOutline({
       );
     },
   });
+  const [requested, setRequested] = useState<number>();
+  const plan = proposal.data && budgetOutline(proposal.data, requested);
   const save = useMutation({
     mutationFn: async () => {
-      if (!proposal.data) throw new Error("请先生成建议。");
+      if (!plan?.valid) throw new Error("请先生成建议。");
       const result = await window.projects.saveOutlineDraft(
         projectId,
         initialOutlineRequest(
-          proposal.data,
+          plan.proposal,
           scopeVersion,
           confirmedAt,
           revision,
@@ -54,18 +60,21 @@ export function InitialOutline({
   const error = proposal.error ?? save.error;
   return (
     <div className="space-y-2 rounded-lg border border-line bg-subtle p-3">
-      <p className="font-semibold">AI 选章与评分映射</p>
+      <p className="font-semibold">AI 编制目录</p>
       {config ? (
         <>
           <p className="text-sm text-fg-muted">
             仅发送候选标题、技术评分名称、分值和标准至 {config.model.model}（
-            {config.model.baseUrl}）。采纳后仍可编辑，需另行确认一级目录。
+            {config.model.baseUrl}
+            ）。生成各级标题、评分关联和写作要点。采纳后可调整，确认一级目录时保存新小节。
           </p>
           <Button
+            variant={plan ? "secondary" : "primary"}
             icon={Sparkles}
             disabled={proposal.isPending || save.isPending}
             onClick={() => {
               save.reset();
+              setRequested(undefined);
               proposal.mutate();
             }}
           >
@@ -73,7 +82,7 @@ export function InitialOutline({
               ? "正在生成建议…"
               : proposal.data
                 ? "重新生成"
-                : "发送并生成建议"}
+                : "发送并生成完整目录"}
           </Button>
         </>
       ) : (
@@ -84,32 +93,70 @@ export function InitialOutline({
           {error.message}
         </p>
       )}
-      {proposal.data && (
+      {plan && (
         <>
+          {plan.leaves > 0 && (
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <label>
+                AI 写作总字数{" "}
+                <input
+                  className="w-28 rounded-md border border-line-strong bg-surface px-2 py-1"
+                  type="number"
+                  min={plan.min}
+                  max={plan.max}
+                  value={plan.total || ""}
+                  disabled={save.isPending}
+                  onChange={(e) => setRequested(Number(e.target.value))}
+                />
+              </label>
+              <span className="text-fg-muted">
+                {plan.leaves} 个写作小节 · 按分值和小节数分配
+              </span>
+              {!plan.valid && (
+                <span role="alert" className="text-failed-fg">
+                  请输入 {plan.min} 至 {plan.max} 的整数字数
+                </span>
+              )}
+            </div>
+          )}
           <ol className="space-y-2">
-            {proposal.data.chapters.map(
+            {plan.proposal.chapters.map(
               ({ chapter, added, reason, scores }, i) => (
                 <li key={chapter.id} className="rounded-md bg-surface p-2">
                   <p className="font-medium">
-                    {i + 1}. {chapter.title} · {added ? "新增" : "原文"}
+                    {i + 1}. {chapter.title} · {added ? "新增" : "原文"}{" "}
+                    {plan.valid &&
+                      chapter.targetWords &&
+                      " · " + chapter.targetWords + " 字"}
                   </p>
                   <p className="text-sm">{reason}</p>
                   <p className="text-sm text-fg-muted">
-                    {scores.map((s) => s.name).join(" / ") ||
-                      "格式章节，无评分"}
+                    {scores
+                      .map((s) => s.name + " " + s.points + " 分")
+                      .join(" / ") || "格式章节，无评分"}
                   </p>
+                  {chapter.note && (
+                    <p className="mt-1 text-sm">{chapter.note}</p>
+                  )}
+                  {chapter.sections && (
+                    <SectionPreview
+                      nodes={chapter.sections}
+                      scores={scores}
+                      number={String(i + 1)}
+                    />
+                  )}
                 </li>
               ),
             )}
           </ol>
-          {proposal.data.excluded.length > 0 && (
+          {plan.proposal.excluded.length > 0 && (
             <p className="text-sm">
-              未选入 · {proposal.data.excluded.join(" / ")}
+              未选入 · {plan.proposal.excluded.join(" / ")}
             </p>
           )}
           <Button
             variant="primary"
-            disabled={save.isPending}
+            disabled={save.isPending || !plan.valid}
             onClick={() => save.mutate()}
           >
             采纳目录和评分映射

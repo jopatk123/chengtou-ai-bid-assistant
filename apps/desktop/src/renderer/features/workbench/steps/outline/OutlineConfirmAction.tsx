@@ -1,3 +1,4 @@
+import { SectionPreview } from "./SectionPreview";
 import type { OutlineSelectionReview } from "@chengtou/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, TriangleAlert } from "lucide-react";
@@ -153,8 +154,22 @@ export function OutlineConfirmAction({
                 拟导出 {reviewing.chapters.length} 章
               </h3>
               <ol className="mt-2 list-decimal space-y-1 pl-5 text-fg-muted">
-                {reviewing.chapters.map((chapter) => (
-                  <li key={chapter.id}>{chapter.title}</li>
+                {reviewing.chapters.map((chapter, i) => (
+                  <li key={chapter.id}>
+                    {chapter.title}
+                    {chapter.contentMode === "ai" &&
+                      chapter.targetWords &&
+                      " · " + chapter.targetWords + " 字"}
+                    {chapter.contentMode === "ai" &&
+                      chapter.sections &&
+                      !selection.data?.confirmation && (
+                        <SectionPreview
+                          nodes={chapter.sections}
+                          number={String(i + 1)}
+                          scores={scores}
+                        />
+                      )}
+                  </li>
                 ))}
               </ol>
             </section>

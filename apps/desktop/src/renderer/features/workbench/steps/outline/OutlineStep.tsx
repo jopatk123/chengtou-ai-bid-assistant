@@ -63,31 +63,50 @@ export function OutlineStep({
     <StepFrame
       step="outline"
       status={status}
-      description="按投标文件格式生成一级目录，映射技术评分项，按字数细化子目录并审核；确认本次投标包含的章节。"
+      description="生成目录草稿，核对技术评分和拟导出章节。确认后可逐章细化、审核。"
       summary={
-        outline.length > 0 && (
+        scores && selection.data?.review ? (
           <>
             <Metric
-              label="拟导出"
-              value={`${included.length}/${outline.length} 章`}
+              label="已选"
+              value={selection.data.review.chapters.length + " 章"}
             />
-            <Metric label="小节" value={countLeaves(included)} />
             <Metric
-              label="目标字数"
-              value={formatNumber(target)}
+              label="评分待处理"
               tone={
-                review &&
-                Math.abs(target - review.targetWords) > review.targetWords * 0.1
+                selection.data.review.blockingScoreIds.length
                   ? "attention"
                   : undefined
               }
-            />
-            <Metric
-              label="评分覆盖"
-              value={`${covered}/${technical.length}`}
-              tone={covered < technical.length ? "attention" : undefined}
+              value={selection.data.review.blockingScoreIds.length + " 项"}
             />
           </>
+        ) : (
+          outline.length > 0 && (
+            <>
+              <Metric
+                label="拟导出"
+                value={`${included.length}/${outline.length} 章`}
+              />
+              <Metric label="小节" value={countLeaves(included)} />
+              <Metric
+                label="目标字数"
+                value={formatNumber(target)}
+                tone={
+                  review &&
+                  Math.abs(target - review.targetWords) >
+                    review.targetWords * 0.1
+                    ? "attention"
+                    : undefined
+                }
+              />
+              <Metric
+                label="评分覆盖"
+                value={`${covered}/${technical.length}`}
+                tone={covered < technical.length ? "attention" : undefined}
+              />
+            </>
+          )
         )
       }
       actions={
@@ -123,66 +142,11 @@ export function OutlineStep({
               <OutlineConfirmationNotice selection={selection} />
             </div>
           )}
-          {scores && (
-            <div className="p-5 pb-0">
-              <Section
-                title="目录评分依据"
-                description={
-                  scores.confirmedAt && scores.result
-                    ? `投标范围 V${scores.result.scopeVersion} · 评分结果 V${scores.result.version} · 已于 ${formatDateTime(scores.confirmedAt)} 确认`
-                    : undefined
-                }
-              >
-                {!scores.confirmedAt ? (
-                  <p>请先确认当前投标范围的招标解析结果。</p>
-                ) : scores.result?.manual ? (
-                  <p>
-                    技术评分要求已确认为「
-                    {ANALYSIS_STATE_META[scores.result.manual.state].label}」。
-                    {scores.result.manual.reason}
-                  </p>
-                ) : technical.length ? (
-                  <OutlineScoreMapping
-                    projectId={data.project.id}
-                    analysisRevision={scores.analysisRevision}
-                    items={technical}
-                  />
-                ) : (
-                  <p>已确认的结果仅含通用评分说明，没有可映射的评分项。</p>
-                )}
-              </Section>
-            </div>
-          )}
-          {scores ? (
-            <div className="p-5">
-              <OutlineCandidates
-                projectId={data.project.id}
-                scopeVersion={scores.lockedVersion ?? undefined}
-                confirmedAt={scores.confirmedAt}
-                analysisRevision={scores.analysisRevision}
-              />
-            </div>
-          ) : (
-            <EmptyState
-              icon={ListTree}
-              title="尚未生成目录"
-              description="确认招标解析后，按投标文件格式生成一级目录。"
-              actions={
-                <Button
-                  variant="primary"
-                  icon={Sparkles}
-                  unavailable={notYet()}
-                >
-                  生成一级目录
-                </Button>
-              }
-              className={scores ? undefined : "h-full"}
-            />
-          )}
           {selection.data?.confirmation && (
-            <div className="px-5 pb-5">
+            <div className="px-5 pt-5">
               <SuboutlinePanel
                 projectId={data.project.id}
+                scores={technical}
                 confirmation={selection.data.confirmation}
                 stale={
                   selection.isFetching ||
@@ -192,6 +156,67 @@ export function OutlineStep({
               />
             </div>
           )}
+          <div className="@container p-5">
+            <div className="grid items-start gap-4 @5xl:grid-cols-[minmax(0,1.45fr)_minmax(21rem,1fr)]">
+              {scores ? (
+                <div className="min-w-0">
+                  <OutlineCandidates
+                    projectId={data.project.id}
+                    scopeVersion={scores.lockedVersion ?? undefined}
+                    confirmedAt={scores.confirmedAt}
+                    analysisRevision={scores.analysisRevision}
+                  />
+                </div>
+              ) : (
+                <EmptyState
+                  icon={ListTree}
+                  title="尚未生成目录"
+                  description="确认招标解析后，按投标文件格式生成一级目录。"
+                  actions={
+                    <Button
+                      variant="primary"
+                      icon={Sparkles}
+                      unavailable={notYet()}
+                    >
+                      生成一级目录
+                    </Button>
+                  }
+                  className={scores ? undefined : "h-full"}
+                />
+              )}
+              {scores && (
+                <div className="min-w-0">
+                  <Section
+                    title="目录评分依据"
+                    description={
+                      scores.confirmedAt && scores.result
+                        ? `投标范围 V${scores.result.scopeVersion} · 评分结果 V${scores.result.version} · 已于 ${formatDateTime(scores.confirmedAt)} 确认`
+                        : undefined
+                    }
+                  >
+                    {!scores.confirmedAt ? (
+                      <p>请先确认当前投标范围的招标解析结果。</p>
+                    ) : scores.result?.manual ? (
+                      <p>
+                        技术评分要求已确认为「
+                        {ANALYSIS_STATE_META[scores.result.manual.state].label}
+                        」。
+                        {scores.result.manual.reason}
+                      </p>
+                    ) : technical.length ? (
+                      <OutlineScoreMapping
+                        projectId={data.project.id}
+                        analysisRevision={scores.analysisRevision}
+                        items={technical}
+                      />
+                    ) : (
+                      <p>已确认的结果仅含通用评分说明，没有可映射的评分项。</p>
+                    )}
+                  </Section>
+                </div>
+              )}
+            </div>
+          </div>
           {!isDemoMode && (
             <div className="px-5 pb-5">
               <OutlineReviewPanel projectId={data.project.id} />

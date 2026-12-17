@@ -341,6 +341,38 @@ function ChapterEditor({
                       移出
                     </Button>
                   </div>
+                  {chapter.contentMode === "ai" && (
+                    <label className="flex items-center gap-2 text-xs text-fg-muted">
+                      本章预算
+                      <input
+                        key={chapter.targetWords ?? "auto"}
+                        className="w-24 rounded border border-line px-2 py-1"
+                        type="number"
+                        min={100}
+                        max={600000}
+                        disabled={disabled}
+                        defaultValue={chapter.targetWords ?? ""}
+                        placeholder="自动"
+                        onBlur={(e) => {
+                          const input = e.currentTarget;
+                          if (!input.validity.valid) {
+                            input.value = String(chapter.targetWords ?? "");
+                            return;
+                          }
+                          const value = input.value
+                            ? input.valueAsNumber
+                            : undefined;
+                          if (value !== chapter.targetWords)
+                            apply(
+                              chapters.map((c, i) =>
+                                i === index ? { ...c, targetWords: value } : c,
+                              ),
+                            );
+                        }}
+                      />{" "}
+                      字
+                    </label>
+                  )}
                   <input
                     aria-label={`第 ${index + 1} 章写作要求`}
                     maxLength={200}

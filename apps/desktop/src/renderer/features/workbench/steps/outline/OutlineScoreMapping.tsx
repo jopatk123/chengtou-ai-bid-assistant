@@ -56,6 +56,10 @@ export function OutlineScoreMapping({
   const decisions = new Map(data?.items.map((item) => [item.scoreId, item]));
   const covered =
     data?.items.filter((item) => item.status === "mapped").length ?? 0;
+  const points = items.reduce(
+    (sum, s) => sum + (decisions.get(s.id)?.status === "mapped" ? s.points : 0),
+    0,
+  );
   const exempt =
     data?.items.filter((item) => item.status === "not_applicable").length ?? 0;
   const pending = (data?.items.length ?? 0) - covered - exempt;
@@ -79,7 +83,8 @@ export function OutlineScoreMapping({
           <Badge tone="done">已覆盖 {covered} 项</Badge>
           <Badge tone={pending ? "stale" : "done"}>待处理 {pending} 项</Badge>
           <span className="text-fg-muted">
-            不适用 {exempt} 项 · 共 {data.items.length} 项
+            不适用 {exempt} 项 · 共 {data.items.length} 项 · 已关联{" "}
+            {Number(points.toFixed(2))} 分
           </span>
         </div>
       ) : (

@@ -57,7 +57,11 @@ function sectionsFromReply(raw: unknown, aliases: Map<string, string>) {
     return {
       ...parse(node, children.length > 0),
       children: children.map((child) => {
-        if (child?.children !== undefined) invalid();
+        if (
+          child?.children !== undefined &&
+          (!Array.isArray(child.children) || child.children.length)
+        )
+          invalid();
         return parse(child, false);
       }),
     };
@@ -70,7 +74,7 @@ export function resolveProposal(
   value: unknown,
   candidates: Pick<OutlineCandidate, "id" | "title">[],
   scores: TechnicalScore[],
-  mode: WorkMode = "technical",
+  mode: WorkMode | "chapter" = "technical",
 ): InitialOutlineProposal {
   if (
     !value ||
@@ -113,6 +117,11 @@ export function resolveProposal(
         title,
       },
     );
+    // 单章生成遵从用户已确认的 AI 写作模式，避免按标题重新猜成商务模板。
+    if (mode === "chapter" && candidate) {
+      chapter.attribute = "technical";
+      chapter.contentMode = "ai";
+    }
     if (
       !chapterTakesScore(chapter.attribute) &&
       (mode === "technical" || row.scores.length || !candidate)
