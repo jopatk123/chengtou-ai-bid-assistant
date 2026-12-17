@@ -38,6 +38,8 @@ export interface TenderFinding {
   ordinal: number;
   row?: number;
   points?: number;
+  automatic?: "已匹配" | "已补入";
+  keepPending?: boolean;
   status: "待核对" | "已核对" | "不适用" | "已采纳";
 }
 export interface TenderReport {
@@ -57,6 +59,6 @@ export interface ReviewFinding {
   scope: number;
   reportId: string;
   index: number;
-  status: TenderFinding["status"];
+  status: TenderFinding["status"] | "撤销补入";
   resultVersion?: number;
 }

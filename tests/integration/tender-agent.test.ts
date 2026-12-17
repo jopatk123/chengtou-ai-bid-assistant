@@ -15,7 +15,10 @@ import {
 } from "../../apps/desktop/src/main/working-range";
 import { TenderAgent } from "../../apps/desktop/src/main/modules/analysis/report";
 import { analyze } from "../../apps/desktop/src/main/modules/analysis/agent";
-import { technicalScores } from "../../apps/desktop/src/main/technical-scores";
+import {
+  runTechnicalScores,
+  technicalScores,
+} from "../../apps/desktop/src/main/technical-scores";
 import {
   projectOverview,
   runProjectOverview,
@@ -547,4 +550,98 @@ test("追查关联条款截断后保留原段，拆分关联行并分别校验",
     "附表设备一",
     "附表设备二",
   ]);
+});
+
+test("自动核对评分并补入概述，重复解析不重复追加，撤销后不再自动补回", async () => {
+  const { folder, scope, cleanup } = await fixture();
+  try {
+    runTechnicalScores(folder, scope);
+    runProjectOverview(folder, scope);
+    const agent = new TenderAgent(settings, send);
+    await agent.run(folder, scope, "r");
+    await agent.run(folder, scope, "r");
+    const report = agent.state(folder, scope).report!;
+    expect(report.findings.map((f) => f.automatic)).toEqual([
+      "已匹配",
+      "已补入",
+    ]);
+    expect(technicalScores(folder).result?.version).toBe(1);
+    expect(projectOverview(folder).result).toMatchObject({
+      version: 2,
+      userEdited: false,
+      clauses: [
+        { text: "本标段负责城区管网维护。" },
+        { text: "每月检查管网。" },
+      ],
+    });
+    const request = {
+      scope,
+      index: 1,
+      status: "撤销补入" as const,
+      reportId: report.id,
+      resultVersion: 2,
+    };
+    expect(() =>
+      agent.review(folder, { ...request, resultVersion: 1 }),
+    ).toThrow("版本");
+    agent.review(folder, request);
+    await agent.run(folder, scope, "r");
+    expect(projectOverview(folder).result?.clauses).toHaveLength(1);
+    expect(agent.state(folder, scope).report?.findings[1].status).toBe(
+      "待核对",
+    );
+    const scores = technicalScores(folder).result!;
+    const item = scores.items[0];
+    editAnalysisFields(folder, "techRequirements", {
+      scopeVersion: scope,
+      resultVersion: 1,
+      values: [
+        item.name,
+        "13",
+        item.criterion,
+        ...scores.rules.map((r) => r.text),
+      ],
+    });
+    expect(agent.state(folder, scope).report?.findings[0].status).toBe(
+      "待核对",
+    );
+    expect(technicalScores(folder).warnings?.join()).toContain(
+      "原表合计 12.5 分",
+    );
+  } finally {
+    cleanup();
+  }
+});
+test("自动补入后人工修改的内容不能被原报告撤销", async () => {
+  const { folder, scope, cleanup } = await fixture();
+  try {
+    runProjectOverview(folder, scope);
+    const agent = new TenderAgent(settings, send);
+    await agent.run(folder, scope, "r");
+    const report = agent.state(folder, scope).report!;
+    editAnalysisFields(folder, "projectOverview", {
+      scopeVersion: scope,
+      resultVersion: 2,
+      values: ["人工概述", "人工改写"],
+    });
+    expect(() =>
+      agent.review(folder, {
+        scope,
+        index: 1,
+        status: "撤销补入",
+        reportId: report.id,
+        resultVersion: 3,
+      }),
+    ).toThrow("修改");
+    expect(agent.state(folder, scope).report?.findings[1].status).toBe(
+      "待核对",
+    );
+    await agent.run(folder, scope, "r");
+    expect(projectOverview(folder).result?.clauses.map((c) => c.text)).toEqual([
+      "人工概述",
+      "人工改写",
+    ]);
+  } finally {
+    cleanup();
+  }
 });

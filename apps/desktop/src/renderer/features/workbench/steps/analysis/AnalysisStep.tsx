@@ -1,3 +1,4 @@
+import { reportChecks, isMissing } from "./report-checks";
 import { TenderPanel } from "./TenderPanel";
 import { queryClient } from "../../../../queries/projects";
 import {
@@ -172,6 +173,9 @@ export function AnalysisStep({
             queryKey: ["workbench", data.project.id],
           }),
           queryClient.invalidateQueries({ queryKey: ["projects"] }),
+          queryClient.invalidateQueries({
+            queryKey: ["tender", data.project.id],
+          }),
         ]);
       } finally {
         setBusy(false);
@@ -220,7 +224,9 @@ export function AnalysisStep({
         },
       );
       setProgress(
-        `${processed < pending.length ? "批量执行已停止" : "批量执行结束"}，已处理 ${processed}/${pending.length} 项。`,
+        processed < pending.length
+          ? `本地解析已停止，已处理 ${processed}/${pending.length} 项。`
+          : "",
       );
     }, "批量执行中断，已保存的单项结果可在核对范围后继续使用。");
     if (!ok) setProgress("");
@@ -263,9 +269,22 @@ export function AnalysisStep({
     partAInfo: data.purchaser?.result,
     deliveryAndServiceRequirements: data.delivery?.result,
   };
-  const issues = items.filter(
-    (item) => isStale(item) || item.state === "failed",
-  );
+  const issues = items
+    .filter((item) => isStale(item) || item.state === "failed")
+    .map((item) => ({
+      key: item.key,
+      message:
+        item.title +
+        (isStale(item)
+          ? " · 范围已变化"
+          : isMissing(item.error)
+            ? " · 未找到明确原文"
+            : " · 解析失败"),
+    }));
+  if (scopeVersion)
+    issues.push(
+      ...reportChecks(data, scopeVersion, tender.data?.report?.findings ?? []),
+    );
   function section(selected: AnalysisItem) {
     const selectedKey = selected.key;
     const control = controls.get(selectedKey);
@@ -286,11 +305,33 @@ export function AnalysisStep({
         )}
         <AnalysisDetail
           editor={
-            fieldKey &&
-            !stale &&
-            fieldResult &&
-            ("fields" in fieldResult ? fieldResult.fields : fieldResult.clauses)
-              .length ? (
+            info?.lockedVersion && !stale && isMissing(selected.error) ? (
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() =>
+                  execute(
+                    () =>
+                      window.projects.saveManualConclusion(data.project.id, {
+                        key: selectedKey as TechnicalAnalysisKey,
+                        scopeVersion: info.lockedVersion!,
+                        resultVersion: info.result!.version,
+                        state: "not_mentioned",
+                        reason: `已核对当前投标范围，未找到明确的${selected.title}。`,
+                      }),
+                    "保存未完成，请核对当前范围后重试。",
+                  )
+                }
+              >
+                确认未提及
+              </Button>
+            ) : fieldKey &&
+              !stale &&
+              fieldResult &&
+              ("fields" in fieldResult
+                ? fieldResult.fields
+                : fieldResult.clauses
+              ).length ? (
               <AnalysisFieldEditor
                 key={JSON.stringify([
                   data.project.id,
@@ -386,7 +427,11 @@ export function AnalysisStep({
       summary={
         <Metric
           label="技术评分"
-          value={data.technicalScores?.result?.items.length ?? 0}
+          value={
+            scores && scores.scopeVersion === scopeVersion
+              ? scores.items.length
+              : 0
+          }
         />
       }
       actions={
@@ -431,37 +476,39 @@ export function AnalysisStep({
               {error}
             </p>
           )}
-          {scopeVersion && (
-            <TenderPanel
-              key={data.project.id + ":" + scopeVersion}
-              data={data}
-              busy={localBusy}
-              scope={scopeVersion}
-              prepare={runAll}
-              hasPending={!!pending.length}
-              version={(key) => controls.get(key)?.state?.result?.version ?? 0}
-            />
-          )}
           {issues.length > 0 && (
             <nav
               aria-label="需要核对"
               className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface p-3 text-sm text-stale-fg"
             >
               请核对以下内容
-              {issues.map((item) => (
+              {issues.map((item, index) => (
                 <Button
                   size="sm"
-                  key={item.key}
+                  key={item.key + index}
+                  className="h-auto min-h-7 max-w-full py-1 text-left whitespace-normal break-words"
                   onClick={() =>
                     document
                       .getElementById("analysis-" + item.key)
                       ?.scrollIntoView()
                   }
                 >
-                  {item.title}
+                  {item.message}
                 </Button>
               ))}
             </nav>
+          )}
+          {scopeVersion && (
+            <TenderPanel
+              key={data.project.id + ":" + scopeVersion}
+              data={data}
+              state={tender}
+              busy={localBusy}
+              scope={scopeVersion}
+              prepare={runAll}
+              hasPending={!!pending.length}
+              version={(key) => controls.get(key)?.state?.result?.version ?? 0}
+            />
           )}
           {items.map(section)}
         </div>

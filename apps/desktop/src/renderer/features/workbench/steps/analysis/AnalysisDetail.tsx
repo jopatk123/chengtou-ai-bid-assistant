@@ -1,3 +1,4 @@
+import { isMissing } from "./report-checks";
 import { AlertOctagon, Info, Lightbulb, UserPen } from "lucide-react";
 import { Badge } from "../../../../components/Badge";
 
@@ -50,7 +51,10 @@ export function AnalysisDetail({
   scoreItems,
   outline,
 }: AnalysisDetailProps) {
-  const state = ANALYSIS_STATE_META[item.state];
+  const missing = item.state === "failed" && isMissing(item.error);
+  const state = missing
+    ? { tone: "stale" as const, label: "未找到明确原文" }
+    : ANALYSIS_STATE_META[item.state];
   return (
     <Section
       className="min-w-0 max-w-full"
@@ -73,11 +77,12 @@ export function AnalysisDetail({
       }
       actions={editor}
     >
-      {item.state === "failed" && (
+      {item.state === "failed" && !missing && (
         <Notice tone="failed" icon={AlertOctagon} title="解析执行失败">
           {item.error}
         </Notice>
       )}
+      {missing && <p className="text-sm text-fg-muted">{item.error}</p>}
       {(item.state === "not_mentioned" || item.state === "not_applicable") && (
         <Notice
           tone="neutral"

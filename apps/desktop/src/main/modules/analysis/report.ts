@@ -1,3 +1,4 @@
+import { reconcileFindings, undoAddition } from "./reconcile";
 import { startTextPreview } from "../../infra/ai/live-models";
 import { findingIdentity } from "./evidence";
 import type { DatabaseSync } from "node:sqlite";
@@ -129,10 +130,12 @@ export class TenderAgent {
     private send = completeText,
   ) {}
   state(folder: string, scope: number) {
-    return withProject(folder, (db) => ({
-      report: scope && lockedVersion(db) === scope ? read(db, scope) : null,
-      progress: this.active.get(folder)?.progress ?? null,
-    }));
+    return withProject(folder, (db) => {
+      const report =
+        scope && lockedVersion(db) === scope ? read(db, scope) : null;
+      if (report) reconcileFindings(db, report);
+      return { report, progress: this.active.get(folder)?.progress ?? null };
+    });
   }
   cancel(folder: string, scope: number) {
     const active = this.active.get(folder);
@@ -190,7 +193,11 @@ export class TenderAgent {
         const previous = read(db, scope);
         const decisions = new Map(
           previous?.findings
-            .filter((f) => f.status !== "待核对")
+            .filter(
+              (f) =>
+                (f.status !== "待核对" && f.automatic !== "已匹配") ||
+                f.keepPending,
+            )
             .map((f) => [findingIdentity(f), f]),
         );
         for (const f of report.findings) {
@@ -198,11 +205,14 @@ export class TenderAgent {
           if (old) {
             if (old.status === "已采纳" || old.action === f.action)
               f.status = old.status;
+            f.automatic = old.automatic;
+            f.keepPending = old.keepPending;
             decisions.delete(findingIdentity(f));
           }
         }
         // 重新分析没有复现的人工处理记录也保留。
         report.findings.push(...decisions.values());
+        reconcileFindings(db, report, copy);
         save(db, report);
       });
       this.checkpoints.delete(folder);
@@ -225,11 +235,20 @@ export class TenderAgent {
         lockedVersion(db) !== request.scope ||
         !Number.isSafeInteger(request.index) ||
         !f ||
-        !["已采纳", "已核对", "不适用", "待核对"].includes(request.status)
+        !["已采纳", "已核对", "不适用", "待核对", "撤销补入"].includes(
+          request.status,
+        )
       )
         throw new Error("清单已变化，请刷新后核对。");
-      if (request.status === "已采纳") adopt(db, request, f);
-      f.status = request.status;
+      if (request.status === "撤销补入") {
+        undoAddition(db, request, f);
+        f.status = "待核对";
+      } else {
+        if (request.status === "已采纳") adopt(db, request, f);
+        f.status = request.status;
+      }
+      delete f.automatic;
+      f.keepPending = f.status === "待核对";
       save(db, report);
     });
   }

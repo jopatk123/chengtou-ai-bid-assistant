@@ -1,3 +1,4 @@
+import { scoreChecks } from "./modules/analysis/score-checks";
 import { scoreHeader } from "./score-header";
 import type { AnalysisRunVersion } from "@chengtou/contracts";
 import type {
@@ -150,6 +151,7 @@ export function technicalScores(folder: string): TechnicalScoreState {
     readAnalysis<TechnicalScores>(folder, "techRequirements");
   return {
     lockedVersion,
+    warnings: result?.payload ? scoreChecks(result.payload) : undefined,
     confirmedAt,
     analysisRevision,
     result: result && {

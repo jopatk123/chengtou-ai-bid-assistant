@@ -1,10 +1,11 @@
-import { useTenderState } from "./useTenderState";
+import type { useTenderState } from "./useTenderState";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import {
   findingGroups,
   tenderTimeoutMs,
   type TechnicalAnalysisKey,
   type TenderFinding,
+  type ReviewFinding,
 } from "@chengtou/contracts";
 import { Sparkles } from "lucide-react";
 import { useNavigation } from "../../../../stores/navigation";
@@ -17,6 +18,7 @@ import { SourceRef } from "../../SourceRef";
 
 export function TenderPanel({
   data,
+  state,
   scope,
   busy,
   prepare,
@@ -24,6 +26,7 @@ export function TenderPanel({
   version,
 }: {
   data: WorkbenchSnapshot;
+  state: ReturnType<typeof useTenderState>;
   scope: number;
   busy: boolean;
   hasPending: boolean;
@@ -32,14 +35,14 @@ export function TenderPanel({
 }) {
   const id = data.project.id;
   const [filter, setFilter] = useState("");
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState(true);
   const [open, setOpen] = useState(true);
   const settings = useQuery({
     queryKey: textModelSettingsKey,
     queryFn: () => window.settings.readTextModel(),
   });
   const config = settings.data?.status === "ready" ? settings.data : undefined;
-  const state = useTenderState(id, scope);
+
   const report = state.data?.report;
   const mappings = useQuery({
     queryKey: ["tenderMapping", id, scope, data.savedAt],
@@ -78,7 +81,7 @@ export function TenderPanel({
     }
     setOpen(true);
     setFilter("");
-    setPending(false);
+    setPending(true);
     action.mutate(async () => {
       if (!(await prepare())) return;
       const request = window.projects.runTenderAgent(id, scope, revision);
@@ -86,7 +89,7 @@ export function TenderPanel({
       await request;
     });
   }
-  function review(index: number, status: TenderFinding["status"]) {
+  function review(index: number, status: ReviewFinding["status"]) {
     if (!report) return;
     const key = findingGroups[report.findings[index].group];
     action.mutate(() =>
@@ -100,17 +103,20 @@ export function TenderPanel({
     );
   }
   const rows = report?.findings.map((f, index) => ({ f, index })) ?? [];
+  const additions = rows.filter(({ f }) => f.automatic === "已补入");
   const groups = Object.keys(findingGroups).filter((group) =>
     rows.some(({ f }) => f.group === group),
   );
   const priority = (f: TenderFinding) =>
-    f.status !== "待核对"
-      ? 3
-      : ["否决风险", "强制要求", "疑点"].includes(f.group)
-        ? 0
-        : findingGroups[f.group]
-          ? 1
-          : 2;
+    !pending && f.automatic === "已补入"
+      ? -1
+      : f.status !== "待核对"
+        ? 3
+        : ["否决风险", "强制要求", "疑点"].includes(f.group)
+          ? 0
+          : findingGroups[f.group]
+            ? 1
+            : 2;
   const visible = rows
     .filter(
       ({ f }) =>
@@ -155,7 +161,19 @@ export function TenderPanel({
             {rows.filter(({ f }) => f.status === "待核对").length} 待核对
           </span>
         )}
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex flex-wrap gap-2">
+          {additions.length > 0 && (
+            <Button
+              size="sm"
+              onClick={() => {
+                setPending(false);
+                setFilter("");
+                setOpen(true);
+              }}
+            >
+              查看自动补入 {additions.length} 条
+            </Button>
+          )}
           {report && (
             <Button size="sm" onClick={() => setOpen(!open)}>
               {open ? "收起清单" : "展开清单"}
@@ -285,10 +303,23 @@ export function TenderPanel({
             </span>
           </div>
           <div className="max-h-96 divide-y divide-line overflow-auto">
-            {!visible.length && <p className="py-3">该筛选下没有条款。</p>}
+            {!visible.length && (
+              <p className="py-3">
+                {pending ? "当前筛选下没有待核对条款。" : "该筛选下没有条款。"}
+              </p>
+            )}
             {visible.map(({ f, index }) => {
               const score = scoreOf(f);
               const included = alreadyIncluded(f);
+              const nameConflict =
+                f.group === "技术评分" &&
+                !score &&
+                current?.items.some((i) => i.name === f.label);
+              const target = findingGroups[f.group];
+              const targetItem = data.analysis.find((i) => i.key === target);
+              const manual =
+                targetItem?.state === "not_applicable" ||
+                targetItem?.state === "not_mentioned";
               const mapping =
                 score &&
                 mappings.data?.items.find((item) => item.scoreId === score.id);
@@ -314,7 +345,9 @@ export function TenderPanel({
                     <strong>
                       {f.label} {f.points && f.points + " 分"}
                     </strong>
-                    <span className="ml-auto text-xs">{f.status}</span>
+                    <span className="ml-auto text-xs">
+                      {f.automatic ?? f.status}
+                    </span>
                   </div>
                   <blockquote className="border-l-2 border-line pl-2 text-fg-muted">
                     {f.quote}
@@ -332,6 +365,25 @@ export function TenderPanel({
                   {included && (
                     <p className="text-fg-muted">当前解析已包含这条原文。</p>
                   )}
+                  {nameConflict && (
+                    <p className="text-stale-fg">
+                      已有同名评分项，请核对两处出处和分值。
+                    </p>
+                  )}
+                  {manual && f.status === "待核对" && (
+                    <p className="text-stale-fg">
+                      该项有人工结论，请在对应结果中核对。
+                    </p>
+                  )}
+                  {score &&
+                    f.status === "待核对" &&
+                    (score.points !== f.points ||
+                      score.name !== f.label ||
+                      score.criterion !== f.quote) && (
+                      <p className="text-stale-fg">
+                        同一评分行与当前结果不一致，请对照原表核对名称、分值和标准。
+                      </p>
+                    )}
                   {score && (
                     <p>
                       已提取 {score.points} 分 ·{" "}
@@ -343,17 +395,44 @@ export function TenderPanel({
                     </p>
                   )}
                   <div className="flex flex-wrap gap-2">
-                    {f.status === "待核对" ? (
+                    {findingGroups[f.group] && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          document
+                            .getElementById(
+                              "analysis-" + findingGroups[f.group],
+                            )
+                            ?.scrollIntoView()
+                        }
+                      >
+                        查看对应结果
+                      </Button>
+                    )}
+                    {f.automatic === "已补入" ? (
+                      <Button
+                        size="sm"
+                        disabled={disabled}
+                        onClick={() => review(index, "撤销补入")}
+                      >
+                        撤销补入
+                      </Button>
+                    ) : f.status === "待核对" ? (
                       <>
-                        {findingGroups[f.group] && !score && !included && (
-                          <Button
-                            size="sm"
-                            disabled={disabled}
-                            onClick={() => review(index, "已采纳")}
-                          >
-                            采纳并追加原文
-                          </Button>
-                        )}
+                        {target &&
+                          !manual &&
+                          !score &&
+                          !nameConflict &&
+                          !included && (
+                            <Button
+                              size="sm"
+                              disabled={disabled}
+                              onClick={() => review(index, "已采纳")}
+                            >
+                              采纳并追加原文
+                            </Button>
+                          )}
                         <Button
                           size="sm"
                           disabled={disabled}

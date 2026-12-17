@@ -527,7 +527,9 @@ async function prepareFirstLot(
 test("智能解析按原文采纳后重开确认，清单可重新读取", async () => {
   const app = await launch();
   const gate = responseGate();
+  let received = 0;
   const server = createServer(async (req, res) => {
+    received++;
     let body = "";
     req.setEncoding("utf8");
     for await (const chunk of req) body += chunk;
@@ -624,7 +626,12 @@ test("智能解析按原文采纳后重开确认，清单可重新读取", async
     await expect(preview).toContainText('"findings"');
     gate.resolve();
     await expect(preview).toBeHidden();
+    await page.getByRole("button", { name: "查看自动补入 1 条" }).click();
     await expect(page.getByText(/编制巡检周计划/)).toBeVisible();
+    const passages = page.getByRole("list", { name: "项目概述原文" });
+    await expect(passages).toContainText("每周巡检主机。");
+    await page.getByRole("button", { name: "撤销补入" }).click();
+    await expect(passages).not.toContainText("每周巡检主机。");
     await page.getByRole("button", { name: "采纳并追加原文" }).click();
     await expect(page.getByText("已采纳", { exact: true })).toBeVisible();
     await expect(
@@ -654,6 +661,28 @@ test("智能解析按原文采纳后重开确认，清单可重新读取", async
     await page.getByRole("button", { name: "返回招标解析核对" }).click();
     await page.getByRole("button", { name: "已核对", exact: true }).click();
     await expect(page.getByText(/2 条 · 0 待核对/)).toBeVisible();
+
+    // 新项目从导入页直接启动，刷新报告不能重复发送。
+    await page.evaluate(async () => {
+      const project = await window.projects.create("导入直达解析");
+      await window.projects.importSource(project.id);
+    });
+    await openProjectList(page);
+    await page.getByRole("row").filter({ hasText: "导入直达解析" }).click();
+    await page.getByRole("radio", { name: /第一标段/ }).check();
+    await page.getByRole("button", { name: "确认并开始智能解析" }).click();
+    await expect(
+      page.getByRole("button", { name: "查看自动补入 1 条" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "确认并进入目录编制" }),
+    ).toBeEnabled();
+    const count = received;
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: "查看自动补入 1 条" }),
+    ).toBeVisible();
+    expect(received).toBe(count);
   } finally {
     gate.resolve();
     server.close();
@@ -949,6 +978,9 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       score.getByRole("cell", { name: "13.25", exact: true }),
     ).toBeVisible();
     await expect(score).toContainText("巡检和应急修复均达标得 13.25 分。");
+    await expect(
+      page.getByRole("navigation", { name: "需要核对" }),
+    ).toContainText("技术评分合计 13.25 分，原表合计 12.5 分");
     await page
       .getByRole("paragraph")
       .filter({ hasText: "由评委分别打分。" })

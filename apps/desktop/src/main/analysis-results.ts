@@ -375,13 +375,14 @@ function updateFieldValues(
   };
 }
 
-// 追加经用户核对的原文，沿用手工编辑的保护和版本失效逻辑。
+// 合并或撤销原文，沿用范围校验和确认失效逻辑。
 export function appendFinding(
   db: DatabaseSync,
   key: ItemKey,
   scope: number,
   version: number | undefined,
   append: (current: unknown) => unknown,
+  error: string | null = null,
 ) {
   const previous = latest(db, key);
   if (lockedVersion(db) !== scope || (previous?.version ?? 0) !== version)
@@ -395,6 +396,6 @@ export function appendFinding(
     scope,
     previous,
     append(current?.editedFields ?? current),
-    null,
+    error,
   );
 }
