@@ -33,11 +33,15 @@ export function SectionModelRunPanel({
   chapterId,
   reviewKey,
   reloadMaterial,
+  onNext,
+  expanded,
 }: {
   projectId: string;
   chapterId: string;
   reviewKey?: string;
   reloadMaterial: () => void;
+  onNext?: () => void;
+  expanded: boolean;
 }) {
   const client = useQueryClient();
   const key = [...sectionModelRunKey(projectId, chapterId), reviewKey];
@@ -48,6 +52,7 @@ export function SectionModelRunPanel({
     model: string;
     baseUrl: string;
   } | null>(null);
+  const [compare, setCompare] = useState(false);
   const settings = useQuery({
     queryKey: textModelSettingsKey,
     queryFn: () => window.settings.readTextModel(),
@@ -190,13 +195,45 @@ export function SectionModelRunPanel({
             : latest && sectionModelRunMessage(latest)}
         </p>
       )}
-      {candidate && (
+      {candidate && (!alreadyAdopted || expanded) && (
         <div className="space-y-2 rounded-lg border border-line bg-subtle p-3">
           <h4 className="text-sm font-semibold text-fg">模型候选正文</h4>
           {candidate.needsReview && (
             <p className="text-sm text-stale-fg">依据已变化，候选待复核。</p>
           )}
-          <SectionBodyPreview blocks={candidate.blocks} />
+          {adopted && !alreadyAdopted && (
+            <Button
+              size="sm"
+              aria-pressed={compare}
+              onClick={() => setCompare(!compare)}
+            >
+              {compare ? "收起对比" : "对比当前正文"}
+            </Button>
+          )}
+          <div
+            className={
+              compare && adopted && !alreadyAdopted
+                ? "grid grid-cols-2 gap-3"
+                : ""
+            }
+          >
+            {compare && adopted && !alreadyAdopted && (
+              <div className="min-w-0 break-words">
+                <h5>当前正文</h5>
+                {adopted.body.blocks ? (
+                  <SectionBodyPreview blocks={adopted.body.blocks} />
+                ) : (
+                  adopted.body.paragraphs.map((text, i) => (
+                    <p key={i}>{text}</p>
+                  ))
+                )}
+              </div>
+            )}
+            <div className="min-w-0">
+              {compare && adopted && !alreadyAdopted && <h5>新候选</h5>}
+              <SectionBodyPreview blocks={candidate.blocks} />
+            </div>
+          </div>
           <div
             className="flex flex-wrap gap-2"
             role="group"
@@ -225,6 +262,21 @@ export function SectionModelRunPanel({
           >
             {alreadyAdopted ? "此模型候选已采用" : "采用模型候选"}
           </Button>
+          {onNext && !adopted && draft.data && !candidate.needsReview && (
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={!reviewKey || draft.isFetching || adopt.isPending}
+              onClick={() =>
+                adopt.mutate(
+                  { candidateId: candidate.id, expectedBodyId: null },
+                  { onSuccess: onNext },
+                )
+              }
+            >
+              采用并继续
+            </Button>
+          )}
           {adopt.isError && (
             <p role="alert" className="text-sm text-failed-fg">
               候选或当前正文已有变化。请核对后重新采用。
@@ -272,7 +324,7 @@ export function SectionModelRunPanel({
           if (!open) setConfirmation(null);
         }}
         title="发送本章材料并生成候选"
-        description="将上方核对的写作计划、确认值与原文摘录发送到已配置的模型服务。"
+        description="将本节写作计划、确认值与原文摘录发送到已配置的模型服务。"
         footer={
           <>
             <Button onClick={() => setConfirmation(null)}>返回核对</Button>

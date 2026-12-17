@@ -1,3 +1,4 @@
+import { WritingDirectory } from "./steps/writing/WritingDirectory";
 import { DraftContents } from "./steps/outline/DraftContents";
 import { ReportContents } from "./steps/analysis/ReportContents";
 import type { StepKey } from "@chengtou/contracts";
@@ -50,6 +51,7 @@ export function WorkbenchLayout({
   onLocate,
   children,
 }: WorkbenchLayoutProps) {
+  const writingView = useWorkbenchUi((state) => state.writingView);
   const right = usePanelRef();
   const refs = {
     left: usePanelRef(),
@@ -114,9 +116,14 @@ export function WorkbenchLayout({
               groupResizeBehavior="preserve-pixel-size"
               onResize={track("left")}
             >
-              {step === "analysis" &&
-              !data.outline.length &&
-              data.projectInfo?.lockedVersion ? (
+              {step === "writing" &&
+              data.technicalScores &&
+              data.project.mode !== "business" &&
+              (data.project.mode !== "full" || writingView === "technical") ? (
+                <WritingDirectory projectId={data.project.id} />
+              ) : step === "analysis" &&
+                !data.outline.length &&
+                data.projectInfo?.lockedVersion ? (
                 <ReportContents items={data.analysis} />
               ) : data.technicalScores && data.technicalScores.confirmedAt ? (
                 <DraftContents

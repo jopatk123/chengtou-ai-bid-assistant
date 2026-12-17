@@ -1,7 +1,7 @@
 import { stepsForMode, type StepKey } from "@chengtou/contracts";
 import { FolderX } from "lucide-react";
 import { Segmented } from "../../components/Tabs";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Button } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
 import { useWorkbench } from "../../queries/projects";
@@ -108,9 +108,9 @@ function StepContent({
   data: WorkbenchSnapshot;
   onLocate: (step: StepKey, nodeId?: string) => void;
 }) {
-  const [writingView, setWritingView] = useState<"technical" | "business">(
-    "technical",
-  );
+  const writingView = useWorkbenchUi((state) => state.writingView);
+  const setWritingView = (view: "technical" | "business") =>
+    useWorkbenchUi.setState({ writingView: view });
   const status = data.project.steps[step] ?? "not_started";
   if (
     data.project.mode === "business" &&

@@ -31,6 +31,8 @@ import { WritingConsistencyPanel } from "./WritingConsistencyPanel";
 import { WritingConsistencyModelPanel } from "./WritingConsistencyModelPanel";
 import { WritingWordCountPanel } from "./WritingWordCountPanel";
 
+import { useWritingQueue } from "./WritingDirectory";
+import { writingConsistencyOptions } from "../../../../queries/writingConsistency";
 import { SectionBodyPreview } from "./SectionBodyPreview";
 
 function DraftText({
@@ -100,11 +102,47 @@ export function LocalSectionStep({
   const id =
     chapters.find((chapter) => chapter.id === selectedId)?.id ??
     chapters[0]?.id;
+  const { rows, counts } = useWritingQueue(
+    projectId,
+    !!outline.data?.confirmation,
+  );
+  const consistency = useQuery({
+    ...writingConsistencyOptions(projectId),
+    enabled: !!outline.data?.confirmation,
+  });
+  const index = rows.findIndex((row) => row.chapterId === id);
+  const current = rows[index];
+  const next = [...rows.slice(index + 1), ...rows.slice(0, index)].find(
+    (row) => !row.done && row.chapterId !== id,
+  );
+  const advance = () => {
+    if (next)
+      navigate({
+        name: "workbench",
+        step: "writing",
+        projectId,
+        chapterId: next.chapterId,
+      });
+  };
   return (
     <StepFrame
       step="writing"
       status={status}
-      description="按已确认目录选择写作小节，核对候选和出处后再采用。"
+      description={
+        counts.data
+          ? `已采用 ${rows.filter((row) => row.done).length}/${rows.length} 节 · 正文 ${counts.data.totalWords} 字 · 待处理 ${rows.filter((row) => !row.done).length} 节`
+          : "按目录生成并核对技术正文。"
+      }
+      actions={
+        <Button
+          size="sm"
+          onClick={() =>
+            navigate({ name: "workbench", projectId, step: "export" })
+          }
+        >
+          复核与导出
+        </Button>
+      }
     >
       <div className="space-y-4 p-5">
         {outline.isError || tree.isError ? (
@@ -146,9 +184,17 @@ export function LocalSectionStep({
               projectId={projectId}
               enabled={!!outline.data?.confirmation}
             />
-            <WritingWordCountPanel projectId={projectId} />
-            <WritingConsistencyPanel projectId={projectId} />
-            <WritingConsistencyModelPanel projectId={projectId} />
+            <details className="space-y-3">
+              <summary className="cursor-pointer text-sm text-fg-muted">
+                全文统计与一致性检查{" "}
+                {consistency.data?.issues.length
+                  ? " · " + consistency.data.issues.length + " 处冲突"
+                  : ""}
+              </summary>
+              <WritingWordCountPanel projectId={projectId} />
+              <WritingConsistencyPanel projectId={projectId} />
+              <WritingConsistencyModelPanel projectId={projectId} />
+            </details>
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface p-3">
               <label className="flex flex-wrap items-center gap-2 text-sm">
                 写作章节
@@ -172,8 +218,30 @@ export function LocalSectionStep({
                   ))}
                 </select>
               </label>
-              <Badge tone="neutral">技术正文草稿</Badge>
+              <Button size="sm" disabled={!next} onClick={advance}>
+                下一待处理
+              </Button>
             </div>
+            {current?.reason && (
+              <p className="rounded-md bg-stale-soft p-2 text-sm text-stale-fg">
+                {current.reason}
+              </p>
+            )}
+            <SectionModelMaterialPanel
+              key={"material:" + id}
+              onNext={next ? advance : undefined}
+              projectId={projectId}
+              chapterId={id}
+              outlineConfirmationId={outline.data?.confirmation?.id}
+              refreshingOutline={outline.isFetching}
+            />
+            <SectionDraftPanel
+              key={"draft:" + id}
+              projectId={projectId}
+              chapterId={id}
+              outlineConfirmationId={outline.data?.confirmation?.id}
+              refreshingOutline={outline.isFetching}
+            />
             <SectionEvidence
               projectId={projectId}
               chapterId={id}
@@ -187,27 +255,18 @@ export function LocalSectionStep({
               outlineConfirmationId={outline.data?.confirmation?.id}
               refreshingOutline={outline.isFetching}
             />
-            <SectionModelMaterialPanel
-              key={"material:" + id}
-              projectId={projectId}
-              chapterId={id}
-              outlineConfirmationId={outline.data?.confirmation?.id}
-              refreshingOutline={outline.isFetching}
-            />
-            <OfflineRehearsalPanel
-              key={"rehearsal:" + id}
-              projectId={projectId}
-              chapterId={id}
-              outlineConfirmationId={outline.data?.confirmation?.id}
-              refreshingOutline={outline.isFetching}
-            />
-            <SectionDraftPanel
-              key={"draft:" + id}
-              projectId={projectId}
-              chapterId={id}
-              outlineConfirmationId={outline.data?.confirmation?.id}
-              refreshingOutline={outline.isFetching}
-            />
+            <details className="space-y-3">
+              <summary className="cursor-pointer text-sm text-fg-muted">
+                离线演练工具
+              </summary>{" "}
+              <OfflineRehearsalPanel
+                key={"rehearsal:" + id}
+                projectId={projectId}
+                chapterId={id}
+                outlineConfirmationId={outline.data?.confirmation?.id}
+                refreshingOutline={outline.isFetching}
+              />
+            </details>{" "}
             <SectionLayoutPanel
               key={"layout:" + id}
               projectId={projectId}
@@ -261,6 +320,9 @@ function SectionDraftPanel({
   const refresh = () =>
     Promise.all([
       client.invalidateQueries({ queryKey }),
+      client.invalidateQueries({
+        queryKey: ["section-batch-preview", projectId],
+      }),
       client.invalidateQueries({ queryKey: ["workbench", projectId] }),
       client.invalidateQueries({ queryKey: ["projects"] }),
       client.invalidateQueries({ queryKey: ["localDraftExport", projectId] }),
@@ -327,73 +389,6 @@ function SectionDraftPanel({
           操作未保存。请重新核对当前目录、事实与候选。
         </p>
       )}
-      <Section
-        title="正文候选"
-        description="仅根据已确认的服务期限起草一段正文，不代表完整技术方案。"
-        actions={
-          review.status === "ready" && !currentCandidate ? (
-            <Button
-              variant="primary"
-              icon={FileText}
-              disabled={busy}
-              onClick={() =>
-                mutation.mutate({ kind: "generate", token: review.basisKey })
-              }
-            >
-              生成本地草稿
-            </Button>
-          ) : currentCandidate && !alreadyAdopted ? (
-            <Button
-              variant="primary"
-              icon={Check}
-              disabled={busy || review.status !== "ready"}
-              onClick={() =>
-                mutation.mutate({
-                  kind: "adopt",
-                  token: currentCandidate.id,
-                  expectedBodyId: adopted?.body.id ?? null,
-                })
-              }
-            >
-              采用此候选
-            </Button>
-          ) : undefined
-        }
-      >
-        {review.status === "outline_required" && (
-          <p className="mb-2 text-fg-muted">请先确认当前一级目录。</p>
-        )}
-        {review.status === "fact_required" && (
-          <p className="mb-2 text-fg-muted">
-            请先在「项目事实」确认当前服务期限。
-          </p>
-        )}
-        {review.status === "chapter_excluded" && (
-          <p className="mb-2 text-fg-muted">本节已不在当前选章中。</p>
-        )}
-        {candidate ? (
-          <div className="space-y-2">
-            <Badge
-              tone={
-                candidateNeedsReview
-                  ? "stale"
-                  : alreadyAdopted
-                    ? "done"
-                    : "neutral"
-              }
-            >
-              {candidateNeedsReview
-                ? "旧候选待复核"
-                : alreadyAdopted
-                  ? "此候选已采用"
-                  : "候选尚未采用"}
-            </Badge>
-            <DraftText draft={candidate} />
-          </div>
-        ) : (
-          <p className="text-fg-muted">本节尚无候选。</p>
-        )}
-      </Section>
       <Section
         title="已采用正文"
         description="手工编辑仅修改当前正文。预览沿用「复核与导出」所选模板，省略目录页，再次预览会覆盖本节预览文件。"
@@ -484,6 +479,78 @@ function SectionDraftPanel({
         body={adopted?.body}
         readOnly={busy || adoptedNeedsReview}
       />
+      <details>
+        <summary className="cursor-pointer text-sm text-fg-muted">
+          本地规则草稿
+        </summary>{" "}
+        <Section
+          title="正文候选"
+          description="仅根据已确认的服务期限起草一段正文，不代表完整技术方案。"
+          actions={
+            review.status === "ready" && !currentCandidate ? (
+              <Button
+                variant="primary"
+                icon={FileText}
+                disabled={busy}
+                onClick={() =>
+                  mutation.mutate({ kind: "generate", token: review.basisKey })
+                }
+              >
+                生成本地草稿
+              </Button>
+            ) : currentCandidate && !alreadyAdopted ? (
+              <Button
+                variant="primary"
+                icon={Check}
+                disabled={busy || review.status !== "ready"}
+                onClick={() =>
+                  mutation.mutate({
+                    kind: "adopt",
+                    token: currentCandidate.id,
+                    expectedBodyId: adopted?.body.id ?? null,
+                  })
+                }
+              >
+                采用此候选
+              </Button>
+            ) : undefined
+          }
+        >
+          {review.status === "outline_required" && (
+            <p className="mb-2 text-fg-muted">请先确认当前一级目录。</p>
+          )}
+          {review.status === "fact_required" && (
+            <p className="mb-2 text-fg-muted">
+              请先在「项目事实」确认当前服务期限。
+            </p>
+          )}
+          {review.status === "chapter_excluded" && (
+            <p className="mb-2 text-fg-muted">本节已不在当前选章中。</p>
+          )}
+          {candidate ? (
+            <div className="space-y-2">
+              <Badge
+                tone={
+                  candidateNeedsReview
+                    ? "stale"
+                    : alreadyAdopted
+                      ? "done"
+                      : "neutral"
+                }
+              >
+                {candidateNeedsReview
+                  ? "旧候选待复核"
+                  : alreadyAdopted
+                    ? "此候选已采用"
+                    : "候选尚未采用"}
+              </Badge>
+              <DraftText draft={candidate} />
+            </div>
+          ) : (
+            <p className="text-fg-muted">本节尚无候选。</p>
+          )}
+        </Section>
+      </details>{" "}
       {editing && (
         <SectionBodyEditor
           initial={editing}

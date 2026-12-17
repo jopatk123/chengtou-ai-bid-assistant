@@ -5,6 +5,7 @@ export type ReferenceTab = "source" | "scores" | "facts" | "knowledge";
 export type BottomTab = "tasks" | "todos" | "aiCalls";
 
 type WorkbenchUiState = {
+  writingView: "technical" | "business";
   selectedNodeId?: string;
   referenceTab: ReferenceTab;
   revealed?: SourceTarget;
@@ -16,6 +17,7 @@ type WorkbenchUiState = {
 };
 
 export const useWorkbenchUi = create<WorkbenchUiState>()((set) => ({
+  writingView: "technical",
   referenceTab: "source",
   bottomTab: "tasks",
   selectNode: (selectedNodeId) => set({ selectedNodeId }),

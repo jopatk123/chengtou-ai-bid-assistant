@@ -2,7 +2,7 @@ import type {
   KnowledgeSkipReason,
   SectionModelMaterialReview,
 } from "@chengtou/contracts";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileSearch } from "lucide-react";
 import { useId, useState } from "react";
 import { Badge } from "../../../../components/Badge";
@@ -21,11 +21,13 @@ export function SectionModelMaterialPanel({
   chapterId,
   outlineConfirmationId,
   refreshingOutline,
+  onNext,
 }: {
   projectId: string;
   chapterId: string;
   outlineConfirmationId?: string;
   refreshingOutline: boolean;
+  onNext?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const region = useId();
@@ -36,20 +38,48 @@ export function SectionModelMaterialPanel({
     ],
     queryFn: () =>
       window.projects.readSectionModelMaterial(projectId, chapterId),
-    enabled: open && !refreshingOutline,
+    enabled: !refreshingOutline,
   });
   const result = query.data;
+  const client = useQueryClient();
+  const plan = useMutation({
+    mutationFn: async () => {
+      const { review, saved } = await window.projects.readSectionPlan(
+        projectId,
+        chapterId,
+      );
+      if (!saved && review.status === "ready")
+        await window.projects.saveSectionPlan(projectId, chapterId, {
+          expectedPlanId: null,
+          basisKey: review.basisKey,
+          plan: review.suggestion,
+        });
+    },
+    onSettled: () =>
+      Promise.all(
+        ["sectionDraft", "section-batch-preview", "workbench"].map((prefix) =>
+          client.invalidateQueries({ queryKey: [prefix, projectId] }),
+        ),
+      ),
+  });
+
   return (
     <Section
-      title="拟发送材料"
-      description="查看本章拟发送的内容。确认服务地址和模型后可发送。"
+      title="AI 正文"
+      description="核对候选和引用出处，采用后计入全文。"
       actions={
         <Button
           size="sm"
           icon={FileSearch}
           aria-expanded={open}
           aria-controls={region}
-          onClick={() => setOpen(!open)}
+          onClick={() => {
+            if (!open)
+              void client.invalidateQueries({
+                queryKey: ["text-model-settings"],
+              });
+            setOpen(!open);
+          }}
         >
           {open ? "收起材料" : "查看材料"}
         </Button>
@@ -77,28 +107,43 @@ export function SectionModelMaterialPanel({
           ) : result ? (
             <MaterialDetails result={result} />
           ) : null)}
-        {open && (
-          <SectionModelRunPanel
-            key={projectId + ":" + chapterId}
-            projectId={projectId}
-            chapterId={chapterId}
-            reviewKey={
-              !refreshingOutline &&
-              !query.isFetching &&
-              !query.isError &&
-              result?.status === "ready"
-                ? result.reviewKey
-                : undefined
-            }
-            reloadMaterial={() => void query.refetch()}
-          />
-        )}
       </div>
-      {!open && (
-        <p className="text-xs text-fg-muted">
-          核对写作计划、确认值与将引用的原文摘录。
-        </p>
+      {!open &&
+        result?.status === "blocked" &&
+        result.reason !== "plan_required" && (
+          <p className="text-xs text-stale-fg">
+            {sectionBlockerMessages[result.reason]}
+          </p>
+        )}
+      {query.isError && !open && (
+        <Button onClick={() => void query.refetch()}>重试读取材料</Button>
       )}
+      {result?.status === "blocked" && result.reason === "plan_required" && (
+        <Button
+          size="sm"
+          disabled={plan.isPending}
+          onClick={() => plan.mutate()}
+        >
+          使用目录建议准备本节
+        </Button>
+      )}
+      {plan.isError && <p role="alert">无法应用默认计划，请核对写作依据。</p>}
+      <SectionModelRunPanel
+        onNext={onNext}
+        expanded={open}
+        key={projectId + ":" + chapterId}
+        projectId={projectId}
+        chapterId={chapterId}
+        reviewKey={
+          !refreshingOutline &&
+          !query.isFetching &&
+          !query.isError &&
+          result?.status === "ready"
+            ? result.reviewKey
+            : undefined
+        }
+        reloadMaterial={() => void query.refetch()}
+      />
     </Section>
   );
 }

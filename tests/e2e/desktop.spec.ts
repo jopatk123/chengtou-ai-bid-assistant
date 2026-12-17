@@ -1319,6 +1319,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     const plan = page.locator("section").filter({
       has: page.getByRole("heading", { name: "本章写作计划", exact: true }),
     });
+    await page.locator("summary").filter({ hasText: "离线演练工具" }).click();
     const rehearsal = page.locator("section").filter({
       has: page.getByRole("heading", { name: "单节离线演练", exact: true }),
     });
@@ -1435,9 +1436,10 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       page.locator('[data-ordinal="6"] tr[aria-current="true"]'),
     ).toContainText("自开工通知之日起十二个月");
+    await page.locator("summary").filter({ hasText: "离线演练工具" }).click();
     await expect(rehearsal).toContainText("先保存本章写作计划");
     const materialPanel = page.locator("section").filter({
-      has: page.getByRole("heading", { name: "拟发送材料", exact: true }),
+      has: page.getByRole("heading", { name: "AI 正文", exact: true }),
     });
     const materialToggle = materialPanel.getByRole("button", {
       name: "查看材料",
@@ -1681,6 +1683,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       .getByTestId("bottom")
       .getByRole("button", { name: "收起底部面板" })
       .click();
+    await page.locator("summary").filter({ hasText: "离线演练工具" }).click();
     await rehearsal.getByRole("button", { name: "运行离线演练" }).click();
     await expect(rehearsal).toContainText("离线候选已保存");
     await expect(rehearsal.getByLabel("离线候选预览")).toContainText(
@@ -1694,6 +1697,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       rehearsal.getByRole("button", { name: /采用|导出/ }),
     ).toHaveCount(0);
+    await page.locator("summary").filter({ hasText: "本地规则草稿" }).click();
     await page.getByRole("button", { name: "生成本地草稿" }).click();
     const candidate = page.locator("section").filter({
       has: page.getByRole("heading", { name: "正文候选", exact: true }),
@@ -1701,6 +1705,10 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     const adopted = page.locator("section").filter({
       has: page.getByRole("heading", { name: "已采用正文", exact: true }),
     });
+    await page
+      .locator("summary")
+      .filter({ hasText: "全文统计与一致性检查" })
+      .click();
     const wordCount = page.locator("section").filter({
       has: page.getByRole("heading", { name: "全文统计", exact: true }),
     });
@@ -1729,9 +1737,14 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       page.getByRole("button", { name: "导出 Word 草稿" }),
     ).toHaveCount(0);
     await openWriting();
+    await page.locator("summary").filter({ hasText: "本地规则草稿" }).click();
     const layout = page.locator("section").filter({
       has: page.getByRole("heading", { name: "版式检查", exact: true }),
     });
+    await page
+      .locator("summary")
+      .filter({ hasText: "全文统计与一致性检查" })
+      .click();
     await layout.getByRole("button", { name: "检查版式" }).click();
     await expect(layout).toContainText("本节尚未采用正文");
     await candidate.getByRole("button", { name: "采用此候选" }).click();
@@ -2073,6 +2086,12 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
 
     await stylePicker.selectOption("builtin-official-fangsong");
     await openWriting();
+    for (const label of [
+      "本地规则草稿",
+      "离线演练工具",
+      "全文统计与一致性检查",
+    ])
+      await page.locator("summary").filter({ hasText: label }).click();
     await adopted.getByRole("button", { name: "Word 预览" }).click();
     const previewError = page.getByText("预览件已生成，但系统没能打开", {
       exact: false,
@@ -2352,7 +2371,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(reopenedPlan).toContainText("按应急响应级别安排联络和复盘。");
     await expect(reopenedPlan).toContainText("900 字");
     const reopenedMaterials = page.locator("section").filter({
-      has: page.getByRole("heading", { name: "拟发送材料", exact: true }),
+      has: page.getByRole("heading", { name: "AI 正文", exact: true }),
     });
     const showMaterials = () =>
       reopenedMaterials.getByRole("button", { name: "查看材料" }).click();
@@ -2360,6 +2379,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(reopenedMaterials).toContainText(
       "按应急响应级别安排联络和复盘。",
     );
+    await page.locator("summary").filter({ hasText: "离线演练工具" }).click();
     const reopenedRehearsal = page.locator("section").filter({
       has: page.getByRole("heading", { name: "单节离线演练", exact: true }),
     });
@@ -2401,6 +2421,10 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     const reopenedAdopted = page.locator("section").filter({
       has: page.getByRole("heading", { name: "已采用正文", exact: true }),
     });
+    await page
+      .locator("summary")
+      .filter({ hasText: "全文统计与一致性检查" })
+      .click();
     const reopenedConsistency = page.locator("section").filter({
       has: page.getByRole("heading", { name: "全文一致性", exact: true }),
     });
@@ -2450,6 +2474,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       reopenedMaterials.getByRole("list", { name: "拟发送原文摘录" }),
     ).toHaveCount(0);
+    await page.locator("summary").filter({ hasText: "离线演练工具" }).click();
     await expect(reopenedRehearsal).toContainText("旧演练待复核");
     await expect(
       reopenedRehearsal.getByRole("button", { name: "重新演练" }),
@@ -2547,6 +2572,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(reopenedMaterials).not.toContainText(
       "覆盖巡检和应急修复得 12.5 分。",
     );
+    await page.locator("summary").filter({ hasText: "离线演练工具" }).click();
     await expect(
       reopenedRehearsal.getByRole("button", { name: "重新演练" }),
     ).toBeEnabled();
@@ -4690,7 +4716,7 @@ test("写作计划可引用资料库知识，材料列出将发送的知识片�
     await expect(editor).toHaveCount(0);
 
     const materialPanel = page.locator("section").filter({
-      has: page.getByRole("heading", { name: "拟发送材料", exact: true }),
+      has: page.getByRole("heading", { name: "AI 正文", exact: true }),
     });
     await materialPanel.getByRole("button", { name: "查看材料" }).click();
     await expect(materialPanel).toContainText("引用的知识片段");
