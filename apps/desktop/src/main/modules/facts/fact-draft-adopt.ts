@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   FACT_PLACEHOLDER,
+  hasFactValue,
   type AdoptFactDraftRequest,
   type AdoptFactDraftResult,
   type FactDraftCandidate,
@@ -118,7 +119,13 @@ function merge(sheet: FactSheet, candidates: FactDraftCandidate[]): Merge {
           (item) => item.groupId === existingId && item.label.trim() === label,
         )
       : undefined;
-    if (existing && existing.value !== null) {
+    if (
+      existing &&
+      (hasFactValue(existing.value) ||
+        !hasFactValue(
+          valueFor(candidate, strategyFor(original.get(existing.id), sheet)),
+        ))
+    ) {
       skipped += 1;
       continue;
     }

@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import {
-  FACT_PLACEHOLDER,
+  hasFactValue,
+  factNeedsVerification,
   type SectionFactEvidence,
 } from "@chengtou/contracts";
 import { containsLabeledSensitiveText } from "../../infra/privacy/labeled-sensitive";
@@ -23,8 +24,8 @@ export function readQuotableFacts(
       item.sourceKind !== "credential"
     )
       return [];
-    if (item.status !== "confirmed" || item.value === null) return [];
-    if (item.value === FACT_PLACEHOLDER) return [];
+    if (item.status !== "confirmed" || !hasFactValue(item.value)) return [];
+    if (factNeedsVerification(item)) return [];
     if (containsLabeledSensitiveText(`${item.label}：${item.value}`)) return [];
     return [
       {

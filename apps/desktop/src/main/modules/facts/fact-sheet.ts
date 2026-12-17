@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { hasFactValue } from "@chengtou/contracts";
 import type {
   ConfirmFactSheetRequest,
   ConfirmFactSheetResult,
@@ -345,6 +346,7 @@ export function verifyFactItems(
     for (const id of itemIds) {
       const item = items.get(id);
       if (!item) throw new Error("事实条目不存在，请重新读取。");
+      if (!hasFactValue(item.value)) throw new Error("缺值条目无法核实。");
       if (item.sourceKind !== "ai")
         throw new Error("只有 AI 补全的条目需要核实。");
       if (item.verifiedVersion !== item.version) pending.push(id);

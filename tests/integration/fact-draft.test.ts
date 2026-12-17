@@ -56,7 +56,7 @@ function seedSheet(folder: string) {
         id: "f-warranty",
         groupId: "g-service",
         label: "质保期",
-        value: null,
+        value: FACT_PLACEHOLDER,
         valueStrategy: "inherit",
         sourceKind: "tender",
         sourceRef: { note: "质保条款" },

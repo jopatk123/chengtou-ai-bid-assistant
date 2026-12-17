@@ -189,7 +189,7 @@ export function readFactAuthorities(db: DatabaseSync): AuthorityEntry[] {
   if (!hasTable(db, "fact_item")) return entries;
   const rows = db
     .prepare(
-      "SELECT id,label,value_text,source_kind FROM fact_item WHERE status='confirmed' AND value_strategy='inherit'",
+      "SELECT id,label,value_text,source_kind FROM fact_item WHERE status='confirmed' AND value_strategy='inherit' AND (source_kind!='ai' OR verified_version=version)",
     )
     .all() as Record<string, unknown>[];
   for (const row of rows) {

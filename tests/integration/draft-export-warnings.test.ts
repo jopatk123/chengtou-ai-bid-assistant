@@ -1,3 +1,4 @@
+import { setLegacyVerification } from "./support/legacy-fact";
 import { randomUUID } from "node:crypto";
 import { expect, test, vi } from "vitest";
 import {
@@ -113,6 +114,8 @@ test.each(["ai", "模拟资料", "登记原件"] as const)(
       ).toBe("confirmed");
 
       // 一节采用引用了补全值的模型正文，另一节采用不引用事实的本地候选。
+      if (kind === "ai")
+        setLegacyVerification(project.folder, "f-quoted", true);
       const material = readSectionModelMaterial(project.folder, quoted);
       if (material.status !== "ready") throw new Error("样本材料应可准备");
       const runner = new SectionModelRunner(
@@ -133,6 +136,8 @@ test.each(["ai", "模拟资料", "登记原件"] as const)(
         candidateId: runId,
         expectedBodyId: null,
       });
+      if (kind === "ai")
+        setLegacyVerification(project.folder, "f-quoted", false);
       const localReview = readSectionDraft(project.folder, other).review;
       if (localReview.status !== "ready") throw new Error("样本小节应可起草");
       adoptSectionCandidate(

@@ -17,6 +17,10 @@ export type FactMissingStrategy = "fabricate" | "omit" | "placeholder";
 /** 留占位方式下缺值统一写入的标记；它不是可引用的取值。 */
 export const FACT_PLACEHOLDER = "【待填写】";
 
+export function hasFactValue(value: string | null): value is string {
+  return !!value?.trim() && value.trim() !== FACT_PLACEHOLDER;
+}
+
 /** 单条缺值方式；`inherit` 表示沿用项目默认（FR-FCT-05）。 */
 export type FactValueStrategy = "inherit" | FactMissingStrategy;
 

@@ -1,3 +1,4 @@
+import { setLegacyVerification } from "./support/legacy-fact";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -319,6 +320,10 @@ test("核实 AI 补全值后，引用它的已采用正文待复核", async () =
       }).status,
     ).toBe("confirmed");
 
+    expect(
+      JSON.stringify(readSectionModelMaterial(project.folder, chapterId)),
+    ).not.toContain("接到通知后 2 小时内到场");
+    setLegacyVerification(project.folder, QUOTED_ID, true);
     const material = readSectionModelMaterial(project.folder, chapterId);
     if (material.status !== "ready") throw new Error("样本材料应可准备");
     const send = vi
@@ -340,6 +345,7 @@ test("核实 AI 补全值后，引用它的已采用正文待复核", async () =
       candidateId: runId,
       expectedBodyId: null,
     });
+    setLegacyVerification(project.folder, QUOTED_ID, false);
     expect(readSectionDraft(project.folder, chapterId).adoptedNeedsReview).toBe(
       false,
     );

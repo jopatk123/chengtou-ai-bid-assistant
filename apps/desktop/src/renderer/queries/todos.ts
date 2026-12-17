@@ -1,5 +1,5 @@
 import {
-  FACT_PLACEHOLDER,
+  hasFactValue,
   factNeedsVerification,
   STEP_KEYS,
   STEP_LABELS,
@@ -181,8 +181,9 @@ export function buildTodos(input: TodoInput): TodoItem[] {
   const placeholderFacts =
     input.facts?.items.filter(
       (item) =>
-        item.valueStrategy === "placeholder" &&
-        (!item.value || item.value === FACT_PLACEHOLDER),
+        (item.valueStrategy === "inherit"
+          ? input.facts?.defaultStrategy
+          : item.valueStrategy) === "placeholder" && !hasFactValue(item.value),
     ) ?? [];
   if (placeholderFacts.length)
     todos.push({
@@ -198,7 +199,7 @@ export function buildTodos(input: TodoInput): TodoItem[] {
   const unverifiedFacts =
     input.facts?.items.filter(
       // 空值已经在「留占位」里列出，核实无从谈起。
-      (item) => Boolean(item.value) && factNeedsVerification(item),
+      (item) => hasFactValue(item.value) && factNeedsVerification(item),
     ) ?? [];
   if (unverifiedFacts.length)
     todos.push({
