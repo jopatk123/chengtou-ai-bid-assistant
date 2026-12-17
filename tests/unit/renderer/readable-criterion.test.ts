@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { readableExtractedText } from "../../apps/desktop/src/renderer/features/workbench/steps/analysis/readable-criterion";
+import { readableExtractedText } from "../../../apps/desktop/src/renderer/features/workbench/steps/analysis/readable-criterion";
 
 test("窄列硬换行的中文拼回一段", () => {
   expect(

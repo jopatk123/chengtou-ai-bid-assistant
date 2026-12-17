@@ -32,7 +32,7 @@ function AnalysisValue({
 }) {
   return (
     <p className="min-w-0 max-w-full whitespace-pre-wrap break-words leading-relaxed text-fg">
-      {readableExtractedText(text)}
+      <span>{readableExtractedText(text)}</span>
       {source && (
         <span className="mt-1.5 block max-w-full">
           <SourceRef target={source} />
@@ -226,10 +226,7 @@ function Body({
                       {row.points}
                     </td>
                     <td className="min-w-0 border border-line px-3 py-2">
-                      <AnalysisValue
-                        text={row.criterion}
-                        source={row.source}
-                      />
+                      <AnalysisValue text={row.criterion} source={row.source} />
                     </td>
                   </tr>
                 ))}
