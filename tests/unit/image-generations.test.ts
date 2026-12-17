@@ -153,6 +153,7 @@ test.each([
   "http://cdn.invalid/image.png",
   "https://user:pass@cdn.invalid/image.png",
   "https://127.0.0.1/image.png",
+  "https://198.18.0.77/image.png",
   "https://10.1.2.3/image.png",
   "https://169.254.169.254/latest/meta-data",
   "https://192.168.0.1/image.png",

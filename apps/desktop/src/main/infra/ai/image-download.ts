@@ -13,9 +13,13 @@ function reservedIPv4(host: string): boolean {
     (a === 169 && b === 254) ||
     (a === 172 && b >= 16 && b <= 31) ||
     (a === 192 && b === 168) ||
-    (a === 198 && (b === 18 || b === 19)) ||
     a >= 224
   );
+}
+
+// 代理可能将公网域名映射到 198.18.0.0/15。只接受 DNS 返回的映射，仍拒绝直接指定该网段。
+function proxyAddress(host: string): boolean {
+  return /^198\.(18|19)\./.test(host);
 }
 
 function reservedIPv6(host: string): boolean {
@@ -56,7 +60,11 @@ export function downloadAllowed(media: URL, service: URL): boolean {
   )
     return false;
   if (media.origin === service.origin) return true;
-  return media.protocol === "https:" && !localHost(media.hostname);
+  return (
+    media.protocol === "https:" &&
+    !localHost(media.hostname) &&
+    !(isIP(media.hostname) === 4 && proxyAddress(media.hostname))
+  );
 }
 
 export class BlockedImageAddress extends Error {}

@@ -62,3 +62,15 @@ test("实际 HTTPS 连接使用受限解析器，拒绝内网解析结果", asyn
     ),
   ).rejects.toBeInstanceOf(BlockedImageAddress);
 });
+
+test("代理虚拟地址可用于 HTTPS 域名，但混入内网地址仍拒绝", () => {
+  expect(resolveImage(["198.18.0.77"], false)).toHaveBeenCalledWith(
+    null,
+    "198.18.0.77",
+    4,
+  );
+  expect(resolveImage(["198.19.0.1", "10.0.0.1"], true)).toHaveBeenCalledWith(
+    expect.any(BlockedImageAddress),
+    "",
+  );
+});
