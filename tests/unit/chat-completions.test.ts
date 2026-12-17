@@ -102,6 +102,14 @@ test.each([
     }),
     reason: "incomplete",
   },
+  {
+    response: Response.json({
+      choices: [
+        { finish_reason: "content_filter", message: { content: "{}" } },
+      ],
+    }),
+    reason: "content_filter",
+  },
   { response: new Response("not JSON"), reason: "invalid_response" },
   { response: new Response("中".repeat(350_000)), reason: "response_limit" },
 ])(

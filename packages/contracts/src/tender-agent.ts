@@ -1,5 +1,16 @@
 import type { TechnicalAnalysisKey } from "./analysis-confirmation";
 
+/** GLM 长文解析的推理也占用请求时间。只调整本次解析，不改保存的设置。 */
+export function tenderTimeoutMs({
+  model,
+  timeoutMs,
+}: {
+  model: string;
+  timeoutMs: number;
+}) {
+  return /^glm-5/i.test(model) ? Math.max(timeoutMs, 180_000) : timeoutMs;
+}
+
 export const findingGroups = {
   否决风险: null,
   强制要求: null,

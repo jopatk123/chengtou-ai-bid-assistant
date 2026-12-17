@@ -334,3 +334,50 @@ test("盖章要求不扩写成骑缝章，复核换标题不重复，评分行�
   expect(result.findings[0].action).not.toMatch(/副本|骑缝/);
   expect(result.findings[1]).toMatchObject({ points: 8, row: 2 });
 });
+
+test("GLM 长文解析自动延长超时，仅对截断的请求增加输出额度", async () => {
+  const { folder, scope, cleanup } = await fixture();
+  try {
+    const glm = { ...model, model: "glm-5.3-flashx", timeoutMs: 60000 };
+    const limits: number[] = [];
+    const agent = new TenderAgent(
+      { select: () => ({ status: "ready", model: glm }) },
+      async (...args) => {
+        expect(args[0].timeoutMs).toBe(180000);
+        limits.push(args[2]);
+        if (limits.length === 1)
+          return { ok: false, reason: "incomplete", elapsedMs: 12 };
+        return send(...args);
+      },
+    );
+    await agent.run(folder, scope, "r");
+    expect(limits).toEqual([8192, 16384, 8192]);
+    expect(glm.timeoutMs).toBe(60000);
+    expect(agent.state(folder, scope).report?.calls).toBe(3);
+  } finally {
+    cleanup();
+  }
+});
+
+test.each([
+  ["content_filter", 1, "内容过滤"],
+  ["incomplete", 2, "输出长度上限"],
+] as const)(
+  "解析遇到 %s 时限制重试次数且不发布半份报告",
+  async (reason, count, message) => {
+    const { folder, scope, cleanup } = await fixture();
+    try {
+      let calls = 0;
+      const agent = new TenderAgent(settings, async (config) => {
+        expect(config.timeoutMs).toBe(model.timeoutMs);
+        calls++;
+        return { ok: false, reason, elapsedMs: 5 };
+      });
+      await expect(agent.run(folder, scope, "r")).rejects.toThrow(message);
+      expect(calls).toBe(count);
+      expect(agent.state(folder, scope).report).toBeNull();
+    } finally {
+      cleanup();
+    }
+  },
+);

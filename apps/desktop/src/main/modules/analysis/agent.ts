@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   containsLabeledSensitiveText,
   findingGroups,
+  tenderTimeoutMs,
   type TenderReport,
   type WorkingCopy,
 } from "@chengtou/contracts";
@@ -66,6 +67,7 @@ export async function analyze(
     warnings: [],
     findings: [],
   };
+  const analysisModel = { ...model, timeoutMs: tenderTimeoutMs(model) };
   const unique = new Set<string>();
   async function ask(task: string, data: unknown) {
     signal.throwIfAborted();
@@ -78,23 +80,37 @@ export async function analyze(
       report.reused++;
       return completed;
     }
-    report.calls++;
-    const reply = await send(
-      model,
-      [
-        { role: "system", content: instructions },
-        { role: "user", content },
-      ],
-      8192,
-      signal,
-    );
-    signal.throwIfAborted();
-    if (!reply.ok)
+    const messages = [
+      { role: "system", content: instructions },
+      { role: "user", content },
+    ] as const;
+    async function request(limit: number) {
+      signal.throwIfAborted();
+      report.calls++;
+      const result = await send(analysisModel, messages, limit, signal);
+      signal.throwIfAborted();
+      return result;
+    }
+    let reply = await request(8192);
+    if (!reply.ok && reply.reason === "incomplete") {
+      onProgress?.("回复达到长度上限，正在加大输出额度重试当前段…");
+      reply = await request(16384);
+    }
+    if (!reply.ok) {
+      if (reply.reason === "incomplete")
+        throw new Error(
+          "本段重试后仍达到输出长度上限，已保留原结果。可换用支持更长输出的模型。",
+        );
+      if (reply.reason === "content_filter")
+        throw new Error("模型服务对本段触发了内容过滤，已保留原结果。");
+      if (reply.reason === "timeout")
+        throw new Error(
+          "模型响应超时。可重试续跑，或在设置中调高超时时间后重新解析。",
+        );
       throw new Error(
-        reply.reason === "timeout"
-          ? "模型响应超时。可重试续跑，或在设置中调高超时时间后重新解析。"
-          : "文本模型调用失败（" + reply.reason + "），已保留原结果。",
+        "文本模型调用失败（" + reply.reason + "），已保留原结果。",
       );
+    }
     if (reply.content.includes(model.apiKey))
       throw new Error("模型响应包含凭据，已丢弃。");
     try {

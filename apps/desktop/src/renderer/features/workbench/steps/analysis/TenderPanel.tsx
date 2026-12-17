@@ -2,6 +2,7 @@ import { useTenderState } from "./useTenderState";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import {
   findingGroups,
+  tenderTimeoutMs,
   type TechnicalAnalysisKey,
   type TenderFinding,
 } from "@chengtou/contracts";
@@ -171,18 +172,19 @@ export function TenderPanel({
           "请在设置中配置文本模型，或使用上方本地批量解析。"
         )}
       </p>
-      {config &&
-        config.model.timeoutMs < 120000 &&
-        config.model.model.startsWith("glm-5") && (
-          <p className="text-xs text-stale-fg">
-            当前单次超时 {config.model.timeoutMs / 1000}{" "}
-            秒。长文分析建议在文本模型设置中调至 180 秒。
-          </p>
-        )}
+      {config && tenderTimeoutMs(config.model) > config.model.timeoutMs && (
+        <p className="text-xs text-fg-muted">
+          长文解析单次超时自动延长至 {tenderTimeoutMs(config.model) / 1000}{" "}
+          秒，其他任务沿用设置。
+        </p>
+      )}
       {running && <p role="status">{running}</p>}
       {(action.error || state.error) && (
         <p role="alert" className="text-failed-fg">
-          {(action.error ?? state.error)?.message}
+          {(action.error ?? state.error)?.message.replace(
+            /^Error invoking remote method '[^']+': (?:Error: )?/u,
+            "",
+          )}
         </p>
       )}
       {report && open && (

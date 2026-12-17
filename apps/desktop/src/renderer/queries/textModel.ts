@@ -18,7 +18,8 @@ export const modelTransportMessages: Record<TextModelFailure, string> = {
   http: "模型网关拒绝了请求。",
   response_limit: "模型响应超过大小上限。",
   invalid_response: "模型返回的格式与当前设置不符。",
-  incomplete: "模型未完整返回测试结果。",
+  incomplete: "模型达到输出长度上限，回复被截断。",
+  content_filter: "模型服务触发了内容过滤，未返回完整结果。",
 };
 
 /** 传输失败的说明在单节写作、字数调整和一致性识别中共用。 */

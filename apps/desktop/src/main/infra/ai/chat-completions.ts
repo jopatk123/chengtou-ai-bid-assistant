@@ -113,10 +113,9 @@ async function readCompletion(response: Response): Promise<Completion> {
   const choice = Array.isArray(choices) ? record(choices[0]) : undefined;
   const usage = tokenUsage(payload?.usage);
   if (!choice) return { ok: false, reason: "invalid_response", usage };
-  if (
-    choice.finish_reason === "length" ||
-    choice.finish_reason === "content_filter"
-  )
+  if (choice.finish_reason === "content_filter")
+    return { ok: false, reason: "content_filter", usage };
+  if (choice.finish_reason === "length")
     return { ok: false, reason: "incomplete", usage };
   const content = record(choice.message)?.content;
   if (

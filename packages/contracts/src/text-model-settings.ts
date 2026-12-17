@@ -40,6 +40,7 @@ export type TextModelFailure =
   | "http"
   | "response_limit"
   | "invalid_response"
+  | "content_filter"
   | "incomplete";
 
 export type TextModelTestResult =
