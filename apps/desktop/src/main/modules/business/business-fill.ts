@@ -62,6 +62,12 @@ function imageIds(row: FieldRow): string[] | undefined {
 function value(row: FieldRow, reviewIds: Set<string>): BusinessFieldValue {
   return {
     fieldId: String(row.id),
+    ...(row.shared_group_key &&
+      row.signature !== 1 &&
+      row.fill_by !== "manual" &&
+      row.status !== "stale" && {
+        sharedGroupKey: String(row.shared_group_key),
+      }),
     name: String(row.name),
     chapterId: String(row.chapter_id),
     status: String(row.status) as BusinessFieldValue["status"],

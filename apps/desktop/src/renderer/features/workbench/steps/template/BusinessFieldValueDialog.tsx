@@ -13,6 +13,8 @@ export type BusinessEditableField = {
 type Props = {
   projectId: string;
   field: BusinessEditableField | null;
+  linked?: string[];
+  peers?: { id: string; title: string; value?: string }[];
   onClose: () => void;
   onSaved: () => Promise<unknown> | void;
 };
@@ -21,26 +23,35 @@ type Props = {
 export function BusinessFieldValueDialog({
   projectId,
   field,
+  peers = [],
+  linked = [],
   onClose,
   onSaved,
 }: Props) {
+  const [selected, setSelected] = useState<string[]>([]);
   const [value, setValue] = useState("");
   const [error, setError] = useState("");
   const [shown, setShown] = useState<BusinessEditableField | null>(null);
   // 切换字段时按当前值重置输入，避免把上一个字段的值带过去。
   if (field !== shown) {
     setShown(field);
+    setSelected([]);
     setValue(field?.value ?? "");
     setError("");
   }
   const override = useMutation({
-    mutationFn: ({ id, next }: { id: string; next: string }) =>
-      window.projects.setBusinessFieldValue(projectId, id, next),
+    mutationFn: async ({ id, next }: { id: string; next: string }) => {
+      for (const target of [
+        id,
+        ...selected.filter((key) => peers.some((p) => p.id === key)),
+      ])
+        await window.projects.setBusinessFieldValue(projectId, target, next);
+    },
+    onSettled: onSaved,
     onError: (cause) =>
       setError(cause instanceof Error ? cause.message : "保存失败，请重试。"),
     onSuccess: async () => {
       onClose();
-      await onSaved();
     },
   });
 
@@ -76,6 +87,38 @@ export function BusinessFieldValueDialog({
             onChange={(event) => setValue(event.target.value)}
           />
         </Field>
+        {linked.length > 0 && (
+          <p className="text-xs text-fg-muted">
+            模板共用字段，将同步更新 {linked.length} 处（{linked.join("、")}）
+          </p>
+        )}
+        {peers.length > 0 && (
+          <fieldset>
+            <legend className="text-sm">
+              同步到同名位置（请核对采购包及用途）
+            </legend>
+            {peers.map((p) => (
+              <label
+                key={p.id}
+                className="flex items-center gap-2 py-1 text-xs"
+              >
+                <input
+                  type="checkbox"
+                  checked={selected.includes(p.id)}
+                  disabled={override.isPending}
+                  onChange={() =>
+                    setSelected((ids) =>
+                      ids.includes(p.id)
+                        ? ids.filter((key) => key !== p.id)
+                        : [...ids, p.id],
+                    )
+                  }
+                />
+                {p.title} · {p.value || "空白"}
+              </label>
+            ))}
+          </fieldset>
+        )}
         {error && (
           <div role="alert" className="text-sm text-failed-fg">
             {error}

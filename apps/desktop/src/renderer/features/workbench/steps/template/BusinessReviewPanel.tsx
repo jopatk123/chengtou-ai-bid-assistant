@@ -1,5 +1,6 @@
 import type { BusinessFieldValue } from "@chengtou/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queueFor, queues, relatedFields, type Queue } from "./business-review";
 import { SkipForward } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "../../../../components/Badge";
@@ -44,6 +45,7 @@ export function BusinessReviewPanel({ projectId, demo, onChanged }: Props) {
     refetchInterval: (query) =>
       query.state.data?.latest?.status === "running" ? 500 : false,
   });
+  const [view, setView] = useState<Queue | "全部待办" | "按章">("全部待办");
   const [chapterId, setChapterId] = useState<string | null>(null);
   const [editing, setEditing] = useState<BusinessEditableField | null>(null);
   const [naField, setNaField] = useState<BusinessFieldValue | null>(null);
@@ -77,12 +79,31 @@ export function BusinessReviewPanel({ projectId, demo, onChanged }: Props) {
     chapters.find((chapter) => chapter.id === chapterId) ??
     chapters.find((chapter) => chapter.pending > 0) ??
     chapters[0];
-  const fields = (data?.values ?? []).filter(
-    (field) => field.chapterId === selected?.id,
+  const values = data?.values ?? [];
+  const labels = new Map(chapters.map((c) => [c.id, c.title]));
+  const reasons = new Map(
+    data?.manual.map((item) => [item.fieldId, item.reason]),
   );
+  const fields = values.filter((field) =>
+    view === "按章"
+      ? field.chapterId === selected?.id
+      : view === "全部待办"
+        ? !!queueFor(field)
+        : queueFor(field) === view,
+  );
+  const group = values.find(
+    (field) => field.fieldId === editing?.id,
+  )?.sharedGroupKey;
+  const peers = relatedFields(values, editing?.id ?? "").map((field) => ({
+    id: field.fieldId,
+    title: labels.get(field.chapterId) ?? field.name,
+    value: field.value,
+  }));
+
   const pendingChapters = chapters.filter((chapter) => chapter.pending > 0);
 
   const nextPending = () => {
+    setView("按章");
     const index = chapters.findIndex((chapter) => chapter.id === selected?.id);
     for (let step = 1; step <= chapters.length; step++) {
       const chapter = chapters[(index + step) % chapters.length];
@@ -99,9 +120,14 @@ export function BusinessReviewPanel({ projectId, demo, onChanged }: Props) {
       header: "字段",
       width: "w-40",
       render: (field) => (
-        <span className="truncate" title={field.name}>
+        <span className="block break-words" title={field.name}>
           {field.name}
           {field.signature ? " · 签章位" : ""}
+          {view !== "按章" && (
+            <span className="block text-xs text-fg-muted">
+              {labels.get(field.chapterId)}
+            </span>
+          )}
         </span>
       ),
     },
@@ -115,7 +141,7 @@ export function BusinessReviewPanel({ projectId, demo, onChanged }: Props) {
           <span className="text-fg-subtle">
             {field.naReason
               ? `不适用：${field.naReason}`
-              : (field.unresolvedReason ?? "—")}
+              : (field.unresolvedReason ?? reasons.get(field.fieldId) ?? "—")}
           </span>
         ),
     },
@@ -144,7 +170,26 @@ export function BusinessReviewPanel({ projectId, demo, onChanged }: Props) {
       header: "操作",
       width: "w-48",
       render: (field) => (
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
+          {field.source === "ai" && field.value && !field.needsReview && (
+            <Button
+              size="sm"
+              disabled={busy || demo}
+              onClick={() =>
+                void act(
+                  () =>
+                    window.projects.setBusinessFieldValue(
+                      projectId,
+                      field.fieldId,
+                      field.value!,
+                    ),
+                  () => {},
+                )
+              }
+            >
+              采纳
+            </Button>
+          )}
           {field.needsReview && (
             <Button
               size="sm"
@@ -253,46 +298,74 @@ export function BusinessReviewPanel({ projectId, demo, onChanged }: Props) {
         )}
       </div>
 
+      <div className="flex flex-wrap gap-1">
+        {(["全部待办", ...queues, "按章"] as const).map((label) => (
+          <Button
+            key={label}
+            size="sm"
+            aria-pressed={view === label}
+            variant={view === label ? "primary" : undefined}
+            onClick={() => setView(label)}
+          >
+            {label}
+            {label === "按章"
+              ? ""
+              : " " +
+                values.filter((f) =>
+                  label === "全部待办" ? !!queueFor(f) : queueFor(f) === label,
+                ).length}
+          </Button>
+        ))}
+      </div>
       <div className="flex gap-4">
-        <nav aria-label="商务审核章节" className="w-52 shrink-0 space-y-1">
-          {chapters.map((chapter) => (
-            <button
-              key={chapter.id}
-              type="button"
-              aria-current={chapter.id === selected?.id ? "true" : undefined}
-              onClick={() => setChapterId(chapter.id)}
-              className={`w-full rounded-md border px-3 py-2 text-left ${
-                chapter.id === selected?.id
-                  ? "border-line bg-accent-soft font-medium text-accent-text"
-                  : "border-transparent hover:bg-subtle"
-              }`}
-            >
-              <span className="block truncate text-sm text-fg">
-                {chapter.title}
-              </span>
-              <span className="text-xs text-fg-subtle">
-                已填 {chapter.filled}、待处理 {chapter.pending}
-              </span>
-            </button>
-          ))}
-          {!chapters.length && (
-            <p className="text-xs text-fg-subtle">还没有章节，请先导入底稿。</p>
-          )}
-        </nav>
+        {view === "按章" && (
+          <nav aria-label="商务审核章节" className="w-52 shrink-0 space-y-1">
+            {chapters.map((chapter) => (
+              <button
+                key={chapter.id}
+                type="button"
+                aria-current={chapter.id === selected?.id ? "true" : undefined}
+                onClick={() => setChapterId(chapter.id)}
+                className={`w-full rounded-md border px-3 py-2 text-left ${
+                  chapter.id === selected?.id
+                    ? "border-line bg-accent-soft font-medium text-accent-text"
+                    : "border-transparent hover:bg-subtle"
+                }`}
+              >
+                <span className="block truncate text-sm text-fg">
+                  {chapter.title}
+                </span>
+                <span className="text-xs text-fg-subtle">
+                  已填 {chapter.filled}、待处理 {chapter.pending}
+                </span>
+              </button>
+            ))}
+            {!chapters.length && (
+              <p className="text-xs text-fg-subtle">
+                还没有章节，请先导入底稿。
+              </p>
+            )}
+          </nav>
+        )}
         <div
           role="region"
           aria-label="商务审核章节字段"
           className="min-w-0 flex-1 space-y-2"
         >
           <p className="text-xs text-fg-subtle">
-            {selected?.title ?? "未选择章节"} · {fields.length} 个字段
-            {selected?.na ? ` · 不适用 ${selected.na}` : ""}
+            {view === "按章" ? (selected?.title ?? "未选择章节") : view} ·{" "}
+            {fields.length} 个字段
+            {view === "按章" && selected?.na ? ` · 不适用 ${selected.na}` : ""}
           </p>
           <DataTable
             columns={columns}
             rows={fields}
             rowKey={(field) => field.fieldId}
-            empty="本章没有字段。"
+            empty={
+              view === "按章"
+                ? "本章没有字段。"
+                : "当前分类没有待办，可按章查看全部字段。"
+            }
           />
         </div>
       </div>
@@ -300,6 +373,19 @@ export function BusinessReviewPanel({ projectId, demo, onChanged }: Props) {
       <BusinessFieldValueDialog
         projectId={projectId}
         field={editing}
+        peers={peers}
+        linked={
+          group
+            ? values
+                .filter(
+                  (field) =>
+                    field.sharedGroupKey === group &&
+                    field.fieldId !== editing?.id &&
+                    field.status !== "na",
+                )
+                .map((f) => labels.get(f.chapterId) ?? f.name)
+            : []
+        }
         onClose={() => setEditing(null)}
         onSaved={refresh}
       />

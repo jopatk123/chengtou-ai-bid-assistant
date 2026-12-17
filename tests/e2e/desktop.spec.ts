@@ -5379,13 +5379,14 @@ test("商务回填由 AI 出候选，人工只在清单里兜底签章位", asyn
     ).toBeVisible();
     await expect(page.getByText("待回填")).toBeVisible();
 
-    await page.getByRole("button", { name: "AI 回填剩余字段" }).click();
+    await page.getByRole("button", { name: "一键回填" }).click();
     const confirm = page.getByRole("dialog", { name: "AI 回填剩余字段" });
     await expect(confirm.getByText(/将发送 3 个字段/)).toBeVisible();
     await confirm.getByRole("button", { name: "发送给模型" }).click();
     const fillState = page.getByRole("region", { name: "商务回填状态" });
     await expect(fillState.getByText("AI 已回填")).toBeVisible();
-    await expect(fillState.getByText("模拟值-致函单位")).toBeVisible();
+    const reviewArea = page.getByRole("region", { name: "商务审核章节字段" });
+    await expect(reviewArea.getByText("模拟值-致函单位")).toBeVisible();
 
     // 请求里只有字段与权威条目，没有密钥或本机路径。
     expect(requests).toHaveLength(1);
@@ -5393,21 +5394,17 @@ test("商务回填由 AI 出候选，人工只在清单里兜底签章位", asyn
     expect(requests[0]).not.toContain("/Users/");
 
     // 签章位不伪装成已填，人工在清单里兜底。
-    await page.getByRole("button", { name: /人工事项 1/ }).click();
-    const manual = page.getByRole("dialog", { name: "人工事项清单" });
+    await page.getByRole("button", { name: "签章 1", exact: true }).click();
+    const manual = reviewArea;
     await expect(
       manual.getByText("签章位，需人工在原位盖章或签字"),
     ).toBeVisible();
-    await manual.getByRole("button", { name: "人工填" }).click();
+    await manual.getByRole("button", { name: "改值" }).click();
     const override = page.getByRole("dialog", { name: "人工填入字段值" });
     await override.getByLabel("字段值").fill("已盖章");
     await override.getByRole("button", { name: "保存" }).click();
-    await page
-      .getByRole("dialog", { name: "人工事项清单" })
-      .getByRole("button", { name: "关闭" })
-      .last()
-      .click();
-    await expect(fillState.getByText("已盖章")).toBeVisible();
+    await page.getByRole("button", { name: "按章", exact: true }).click();
+    await expect(reviewArea.getByText("已盖章")).toBeVisible();
 
     await steps.getByRole("button", { name: /投标模板/ }).click();
     // 预览里能看到已填的值，而不是占位。
@@ -5459,6 +5456,7 @@ test("商务审核按章分页，字段可编辑、可标不适用并跳转待�
     ).toHaveCount(0);
     await page.getByRole("button", { name: "前往商务回填" }).click();
 
+    await page.getByRole("button", { name: "按章", exact: true }).click();
     const chapters = page.getByRole("navigation", { name: "商务审核章节" });
     await expect(
       chapters.getByRole("button", { name: /封面与前置/ }),

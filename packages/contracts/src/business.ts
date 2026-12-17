@@ -11,6 +11,7 @@ export type BusinessValueSource =
 
 export interface BusinessFieldValue {
   fieldId: string;
+  sharedGroupKey?: string;
   name: string;
   chapterId: string;
   status: TemplateFieldStatus;
