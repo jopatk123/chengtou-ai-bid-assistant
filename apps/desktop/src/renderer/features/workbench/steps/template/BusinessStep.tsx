@@ -35,7 +35,7 @@ export function BusinessStep({
       status={status}
       description={
         step === "writing"
-          ? "核对商务字段，按章处理需要人工确认的事项。"
+          ? "先回填，再按待办核对候选、签章和缺少的资料。"
           : "当前可生成商务回填底稿。请核对留白、签章和附件。规则表仅随完整投标合册导出。"
       }
       actions={<Button onClick={onTemplate}>前往投标模板</Button>}
@@ -44,11 +44,17 @@ export function BusinessStep({
         {confirmed ? (
           <>
             <BusinessFillPanel {...panelProps} reviewOnly={step === "export"} />
-            <BusinessReviewPanel {...panelProps} />
+            <div id="business-tasks">
+              <BusinessReviewPanel {...panelProps} />
+            </div>
             {step === "writing" && (
               <>
-                <PricingPanel {...panelProps} />
-                <RuleTablesPanel {...panelProps} />
+                <div id="business-prices">
+                  <PricingPanel {...panelProps} />
+                </div>
+                <div id="business-rules">
+                  <RuleTablesPanel {...panelProps} />
+                </div>
               </>
             )}
           </>

@@ -1,3 +1,4 @@
+import { WritingSummary } from "./steps/writing/WritingSummary";
 import { stepsForMode, type StepKey } from "@chengtou/contracts";
 import { FolderX } from "lucide-react";
 import { Segmented } from "../../components/Tabs";
@@ -153,7 +154,7 @@ function StepContent({
       if (data.project.mode === "full")
         return (
           <div className="flex h-full flex-col">
-            <div className="border-b border-line bg-surface px-5 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-5 py-2">
               <Segmented
                 label="写作内容"
                 value={writingView}
@@ -163,6 +164,14 @@ function StepContent({
                 ]}
                 onChange={setWritingView}
               />
+              {data.technicalScores && (
+                <WritingSummary
+                  projectId={data.project.id}
+                  confirmed={data.template?.status === "confirmed"}
+                  view={writingView}
+                  onSwitch={setWritingView}
+                />
+              )}
             </div>
             <div className="min-h-0 flex-1">
               {writingView === "technical" ? (

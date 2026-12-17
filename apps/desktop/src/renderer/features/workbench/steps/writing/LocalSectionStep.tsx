@@ -187,6 +187,9 @@ export function LocalSectionStep({
             <details className="space-y-3">
               <summary className="cursor-pointer text-sm text-fg-muted">
                 全文统计与一致性检查{" "}
+                {counts.data?.repeated?.length
+                  ? " · " + counts.data.repeated.length + " 段重复"
+                  : ""}{" "}
                 {consistency.data?.issues.length
                   ? " · " + consistency.data.issues.length + " 处冲突"
                   : ""}

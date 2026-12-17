@@ -1623,6 +1623,13 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       const generate = materialPanel.getByRole("button", {
         name: "生成模型候选",
       });
+      await page.getByRole("button", { name: "生成全文", exact: true }).click();
+      const full = page.getByRole("dialog", {
+        name: "发送所选小节材料并批量生成候选",
+      });
+      await expect(full).toContainText("应急修复方案");
+      await full.getByRole("button", { name: "返回核对" }).click();
+      expect(received).toHaveLength(0);
       await generate.click();
       const consent = page.getByRole("dialog", {
         name: "发送本章材料并生成候选",

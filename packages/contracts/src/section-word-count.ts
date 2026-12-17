@@ -12,7 +12,12 @@ export interface SectionWordCount {
   status: SectionWordCountStatus;
 }
 
+export interface RepeatedParagraph {
+  excerpt: string;
+  chapterIds: string[];
+}
 export interface WritingWordCountState {
+  repeated?: RepeatedParagraph[];
   /** 按写作树顺序列出全部叶子小节；尚未确认目录时为空。 */
   sections: SectionWordCount[];
   totalWords: number;

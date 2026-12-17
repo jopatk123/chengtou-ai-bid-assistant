@@ -1,3 +1,4 @@
+import { useNavigation } from "../../../../stores/navigation";
 import type { SectionWordCountStatus } from "@chengtou/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
@@ -14,6 +15,7 @@ const STATUS: Record<SectionWordCountStatus, { tone: Tone; label: string }> = {
 };
 
 export function WritingWordCountPanel({ projectId }: { projectId: string }) {
+  const navigate = useNavigation((state) => state.navigate);
   const query = useQuery(writingWordCountOptions(projectId));
   const sections = query.data?.sections ?? [];
   const counted = sections.filter(({ status }) => status === "counted").length;
@@ -42,43 +44,73 @@ export function WritingWordCountPanel({ projectId }: { projectId: string }) {
       ) : sections.length === 0 ? (
         <p className="text-fg-muted">确认目录后显示全文统计。</p>
       ) : (
-        <details>
-          <summary className="cursor-pointer text-sm text-fg-muted">
-            按小节查看（{counted}/{sections.length} 节已计入）
-          </summary>
-          <table className="mt-3 w-full table-fixed border-collapse text-left text-sm">
-            <thead className="bg-subtle text-xs text-fg-muted">
-              <tr className="h-8 border-b border-line">
-                <th className="px-3 font-medium">小节</th>
-                <th className="w-28 px-3 font-medium">正文字数</th>
-                <th className="w-28 px-3 font-medium">计划字数</th>
-                <th className="w-24 px-3 font-medium">状态</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sections.map((section) => (
-                <tr
-                  key={section.chapterId}
-                  className="h-9 border-b border-line last:border-b-0"
-                >
-                  <td className="px-3">
-                    <span className="text-fg-subtle">{section.number}</span>{" "}
-                    {section.title}
-                  </td>
-                  <td className="px-3 tabular-nums">{section.words ?? "—"}</td>
-                  <td className="px-3 tabular-nums">
-                    {section.targetWords ?? "—"}
-                  </td>
-                  <td className="px-3">
-                    <Badge tone={STATUS[section.status].tone}>
-                      {STATUS[section.status].label}
-                    </Badge>
-                  </td>
+        <>
+          {query.data?.repeated?.map((entry, i) => (
+            <div
+              className="mb-3 space-y-2 rounded-md bg-stale-soft p-3 text-sm"
+              key={i}
+            >
+              <p>跨节重复段落 · {entry.excerpt}…</p>
+              <div className="flex flex-wrap gap-1">
+                {entry.chapterIds.map((id) => (
+                  <Button
+                    key={id}
+                    size="sm"
+                    onClick={() =>
+                      navigate({
+                        name: "workbench",
+                        projectId,
+                        step: "writing",
+                        chapterId: id,
+                      })
+                    }
+                  >
+                    {sections.find((row) => row.chapterId === id)?.title}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          ))}
+          <details>
+            <summary className="cursor-pointer text-sm text-fg-muted">
+              按小节查看（{counted}/{sections.length} 节已计入）
+            </summary>
+            <table className="mt-3 w-full table-fixed border-collapse text-left text-sm">
+              <thead className="bg-subtle text-xs text-fg-muted">
+                <tr className="h-8 border-b border-line">
+                  <th className="px-3 font-medium">小节</th>
+                  <th className="w-28 px-3 font-medium">正文字数</th>
+                  <th className="w-28 px-3 font-medium">计划字数</th>
+                  <th className="w-24 px-3 font-medium">状态</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </details>
+              </thead>
+              <tbody>
+                {sections.map((section) => (
+                  <tr
+                    key={section.chapterId}
+                    className="h-9 border-b border-line last:border-b-0"
+                  >
+                    <td className="px-3">
+                      <span className="text-fg-subtle">{section.number}</span>{" "}
+                      {section.title}
+                    </td>
+                    <td className="px-3 tabular-nums">
+                      {section.words ?? "—"}
+                    </td>
+                    <td className="px-3 tabular-nums">
+                      {section.targetWords ?? "—"}
+                    </td>
+                    <td className="px-3">
+                      <Badge tone={STATUS[section.status].tone}>
+                        {STATUS[section.status].label}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
+        </>
       )}
     </Section>
   );

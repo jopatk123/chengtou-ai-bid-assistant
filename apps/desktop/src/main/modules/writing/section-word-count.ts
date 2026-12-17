@@ -1,3 +1,4 @@
+import { repeatedParagraphs } from "./repeated-paragraphs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -25,6 +26,7 @@ export function readWritingWordCountFromDatabase(
     return { sections: [], totalWords: 0, totalTargetWords: 0 };
   const period = readServicePeriodFromDatabase(db, outline);
   const tree = readWritingOutlineFromDatabase(db, outline);
+  const texts = new Map<string, string[]>();
   const sections: SectionWordCount[] = tree
     .filter((node) => node.isLeaf)
     .map((node) => {
@@ -36,6 +38,8 @@ export function readWritingWordCountFromDatabase(
         tree,
       );
       const counted = draft.adopted !== null && !draft.adoptedNeedsReview;
+      if (counted && draft.adopted)
+        texts.set(node.id, draft.adopted.body.paragraphs);
       const context = readSectionWritingContextFromDatabase(
         db,
         node.id,
@@ -57,7 +61,9 @@ export function readWritingWordCountFromDatabase(
         status: counted ? "counted" : draft.adopted ? "stale" : "missing",
       };
     });
+  const repeated = repeatedParagraphs(texts);
   return {
+    ...(repeated.length && { repeated }),
     sections,
     totalWords: sections.reduce((sum, { words }) => sum + (words ?? 0), 0),
     totalTargetWords: sections.reduce(
