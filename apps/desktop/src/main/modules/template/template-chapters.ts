@@ -23,6 +23,7 @@ export function chaptersFromBlocks(
     /^(?:封面格式|(?:[一二三四五六七八九十]+(?:、|[-－]\d+)|格式[一二三四五六七八九十\d]+[：:、]?).{1,32})$/;
   const indexed = new Set<string>();
   let inIndex = false;
+  let agreement = false;
   const headings = blocks
     .map((block, index) => ({ block, index }))
     .filter(({ block }) => {
@@ -34,7 +35,16 @@ export function chaptersFromBlocks(
         return false;
       }
       if (inIndex && indexed.has(title)) inIndex = false;
+      // 分包协议中的条款沿用“一、二、三、”编号，整份协议应一起确认。
+      if (
+        agreement &&
+        /^[一二三四五六七八九十]+、(?:分包标的|分包合同金额占比|其他条款)$/.test(
+          title,
+        )
+      )
+        return false;
       if (block.kind === "heading") {
+        agreement = title.includes("分包意向协议");
         inIndex = false;
         return true;
       }
@@ -46,6 +56,7 @@ export function chaptersFromBlocks(
         indexed.add(title);
         return false;
       }
+      agreement = title.includes("分包意向协议");
       return true;
     });
   if (!headings.length)

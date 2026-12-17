@@ -1,3 +1,5 @@
+import { applicabilityEvidence } from "./applicability";
+import type { SourceFile } from "../../../../queries/viewModels";
 import type {
   StepStatus,
   TemplateSummary,
@@ -17,6 +19,7 @@ import { TemplateClassifyPanel } from "./TemplateClassifyPanel";
 import { TemplateFieldEditor } from "./TemplateFieldEditor";
 
 type Props = {
+  sources: SourceFile[];
   projectId: string;
   status: StepStatus;
   template?: TemplateSummary | null;
@@ -24,6 +27,7 @@ type Props = {
   onWriting: () => void;
 };
 export function TemplateStep({
+  sources,
   projectId,
   status,
   template,
@@ -236,6 +240,7 @@ export function TemplateStep({
               )}
             </div>
             <TemplateFieldEditor
+              evidence={applicabilityEvidence(sources)}
               key={template.id}
               projectId={projectId}
               template={template}

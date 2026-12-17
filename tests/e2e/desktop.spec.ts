@@ -5803,7 +5803,7 @@ test("自动提取格式章，按节确认不适用并进入项目事实", async
     await expect(dialog.getByText(/本节 2 处/)).toBeVisible();
     await dialog.getByRole("button", { name: "标记不适用" }).click();
     await expect(
-      page.getByRole("cell", { name: "不适用", exact: true }),
+      page.getByRole("cell", { name: /不适用.*恢复本节/ }),
     ).toBeVisible();
     await page.getByRole("button", { name: "确认字段清单" }).click();
     await page.getByRole("button", { name: "继续下一步" }).click();

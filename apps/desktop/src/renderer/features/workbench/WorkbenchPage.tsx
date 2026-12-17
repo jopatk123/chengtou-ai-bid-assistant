@@ -136,6 +136,7 @@ function StepContent({
     case "template":
       return (
         <TemplateStep
+          sources={data.sources}
           onNext={() => onLocate("facts")}
           onWriting={() => {
             setWritingView("business");

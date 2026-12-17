@@ -1,3 +1,4 @@
+import type { Evidence } from "./applicability";
 import { TemplateReview, needsReview } from "./TemplateReview";
 import type {
   TemplateChapterPreview,
@@ -16,6 +17,7 @@ import { Dialog } from "../../../../components/Dialog";
 import { Field, Input, Select } from "../../../../components/Input";
 
 type Props = {
+  evidence: Evidence;
   projectId: string;
   template: TemplateSummary;
   demo: boolean;
@@ -47,6 +49,7 @@ const STATUS_LABEL: Record<TemplateFieldStatus, string> = {
  * 标记不适用、合并同义字段、拆分异义字段、按章预览，最后确认清单。
  */
 export function TemplateFieldEditor({
+  evidence,
   projectId,
   template,
   demo,
@@ -210,13 +213,14 @@ export function TemplateFieldEditor({
         {filter === "chapters" ? (
           <>
             <TemplateReview
+              evidence={evidence}
               template={template}
               disabled={busy || !editable}
               onInspect={(id) => setFilter("chapter:" + id)}
-              onNa={(title, fields) => {
+              onNa={(title, fields, reason) => {
                 setBatch(fields);
                 setNaField(fields[0]);
-                setNaReason(title + "不适用于本项目");
+                setNaReason(reason ?? title + "不适用于本项目");
               }}
             />
             <div className="overflow-hidden rounded-md border border-line bg-surface">
@@ -244,15 +248,34 @@ export function TemplateFieldEditor({
                         </button>
                       </td>
                       <td className="px-2">
-                        {chapter.fieldCount === 0
-                          ? "仅原文"
-                          : template.fields.some(
-                                (f) =>
-                                  f.chapterId === chapter.id &&
-                                  f.status !== "na",
-                              )
-                            ? "已纳入"
-                            : "不适用"}
+                        {chapter.fieldCount === 0 ? (
+                          "仅原文"
+                        ) : template.fields.some(
+                            (f) =>
+                              f.chapterId === chapter.id && f.status !== "na",
+                          ) ? (
+                          "已纳入"
+                        ) : (
+                          <>
+                            不适用
+                            {editable && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={busy}
+                                onClick={() => {
+                                  const fields = template.fields.filter(
+                                    (f) => f.chapterId === chapter.id,
+                                  );
+                                  setBatch(fields);
+                                  setNaField(fields[0]);
+                                }}
+                              >
+                                恢复本节
+                              </Button>
+                            )}
+                          </>
+                        )}
                       </td>
                       <td className="px-2 text-xs text-fg-subtle tabular-nums">
                         {chapter.fieldCount}
@@ -483,11 +506,13 @@ export function TemplateFieldEditor({
         onOpenChange={(open) => !open && setNaField(null)}
         title="标记不适用"
         description={
-          batch.length
-            ? "本节 " +
-              batch.length +
-              " 处将清除已有值并标记不适用，导出时保留说明。"
-            : "不适用的字段不计入缺项，导出时保留说明。"
+          batch.length && naField?.status === "na"
+            ? "恢复本节 " + batch.length + " 个位置，原值需重新回填。"
+            : batch.length
+              ? "本节 " +
+                batch.length +
+                " 处将清除已有值并标记不适用，导出时保留说明。"
+              : "不适用的字段不计入缺项，导出时保留说明。"
         }
         footer={
           <>
@@ -503,7 +528,7 @@ export function TemplateFieldEditor({
                     () =>
                       window.projects.setTemplateFieldNa(
                         projectId,
-                        naField.id,
+                        batch.length ? batch.map((f) => f.id) : naField.id,
                         null,
                       ),
                     () => setNaField(null),

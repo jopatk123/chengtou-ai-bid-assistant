@@ -1,3 +1,4 @@
+import type { Evidence } from "./applicability";
 import type { TemplateField, TemplateSummary } from "@chengtou/contracts";
 import { Button } from "../../../../components/Button";
 
@@ -12,13 +13,20 @@ export function needsReview(field: TemplateField) {
 }
 
 type Props = {
+  evidence: Evidence;
   template: TemplateSummary;
   disabled: boolean;
   onInspect: (chapterId: string) => void;
-  onNa: (title: string, fields: TemplateField[]) => void;
+  onNa: (title: string, fields: TemplateField[], reason?: string) => void;
 };
 
-export function TemplateReview({ template, disabled, onInspect, onNa }: Props) {
+export function TemplateReview({
+  evidence,
+  template,
+  disabled,
+  onInspect,
+  onNa,
+}: Props) {
   const items = template.chapters
     .map((chapter) => {
       const fields = template.fields.filter((f) => f.chapterId === chapter.id);
@@ -27,11 +35,17 @@ export function TemplateReview({ template, disabled, onInspect, onNa }: Props) {
       const optional = /若有|如有|如适用|联合体协议|分包意向/.test(
         chapter.title,
       );
-      return { chapter, fields, active, questions, optional };
+      const basis = /联合体协议/.test(chapter.title)
+        ? evidence.consortium
+        : /分包意向/.test(chapter.title)
+          ? evidence.subcontract
+          : undefined;
+      return { chapter, active, questions, optional, basis };
     })
     .filter(
       (item) => item.active.length && (item.questions.length || item.optional),
-    );
+    )
+    .sort((a, b) => Number(!!b.basis) - Number(!!a.basis));
   if (!items.length)
     return (
       <p className="rounded-md border border-line bg-surface p-4 text-sm text-fg-muted">
@@ -43,7 +57,7 @@ export function TemplateReview({ template, disabled, onInspect, onNa }: Props) {
       <h3 className="border-b border-line px-4 py-3 text-sm font-medium">
         建议核对 · {items.length} 个章节
       </h3>
-      {items.map(({ chapter, active, questions, optional }) => (
+      {items.map(({ chapter, active, questions, optional, basis }) => (
         <div
           key={chapter.id}
           className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0"
@@ -51,7 +65,15 @@ export function TemplateReview({ template, disabled, onInspect, onNa }: Props) {
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium">{chapter.title}</p>
             <p className="mt-1 text-xs text-fg-subtle">
-              {optional ? "请确认本项目是否需要本节材料。" : ""}
+              {basis ? (
+                <>
+                  建议本节标记不适用。依据《{basis.file}》“{basis.quote}”
+                </>
+              ) : optional ? (
+                "请确认本项目是否需要本节材料。"
+              ) : (
+                ""
+              )}
               {questions.length > 0 &&
                 `需核对 ${questions.length} 处 · ${questions[0].instruction || questions[0].context || questions[0].name}`}
             </p>
@@ -60,7 +82,9 @@ export function TemplateReview({ template, disabled, onInspect, onNa }: Props) {
             <Button
               size="sm"
               disabled={disabled}
-              onClick={() => onNa(chapter.title, active)}
+              onClick={() =>
+                onNa(chapter.title, active, basis?.quote.slice(0, 180))
+              }
             >
               本节不适用
             </Button>
