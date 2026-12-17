@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { textModelSettingsKey } from "../../../../queries/textModel";
 import { useNavigation } from "../../../../stores/navigation";
 import { useState } from "react";
 import { CheckCircle2 } from "lucide-react";
@@ -28,7 +30,13 @@ export function ConfirmRange({
   const [preview, setPreview] = useState<RangePreview>();
 
   const [error, setError] = useState("");
-  async function proceed() {
+  const settings = useQuery({
+    queryKey: textModelSettingsKey,
+    queryFn: () => window.settings.readTextModel(),
+  });
+  const config =
+    !completed && settings.data?.status === "ready" ? settings.data : undefined;
+  async function proceed(modelRevision?: string) {
     if (!choice || !revision || busy) return;
     setBusy(true);
     setError("");
@@ -41,8 +49,9 @@ export function ConfirmRange({
         draft.pendingAddenda
       )
         throw new Error();
-      if (!draft.version)
-        await window.projects.confirmRange(projectId, draft.token);
+      const scope =
+        draft.version ??
+        (await window.projects.confirmRange(projectId, draft.token));
       await refresh();
       const { route, navigate } = useNavigation.getState();
       if (
@@ -50,7 +59,10 @@ export function ConfirmRange({
         route.projectId === projectId &&
         (!route.step || route.step === "import")
       )
-        navigate({ name: "workbench", projectId, step: "analysis" });
+        navigate(
+          { name: "workbench", projectId, step: "analysis" },
+          completed ? undefined : { scope, revision: modelRevision },
+        );
     } catch {
       setError("未能确认范围，请核对文件、标段及补遗后重试。");
       await refresh();
@@ -83,14 +95,35 @@ export function ConfirmRange({
           查看已锁定范围
         </Button>
       )}
+      {config && (
+        <>
+          <span
+            className="max-w-44 break-all text-xs text-fg-muted"
+            title={config.model.baseUrl}
+          >
+            将锁定范围的正文和表格发送至 {config.model.model}
+          </span>
+          <Button
+            disabled={busy}
+            unavailable={unavailable}
+            onClick={() => proceed()}
+          >
+            仅本地解析
+          </Button>
+        </>
+      )}
       <Button
         variant="primary"
         icon={CheckCircle2}
         unavailable={unavailable}
         disabled={busy}
-        onClick={proceed}
+        onClick={() => proceed(config?.revision)}
       >
-        {completed ? "进入招标解析" : "确认并进入招标解析"}
+        {completed
+          ? "进入招标解析"
+          : config
+            ? "确认并开始智能解析"
+            : "确认并开始本地解析"}
       </Button>
       <Dialog
         open={open}

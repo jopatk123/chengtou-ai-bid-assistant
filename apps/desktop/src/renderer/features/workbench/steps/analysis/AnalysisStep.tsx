@@ -11,27 +11,22 @@ import {
 } from "@chengtou/contracts";
 import { CheckCircle2, Play, ScanSearch } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { StatusDot } from "../../../../components/Badge";
+
 import { Button } from "../../../../components/Button";
 import { EmptyState } from "../../../../components/EmptyState";
-import { cn } from "../../../../lib/cn";
+
 import type {
-  AnalysisGroup,
   AnalysisItem,
   WorkbenchSnapshot,
 } from "../../../../queries/viewModels";
-import {
-  ANALYSIS_GROUP_LABEL,
-  ANALYSIS_STATE_META,
-  NOT_AVAILABLE,
-} from "../../../shared/labels";
+import { useNavigation } from "../../../../stores/navigation";
+import { useTenderState } from "./useTenderState";
+import { useIsMutating } from "@tanstack/react-query";
 import { runPending } from "./runPending";
 import { AnalysisFieldEditor } from "./AnalysisFieldEditor";
 import { ManualConclusionForm } from "./ManualConclusionForm";
 import { AnalysisDetail } from "./AnalysisDetail";
 import { Metric, StepFrame } from "../StepFrame";
-
-const GROUPS = Object.keys(ANALYSIS_GROUP_LABEL) as AnalysisGroup[];
 
 const settled = (item: AnalysisItem) =>
   item.state === "found" ||
@@ -46,7 +41,7 @@ export function AnalysisStep({
   status: StepStatus;
 }) {
   const items = data.analysis;
-  const [selectedKey, setSelectedKey] = useState(items[0]?.key);
+
   const controls = new Map<
     string,
     {
@@ -125,8 +120,6 @@ export function AnalysisStep({
       },
     ],
   ]);
-  const control = controls.get(selectedKey);
-  const info = control?.state;
   const isStale = (item: AnalysisItem) => {
     const analysis = controls.get(item.key)?.state;
     return Boolean(
@@ -134,12 +127,12 @@ export function AnalysisStep({
       analysis.lockedVersion !== analysis.result.scopeVersion,
     );
   };
-  const [busy, setBusy] = useState(false);
+  const [localBusy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const stale = Boolean(
-    info?.result && info.lockedVersion !== info.result.scopeVersion,
-  );
   const scopeVersion = data.projectInfo?.lockedVersion;
+  const tender = useTenderState(data.project.id, scopeVersion ?? null);
+  const mutating = useIsMutating({ mutationKey: ["tender", data.project.id] });
+  const busy = localBusy || !!mutating || !!tender.data?.progress;
   const batch = useRef<AbortController | null>(null);
   const [progress, setProgress] = useState("");
   useEffect(() => () => batch.current?.abort(), [data.project.id]);
@@ -185,7 +178,9 @@ export function AnalysisStep({
       }
     }
   }
-  function run() {
+  function run(key: string) {
+    const control = controls.get(key);
+    const info = control?.state;
     if (!control || !info?.lockedVersion) return;
     const manualResult =
       info.result?.manual || info.result?.userEdited ? info.result : null;
@@ -232,7 +227,7 @@ export function AnalysisStep({
     batch.current = null;
     return ok && !controller.signal.aborted;
   }
-  function confirm() {
+  async function confirm() {
     if (!ready || !scopeVersion) return;
     const versions = Object.fromEntries(
       technicalAnalysisKeys.map((key) => [
@@ -240,7 +235,7 @@ export function AnalysisStep({
         controls.get(key)?.state?.result?.version,
       ]),
     ) as AnalysisConfirmation["versions"];
-    return execute(
+    const ok = await execute(
       () =>
         window.projects.confirmAnalysis(data.project.id, {
           scopeVersion,
@@ -248,66 +243,154 @@ export function AnalysisStep({
         }),
       "确认未完成，请核对最新范围和六项解析结果后重试。",
     );
+    const { route, navigate } = useNavigation.getState();
+    if (
+      ok &&
+      route.name === "workbench" &&
+      route.projectId === data.project.id &&
+      route.step === "analysis"
+    )
+      navigate({ ...route, step: "outline" });
   }
-  const selected = items.find((item) => item.key === selectedKey);
   const scores = data.technicalScores?.result;
   const fieldResults = {
-    techRequirements:
-      selectedKey === "techRequirements" && scores
-        ? { ...scores, fields: scoreEditFields(scores) }
-        : null,
+    techRequirements: scores
+      ? { ...scores, fields: scoreEditFields(scores) }
+      : null,
     projectOverview: data.projectOverview?.result,
     responseFileRequirements: data.responseRequirements?.result,
     projectInfo: data.projectInfo?.result,
     partAInfo: data.purchaser?.result,
     deliveryAndServiceRequirements: data.delivery?.result,
   };
-  const fieldKey = editableFieldKeys.find((key) => key === selectedKey);
-  const fieldResult = fieldKey && fieldResults[fieldKey];
-  const required = items.filter((item) => item.required);
-  const optional = items.filter((item) => !item.required);
-  const failed = items.filter((item) => item.state === "failed").length;
-
+  const issues = items.filter(
+    (item) => isStale(item) || item.state === "failed",
+  );
+  function section(selected: AnalysisItem) {
+    const selectedKey = selected.key;
+    const control = controls.get(selectedKey);
+    const info = control?.state;
+    const stale = isStale(selected);
+    const fieldKey = editableFieldKeys.find((key) => key === selectedKey);
+    const fieldResult = fieldKey && fieldResults[fieldKey];
+    return (
+      <div
+        key={selectedKey}
+        id={"analysis-" + selectedKey}
+        className="scroll-mt-3"
+      >
+        {stale && (
+          <p className="text-sm text-stale-fg">
+            范围已变化，请在更多操作中重新解析或核对人工结论。
+          </p>
+        )}
+        <AnalysisDetail
+          editor={
+            fieldKey &&
+            !stale &&
+            fieldResult &&
+            ("fields" in fieldResult ? fieldResult.fields : fieldResult.clauses)
+              .length ? (
+              <AnalysisFieldEditor
+                key={JSON.stringify([
+                  data.project.id,
+                  fieldKey,
+                  fieldResult.version,
+                ])}
+                title={selected.title}
+                result={fieldResult}
+                busy={busy}
+                save={(edit) =>
+                  execute(
+                    () =>
+                      window.projects.editAnalysisFields(
+                        data.project.id,
+                        fieldKey,
+                        edit,
+                      ),
+                    "保存未完成，请核对当前范围和结果版本后重试。",
+                  )
+                }
+              />
+            ) : undefined
+          }
+          execution={
+            info && (
+              <details className="mt-3 text-xs text-fg-muted">
+                <summary className="cursor-pointer">更多操作</summary>
+                <p className="my-2">
+                  {control?.description}
+                  {info.result &&
+                    `结果 V${info.result.version} · 投标范围 V${info.result.scopeVersion}`}
+                </p>
+                <div className="flex flex-wrap items-start gap-2">
+                  {" "}
+                  <Button
+                    size="sm"
+                    icon={Play}
+                    onClick={() => run(selectedKey)}
+                    disabled={busy}
+                    unavailable={
+                      !info.lockedVersion ? "请先锁定投标范围" : undefined
+                    }
+                  >
+                    {busy && !batch.current
+                      ? "正在解析…"
+                      : info.result
+                        ? "重新解析"
+                        : control?.button}
+                  </Button>
+                  {info?.lockedVersion && (
+                    <ManualConclusionForm
+                      key={JSON.stringify([
+                        data.project.id,
+                        selectedKey,
+                        info.lockedVersion,
+                        info.result?.version,
+                      ])}
+                      initial={stale ? undefined : info.result?.manual}
+                      busy={busy}
+                      save={(value) =>
+                        execute(
+                          () =>
+                            window.projects.saveManualConclusion(
+                              data.project.id,
+                              {
+                                key: selectedKey as TechnicalAnalysisKey,
+                                scopeVersion: info.lockedVersion!,
+                                resultVersion: info.result?.version ?? 0,
+                                ...value,
+                              },
+                            ),
+                          "保存未完成，请核对当前范围和结果版本后重试。",
+                        )
+                      }
+                    />
+                  )}
+                </div>
+              </details>
+            )
+          }
+          item={selected}
+          scoreItems={data.scoreItems}
+          outline={data.outline}
+        />
+      </div>
+    );
+  }
   return (
     <StepFrame
       step="analysis"
       status={status}
-      description="本地提取六项必选内容，智能解析可补查评分、风险和响应要求。核对后确认。"
+      description="核对评分、风险和项目要求，点击出处可对照原文。"
       summary={
-        <>
-          <Metric
-            label="必选项"
-            value={`${required.filter((item) => settled(item) && !isStale(item)).length}/${info ? 6 : required.length}`}
-          />
-          <Metric
-            label="可选项"
-            value={`${optional.filter(settled).length}/${optional.length}`}
-          />
-          <Metric
-            label="执行失败"
-            value={failed}
-            tone={failed ? "danger" : undefined}
-          />
-        </>
+        <Metric
+          label="技术评分"
+          value={data.technicalScores?.result?.items.length ?? 0}
+        />
       }
       actions={
         <>
-          <Button
-            icon={Play}
-            onClick={runAll}
-            disabled={busy}
-            unavailable={
-              !data.projectInfo
-                ? NOT_AVAILABLE
-                : !scopeVersion
-                  ? "请先锁定投标范围"
-                  : !pending.length
-                    ? "当前没有待批量执行的项目；人工结论请逐项核对"
-                    : undefined
-            }
-          >
-            全部执行
-          </Button>
           {batch.current && busy && (
             <Button onClick={() => batch.current?.abort()}>停止批量执行</Button>
           )}
@@ -317,21 +400,19 @@ export function AnalysisStep({
             onClick={confirm}
             disabled={busy || status === "completed"}
             unavailable={
-              !data.projectInfo
-                ? NOT_AVAILABLE
-                : !scopeVersion
-                  ? "请先锁定投标范围"
-                  : !ready
-                    ? "请先完成当前范围的六项必选解析，处理失败或待复核的结果"
-                    : undefined
+              !scopeVersion
+                ? "请先锁定投标范围"
+                : !ready
+                  ? "请先完成解析并处理待复核项"
+                  : undefined
             }
           >
-            {status === "completed" ? "解析结果已确认" : "确认解析结果"}
+            {status === "completed" ? "解析结果已确认" : "确认并进入目录编制"}
           </Button>
         </>
       }
     >
-      {items.length === 0 ? (
+      {!scopeVersion && !items.length ? (
         <EmptyState
           icon={ScanSearch}
           title="尚未执行招标解析"
@@ -339,162 +420,50 @@ export function AnalysisStep({
           className="h-full"
         />
       ) : (
-        <div className="flex h-full min-h-0">
-          <nav
-            aria-label="解析项"
-            className="w-56 shrink-0 overflow-auto border-r border-line bg-surface py-2"
-          >
-            {GROUPS.filter((group) =>
-              items.some((item) => item.group === group),
-            ).map((group) => (
-              <div key={group} className="mb-2">
-                <h3 className="px-4 pt-1 pb-1 text-2xs font-semibold tracking-wider text-fg-subtle">
-                  {ANALYSIS_GROUP_LABEL[group]}
-                </h3>
-                {items
-                  .filter((item) => item.group === group)
-                  .map((item) => {
-                    const meta = ANALYSIS_STATE_META[item.state];
-                    const active = item.key === selectedKey;
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        onClick={() => setSelectedKey(item.key)}
-                        className={cn(
-                          "relative flex h-8 w-full items-center gap-2 px-4 text-left text-sm",
-                          active
-                            ? "bg-accent-soft font-medium text-accent-text"
-                            : "text-fg hover:bg-subtle",
-                        )}
-                      >
-                        {active && (
-                          <span className="absolute inset-y-0 left-0 w-0.5 bg-accent" />
-                        )}
-                        <StatusDot tone={meta.tone} />
-                        <span className="min-w-0 flex-1 truncate">
-                          {item.title}
-                        </span>
-                        {item.required && (
-                          <span className="rounded-xs bg-accent-soft px-1 text-2xs font-medium text-accent-text">
-                            必选
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-              </div>
-            ))}
-          </nav>
-          <div className="min-w-0 flex-1 overflow-auto p-5">
-            {scopeVersion && (
-              <TenderPanel
-                key={data.project.id + ":" + scopeVersion}
-                data={data}
-                busy={busy}
-                scope={scopeVersion}
-                prepare={runAll}
-                version={(key) =>
-                  controls.get(key)?.state?.result?.version ?? 0
-                }
-              />
-            )}
-            {info && (
-              <p className="mb-3 text-sm text-fg-muted">
-                {control?.description}
-                {info.result &&
-                  `结果 V${info.result.version} · 投标范围 V${info.result.scopeVersion}`}
-                {stale && " · 待复核，请按当前锁定范围重新执行。"}
-              </p>
-            )}
-            {progress && (
-              <p role="status" className="mb-3 text-sm">
-                {progress}
-              </p>
-            )}
-            {error && <p role="alert">{error}</p>}
-            {info?.lockedVersion && (
-              <ManualConclusionForm
-                key={JSON.stringify([
-                  data.project.id,
-                  selectedKey,
-                  info.lockedVersion,
-                  info.result?.version,
-                ])}
-                initial={stale ? undefined : info.result?.manual}
-                busy={busy}
-                save={(value) =>
-                  execute(
-                    () =>
-                      window.projects.saveManualConclusion(data.project.id, {
-                        key: selectedKey as TechnicalAnalysisKey,
-                        scopeVersion: info.lockedVersion!,
-                        resultVersion: info.result?.version ?? 0,
-                        ...value,
-                      }),
-                    "保存未完成，请核对当前范围和结果版本后重试。",
-                  )
-                }
-              />
-            )}
-            {selected && (
-              <AnalysisDetail
-                editor={
-                  fieldKey &&
-                  !stale &&
-                  fieldResult &&
-                  ("fields" in fieldResult
-                    ? fieldResult.fields
-                    : fieldResult.clauses
-                  ).length ? (
-                    <AnalysisFieldEditor
-                      key={JSON.stringify([
-                        data.project.id,
-                        fieldKey,
-                        fieldResult.version,
-                      ])}
-                      title={selected.title}
-                      result={fieldResult}
-                      busy={busy}
-                      save={(edit) =>
-                        execute(
-                          () =>
-                            window.projects.editAnalysisFields(
-                              data.project.id,
-                              fieldKey,
-                              edit,
-                            ),
-                          "保存未完成，请核对当前范围和结果版本后重试。",
-                        )
-                      }
-                    />
-                  ) : undefined
-                }
-                execution={
-                  info && (
-                    <Button
-                      size="sm"
-                      icon={Play}
-                      onClick={run}
-                      disabled={busy}
-                      unavailable={
-                        !info.lockedVersion ? "请先锁定投标范围" : undefined
-                      }
-                    >
-                      {busy && !batch.current
-                        ? "正在解析…"
-                        : info.result
-                          ? "重新解析"
-                          : control?.button}
-                    </Button>
-                  )
-                }
-                item={selected}
-                scoreItems={data.scoreItems}
-                outline={data.outline}
-              />
-            )}
-          </div>
+        <div className="space-y-4 p-4">
+          {progress && (
+            <p role="status" className="text-sm">
+              {progress}
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="text-failed-fg">
+              {error}
+            </p>
+          )}
+          {scopeVersion && (
+            <TenderPanel
+              key={data.project.id + ":" + scopeVersion}
+              data={data}
+              busy={localBusy}
+              scope={scopeVersion}
+              prepare={runAll}
+              hasPending={!!pending.length}
+              version={(key) => controls.get(key)?.state?.result?.version ?? 0}
+            />
+          )}
+          {issues.length > 0 && (
+            <nav
+              aria-label="需要核对"
+              className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface p-3 text-sm text-stale-fg"
+            >
+              请核对以下内容
+              {issues.map((item) => (
+                <Button
+                  size="sm"
+                  key={item.key}
+                  onClick={() =>
+                    document
+                      .getElementById("analysis-" + item.key)
+                      ?.scrollIntoView()
+                  }
+                >
+                  {item.title}
+                </Button>
+              ))}
+            </nav>
+          )}
+          {items.map(section)}
         </div>
       )}
     </StepFrame>

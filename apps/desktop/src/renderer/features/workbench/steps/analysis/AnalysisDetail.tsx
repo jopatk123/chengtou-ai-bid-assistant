@@ -1,13 +1,6 @@
-import {
-  AlertOctagon,
-  Info,
-  Lightbulb,
-  PencilLine,
-  RotateCcw,
-  UserPen,
-} from "lucide-react";
+import { AlertOctagon, Info, Lightbulb, UserPen } from "lucide-react";
 import { Badge } from "../../../../components/Badge";
-import { Button } from "../../../../components/Button";
+
 import { Notice } from "../../../../components/Notice";
 import { Section } from "../../../../components/Panel";
 import type {
@@ -17,7 +10,7 @@ import type {
   ScoreItem,
   SourceTarget,
 } from "../../../../queries/viewModels";
-import { ANALYSIS_STATE_META, NOT_AVAILABLE } from "../../../shared/labels";
+import { ANALYSIS_STATE_META } from "../../../shared/labels";
 import { AiMark } from "../../AiMark";
 import { numberedTitles } from "../../outline";
 import { SourceRef } from "../../SourceRef";
@@ -61,13 +54,14 @@ export function AnalysisDetail({
   return (
     <Section
       className="min-w-0 max-w-full"
+      titleId={"analysis-title-" + item.key}
       title={
         <span className="flex items-center gap-2">
           {item.title}
           <Badge tone={state.tone} dot>
             {state.label}
           </Badge>
-          <Badge outline>{item.required ? "必选" : "可选"}</Badge>
+
           {item.userEdited && (
             <Badge tone="accent">
               <UserPen className="size-3" />
@@ -77,20 +71,7 @@ export function AnalysisDetail({
           {item.provenance && <AiMark provenance={item.provenance} />}
         </span>
       }
-      actions={
-        <>
-          {editor ?? (
-            <Button size="sm" icon={PencilLine} unavailable={NOT_AVAILABLE}>
-              编辑
-            </Button>
-          )}
-          {execution ?? (
-            <Button size="sm" icon={RotateCcw} unavailable={NOT_AVAILABLE}>
-              重新解析
-            </Button>
-          )}
-        </>
-      }
+      actions={editor}
     >
       {item.state === "failed" && (
         <Notice tone="failed" icon={AlertOctagon} title="解析执行失败">
@@ -109,6 +90,7 @@ export function AnalysisDetail({
       {item.body && (
         <Body body={item.body} scoreItems={scoreItems} outline={outline} />
       )}
+      {execution}
     </Section>
   );
 }

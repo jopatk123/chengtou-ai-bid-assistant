@@ -32,20 +32,27 @@ function initialRoute(): Route {
 
 type NavigationState = {
   route: Route;
-  navigate: (route: Route) => void;
+  // 仅跟随本次跳转，不写入 URL 或历史记录，刷新不会再次发送材料。
+  analysisStart?: { scope: number; revision?: string };
+  navigate: (
+    route: Route,
+    analysisStart?: NavigationState["analysisStart"],
+  ) => void;
 };
 
 export const useNavigation = create<NavigationState>()((set) => ({
   route: initialRoute(),
-  navigate: (route) => {
+  navigate: (route, analysisStart) => {
     const hash = formatRoute(route);
     if (window.location.hash !== hash) window.location.hash = hash;
-    set({ route });
+    set({ route, analysisStart });
   },
 }));
 
 window.addEventListener("hashchange", () => {
-  useNavigation.setState({ route: parseRoute(window.location.hash) });
+  const route = parseRoute(window.location.hash);
+  if (formatRoute(route) !== formatRoute(useNavigation.getState().route))
+    useNavigation.setState({ route, analysisStart: undefined });
 });
 
 useNavigation.subscribe((state) => rememberRoute(state.route));

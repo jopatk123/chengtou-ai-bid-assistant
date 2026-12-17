@@ -473,7 +473,7 @@ test("多选导入遇到扫描件时可取消移除或确认移除，再确认�
     await expect(remove).toBeVisible();
     await remove.click();
     await expect(remove).toHaveCount(0);
-    await page.getByRole("button", { name: "确认并进入招标解析" }).click();
+    await page.getByRole("button", { name: "确认并开始本地解析" }).click();
     await expect(
       page.getByRole("heading", { name: "招标解析", exact: true }),
     ).toBeVisible();
@@ -612,7 +612,7 @@ test("智能解析按原文采纳后重开确认，清单可重新读取", async
       .getByRole("button", { name: /招标解析/ })
       .click();
 
-    await page.getByRole("button", { name: "发送并智能解析" }).click();
+    await page.getByRole("button", { name: "开始智能解析" }).click();
     const preview = page.getByRole("complementary", {
       name: "智能解析实时输出",
     });
@@ -628,7 +628,7 @@ test("智能解析按原文采纳后重开确认，清单可重新读取", async
     await page.getByRole("button", { name: "采纳并追加原文" }).click();
     await expect(page.getByText("已采纳", { exact: true })).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "确认解析结果" }),
+      page.getByRole("button", { name: "确认并进入目录编制" }),
     ).toBeEnabled();
     const result = await page.evaluate(async (id) => {
       const overview = await window.projects.projectOverview(id);
@@ -843,7 +843,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       });
     }, resolve("resources/fixtures/lot-scores.docx"));
     await page.getByRole("button", { name: "添加文件" }).click();
-    const confirm = page.getByRole("button", { name: "确认并进入招标解析" });
+    const confirm = page.getByRole("button", { name: "确认并开始本地解析" });
     const second = page.getByRole("radio", { name: "第二标段：管网维护" });
     await expect(second).toBeVisible();
     await expect(second).not.toBeChecked();
@@ -854,11 +854,15 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       "第二标段：管网维护",
     );
     await second.check();
-    await page.getByRole("button", { name: "确认并进入招标解析" }).click();
+    await page.getByRole("button", { name: "确认并开始本地解析" }).click();
     await expect(
       page.getByRole("heading", { name: "招标解析", exact: true }),
     ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "确认并进入目录编制" }),
+    ).toBeEnabled();
     await page
+
       .getByRole("navigation", { name: "主流程步骤" })
       .getByRole("button", { name: /导入招标文件/ })
       .click();
@@ -888,9 +892,8 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       .getByRole("button", { name: /招标解析/ })
       .click();
     await expect(
-      page.getByRole("button", { name: "确认解析结果" }),
-    ).toBeDisabled();
-    await page.getByRole("button", { name: "执行项目信息解析" }).click();
+      page.getByRole("button", { name: "确认并进入目录编制" }),
+    ).toBeEnabled();
     const details = page.locator("dd").filter({ hasText: "LOT-B" });
     await expect(details).toBeVisible();
     await page.getByPlaceholder("按关键词搜索原文").fill("不存在的文本");
@@ -900,8 +903,10 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(page.locator('[data-ordinal="4"]')).toContainText("LOT-B");
     await page.reload();
     await expect(page.locator("dd").filter({ hasText: "LOT-B" })).toBeVisible();
-    await expect(page.getByText(/结果 V1 · 投标范围 V1/)).toBeVisible();
-    await page.getByRole("button", { name: "编辑", exact: true }).click();
+    const info = page.locator("#analysis-projectInfo");
+    await info.getByText("更多操作").click();
+    await expect(info.getByText(/结果 V1 · 投标范围 V1/)).toBeVisible();
+    await info.getByRole("button", { name: "编辑", exact: true }).click();
     const editor = page.getByRole("dialog", { name: "编辑项目信息" });
     await editor.getByLabel("项目编号").fill("复核编号 B");
     await editor.getByRole("button", { name: "保存修改" }).click();
@@ -910,11 +915,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     const edited = page.locator("dd").filter({ hasText: "复核编号 B" });
     await edited.getByRole("button", { name: /块 4/ }).click();
     await expect(page.locator('[data-ordinal="4"]')).toContainText("LOT-B");
-    const selectScores = page
-      .getByRole("navigation", { name: "解析项" })
-      .getByRole("button", { name: /技术评分要求/ });
-    await selectScores.click();
-    await page.getByRole("button", { name: "执行技术评分解析" }).click();
+
     const scoringTable = page.getByRole("table", { name: "解析评分项" });
     const score = scoringTable
       .getByRole("row")
@@ -929,7 +930,10 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       page.getByRole("heading", { name: "通用评分说明" }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "编辑", exact: true }).click();
+    await page
+      .locator("#analysis-techRequirements")
+      .getByRole("button", { name: "编辑", exact: true })
+      .click();
     const scoreEditor = page.getByRole("dialog", { name: "编辑技术评分要求" });
     await scoreEditor.getByLabel("评分项 1 · 分值").fill("0");
     await expect(
@@ -962,13 +966,9 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       page.locator('[data-ordinal="5"] tr[aria-current="true"]'),
     ).toContainText("覆盖巡检和应急修复得 12.5 分。");
     await page.reload();
-    await selectScores.click();
+
     await expect(score).toBeVisible();
-    const selectDelivery = page
-      .getByRole("navigation", { name: "解析项" })
-      .getByRole("button", { name: /交货和服务要求/ });
-    await selectDelivery.click();
-    await page.getByRole("button", { name: "执行交货和服务要求解析" }).click();
+
     const term = page
       .locator("dd")
       .filter({ hasText: "自开工通知之日起十二个月" });
@@ -981,18 +981,11 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       page.locator('[data-ordinal="6"] tr[aria-current="true"]'),
     ).toContainText("每月底提交巡检报告。");
-    await page
-      .getByRole("navigation", { name: "解析项" })
-      .getByRole("button", { name: /响应文件要求/ })
-      .click();
-    await page.getByRole("button", { name: "执行响应文件要求解析" }).click();
+
     const clauses = page.getByRole("list", { name: "响应文件要求条款" });
     await expect(clauses.getByRole("listitem")).toHaveCount(2);
     await expect(clauses).toContainText("技术部分须附管网巡检目录。");
-    await page
-      .getByRole("navigation", { name: "解析项" })
-      .getByRole("button", { name: /项目信息/ })
-      .click();
+    await info.getByText("更多操作").click();
     await page.getByRole("button", { name: "填写人工结论" }).click();
     await page
       .getByLabel("人工结论", { exact: true })
@@ -1005,21 +998,13 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       .fill("本标段按框架协议单独登记项目信息。");
     await page.getByRole("button", { name: "确认并保存结论" }).click();
     await expect(page.getByText("人工确认为「不适用」")).toBeVisible();
-    await page.getByRole("button", { name: "全部执行" }).click();
-    await expect(page.getByText("批量执行结束，已处理 2/2 项。")).toBeVisible();
-    await expect(page.getByText("人工确认为「不适用」")).toBeVisible();
-    await expect(page.getByRole("button", { name: "全部执行" })).toBeDisabled();
-    await page
-      .getByRole("navigation", { name: "解析项" })
-      .getByRole("button", { name: /项目概述/ })
-      .click();
+    await expect(
+      page.getByRole("button", { name: "开始本地解析" }),
+    ).toHaveCount(0);
     const overview = page.getByRole("list", { name: "项目概述原文" });
     await expect(overview.getByRole("listitem")).toHaveCount(1);
     await expect(overview).toContainText("本标段负责城区管网维护。");
-    const selectBuyer = page
-      .getByRole("navigation", { name: "解析项" })
-      .getByRole("button", { name: /甲方信息/ });
-    await selectBuyer.click();
+
     await expect(
       page.locator("dd").filter({ hasText: "测试管网中心" }),
     ).toBeVisible();
@@ -1038,14 +1023,17 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       ["交货和服务要求", "交付要求", "每月底提交经复核的巡检报告。"],
     ]) {
       await page
-        .getByRole("navigation", { name: "解析项" })
-        .getByRole("button", { name: new RegExp(title) })
+        .getByRole("region", { name: new RegExp(title) })
+        .getByRole("button", { name: "编辑", exact: true })
         .click();
-      await page.getByRole("button", { name: "编辑", exact: true }).click();
       const dialog = page.getByRole("dialog", { name: `编辑${title}` });
       await dialog.getByLabel(label, { exact: true }).fill(value);
       await dialog.getByRole("button", { name: "保存修改" }).click();
-      await expect(page.getByText("用户修改", { exact: true })).toBeVisible();
+      await expect(
+        page
+          .getByRole("region", { name: new RegExp(title) })
+          .getByText("用户修改", { exact: true }),
+      ).toBeVisible();
       await expect(page.getByText(value, { exact: true })).toBeVisible();
     }
     const steps = page.getByRole("navigation", { name: "主流程步骤" });
@@ -1057,10 +1045,10 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       page.getByText("巡检和应急修复均达标得 13.25 分。", { exact: true }),
     ).toHaveCount(0);
     await steps.getByRole("button", { name: /招标解析/ }).click();
-    await page.getByRole("button", { name: "确认解析结果" }).click();
+    await page.getByRole("button", { name: "确认并进入目录编制" }).click();
     await expect(
-      page.getByRole("button", { name: "解析结果已确认" }),
-    ).toBeDisabled();
+      page.getByRole("heading", { name: "目录编制", exact: true }),
+    ).toBeVisible();
   } finally {
     await reopened.close();
   }
@@ -2140,17 +2128,11 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       page.getByRole("button", { name: "解析结果已确认" }),
     ).toBeDisabled();
-    await page
-      .getByRole("navigation", { name: "解析项" })
-      .getByRole("button", { name: /项目信息/ })
-      .click();
+
     await expect(
       page.getByText("本标段按框架协议单独登记项目信息。"),
     ).toBeVisible();
-    await page
-      .getByRole("navigation", { name: "解析项" })
-      .getByRole("button", { name: /项目概述/ })
-      .click();
+
     await page
       .getByRole("list", { name: "项目概述原文" })
       .getByRole("listitem")
@@ -2160,10 +2142,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(page.locator('[data-ordinal="4"]')).toContainText(
       "本标段负责城区管网维护。",
     );
-    await page
-      .getByRole("navigation", { name: "解析项" })
-      .getByRole("button", { name: /交货和服务要求/ })
-      .click();
+
     const report = page
       .locator("dd")
       .filter({ hasText: "每月底提交经复核的巡检报告。" });
@@ -2171,10 +2150,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       page.locator('[data-ordinal="6"] tr[aria-current="true"]'),
     ).toContainText("每月底提交巡检报告。");
-    await page
-      .getByRole("navigation", { name: "解析项" })
-      .getByRole("button", { name: /响应文件要求/ })
-      .click();
+
     const revisedClauses = page.getByRole("list", { name: "响应文件要求条款" });
     await expect(revisedClauses.getByRole("listitem").first()).toContainText(
       "技术部分须附管网巡检目录。",
@@ -2187,10 +2163,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       page.locator('[data-ordinal="8"] tr[aria-current="true"]'),
     ).toContainText("附件应注明版本号。");
-    await page
-      .getByRole("navigation", { name: "解析项" })
-      .getByRole("button", { name: /甲方信息/ })
-      .click();
+
     const phone = page.locator("dd").filter({ hasText: "010-00000003" });
     await phone.getByRole("button", { name: /块 7 · 行 3/ }).click();
     await expect(
@@ -2520,16 +2493,16 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     );
     const steps = page.getByRole("navigation", { name: "主流程步骤" });
     await steps.getByRole("button", { name: /招标解析/ }).click();
+
     await page
-      .getByRole("navigation", { name: "解析项" })
-      .getByRole("button", { name: /技术评分要求/ })
+      .locator("#analysis-techRequirements")
+      .getByRole("button", { name: "编辑", exact: true })
       .click();
-    await page.getByRole("button", { name: "编辑", exact: true }).click();
     const editor = page.getByRole("dialog", { name: "编辑技术评分要求" });
     await editor.getByLabel("评分项 1 · 分值").fill("14");
     await editor.getByRole("button", { name: "保存修改" }).click();
     await expect(
-      page.getByRole("button", { name: "确认解析结果" }),
+      page.getByRole("button", { name: "确认并进入目录编制" }),
     ).toBeEnabled();
     await steps.getByRole("button", { name: /目录/ }).click();
     await expect(page.getByText("旧草稿待复核", { exact: true })).toBeVisible();
@@ -2539,10 +2512,10 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(candidates).toHaveCount(0);
 
     await steps.getByRole("button", { name: /招标解析/ }).click();
-    await page.getByRole("button", { name: "确认解析结果" }).click();
+    await page.getByRole("button", { name: "确认并进入目录编制" }).click();
     await expect(
-      page.getByRole("button", { name: "解析结果已确认" }),
-    ).toBeDisabled();
+      page.getByRole("heading", { name: "目录编制", exact: true }),
+    ).toBeVisible();
     await steps.getByRole("button", { name: /目录/ }).click();
     await expect(previous).toContainText("巡检实施方案");
     const options = candidates.getByRole("checkbox");
@@ -2561,7 +2534,10 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
 
     await steps.getByRole("button", { name: "导入招标文件" }).click();
     await page.getByRole("radio", { name: /第一标段/ }).check();
-    await page.getByRole("button", { name: "确认并进入招标解析" }).click();
+    await expect(
+      page.getByRole("button", { name: "确认并开始智能解析" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "仅本地解析" }).click();
     await expect(
       page.getByRole("heading", { name: "招标解析", exact: true }),
     ).toBeVisible();
@@ -5657,7 +5633,7 @@ test("拖拽导入同名 Word 和盖章 PDF，提示重复版本并隐藏无关�
     await expect(page.getByText("可能是同一文件的不同版本")).toBeVisible();
     await expect(page.getByText("补遗与澄清对照")).toHaveCount(0);
     await expect(
-      page.getByRole("button", { name: "确认并进入招标解析" }),
+      page.getByRole("button", { name: "确认并开始本地解析" }),
     ).toBeEnabled();
   } finally {
     await app.close();

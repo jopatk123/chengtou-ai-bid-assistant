@@ -7,7 +7,8 @@ import {
   type TenderFinding,
 } from "@chengtou/contracts";
 import { Sparkles } from "lucide-react";
-import { useState } from "react";
+import { useNavigation } from "../../../../stores/navigation";
+import { useEffect, useEffectEvent, useState } from "react";
 import { Button } from "../../../../components/Button";
 import { textModelSettingsKey } from "../../../../queries/textModel";
 import { queryClient } from "../../../../queries/projects";
@@ -19,11 +20,13 @@ export function TenderPanel({
   scope,
   busy,
   prepare,
+  hasPending,
   version,
 }: {
   data: WorkbenchSnapshot;
   scope: number;
   busy: boolean;
+  hasPending: boolean;
   prepare: () => Promise<boolean>;
   version: (key: TechnicalAnalysisKey) => number;
 }) {
@@ -45,6 +48,7 @@ export function TenderPanel({
     enabled: !!report && !!data.technicalScores?.confirmedAt,
   });
   const action = useMutation({
+    mutationKey: ["tender", id],
     mutationFn: async (work: () => Promise<void>) => work(),
     onSettled: async () => {
       await Promise.all([
@@ -56,18 +60,28 @@ export function TenderPanel({
   });
   const running = state.data?.progress;
   const disabled = busy || action.isPending || !!running;
-  function run() {
-    if (!config) return;
+  const start = useNavigation((s) => s.analysisStart);
+  const launch = useEffectEvent(() => {
+    if (!start || useNavigation.getState().analysisStart !== start) return;
+    useNavigation.setState({ analysisStart: undefined });
+    if (start.scope === scope && !disabled) run(start.revision);
+  });
+  useEffect(() => {
+    if (!start) return;
+    const timer = window.setTimeout(() => launch(), 0);
+    return () => window.clearTimeout(timer);
+  }, [start]);
+  function run(revision?: string) {
+    if (revision === undefined) {
+      void prepare();
+      return;
+    }
     setOpen(true);
     setFilter("");
     setPending(false);
     action.mutate(async () => {
       if (!(await prepare())) return;
-      const request = window.projects.runTenderAgent(
-        id,
-        scope,
-        config.revision,
-      );
+      const request = window.projects.runTenderAgent(id, scope, revision);
       void state.refetch();
       await request;
     });
@@ -89,10 +103,20 @@ export function TenderPanel({
   const groups = Object.keys(findingGroups).filter((group) =>
     rows.some(({ f }) => f.group === group),
   );
-  const visible = rows.filter(
-    ({ f }) =>
-      (!filter || f.group === filter) && (!pending || f.status === "待核对"),
-  );
+  const priority = (f: TenderFinding) =>
+    f.status !== "待核对"
+      ? 3
+      : ["否决风险", "强制要求", "疑点"].includes(f.group)
+        ? 0
+        : findingGroups[f.group]
+          ? 1
+          : 2;
+  const visible = rows
+    .filter(
+      ({ f }) =>
+        (!filter || f.group === filter) && (!pending || f.status === "待核对"),
+    )
+    .sort((a, b) => priority(a.f) - priority(b.f));
   const scores = data.technicalScores?.result;
   const current = scores?.scopeVersion === scope ? scores : undefined;
   function scoreOf(f: TenderFinding) {
@@ -124,7 +148,7 @@ export function TenderPanel({
   return (
     <section className="mb-4 space-y-2 rounded-lg border border-line bg-surface p-4 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="font-semibold">智能解析与响应清单</h3>
+        <h3 className="font-semibold">招标解读报告</h3>
         {report && (
           <span className="text-fg-muted">
             {rows.length} 条 ·{" "}
@@ -137,6 +161,11 @@ export function TenderPanel({
               {open ? "收起清单" : "展开清单"}
             </Button>
           )}
+          {config && hasPending && !running && (
+            <Button size="sm" disabled={disabled} onClick={() => run()}>
+              仅本地解析
+            </Button>
+          )}
           {running ? (
             <Button
               size="sm"
@@ -145,39 +174,37 @@ export function TenderPanel({
               停止智能解析
             </Button>
           ) : (
-            <Button
-              size="sm"
-              icon={Sparkles}
-              variant="primary"
-              disabled={disabled || !config}
-              onClick={run}
-            >
-              {action.isPending
-                ? "处理中…"
-                : report
-                  ? "重新智能解析"
-                  : "发送并智能解析"}
-            </Button>
+            (config || hasPending) && (
+              <Button
+                size="sm"
+                icon={Sparkles}
+                variant="primary"
+                disabled={disabled}
+                onClick={() => run(config?.revision)}
+              >
+                {action.isPending
+                  ? "处理中…"
+                  : !config
+                    ? "开始本地解析"
+                    : report
+                      ? "重新智能解析"
+                      : "开始智能解析"}
+              </Button>
+            )
           )}
         </div>
       </div>
       <p className="text-xs text-fg-muted">
         {config ? (
           <>
-            先补跑本地待办，再分段发送锁定范围的正文和表格至{" "}
-            {config.model.model}（{config.model.baseUrl}
-            ），跳过检测到的敏感行。采纳将追加到对应解析项，需重新确认。
+            智能解析会将锁定范围的正文和表格发送至 {config.model.model}（
+            {config.model.baseUrl}
+            ），跳过检测到的敏感行。
           </>
         ) : (
-          "请在设置中配置文本模型，或使用上方本地批量解析。"
+          "当前使用本地解析，可在设置中配置文本模型补查风险和遗漏。"
         )}
       </p>
-      {config && tenderTimeoutMs(config.model) > config.model.timeoutMs && (
-        <p className="text-xs text-fg-muted">
-          长文解析单次超时自动延长至 {tenderTimeoutMs(config.model) / 1000}{" "}
-          秒，其他任务沿用设置。
-        </p>
-      )}
       {running && <p role="status">{running}</p>}
       {(action.error || state.error) && (
         <p role="alert" className="text-failed-fg">
@@ -189,12 +216,22 @@ export function TenderPanel({
       )}
       {report && open && (
         <>
-          <p className="text-xs text-fg-muted">
-            {report.model} · {new Date(report.createdAt).toLocaleString()} ·{" "}
-            {report.segments} 段 · {report.calls} 次调用 · 续用 {report.reused}{" "}
-            次结果 · 跳过 {report.excluded} 行 · 未通过校验 {report.rejected}{" "}
-            条。引用已匹配原文，判断和遗漏请人工核对。
-          </p>
+          <details className="text-xs text-fg-muted">
+            <summary className="cursor-pointer">解析详情</summary>{" "}
+            {config &&
+              tenderTimeoutMs(config.model) > config.model.timeoutMs && (
+                <p className="text-xs text-fg-muted">
+                  长文解析单次超时自动延长至{" "}
+                  {tenderTimeoutMs(config.model) / 1000} 秒，其他任务沿用设置。
+                </p>
+              )}
+            <p>
+              {report.model} · {new Date(report.createdAt).toLocaleString()} ·{" "}
+              {report.segments} 段 · {report.calls} 次调用 · 续用{" "}
+              {report.reused} 次结果 · 跳过 {report.excluded} 行 · 未通过校验{" "}
+              {report.rejected} 条。引用已匹配原文，判断和遗漏请人工核对。
+            </p>
+          </details>{" "}
           {report.warnings.map((w) => (
             <p key={w} className="text-stale-fg">
               {w}
