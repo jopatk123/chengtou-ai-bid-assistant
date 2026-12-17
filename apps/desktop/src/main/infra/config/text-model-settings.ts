@@ -22,11 +22,14 @@ function preferences(model: TextModel): TextModelPreferences {
 }
 
 /** 发送固定短句，不接触项目材料（FR-SET-03）。 */
-async function probe(model: TextModel): Promise<TextModelProbe> {
+async function probe(
+  model: TextModel,
+  send: typeof completeText,
+): Promise<TextModelProbe> {
   const content = model.jsonMode
     ? '只返回一个 JSON 对象：{"status":"ok"}。'
     : "只回复 OK。";
-  const result = await completeText(model, [{ role: "user", content }], 512);
+  const result = await send(model, [{ role: "user", content }], 512);
   const { elapsedMs } = result;
   if (!result.ok)
     return {
@@ -55,7 +58,9 @@ export class TextModelSettingsStore extends ModelSettingsStore<
   TextModelPreferences,
   TextModelProbe
 > {
-  constructor(folder: string) {
-    super(folder, "textModel", parseTextModel, preferences, probe);
+  constructor(folder: string, send = completeText) {
+    super(folder, "textModel", parseTextModel, preferences, (model) =>
+      probe(model, send),
+    );
   }
 }

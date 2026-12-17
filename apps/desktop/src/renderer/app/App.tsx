@@ -1,3 +1,4 @@
+import { ModelPreview } from "./ModelPreview";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { TooltipProvider } from "../components/Tooltip";
@@ -14,6 +15,7 @@ export function App() {
         <TooltipProvider delayDuration={300}>
           <div className="flex h-full flex-col bg-app text-fg">
             <TitleBar />
+            <ModelPreview />
             <main className="min-h-0 flex-1">
               <RouteView />
             </main>

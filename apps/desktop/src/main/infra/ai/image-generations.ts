@@ -160,6 +160,7 @@ export async function generateImage(
   size: string,
   signal?: AbortSignal,
   request?: typeof fetch,
+  onPhase?: (phase: ImageGenerationPhase) => void,
 ): Promise<ImageGeneration & { elapsedMs: number }> {
   const started = performance.now();
   const finish = (result: ImageGeneration) => ({
@@ -217,6 +218,7 @@ export async function generateImage(
     if (!reply) return failed("invalid_response");
 
     phase = "download";
+    onPhase?.(phase);
     if (!downloadAllowed(reply.url, url)) return failed("blocked_url");
     deadline = AbortSignal.timeout(downloadTimeout(model));
     combined = signal ? AbortSignal.any([signal, deadline]) : deadline;
@@ -234,6 +236,7 @@ export async function generateImage(
     const bytes = await readBytes(download, MAX_ASSET_BYTES);
     if (!bytes) return failed("response_limit");
     phase = "output";
+    onPhase?.(phase);
     const image = readImageInfo(bytes);
     if (!image) return failed("unsupported_image");
     return finish({

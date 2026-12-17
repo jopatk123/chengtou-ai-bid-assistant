@@ -124,3 +124,7 @@ curl https://token.ctxjj.com:8443/v1/images/generations \
 ## 2026-12-17 招标智能解析高强度推理验证
 
 `glm-5.3-flashx` 拒绝 `thinking.type=disabled`（HTTP 400，1210），网关提示支持 low、high、max。智能解析使用 `reasoning_effort=high`，实测网关接受 `max_tokens=32768`。56 条合成采购要求分 3 次请求，约 28 秒，每条都能定位原文，另有 1 个候选未通过校验。未发送用户标书。文本 Key 总额度约 ¥1,000.00，累计用量 1531.56044 分，剩余约 **¥984.68**。未调用图像模型。
+
+## 2026-12-17 流式输出验证
+
+使用 `glm-5.3-flashx` 高强度推理测试合成巡检条款，网关支持 `stream: true` 和 `stream_options.include_usage`。完整预览测试耗时约 2.75 秒，接收 7 次不同长度的正文快照，返回用量 34 输入、281 输出 tokens。仅发送合成内容。查询时文本 Key 累计用量 1531.60278 分，剩余约 **¥984.68**。未调用真实图像模型。

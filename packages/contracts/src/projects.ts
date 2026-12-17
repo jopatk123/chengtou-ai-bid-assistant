@@ -306,6 +306,9 @@ export type OpenFolderResult =
   | { kind: "conflict"; folder: string; name: string };
 
 export interface ProjectBridge {
+  watchModelActivity(
+    listener: (tasks: import("./model-activity").ModelActivity[]) => void,
+  ): () => void;
   listModelTasks(projectId?: string): Promise<SectionModelTask[]>;
   listBatchTasks(projectId?: string): Promise<SectionBatchTask[]>;
   dismissFinishedTasks(): Promise<DismissFinishedTasksResult>;

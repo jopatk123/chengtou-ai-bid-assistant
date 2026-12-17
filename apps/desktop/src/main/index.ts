@@ -1,3 +1,4 @@
+import { liveText, liveImage, watchModels } from "./infra/ai/live-models";
 import { TenderAgent } from "./modules/analysis/report";
 import {
   confirmSuboutline,
@@ -312,6 +313,11 @@ async function openWindow() {
       sandbox: true,
     },
   });
+  const stopWatching = watchModels((tasks) => {
+    if (!window.isDestroyed() && !window.webContents.isDestroyed())
+      window.webContents.send("model.activity", tasks);
+  });
+  window.once("closed", stopWatching);
   window.once("ready-to-show", () => window.show());
   // 隐藏的配图渲染窗口不算可见窗口：主窗口关闭后一并关掉，Windows 和 Linux 上应用才能退出。
   window.once("closed", () => {
@@ -336,6 +342,7 @@ app.whenReady().then(async () => {
   );
   const textModelSettings = new TextModelSettingsStore(
     join(userData, "config"),
+    liveText("测试文本模型"),
   );
   ipcMain.handle("settings.readTextModel", () => textModelSettings.read());
   ipcMain.handle(
@@ -347,6 +354,7 @@ app.whenReady().then(async () => {
   );
   const imageModelSettings = new ImageModelSettingsStore(
     join(userData, "config"),
+    liveImage("测试生图"),
   );
   ipcMain.handle("settings.readImageModel", () => imageModelSettings.read());
   ipcMain.handle(
@@ -508,7 +516,10 @@ app.whenReady().then(async () => {
   ipcMain.handle("asset.generate", (_, id: string, assetId: unknown) =>
     assetGeneration.generate(projects.projectFolder(id), assetId),
   );
-  const assetImages = new AssetImageRunner(imageModelSettings);
+  const assetImages = new AssetImageRunner(
+    imageModelSettings,
+    liveImage("AI 配图"),
+  );
   ipcMain.handle(
     "asset.regenerate",
     (_, id: string, assetId: unknown, request: unknown) =>
@@ -650,10 +661,22 @@ app.whenReady().then(async () => {
     (_, id: string, chapterId: string) =>
       readSectionModelMaterialReview(projects.projectFolder(id), chapterId),
   );
-  const businessFill = new BusinessFillRunner(textModelSettings);
-  const ruleTableDraft = new RuleTableDraftRunner(textModelSettings);
-  const templateClassify = new TemplateClassifyRunner(textModelSettings);
-  const modelRunner = new SectionModelRunner(textModelSettings);
+  const businessFill = new BusinessFillRunner(
+    textModelSettings,
+    liveText("商务填报"),
+  );
+  const ruleTableDraft = new RuleTableDraftRunner(
+    textModelSettings,
+    liveText("商务规则表"),
+  );
+  const templateClassify = new TemplateClassifyRunner(
+    textModelSettings,
+    liveText("模板分类"),
+  );
+  const modelRunner = new SectionModelRunner(
+    textModelSettings,
+    liveText("章节写作"),
+  );
   ipcMain.handle("writing.listModelTasks", (_, id?: string) => {
     if (id !== undefined)
       return modelRunner.list(projects.projectFolder(id), id);
@@ -693,7 +716,10 @@ app.whenReady().then(async () => {
     (_, id: string, chapterId: string, runId: string) =>
       modelRunner.cancel(projects.projectFolder(id), chapterId, runId),
   );
-  const lengthRunner = new SectionLengthRunner(textModelSettings);
+  const lengthRunner = new SectionLengthRunner(
+    textModelSettings,
+    liveText("章节字数调整"),
+  );
   ipcMain.handle(
     "writing.readLengthAdjust",
     (_, id: string, chapterId: string) =>
@@ -845,7 +871,10 @@ app.whenReady().then(async () => {
   ipcMain.handle("writing.readConsistency", (_, id: string) =>
     readWritingConsistency(projects.projectFolder(id)),
   );
-  const consistencyModelRunner = new ConsistencyModelRunner(textModelSettings);
+  const consistencyModelRunner = new ConsistencyModelRunner(
+    textModelSettings,
+    liveText("一致性检查"),
+  );
   ipcMain.handle("writing.readConsistencyModel", (_, id: string) =>
     consistencyModelRunner.read(projects.projectFolder(id)),
   );
@@ -973,7 +1002,10 @@ app.whenReady().then(async () => {
     (_, id: string, request: ClearPersonSelectionRequest) =>
       clearPersonSelection(projects.projectFolder(id), libraryFile, request),
   );
-  const factDraftRunner = new FactDraftRunner(textModelSettings);
+  const factDraftRunner = new FactDraftRunner(
+    textModelSettings,
+    liveText("项目事实提取"),
+  );
   ipcMain.handle("facts.readDraft", (_, id: string) =>
     factDraftRunner.read(projects.projectFolder(id)),
   );
@@ -1029,10 +1061,14 @@ app.whenReady().then(async () => {
         projects.projectFolder(id),
         revision,
         selected.model,
+        liveText("生成目录"),
       );
     },
   );
-  const reviewAiRunner = new OutlineReviewAiRunner(textModelSettings);
+  const reviewAiRunner = new OutlineReviewAiRunner(
+    textModelSettings,
+    liveText("目录复核"),
+  );
   ipcMain.handle("outline.readReviewAi", (_, id: string) =>
     reviewAiRunner.read(projects.projectFolder(id)),
   );
@@ -1514,7 +1550,10 @@ app.whenReady().then(async () => {
     (_, id: string, request: import("@chengtou/contracts").ReviewFinding) =>
       tenderAgent.review(projects.projectFolder(id), request),
   );
-  const conflictModelRunner = new ConflictModelRunner(textModelSettings);
+  const conflictModelRunner = new ConflictModelRunner(
+    textModelSettings,
+    liveText("文件冲突分析"),
+  );
   ipcMain.handle("source.readConflictModel", (_, id: string) =>
     conflictModelRunner.read(projects.projectFolder(id)),
   );

@@ -4,6 +4,7 @@ import {
   findingGroups,
   tenderTimeoutMs,
   type TenderReport,
+  type ModelActivity,
   type WorkingCopy,
 } from "@chengtou/contracts";
 import { completeText, type TextModel } from "../../infra/ai/chat-completions";
@@ -63,6 +64,7 @@ export async function analyze(
   send = completeText,
   onProgress?: (message: string) => void,
   checkpoint: Checkpoint = new Map(),
+  preview?: ModelActivity["tender"],
 ) {
   const { entries, excluded } = evidenceIndex(copy, model.apiKey);
   const flashX = /^glm-5\.3-flashx$/i.test(model.model.trim());
@@ -106,6 +108,7 @@ export async function analyze(
     async function request(limit: number) {
       signal.throwIfAborted();
       report.calls++;
+      if (preview) preview.calls = report.calls;
       const result = await send(analysisModel, messages, limit, signal);
       signal.throwIfAborted();
       return result;
@@ -162,6 +165,7 @@ export async function analyze(
       if (unique.has(key)) continue;
       unique.add(key);
       report.findings.push(finding);
+      if (preview) preview.verified = report.findings.length;
     }
   }
   async function* read(

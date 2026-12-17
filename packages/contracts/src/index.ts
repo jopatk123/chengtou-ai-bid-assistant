@@ -55,3 +55,4 @@ export * from "./business";
 export * from "./pricing";
 export * from "./rule-table";
 export * from "./tender-agent";
+export * from "./model-activity";

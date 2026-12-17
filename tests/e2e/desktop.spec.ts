@@ -23,6 +23,14 @@ import {
 import type {} from "../../apps/desktop/src/renderer/projects";
 import { dirname, join, resolve } from "node:path";
 
+function responseGate() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 async function launch(): Promise<ElectronApplication> {
   return electron.launch({
     args: [
@@ -121,6 +129,7 @@ test("正式构建的外壳：空项目列表、未开放入口明确不可用",
 });
 
 test("保存文本模型并从正式桌面入口测试连接，重开后密钥仍隐藏", async () => {
+  const gate = responseGate();
   const requests: { path?: string; auth?: string; body: string }[] = [];
   const server = createServer(async (request, response) => {
     const parts: Buffer[] = [];
@@ -130,14 +139,13 @@ test("保存文本模型并从正式桌面入口测试连接，重开后密钥�
       auth: request.headers.authorization,
       body: Buffer.concat(parts).toString("utf8"),
     });
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(
-      JSON.stringify({
-        choices: [
-          { finish_reason: "stop", message: { content: '{"status":"ok"}' } },
-        ],
-      }),
-    );
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    const send = (choice: object) =>
+      response.write("data: " + JSON.stringify({ choices: [choice] }) + "\n\n");
+    send({ delta: { content: '{"status":"ok"' } });
+    await gate.promise;
+    send({ delta: { content: "}" }, finish_reason: "stop" });
+    response.end("data: [DONE]\n\n");
   });
   server.listen({ host: "127.0.0.1", port: 0 });
   await once(server, "listening");
@@ -158,6 +166,12 @@ test("保存文本模型并从正式桌面入口测试连接，重开后密钥�
     await textModel.getByRole("button", { name: "保存配置" }).click();
     await expect(textModel.getByLabel("API Key")).toHaveValue("");
     await textModel.getByRole("button", { name: "测试连接" }).click();
+    const preview = page.getByRole("complementary", {
+      name: "测试文本模型实时输出",
+    });
+    await expect(preview).toContainText('"status":"ok"');
+    gate.resolve();
+    await expect(preview).toBeHidden();
     await expect(
       textModel.getByRole("status").filter({ hasText: "连接正常" }),
     ).toBeVisible();
@@ -189,6 +203,7 @@ test("保存文本模型并从正式桌面入口测试连接，重开后密钥�
     });
     expect(JSON.stringify(settings)).not.toContain("e2e-key");
   } finally {
+    gate.resolve();
     await app?.close();
     server.closeAllConnections();
     server.close();
@@ -196,11 +211,13 @@ test("保存文本模型并从正式桌面入口测试连接，重开后密钥�
 });
 
 test("保存图像模型并从正式桌面入口测试生图，重开后密钥仍隐藏", async () => {
+  const download = responseGate();
   const requests: { path?: string; auth?: string; body: string }[] = [];
   const server = createServer(async (request, response) => {
     const parts: Buffer[] = [];
     for await (const part of request) parts.push(Buffer.from(part));
     if (request.url === "/image.png") {
+      await download.promise;
       // 只含识别所需签名和 IHDR 的 PNG。
       const image = Buffer.alloc(24);
       Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(image);
@@ -250,6 +267,13 @@ test("保存图像模型并从正式桌面入口测试生图，重开后密钥�
     await imageModel.getByRole("button", { name: "保存配置" }).click();
     await expect(imageModel.getByLabel("API Key")).toHaveValue("");
     await imageModel.getByRole("button", { name: "测试生图" }).click();
+    const activity = page.getByRole("complementary", {
+      name: "测试生图实时输出",
+    });
+    await expect(activity).toContainText("正在下载图片");
+    await expect(activity).toContainText("1080x1920");
+    download.resolve();
+    await expect(activity).toBeHidden();
     await expect(
       imageModel
         .getByRole("status")
@@ -295,6 +319,7 @@ test("保存图像模型并从正式桌面入口测试生图，重开后密钥�
   } finally {
     await app?.close();
     server.closeAllConnections();
+    download.resolve();
     server.close();
   }
 });
@@ -501,6 +526,7 @@ async function prepareFirstLot(
 
 test("智能解析按原文采纳后重开确认，清单可重新读取", async () => {
   const app = await launch();
+  const gate = responseGate();
   const server = createServer(async (req, res) => {
     let body = "";
     req.setEncoding("utf8");
@@ -527,17 +553,30 @@ test("智能解析按原文采纳后重开确认，清单可重新读取", async
           },
         ]
       : [];
-    res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(
-      JSON.stringify({
-        choices: [
-          {
-            finish_reason: "stop",
-            message: { content: JSON.stringify({ findings }) },
-          },
-        ],
-      }),
-    );
+    const content = JSON.stringify({ findings });
+    if (!JSON.parse(body).stream || !line) {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          choices: [{ finish_reason: "stop", message: { content } }],
+        }),
+      );
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    const push = (text: string, finish: string | null = null) =>
+      res.write(
+        "data: " +
+          JSON.stringify({
+            choices: [{ delta: { content: text }, finish_reason: finish }],
+          }) +
+          "\n\n",
+      );
+    const split = content.indexOf("编制巡检周计划");
+    push(content.slice(0, split));
+    await gate.promise;
+    push(content.slice(split), "stop");
+    res.end("data: [DONE]\n\n");
   });
   try {
     server.listen(0, "127.0.0.1");
@@ -574,6 +613,17 @@ test("智能解析按原文采纳后重开确认，清单可重新读取", async
       .click();
 
     await page.getByRole("button", { name: "发送并智能解析" }).click();
+    const preview = page.getByRole("complementary", {
+      name: "智能解析实时输出",
+    });
+    await expect(preview).toContainText("巡检范围");
+    await preview.getByRole("button", { name: "收起实时输出" }).click();
+    await expect(preview).not.toContainText("巡检范围");
+    await preview.getByRole("button", { name: "展开实时输出" }).click();
+    await preview.getByRole("button", { name: "查看原始输出" }).click();
+    await expect(preview).toContainText('"findings"');
+    gate.resolve();
+    await expect(preview).toBeHidden();
     await expect(page.getByText(/编制巡检周计划/)).toBeVisible();
     await page.getByRole("button", { name: "采纳并追加原文" }).click();
     await expect(page.getByText("已采纳", { exact: true })).toBeVisible();
@@ -605,6 +655,7 @@ test("智能解析按原文采纳后重开确认，清单可重新读取", async
     await page.getByRole("button", { name: "已核对", exact: true }).click();
     await expect(page.getByText(/2 条 · 0 待核对/)).toBeVisible();
   } finally {
+    gate.resolve();
     server.close();
     await app.close();
   }

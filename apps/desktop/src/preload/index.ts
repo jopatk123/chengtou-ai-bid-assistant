@@ -6,6 +6,16 @@ import type {
 } from "@chengtou/contracts";
 
 const projects: ProjectBridge = {
+  watchModelActivity: (listener) => {
+    const receive = (
+      _: Electron.IpcRendererEvent,
+      tasks: Parameters<typeof listener>[0],
+    ) => listener(tasks);
+    ipcRenderer.on("model.activity", receive);
+    return () => {
+      ipcRenderer.removeListener("model.activity", receive);
+    };
+  },
   listModelTasks: (id) => ipcRenderer.invoke("writing.listModelTasks", id),
   listBatchTasks: (id) => ipcRenderer.invoke("writing.listBatchTasks", id),
   dismissFinishedTasks: () =>

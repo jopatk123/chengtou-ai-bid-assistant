@@ -1,3 +1,4 @@
+import { readChatStream, type ChatDelta } from "./chat-stream";
 import type { TextModelFailure } from "@chengtou/contracts";
 
 export type TextModel = {
@@ -128,13 +129,14 @@ async function readCompletion(response: Response): Promise<Completion> {
   return { ok: true, content, usage };
 }
 
-/** A single non-streaming request. The caller owns any retry and output validation. */
+/** A single request, optionally streaming. The caller owns any retry and output validation. */
 export async function completeText(
   model: TextModel,
   messages: readonly Message[],
   maxTokens: number,
   signal?: AbortSignal,
   request: typeof fetch = fetch,
+  onDelta?: (delta: ChatDelta) => void,
 ): Promise<Completion & { elapsedMs: number }> {
   const started = performance.now();
   const finish = (result: Completion) => ({
@@ -149,25 +151,54 @@ export async function completeText(
   const timeout = AbortSignal.timeout(model.timeoutMs);
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
   try {
-    const response = await request(url, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${model.apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: model.model,
-        messages,
-        max_tokens: maxTokens,
-        reasoning_effort: model.reasoningEffort,
-        ...(model.jsonMode ? { response_format: { type: "json_object" } } : {}),
-      }),
-      redirect: "manual",
-      signal: combined,
-    });
+    const post = (stream: boolean) =>
+      request(url, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${model.apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: model.model,
+          messages,
+          max_tokens: maxTokens,
+          ...(stream && {
+            stream: true,
+            stream_options: { include_usage: true },
+          }),
+          reasoning_effort: model.reasoningEffort,
+          ...(model.jsonMode
+            ? { response_format: { type: "json_object" } }
+            : {}),
+        }),
+        redirect: "manual",
+        signal: combined,
+      });
+    let response = await post(!!onDelta);
+    // 兼容明确拒绝流式参数的网关。只在参数被拒绝且尚未生成正文时回退。
+    if (onDelta && (response.status === 400 || response.status === 422)) {
+      const reader = response.body?.getReader();
+      const error = await reader?.read();
+      void reader?.cancel().catch(() => {});
+      if (
+        /\bstream(?:_options|ing)?\b/i.test(
+          new TextDecoder().decode(error?.value?.subarray(0, 4096)),
+        )
+      )
+        response = await post(false);
+    }
     if (!response.ok) {
       void response.body?.cancel().catch(() => {});
       return finish({ ok: false, reason: "http", httpStatus: response.status });
+    }
+    if (
+      onDelta &&
+      response.headers.get("content-type")?.includes("text/event-stream")
+    ) {
+      const result = await readChatStream(response, responseLimit, onDelta);
+      return finish(
+        result.ok ? { ...result, usage: tokenUsage(result.usage) } : result,
+      );
     }
     return finish(await readCompletion(response));
   } catch {

@@ -1,3 +1,4 @@
+import { startTextPreview } from "../../infra/ai/live-models";
 import { findingIdentity } from "./evidence";
 import type { DatabaseSync } from "node:sqlite";
 import {
@@ -155,15 +156,21 @@ export class TenderAgent {
         : new Map();
     this.checkpoints.set(folder, { scope, revision, answers });
     this.active.set(folder, active);
+    const preview = startTextPreview("智能解析", selected.model, this.send);
+    const tender = (preview.task.tender = {
+      progress: active.progress,
+      calls: 0,
+      verified: 0,
+    });
     try {
       const report = await analyze(
         copy,
         scope,
         selected.model,
         active.controller.signal,
-        this.send,
+        preview.send,
         (message) => {
-          active.progress = message;
+          tender.progress = active.progress = message;
           if (
             this.settings.select(revision).status !== "ready" ||
             withProject(folder, lockedVersion) !== scope
@@ -171,6 +178,7 @@ export class TenderAgent {
             throw new Error("范围或模型配置已变化，已停止解析。");
         },
         answers,
+        tender,
       );
       active.controller.signal.throwIfAborted();
       withProject(folder, (db) => {
@@ -203,6 +211,7 @@ export class TenderAgent {
         throw new Error("已停止智能解析，保留上次结果。", { cause: error });
       throw error;
     } finally {
+      preview.finish();
       this.active.delete(folder);
     }
   }
