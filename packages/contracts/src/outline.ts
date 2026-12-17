@@ -73,6 +73,9 @@ export function chapterDraftFromChapter(
 ): OutlineDraftChapter {
   return {
     id: chapter.id,
+    ...(chapter.sectionBase !== undefined
+      ? { sectionBase: chapter.sectionBase }
+      : {}),
     ...(chapter.sections ? { sections: chapter.sections } : {}),
     ...(chapter.targetWords ? { targetWords: chapter.targetWords } : {}),
     title: chapter.title,
@@ -121,6 +124,7 @@ export interface OutlineChapter {
   source?: InfoField["source"] & { row?: number };
   /** 本章写作要求，进入写作计划（FR-OUT-09）。 */
   note?: string;
+  sectionBase?: string | null;
   sections?: SuboutlineEditNode[];
   targetWords?: number;
   contentMode: ContentMode;
@@ -132,6 +136,7 @@ export interface OutlineDraftChapter {
   id: string;
   title: string;
   note?: string;
+  sectionBase?: string | null;
   sections?: SuboutlineEditNode[];
   targetWords?: number;
   contentMode: ContentMode;
@@ -143,6 +148,8 @@ export interface SaveOutlineDraftRequest {
   analysisConfirmedAt: string;
   analysisRevision: string;
   expectedVersion: number;
+  replaceKey?: string;
+  restoreBackup?: boolean;
   initialMappings?: { scoreId: string; chapterId: string }[];
   chapters: OutlineDraftChapter[];
 }
@@ -198,7 +205,23 @@ export interface OutlineSelectionConfirmation {
   snapshot: OutlineSelectionBasis;
 }
 
+export interface OutlineWorkspace {
+  key: string;
+  version: number;
+  chapters: OutlineDraftChapter[];
+  backup?: { savedAt: string; titles: string[] };
+  staleSections: boolean;
+}
+
+export interface OutlineAdjustment {
+  key: string;
+  instruction?: string;
+  rootId?: string;
+  repair?: boolean;
+}
+
 export interface OutlineSelectionState {
+  workspace?: OutlineWorkspace;
   review: OutlineSelectionReview | null;
   confirmation: OutlineSelectionConfirmation | null;
   needsReview: boolean;

@@ -239,3 +239,112 @@ test("完整投标保留格式章，独立技术标排除商务章，单章细�
     ).chapters[0].chapter.sections,
   ).toHaveLength(1);
 });
+
+test("整份目录确认保留节点编号，AI 重编可撤回，旧预览不能覆盖后续编辑", async () => {
+  const basis = await prepareOutlineBasis();
+  const { folder, version, confirmedAt, analysisRevision } = basis;
+  try {
+    const scores = technicalScores(folder).result!.items;
+    const aliases = scores.map((_, i) => "S" + (i + 1));
+    const row = {
+      candidate: null,
+      title: "巡检技术方案",
+      scores: aliases,
+      reason: "响应巡检",
+      sections: [{ title: "巡检安排", focus: "说明频次", scores: aliases }],
+    };
+    const request = initialOutlineRequest(
+      resolveProposal({ chapters: [row] }, [], scores),
+      version,
+      confirmedAt,
+      analysisRevision,
+    );
+    const read = () => readOutlineSelection(folder, true);
+    const confirm = () => {
+      const state = read();
+      return confirmOutlineSelection(
+        folder,
+        state.review!.reviewKey,
+        state.workspace!.key,
+      );
+    };
+    saveOutlineDraft(folder, request);
+    confirm();
+    const initial = readWritingOutline(folder)[1];
+    const work = read().workspace!;
+    work.chapters[0].sections![0].title = "人工调整";
+    saveOutlineDraft(folder, {
+      ...request,
+      initialMappings: undefined,
+      chapters: work.chapters,
+      expectedVersion: 1,
+    });
+    expect(() =>
+      confirmOutlineSelection(folder, read().review!.reviewKey, work.key),
+    ).toThrow("目录已变化");
+    confirm();
+    expect(readWritingOutline(folder)[1]).toMatchObject({
+      title: "人工调整",
+      id: initial.id,
+      needsReview: false,
+    });
+    const before = read().workspace!;
+    const proposal = await suggestInitialOutline(
+      folder,
+      analysisRevision,
+      {
+        apiKey: "test-secret",
+        baseUrl: "http://localhost",
+        model: "test",
+        jsonMode: true,
+        timeoutMs: 10000,
+      },
+      async (_, messages) => {
+        expect(messages[1].content).toContain("人工调整");
+        expect(messages[1].content).toContain("细化夜间巡检");
+        expect(messages[1].content).not.toContain(initial.id);
+        return {
+          ok: true,
+          content: JSON.stringify({
+            chapters: [{ ...row, title: "夜间巡检方案" }],
+          }),
+          elapsedMs: 1,
+        };
+      },
+      { key: before.key, instruction: "细化夜间巡检" },
+    );
+    const replacement = {
+      ...initialOutlineRequest(
+        proposal,
+        version,
+        confirmedAt,
+        analysisRevision,
+      ),
+      expectedVersion: before.version,
+      replaceKey: before.key,
+    };
+    expect(saveOutlineDraft(folder, replacement).status).toBe("saved");
+    expect(() => saveOutlineDraft(folder, replacement)).toThrow(
+      "目录或评分已变化",
+    );
+    confirm();
+    expect(readWritingOutline(folder)[0].title).toBe("夜间巡检方案");
+    const next = read().workspace!;
+    expect(next.backup?.titles).toEqual(["巡检技术方案"]);
+    saveOutlineDraft(folder, {
+      ...request,
+      restoreBackup: true,
+      replaceKey: next.key,
+      expectedVersion: next.version,
+    });
+    confirm();
+    expect(readWritingOutline(folder)[1]).toMatchObject({
+      title: "人工调整",
+      id: initial.id,
+      needsReview: false,
+    });
+    expect(read().review!.blockingScoreIds).toEqual([]);
+  } finally {
+    basis.cleanup();
+  }
+});

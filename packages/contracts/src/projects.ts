@@ -556,7 +556,11 @@ export interface ProjectBridge {
     request: SaveOutlineReviewDispositionRequest,
   ): Promise<OutlineReviewState>;
   readOutlineSelection(id: string): Promise<OutlineSelectionState>;
-  confirmOutlineSelection(id: string, reviewKey: string): Promise<void>;
+  confirmOutlineSelection(
+    id: string,
+    reviewKey: string,
+    workspaceKey?: string,
+  ): Promise<void>;
   readOutlineDraft(id: string): Promise<OutlineDraft | null>;
   readOutlineScoreMappings(id: string): Promise<OutlineScoreMappings | null>;
   saveOutlineScoreMapping(
@@ -574,6 +578,7 @@ export interface ProjectBridge {
     id: string,
     revision: string,
     settingsRevision: string,
+    adjustment?: import("./outline").OutlineAdjustment,
   ): Promise<import("./outline").InitialOutlineProposal>;
   saveOutlineDraft(
     id: string,

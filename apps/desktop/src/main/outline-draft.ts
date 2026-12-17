@@ -1,3 +1,9 @@
+import { latestSuboutlines } from "./modules/outline/section-snapshots";
+import {
+  workspaceKey,
+  editableChapter,
+  rebaseChapter,
+} from "./modules/outline/workspace";
 import { plannedSections } from "./modules/outline/section-nodes";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
@@ -62,6 +68,7 @@ export function normalizeChapter(raw: Partial<OutlineChapter>): OutlineChapter {
     id: String(raw.id),
     title,
     ...(raw.source ? { source: raw.source } : {}),
+    ...(raw.sectionBase !== undefined ? { sectionBase: raw.sectionBase } : {}),
     ...(raw.sections ? { sections: raw.sections } : {}),
     ...(raw.targetWords ? { targetWords: raw.targetWords } : {}),
     ...(raw.note ? { note: raw.note } : {}),
@@ -115,6 +122,7 @@ export function readOutlineDraft(folder: string): OutlineDraft | null {
 
 /** 逐条校验提交的章节，并带回出处：手工章节没有出处，其余必须对上当前候选。 */
 function resolveChapters(
+  latest: ReturnType<typeof latestSuboutlines>,
   request: SaveOutlineDraftRequest,
   candidates: { id: string; title: string; source: OutlineChapter["source"] }[],
 ): OutlineChapter[] {
@@ -160,16 +168,25 @@ function resolveChapters(
         targetWords > 600000)
     )
       throw new Error("章节字数无效。");
+    const saved = latest.get(chapter.id);
+    if (
+      chapter.sectionBase !== undefined &&
+      chapter.sectionBase !== (saved?.id ?? null)
+    )
+      throw new Error("小节已更新，请重新读取目录。");
     const sections =
       chapter.sections === undefined
         ? undefined
-        : plannedSections(chapter.sections);
+        : plannedSections(chapter.sections, saved);
     const candidate = byId.get(chapter.id);
     if (!candidate && !manualId.test(chapter.id))
       throw new Error("一级目录候选已变化，请重新选择。");
     return {
       id: chapter.id,
       title,
+      ...(chapter.sectionBase !== undefined
+        ? { sectionBase: chapter.sectionBase }
+        : {}),
       ...(sections?.length ? { sections } : {}),
       ...(targetWords ? { targetWords } : {}),
       ...(note ? { note } : {}),
@@ -196,21 +213,86 @@ export function saveOutlineDraft(
       analysisConfirmedAt,
       analysisRevision,
     );
-    const chapters = resolveChapters(request, candidates);
-
     const previous = draftRow(db);
-    if (request.initialMappings !== undefined) {
-      if (previous || !Array.isArray(request.initialMappings))
+    const latest = latestSuboutlines(db);
+    const replacing = request.replaceKey !== undefined;
+    if (replacing && request.replaceKey !== workspaceKey(db))
+      throw new Error("目录或评分已变化，请重新核对。");
+    const restore =
+      request.restoreBackup && replacing
+        ? db
+            .prepare("SELECT * FROM outline_backup WHERE revision=?")
+            .get(analysisRevision)
+        : undefined;
+    if (request.restoreBackup && !restore)
+      throw new Error("没有可恢复的目录。");
+    const proposed: OutlineDraftChapter[] = restore
+      ? JSON.parse(String(restore.chapters_json))
+      : request.chapters;
+    const chapters = resolveChapters(
+      latest,
+      {
+        ...request,
+        chapters: replacing
+          ? proposed.map((c) => rebaseChapter(c, latest.get(c.id)))
+          : proposed,
+      },
+      candidates,
+    );
+    if (replacing && previous?.analysis_revision === analysisRevision) {
+      const old = outlineDraft(previous, false);
+      const coverage = db
+        .prepare(
+          "SELECT score_id,chapter_id,not_applicable_reason FROM outline_score_mapping WHERE scope_version=? AND analysis_revision=?",
+        )
+        .all(scopeVersion, analysisRevision);
+      db.prepare("INSERT OR REPLACE INTO outline_backup VALUES(1,?,?,?,?)").run(
+        analysisRevision,
+        old.savedAt,
+        JSON.stringify(
+          old.chapters.map((c) => editableChapter(c, latest.get(c.id))),
+        ),
+        JSON.stringify(coverage),
+      );
+    }
+    if (restore) {
+      db.prepare(
+        "DELETE FROM outline_score_mapping WHERE scope_version=? AND analysis_revision=?",
+      ).run(scopeVersion, analysisRevision);
+      const insert = db.prepare(
+        "INSERT INTO outline_score_mapping VALUES(?,?,?,?,?)",
+      );
+      for (const row of JSON.parse(String(restore.coverage_json)))
+        insert.run(
+          scopeVersion,
+          analysisRevision,
+          row.score_id,
+          row.chapter_id,
+          row.not_applicable_reason,
+        );
+    } else if (request.initialMappings !== undefined) {
+      if ((previous && !replacing) || !Array.isArray(request.initialMappings))
         throw new Error("已有草稿，不能套用初始映射。");
       const scores = readAnalysisFromDatabase<TechnicalScores>(
         db,
         "techRequirements",
       ).result?.payload?.items;
       const remaining = new Set(scores?.map((s) => s.id));
+      if (replacing) {
+        db.prepare(
+          "DELETE FROM outline_score_mapping WHERE scope_version=? AND analysis_revision=? AND chapter_id IS NOT NULL",
+        ).run(scopeVersion, analysisRevision);
+        for (const row of db
+          .prepare(
+            "SELECT score_id FROM outline_score_mapping WHERE scope_version=? AND analysis_revision=?",
+          )
+          .all(scopeVersion, analysisRevision))
+          remaining.delete(String(row.score_id));
+      }
       const targets = new Set(
         chapters.filter((c) => chapterTakesScore(c.attribute)).map((c) => c.id),
       );
-      if (!remaining.size) throw new Error("缺少技术评分。");
+      if (!remaining.size && !replacing) throw new Error("缺少技术评分。");
       const insert = db.prepare(
         "INSERT INTO outline_score_mapping(scope_version,analysis_revision,score_id,chapter_id) VALUES (?,?,?,?)",
       );
@@ -235,7 +317,7 @@ export function saveOutlineDraft(
         previous.scope_version !== scopeVersion ||
         previous.analysis_revision !== analysisRevision;
       // Closing can retry a save whose response has not reached the window yet.
-      if (!needsReview && previous.chapters_json === chaptersJson)
+      if (!replacing && !needsReview && previous.chapters_json === chaptersJson)
         return { status: "saved", draft: outlineDraft(previous, false) };
       if (previous.version !== request.expectedVersion)
         return {

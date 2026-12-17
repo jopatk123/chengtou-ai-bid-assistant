@@ -92,14 +92,19 @@ export function buildNodes(
   });
 }
 
-export function plannedSections(raw: unknown): SuboutlineEditNode[] {
-  return buildNodes(raw, null).map(({ id, children, ...parent }) => {
-    void id;
+export function plannedSections(
+  raw: unknown,
+  saved: SuboutlineSnapshot | null = null,
+): SuboutlineEditNode[] {
+  const known = new Set(
+    saved?.nodes.flatMap((n) => [n.id, ...n.children.map((c) => c.id)]),
+  );
+  return buildNodes(raw, saved).map(({ id, children, ...parent }) => {
     return {
+      ...(known.has(id) ? { id } : {}),
       ...parent,
       children: children.map(({ id, ...leaf }) => {
-        void id;
-        return leaf;
+        return known.has(id) ? { id, ...leaf } : leaf;
       }),
     };
   });

@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { plannedSections } from "./section-nodes";
 import {
   type WorkMode,
+  type OutlineAdjustment,
   chapterDraftFromCandidate,
   chapterTakesScore,
   type OutlineCandidate,
@@ -13,7 +14,8 @@ import { buildMessages } from "../../../../../../packages/prompts/src/outline.in
 import { completeText, type TextModel } from "../../infra/ai/chat-completions";
 import { containsLabeledSensitiveText } from "../../infra/privacy/labeled-sensitive";
 import { outlineCandidates } from "../../outline-candidates";
-import { newManualChapterId, readOutlineDraft } from "../../outline-draft";
+import { readOutlineSelection } from "../../outline-confirmation";
+import { newManualChapterId } from "../../outline-draft";
 import { technicalScores } from "../../technical-scores";
 
 function invalid(): never {
@@ -161,6 +163,7 @@ export async function suggestInitialOutline(
   revision: string,
   model: TextModel,
   send = completeText,
+  adjustment?: OutlineAdjustment,
 ) {
   const mode = projectMode(folder);
   const { confirmedAt, analysisRevision, result } = technicalScores(folder);
@@ -169,28 +172,111 @@ export async function suggestInitialOutline(
     !analysisRevision ||
     revision !== analysisRevision ||
     !result ||
-    result.error ||
-    readOutlineDraft(folder)
+    result.error
   )
-    throw new Error("请先确认招标解析，且仅在尚无目录草稿时生成。");
-  const candidates = outlineCandidates(
-    folder,
-    result.scopeVersion,
-    confirmedAt,
-  );
+    throw new Error("请先确认招标解析。");
+  const state = readOutlineSelection(folder, true);
+  const work = state.workspace!;
+  if (adjustment ? adjustment.key !== work.key : work.version > 0)
+    throw new Error("目录已变化，请重新核对。");
+  const current = work.chapters;
+  const coverage = state.review?.coverage ?? [];
+  const root = adjustment?.rootId
+    ? current.find((c) => c.id === adjustment.rootId)
+    : undefined;
+  if (adjustment?.rootId && root?.contentMode !== "ai")
+    throw new Error("请选择 AI 写作章节。");
+  const repair = adjustment?.repair;
+  const original = outlineCandidates(folder, result.scopeVersion, confirmedAt);
+  const candidates = root
+    ? [root]
+    : repair
+      ? current.filter((c) => chapterTakesScore(c.attribute))
+      : [
+          ...original.map((c) => current.find((row) => row.id === c.id) ?? c),
+          ...current.filter((c) => !original.some((row) => row.id === c.id)),
+        ];
+  const scores = result.items.filter((s) => {
+    const entry = coverage.find((e) => e.scoreId === s.id);
+    if (root)
+      return (
+        entry?.decision?.kind === "chapter" &&
+        entry.decision.chapterId === root.id
+      );
+    return repair
+      ? state.review?.blockingScoreIds.includes(s.id)
+      : entry?.status !== "not_applicable";
+  });
+  const scope = root ? "chapter" : mode;
   const messages = buildMessages(
     candidates.map((c) => c.title),
-    result.items,
-    mode,
+    scores,
+    scope,
   );
+  if (current.length || adjustment?.instruction) {
+    const instruction = adjustment?.instruction ?? "";
+    if (typeof instruction !== "string" || instruction.length > 500)
+      throw new Error("调整要求限 500 字。");
+    messages[0].content += repair
+      ? " 仅为缺失评分选择已有章节。只返回用到的章节，必须用 T 编号，不生成小节，sections 为空。"
+      : " current 是现有目录。按 instruction 调整，优先保留未要求调整的内容，按分值及评分细则复杂程度安排展开深度。";
+    messages[1].content = JSON.stringify({
+      ...JSON.parse(messages[1].content),
+      instruction,
+      current: current
+        .filter((c) => !root || root.id === c.id)
+        .map((c) => ({
+          title: c.title,
+          scores: scores.flatMap((s, i) =>
+            coverage.some(
+              (e) =>
+                e.scoreId === s.id &&
+                e.decision?.kind === "chapter" &&
+                e.decision.chapterId === c.id,
+            )
+              ? ["S" + (i + 1)]
+              : [],
+          ),
+          sections: c.sections?.map((n) => ({
+            title: n.title,
+            children: n.children.map((child) => child.title),
+          })),
+        })),
+    });
+  }
   const value = await requestOutline(model, messages, send);
   if (
     technicalScores(folder).analysisRevision !== revision ||
     projectMode(folder) !== mode ||
-    readOutlineDraft(folder)
+    readOutlineSelection(folder, true).workspace?.key !== work.key
   )
     throw new Error("解析、投标模式或目录已变化，请重新核对。");
-  return resolveProposal(value, candidates, result.items, mode);
+  const proposal = resolveProposal(value, candidates, scores, scope);
+  if (
+    root &&
+    (proposal.chapters.length !== 1 ||
+      proposal.chapters[0].chapter.id !== root.id ||
+      !proposal.chapters[0].chapter.sections?.length)
+  )
+    throw new Error("未生成本章小节，请重试。");
+  if (repair && proposal.chapters.some((c) => c.added))
+    throw new Error("没有找到匹配章节，请先增加响应章节。");
+  if (root || repair) {
+    for (const row of proposal.chapters) {
+      const old = current.find((c) => c.id === row.chapter.id)!;
+      row.chapter = root ? { ...old, sections: row.chapter.sections } : old;
+    }
+    proposal.excluded = [];
+  } else {
+    for (const row of proposal.chapters) {
+      const old = current.find((c) => c.id === row.chapter.id);
+      if (old && old.contentMode === row.chapter.contentMode) {
+        row.chapter.note = old.note ?? row.chapter.note;
+        if (!row.chapter.sections) row.chapter.sections = old.sections;
+      }
+    }
+  }
+  return proposal;
 }
 
 export async function requestOutline(

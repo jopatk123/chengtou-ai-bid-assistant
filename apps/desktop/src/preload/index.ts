@@ -37,12 +37,13 @@ const projects: ProjectBridge = {
       snapshotId,
       revision,
     ),
-  suggestInitialOutline: (id, revision, settingsRevision) =>
+  suggestInitialOutline: (id, revision, settingsRevision, adjustment) =>
     ipcRenderer.invoke(
       "outline.suggestInitial",
       id,
       revision,
       settingsRevision,
+      adjustment,
     ),
   readOutlineReviewAi: (id) => ipcRenderer.invoke("outline.readReviewAi", id),
   runOutlineReviewAi: (id, request) =>
@@ -191,8 +192,8 @@ const projects: ProjectBridge = {
   readWritingOutline: (id) =>
     ipcRenderer.invoke("outline.readWritingOutline", id),
   readOutlineSelection: (id) => ipcRenderer.invoke("outline.readSelection", id),
-  confirmOutlineSelection: (id, reviewKey) =>
-    ipcRenderer.invoke("outline.confirmSelection", id, reviewKey),
+  confirmOutlineSelection: (id, reviewKey, workspaceKey) =>
+    ipcRenderer.invoke("outline.confirmSelection", id, reviewKey, workspaceKey),
   readOutlineDraft: (id) => ipcRenderer.invoke("outline.readDraft", id),
   saveOutlineDraft: (id, request) =>
     ipcRenderer.invoke("outline.saveDraft", id, request),

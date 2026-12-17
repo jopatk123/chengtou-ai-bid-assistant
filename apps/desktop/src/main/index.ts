@@ -1077,7 +1077,13 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle(
     "outline.suggestInitial",
-    (_, id: string, revision: string, settingsRevision: string) => {
+    (
+      _,
+      id: string,
+      revision: string,
+      settingsRevision: string,
+      adjustment?: import("@chengtou/contracts").OutlineAdjustment,
+    ) => {
       const selected = textModelSettings.select(settingsRevision);
       if (selected.status !== "ready")
         throw new Error("文本模型未配置或配置已改变，请刷新。");
@@ -1086,6 +1092,7 @@ app.whenReady().then(async () => {
         revision,
         selected.model,
         liveText("生成目录"),
+        adjustment,
       );
     },
   );
@@ -1125,12 +1132,16 @@ app.whenReady().then(async () => {
       saveOutlineReviewDisposition(projects.projectFolder(id), request),
   );
   ipcMain.handle("outline.readSelection", (_, id: string) =>
-    readOutlineSelection(projects.projectFolder(id)),
+    readOutlineSelection(projects.projectFolder(id), true),
   );
   ipcMain.handle(
     "outline.confirmSelection",
-    (_, id: string, reviewKey: string) => {
-      confirmOutlineSelection(projects.projectFolder(id), reviewKey);
+    (_, id: string, reviewKey: string, workspaceKey?: string) => {
+      confirmOutlineSelection(
+        projects.projectFolder(id),
+        reviewKey,
+        workspaceKey,
+      );
     },
   );
   ipcMain.handle("outline.readDraft", (_, id: string) =>
