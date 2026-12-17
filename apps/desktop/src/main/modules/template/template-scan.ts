@@ -1,3 +1,4 @@
+import { paragraphSlots } from "./paragraph-slots";
 import type {
   SourceBlock,
   TemplateChapter,
@@ -136,6 +137,7 @@ export function scanTemplateFields(
     const text = block.text.trim();
     if (!text) return;
 
+    if (/^\d+、请投标人.*填写/.test(text)) return;
     if (CHECKBOX.test(text)) {
       const options = text
         .split(CHECKBOX)
@@ -155,11 +157,31 @@ export function scanTemplateFields(
       return;
     }
 
+    const slots = paragraphSlots(text);
+    if (slots.length) {
+      for (const { name, context, signature } of slots)
+        candidates.push({
+          name,
+          context,
+          chapterId,
+          signature,
+          subject: subjectOf(name),
+          fillBy: signature ? "manual" : "ai",
+          kind: "text",
+        });
+      return;
+    }
     const labeled = LABELED.exec(text);
     if (!labeled) return;
     const label = labeled[1].trim();
     const value = labeled[2];
-    if (!isBlankValue(value)) return;
+    if (
+      !isBlankValue(value) ||
+      /^(?:[※★*]?注意(?:事项)?|说明|编制说明|附|备注|提示|要求)$|^[一二三四五六七八九十]+、|^\d+[.、]|^.{0,6}涉及|如下$/.test(
+        label,
+      )
+    )
+      return;
     const name = nameOf(label);
     if (!name) return;
     const attachment = ATTACHMENT.test(label);

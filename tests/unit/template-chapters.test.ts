@@ -58,3 +58,19 @@ test("底稿章节优先按同名匹配，其次按包含关系，都不中返�
   expect(matchOutlineChapter("商务部分的组成", nodes)).toBe("root-b");
   expect(matchOutlineChapter("资格证明文件", nodes)).toBeNull();
 });
+
+test("跳过索引，按手工编号识别正文表单", () => {
+  const blocks = [
+    "封面格式",
+    "索引",
+    "一、投标函",
+    "二、资信证明",
+    "一、投标函",
+    "投标人：",
+    "二、资信证明",
+    "二-1单位授权书（若有）",
+  ].map((t) => block("paragraph", t));
+  expect(chaptersFromBlocks(blocks, "底稿").map((c) => c.startBlock)).toEqual([
+    0, 4, 6, 7,
+  ]);
+});

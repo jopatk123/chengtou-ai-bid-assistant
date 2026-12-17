@@ -267,3 +267,59 @@ test("同章同表头遇到域时留空，后表不会误用前表的值", async
   expect(xml).not.toContain("前表");
   expect(xml).toContain("后表");
 });
+
+test("段内多空、跨 run 填写提示和全称签章分开处理", async () => {
+  const blank = await blankWithRels(
+    [
+      "投标人：（全称并加盖单位公章）",
+      "项目名称：（由投</w:t></w:r><w:r><w:t>标人填写）",
+      "负责人：　身份证号：　手机：",
+      "日期： 年 月 日",
+      "※注意：",
+      "1.2涉及投标人“加盖单位公章”：",
+    ]
+      .map((t) => "<w:p><w:r><w:t>" + t + "</w:t></w:r></w:p>")
+      .join(""),
+  );
+  const chapters = [{ id: "c", startBlock: 0, endBlock: 7 }];
+  const fields = scanTemplateFields(
+    await extractTemplateBlocks(blank),
+    chapters,
+  );
+  expect(fields.map((f) => f.name)).toEqual([
+    "投标人",
+    "投标人（签章）",
+    "项目名称",
+    "负责人",
+    "身份证号",
+    "手机",
+    "日期",
+  ]);
+  const result = await renderBusinessDraft(
+    blank,
+    fields.map((f, i) => ({
+      id: String(i),
+      chapter_id: "c",
+      context: f.context,
+      name: f.name,
+      status: "filled",
+      signature: Number(f.signature),
+      kind: f.kind,
+      value_json: JSON.stringify(
+        ["A&B", "", "工程", "李", "123", "456", "2026年1月1日"][i],
+      ),
+    })),
+    chapters,
+  );
+  expect(result.filled).toBe(6);
+  expect(result.skipped).toHaveLength(1);
+  const text = (await extractTemplateBlocks(result.output)).map((b) =>
+    b.text.replace(/\s/g, ""),
+  );
+  expect(text.slice(0, 4)).toEqual([
+    "投标人：A&B（全称并加盖单位公章）",
+    "项目名称：工程",
+    "负责人：李身份证号：123手机：456",
+    "日期：2026年1月1日",
+  ]);
+});

@@ -1,4 +1,8 @@
 import {
+  paragraphSlots,
+  type ParagraphSlot,
+} from "../template/paragraph-slots";
+import {
   lastDrawingId,
   imageRelationships,
   openRelationships,
@@ -383,6 +387,38 @@ function compact(text: string): string {
   return text.replace(/[\s\u3000]/g, "");
 }
 
+// 仅替换 w:t 内的提示文字，保留跨 run 的字体、书签和签章提示。
+function inlineTarget(
+  xml: string,
+  range: DocumentBlockRange,
+  slot: ParagraphSlot,
+) {
+  const spans: { start: number; end: number }[] = [];
+  for (const node of xml
+    .slice(range.start, range.end)
+    .matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)) {
+    const base = range.start + node.index + node[0].indexOf(">") + 1;
+    for (const token of node[1].matchAll(
+      /&(?:#\d+|amp|lt|gt|quot|apos);|./gs,
+    )) {
+      const visible = compact(unescapeWordText(token[0]));
+      for (let i = 0; i < visible.length; i++)
+        spans.push({
+          start: base + token.index,
+          end: base + token.index + token[0].length,
+        });
+    }
+  }
+  const anchor = spans[slot.start - 1];
+  if (!anchor || slot.end > spans.length) return null;
+  return {
+    insertAt: anchor.end,
+    inline: true,
+    verify: "",
+    clearRuns: spans.slice(slot.start, slot.end),
+  };
+}
+
 interface Insertion {
   at: number;
   xml: string;
@@ -500,6 +536,7 @@ export async function renderBusinessDraft(
   type WriteTarget = {
     insertAt: number;
     verify: string;
+    inline?: boolean;
     clearRuns?: Array<{ start: number; end: number }>;
   };
   const positions = new Map<string, (WriteTarget | null)[]>();
@@ -516,6 +553,16 @@ export async function renderBusinessDraft(
     const chapter = chapterAt(index);
     if (!chapter) continue;
     if (range.kind === "paragraph" && block.kind !== "table") {
+      const slots = paragraphSlots(block.text);
+      if (slots.length) {
+        const verified = compact(rangeText(xml, range)) === compact(block.text);
+        for (const slot of slots)
+          pushTarget(
+            positionKey(chapter, slot.context),
+            verified ? inlineTarget(xml, range, slot) : null,
+          );
+        continue;
+      }
       pushTarget(positionKey(chapter, block.text), {
         insertAt: range.insertAt,
         verify: compact(block.text),
@@ -580,7 +627,10 @@ export async function renderBusinessDraft(
       continue;
     }
 
-    if (!target) {
+    if (
+      !target ||
+      (target.inline && row.kind === "attachment" && status !== "na")
+    ) {
       skipped.push({
         fieldId,
         name,
@@ -692,7 +742,7 @@ export async function renderBusinessDraft(
     }
     insertions.push({
       at: target.insertAt,
-      xml: run(text),
+      xml: target.inline ? escapeWordText(text) : run(text),
       clearRuns: target.clearRuns,
     });
     if (status === "na") na++;

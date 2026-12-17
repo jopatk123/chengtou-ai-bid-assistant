@@ -18,9 +18,36 @@ export function chaptersFromBlocks(
   blocks: SourceBlock[],
   fallbackTitle: string,
 ): TemplateChapterRange[] {
+  // 手工编号的表单通常没有 Word 标题样式。索引中同名的条目不重复切章。
+  const manual =
+    /^(?:封面格式|(?:[一二三四五六七八九十]+(?:、|[-－]\d+)|格式[一二三四五六七八九十\d]+[：:、]?).{1,32})$/;
+  const indexed = new Set<string>();
+  let inIndex = false;
   const headings = blocks
     .map((block, index) => ({ block, index }))
-    .filter(({ block }) => block.kind === "heading");
+    .filter(({ block }) => {
+      if (block.kind === "table") return false;
+      const title = block.text.replace(/\s/g, "");
+      if (title === "索引" || title === "目录") {
+        inIndex = true;
+        indexed.clear();
+        return false;
+      }
+      if (inIndex && indexed.has(title)) inIndex = false;
+      if (block.kind === "heading") {
+        inIndex = false;
+        return true;
+      }
+      if (!manual.test(title) || /[，。；：:]/.test(title)) {
+        if (inIndex && indexed.size) inIndex = false;
+        return false;
+      }
+      if (inIndex) {
+        indexed.add(title);
+        return false;
+      }
+      return true;
+    });
   if (!headings.length)
     return [{ title: fallbackTitle, startBlock: 0, endBlock: blocks.length }];
 
