@@ -211,6 +211,12 @@ export class SectionBatchRunner {
                 status: "ready" as const,
                 reviewKey: material.reviewKey,
                 materialBytes: material.materialBytes,
+                knowledgeTitles: [
+                  ...new Set(
+                    material.data.knowledge?.map((item) => item.documentTitle),
+                  ),
+                ],
+                figureQuota: material.data.plan.figureQuota,
               }
             : { ...base, status: "blocked" as const, reason: material.status };
         });

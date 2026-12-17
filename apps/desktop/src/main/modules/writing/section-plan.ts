@@ -1,3 +1,4 @@
+import { recommendKnowledge, suggestDiagram } from "./writing-recommendations";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -25,7 +26,7 @@ const minWords = 100;
 const maxWords = 10_000;
 const maxFocus = 2_000;
 
-function suggestion(context: ReadyContext): SectionPlanInput {
+function suggestion(db: DatabaseSync, context: ReadyContext): SectionPlanInput {
   const titles = context.scores.slice(0, 5).map(({ name }) => {
     const characters = Array.from(name.replace(/\s+/g, " ").trim());
     return (
@@ -36,6 +37,7 @@ function suggestion(context: ReadyContext): SectionPlanInput {
     /(?:一览|响应|偏离|对照|明细|汇总|配置|情况|进度计划)表(?:[（(][^()（）]+[）)])?$/u.test(
       context.chapter.title.trim(),
     );
+  const image = !table && suggestDiagram(context.chapter.title);
   const count = context.scores.length;
   const scoring = count
     ? "逐项回应本章已映射的技术评分：" +
@@ -51,11 +53,11 @@ function suggestion(context: ReadyContext): SectionPlanInput {
         ? "\n按材料逐条列出，启用表格时直接呈现本章表格。原文条款或佐证不足时明确标出缺项，禁止笼统声称全部满足。"
         : ""),
     targetWords: context.chapter.targetWords ?? 500 + 150 * Math.min(count, 6),
-    knowledgeIds: [],
+    knowledgeIds: recommendKnowledge(db, [context.chapter.title, ...titles]),
     wantsTable: table,
-    wantsImage: false,
-    figureMethods: [],
-    figureQuota: 0,
+    wantsImage: image,
+    figureMethods: image ? [...DEFAULT_FIGURE_METHODS] : [],
+    figureQuota: image ? 1 : 0,
   };
 }
 
@@ -125,7 +127,7 @@ function readState(
       ? {
           status: "ready",
           basisKey: context.basisKey,
-          suggestion: suggestion(context),
+          suggestion: suggestion(db, context),
         }
       : { status: context.status };
   return {

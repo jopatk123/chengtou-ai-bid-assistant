@@ -113,6 +113,25 @@ export function SectionBatchPanel({
   const ready = candidates.filter(
     (candidate) => candidate.status === "ready" && !candidate.running,
   );
+  const retry = ready.filter(
+    (item) =>
+      !item.hasCandidate &&
+      !item.hasBody &&
+      state?.items.some(
+        (entry) =>
+          entry.chapterId === item.chapterId && entry.status === "failed",
+      ),
+  );
+  const sending =
+    confirmation?.items
+      .map((entry) =>
+        candidates.find(
+          (item) =>
+            item.chapterId === entry.chapterId &&
+            item.reviewKey === entry.reviewKey,
+        ),
+      )
+      .filter((row): row is SectionBatchCandidate => !!row) ?? [];
   const chosen = ready.filter((candidate) =>
     selected.includes(candidate.chapterId),
   );
@@ -205,7 +224,7 @@ export function SectionBatchPanel({
   return (
     <Section
       title="批量写作"
-      description="生成全文会补齐缺失计划，跳过已有正文和有效候选。发送前可核对范围。"
+      description="生成全文会按目录补齐计划并匹配项目知识，跳过已有正文和有效候选。"
       actions={
         <>
           {!active && (
@@ -254,6 +273,15 @@ export function SectionBatchPanel({
             onClick={() => setAdoption(eligible)}
           >
             批量采用 {eligible.length} 节
+          </Button>
+        )}
+        {!active && retry.length > 0 && (
+          <Button
+            size="sm"
+            disabled={!config || busy}
+            onClick={() => openConfirmation(retry)}
+          >
+            重试失败的 {retry.length} 节
           </Button>
         )}
         {notice}
@@ -375,6 +403,7 @@ export function SectionBatchPanel({
                 !confirmation ||
                 !config ||
                 confirmation.settingsRevision !== config.revision ||
+                sending.length !== confirmation.items.length ||
                 start.isPending
               }
               onClick={() => {
@@ -403,7 +432,17 @@ export function SectionBatchPanel({
             </div>
             <div>
               <dt className="font-medium">小节数量</dt>
-              <dd className="text-fg-muted">{confirmation.items.length} 节</dd>
+              <dd className="text-fg-muted">
+                {confirmation.items.length} 节 · 计划{" "}
+                {sending.reduce(
+                  (sum, item) => sum + (item.targetWords ?? 0),
+                  0,
+                )}{" "}
+                字 · 跳过 {candidates.length - confirmation.items.length} 节
+              </dd>
+              {sending.length !== confirmation.items.length && (
+                <p role="alert">材料已变化，请返回重新选择。</p>
+              )}
             </div>
             <div>
               <dt className="font-medium">并发</dt>
@@ -414,14 +453,17 @@ export function SectionBatchPanel({
             <div>
               <dt className="font-medium">发送顺序</dt>
               <dd className="text-fg-muted">
-                {candidates
-                  .filter((item) =>
-                    confirmation.items.some(
-                      (request) => request.chapterId === item.chapterId,
-                    ),
-                  )
-                  .map(({ number, title }) => `${number} ${title}`.trim())
-                  .join("、")}
+                {sending.map((item) => (
+                  <p key={item.chapterId}>
+                    {item.number} {item.title} · {item.targetWords} 字
+                    {item.figureQuota
+                      ? " · 配图最多 " + item.figureQuota + " 张"
+                      : ""}
+                    {item.knowledgeTitles?.length
+                      ? " · 引用 " + item.knowledgeTitles.join("、")
+                      : ""}
+                  </p>
+                ))}
               </dd>
             </div>
           </dl>

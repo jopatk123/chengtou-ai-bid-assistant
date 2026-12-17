@@ -41,6 +41,8 @@ export interface SectionBatchCandidate {
   currentCandidateId?: string;
   reviewReasons: string[];
   targetWords?: number;
+  knowledgeTitles?: string[];
+  figureQuota?: number;
   running: boolean;
 }
 
