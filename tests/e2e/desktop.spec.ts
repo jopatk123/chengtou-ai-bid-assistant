@@ -4507,6 +4507,88 @@ test("资料库知识文档可导入、检索、查看分块和删除", async ()
   }
 });
 
+async function prepareWritingSample(
+  app: ElectronApplication,
+  page: Page,
+  name: string,
+) {
+  await app.evaluate(({ dialog }, path) => {
+    dialog.showOpenDialog = async () => ({
+      canceled: false,
+      filePaths: [path],
+    });
+  }, resolve("resources/fixtures/lot-scores.docx"));
+  return page.evaluate(async (name) => {
+    const project = await window.projects.create(name);
+    const id = project.id;
+    if (
+      (await window.projects.importSource(id)).files[0]?.result !== "imported"
+    )
+      throw new Error("样本应导入成功");
+    const [sourceFile] = await window.projects.sources(id);
+    await window.projects.convertSource(id, sourceFile.id);
+    const scope = await window.projects.scopes(id);
+    await window.projects.confirmScope(
+      id,
+      scope.revision,
+      scope.candidates[1].id,
+    );
+    const scopeVersion = await window.projects.confirmRange(
+      id,
+      (await window.projects.previewRange(id)).token,
+    );
+    await window.projects.runProjectInfo(id, scopeVersion);
+    await window.projects.runProjectOverview(id, scopeVersion);
+    await window.projects.runPurchaser(id, scopeVersion);
+    await window.projects.runDelivery(id, scopeVersion);
+    await window.projects.runResponseRequirements(id, scopeVersion);
+    await window.projects.runTechnicalScores(id, scopeVersion);
+    await window.projects.confirmAnalysis(id, {
+      scopeVersion,
+      versions: {
+        projectInfo: 1,
+        projectOverview: 1,
+        partAInfo: 1,
+        techRequirements: 1,
+        deliveryAndServiceRequirements: 1,
+        responseFileRequirements: 1,
+      },
+    });
+    const scores = await window.projects.technicalScores(id);
+    const [first, second] = await window.projects.outlineCandidates(
+      id,
+      scopeVersion,
+      scores.confirmedAt!,
+    );
+    await window.projects.saveOutlineDraft(id, {
+      scopeVersion,
+      analysisConfirmedAt: scores.confirmedAt!,
+      analysisRevision: scores.analysisRevision!,
+      expectedVersion: 0,
+      chapters: [first, second].map(({ id, title }) => ({
+        id,
+        title,
+        contentMode: "ai",
+        attribute: "general",
+      })),
+    });
+    const mappings = (await window.projects.readOutlineScoreMappings(id))!;
+    for (const item of mappings.items)
+      await window.projects.saveOutlineScoreMapping(id, {
+        basisKey: mappings.basisKey,
+        scoreId: item.scoreId,
+        decision: { kind: "chapter", chapterId: first.id },
+      });
+    await window.projects.confirmOutlineSelection(
+      id,
+      (await window.projects.readOutlineSelection(id)).review!.reviewKey,
+    );
+    const period = (await window.projects.readServicePeriod(id)).review;
+    if (period.status !== "ready") throw new Error("样本服务期限应可确认");
+    await window.projects.confirmServicePeriod(id, period.reviewKey);
+    return { id, first };
+  }, name);
+}
 test("写作计划可引用资料库知识，材料列出将发送的知识片段", async () => {
   const source = test.info().outputPath("巡检作业指导书.md");
   await writeFile(source, "# 巡检频次\n\n每日巡检一次，每周汇总巡检记录。\n");
@@ -4567,96 +4649,27 @@ test("写作计划可引用资料库知识，材料列出将发送的知识片�
       return imported.documents[0].name;
     });
 
-    await app.evaluate(({ dialog }, path) => {
-      dialog.showOpenDialog = async () => ({
-        canceled: false,
-        filePaths: [path],
-      });
-    }, resolve("resources/fixtures/lot-scores.docx"));
-    await page.evaluate(async (title) => {
-      const documents = await window.library.listKnowledge();
-      const document = documents.find((entry) => entry.name === title);
-      if (!document) throw new Error("样本知识应可读取");
-      const project = await window.projects.create("知识引用测试");
-      const id = project.id;
-      if (
-        (await window.projects.importSource(id)).files[0]?.result !== "imported"
-      )
-        throw new Error("样本应导入成功");
-      const [sourceFile] = await window.projects.sources(id);
-      await window.projects.convertSource(id, sourceFile.id);
-      const scope = await window.projects.scopes(id);
-      await window.projects.confirmScope(
-        id,
-        scope.revision,
-        scope.candidates[1].id,
-      );
-      const scopeVersion = await window.projects.confirmRange(
-        id,
-        (await window.projects.previewRange(id)).token,
-      );
-      await window.projects.runProjectInfo(id, scopeVersion);
-      await window.projects.runProjectOverview(id, scopeVersion);
-      await window.projects.runPurchaser(id, scopeVersion);
-      await window.projects.runDelivery(id, scopeVersion);
-      await window.projects.runResponseRequirements(id, scopeVersion);
-      await window.projects.runTechnicalScores(id, scopeVersion);
-      await window.projects.confirmAnalysis(id, {
-        scopeVersion,
-        versions: {
-          projectInfo: 1,
-          projectOverview: 1,
-          partAInfo: 1,
-          techRequirements: 1,
-          deliveryAndServiceRequirements: 1,
-          responseFileRequirements: 1,
-        },
-      });
-      const scores = await window.projects.technicalScores(id);
-      const [first, second] = await window.projects.outlineCandidates(
-        id,
-        scopeVersion,
-        scores.confirmedAt!,
-      );
-      await window.projects.saveOutlineDraft(id, {
-        scopeVersion,
-        analysisConfirmedAt: scores.confirmedAt!,
-        analysisRevision: scores.analysisRevision!,
-        expectedVersion: 0,
-        chapters: [first, second].map(({ id, title }) => ({
-          id,
-          title,
-          contentMode: "ai",
-          attribute: "general",
-        })),
-      });
-      const mappings = (await window.projects.readOutlineScoreMappings(id))!;
-      for (const item of mappings.items)
-        await window.projects.saveOutlineScoreMapping(id, {
-          basisKey: mappings.basisKey,
-          scoreId: item.scoreId,
-          decision: { kind: "chapter", chapterId: first.id },
+    const sample = await prepareWritingSample(app, page, "知识引用测试");
+    await page.evaluate(
+      async ({ title, id, first }) => {
+        const documents = await window.library.listKnowledge();
+        const document = documents.find((entry) => entry.name === title);
+        if (!document) throw new Error("样本知识应可读取");
+        if (
+          (await window.library.addProjectKnowledge(id, document.id)).status !==
+          "added"
+        )
+          throw new Error("知识应引用到项目");
+        const plan = await window.projects.readSectionPlan(id, first.id);
+        if (plan.review.status !== "ready") throw new Error("样本计划应可起草");
+        await window.projects.saveSectionPlan(id, first.id, {
+          basisKey: plan.review.basisKey,
+          expectedPlanId: null,
+          plan: plan.review.suggestion,
         });
-      await window.projects.confirmOutlineSelection(
-        id,
-        (await window.projects.readOutlineSelection(id)).review!.reviewKey,
-      );
-      const period = (await window.projects.readServicePeriod(id)).review;
-      if (period.status !== "ready") throw new Error("样本服务期限应可确认");
-      await window.projects.confirmServicePeriod(id, period.reviewKey);
-      if (
-        (await window.library.addProjectKnowledge(id, document.id)).status !==
-        "added"
-      )
-        throw new Error("知识应引用到项目");
-      const plan = await window.projects.readSectionPlan(id, first.id);
-      if (plan.review.status !== "ready") throw new Error("样本计划应可起草");
-      await window.projects.saveSectionPlan(id, first.id, {
-        basisKey: plan.review.basisKey,
-        expectedPlanId: null,
-        plan: plan.review.suggestion,
-      });
-    }, documentTitle);
+      },
+      { title: documentTitle, ...sample },
+    );
 
     await page.reload();
     await openProjectList(page);
@@ -5908,6 +5921,106 @@ test("自动提取格式章，按节确认不适用并进入项目事实", async
       page.getByRole("heading", { name: "项目事实", exact: true }),
     ).toBeVisible();
   } finally {
+    await app.close();
+  }
+});
+
+test("全文生成自动准备计划、集中采用并逐项审稿", async () => {
+  const app = await launch();
+  const provider = createServer(async (request, response) => {
+    const parts: Buffer[] = [];
+    for await (const part of request) parts.push(Buffer.from(part));
+    const payload = JSON.parse(Buffer.concat(parts).toString());
+    const data = JSON.parse(payload.messages[1].content);
+    const result = data.plan
+      ? {
+          format: "markdown",
+          body: Array.from(
+            { length: Math.ceil(data.plan.targetWords / 80) },
+            () => "巡检记录按日整理。".repeat(10),
+          ).join("\n\n"),
+          citationIds: data.excerpts.map((e: { id: string }) => e.id),
+          factIds: [],
+          knowledgeIds: [],
+        }
+      : {
+          items: data.criteria.map((_: unknown, index: number) => ({
+            index,
+            status: "partial",
+            quote: "巡检记录按日整理",
+            gap: "缺少检查周期",
+            supplement: "每次巡检后整理问题清单。",
+          })),
+        };
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(
+      JSON.stringify({
+        choices: [
+          {
+            finish_reason: "stop",
+            message: { content: JSON.stringify(result) },
+          },
+        ],
+      }),
+    );
+  });
+  try {
+    provider.listen({ host: "127.0.0.1", port: 0 });
+    await once(provider, "listening");
+    const address = provider.address();
+    if (!address || typeof address === "string")
+      throw new Error("测试模型没有启动");
+    const page = await app.firstWindow();
+    const name = "全文批量采用";
+    await prepareWritingSample(app, page, name);
+    await page.evaluate(
+      async (baseUrl) => {
+        const config = await window.settings.readTextModel();
+        if (config.status !== "empty") throw new Error("需空配置");
+        await window.settings.saveTextModel({
+          expectedRevision: config.revision,
+          model: {
+            baseUrl,
+            model: "writing-test",
+            jsonMode: true,
+            timeoutMs: 5000,
+          },
+          apiKey: "test-writing-key",
+        });
+      },
+      "http://127.0.0.1:" + address.port + "/v1",
+    );
+    await page.reload();
+    await openProjectList(page);
+    await page.getByRole("row").filter({ hasText: name }).click();
+    await page
+      .getByRole("navigation", { name: "主流程步骤" })
+      .getByRole("button", { name: /写作与回填/ })
+      .click();
+    await page.getByRole("button", { name: "生成全文", exact: true }).click();
+    const dialog = page.getByRole("dialog", {
+      name: "发送所选小节材料并批量生成候选",
+    });
+    await expect(dialog).toContainText("2 节 · 计划");
+    await dialog.getByRole("button", { name: "发送并生成" }).click();
+    await page.getByRole("button", { name: "批量采用 2 节" }).click();
+    await page.getByRole("button", { name: "确认采用 2 节" }).click();
+    await expect(page.getByText(/已采用 2\/2 节 · 正文/)).toBeVisible();
+    await page.getByRole("button", { name: "编辑正文", exact: true }).click();
+    const editor = page.getByRole("dialog", { name: "编辑已采用正文" });
+    await editor.getByRole("button", { name: "发送并检查评分响应" }).click();
+    await expect(editor.getByText("缺少检查周期").first()).toBeVisible();
+    await editor
+      .getByRole("button", { name: "将补写建议追加到编辑区" })
+      .click();
+    await expect(editor.getByRole("textbox", { name: /章节正文/ })).toHaveValue(
+      /每次巡检后整理问题清单/,
+    );
+    await editor.getByRole("button", { name: "保存正文" }).click();
+    await expect(editor).toHaveCount(0);
+  } finally {
+    provider.closeAllConnections();
+    provider.close();
     await app.close();
   }
 });
