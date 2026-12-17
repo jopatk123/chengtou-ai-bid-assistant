@@ -47,7 +47,7 @@ function editable(db: DatabaseSync, templateId: string, fieldId: string) {
   const template = db
     .prepare("SELECT id,status FROM template WHERE id=?")
     .get(templateId) as { id: string; status: string } | undefined;
-  if (!template) fail("还没有投标模版，请先导入商务底稿。");
+  if (!template) fail("还没有投标模板，请先导入商务底稿。");
   if (template.status === "confirmed")
     fail("字段清单已确认，请先点「重新编辑」。");
   const row = db
@@ -257,7 +257,7 @@ export function confirmTemplate(folder: string): TemplateSummary {
     const existing = db
       .prepare("SELECT status FROM template WHERE id=?")
       .get(templateId) as { status: string } | undefined;
-    if (!existing) fail("还没有投标模版，请先导入商务底稿。");
+    if (!existing) fail("还没有投标模板，请先导入商务底稿。");
     if (existing.status === "confirmed") fail("字段清单已经确认过了。");
     const fields = readFieldRows(db, templateId);
     if (!fields.length) fail("还没有字段候选，请先扫描字段。");
@@ -282,7 +282,7 @@ export function reopenTemplate(folder: string): TemplateSummary {
     const existing = db
       .prepare("SELECT status FROM template WHERE id=?")
       .get(templateId) as { status: string } | undefined;
-    if (!existing) fail("还没有投标模版，请先导入商务底稿。");
+    if (!existing) fail("还没有投标模板，请先导入商务底稿。");
     const stamp = now();
     db.prepare("UPDATE template SET status='review' WHERE id=?").run(
       templateId,

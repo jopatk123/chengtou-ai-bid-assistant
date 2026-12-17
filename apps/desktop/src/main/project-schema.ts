@@ -8,7 +8,7 @@ export const SINGLE_SCOPE_SCHEMA_VERSION = 46;
 
 const SOURCE_REMOVAL_SCHEMA_VERSION = 47;
 
-/** 投标模版三张表从该版本起存在，旧项目库没有它们（M2-01）。 */
+/** 投标模板三张表从该版本起存在，旧项目库没有它们（M2-01）。 */
 export const TEMPLATE_SCHEMA_VERSION = 48;
 
 /** 模版字段分类的运行记录从该版本起存在（M2-01-03）。 */
@@ -920,7 +920,7 @@ export function migrateProject(db: DatabaseSync) {
       version >= 1 &&
       version < TEMPLATE_SCHEMA_VERSION
     ) {
-      // 投标模版：底稿与边车文件都按版本目录保存，字段值以 template_field 为准。
+      // 投标模板：底稿与边车文件都按版本目录保存，字段值以 template_field 为准。
       db.exec(`CREATE TABLE IF NOT EXISTS template (
         id TEXT PRIMARY KEY,
         project_id TEXT NOT NULL REFERENCES project(id),

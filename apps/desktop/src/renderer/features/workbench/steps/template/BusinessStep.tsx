@@ -38,7 +38,7 @@ export function BusinessStep({
           ? "核对商务字段，按章处理需要人工确认的事项。"
           : "当前可生成商务回填底稿。请核对留白、签章和附件。规则表仅随完整投标合册导出。"
       }
-      actions={<Button onClick={onTemplate}>前往投标模版</Button>}
+      actions={<Button onClick={onTemplate}>前往投标模板</Button>}
     >
       <div className="space-y-4 p-5">
         {confirmed ? (
@@ -50,7 +50,7 @@ export function BusinessStep({
           </>
         ) : (
           <p className="text-sm text-fg-subtle">
-            请先在投标模版中导入商务底稿并确认字段清单。
+            请先在投标模板中导入商务底稿并确认字段清单。
           </p>
         )}
       </div>

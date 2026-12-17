@@ -18,7 +18,7 @@ export const businessFillProblems: Record<
   string
 > = {
   invalid_request: "请求参数不完整，请重新点击回填。",
-  template_required: "还没有投标模版，请先导入商务底稿。",
+  template_required: "还没有投标模板，请先导入商务底稿。",
   template_unconfirmed: "请先确认字段清单，再开始回填。",
   field_required: "没有需要 AI 出候选的字段：权威数据已定完，或字段清单为空。",
   input_changed: "字段或权威数据已变化，请重新回填。",

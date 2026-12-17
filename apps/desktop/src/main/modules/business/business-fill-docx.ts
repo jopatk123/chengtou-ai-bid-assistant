@@ -415,7 +415,7 @@ export async function buildBusinessFilledDraft(
             status: string;
           }
         | undefined;
-      if (!template) throw new Error("还没有投标模版，请先导入商务底稿。");
+      if (!template) throw new Error("还没有投标模板，请先导入商务底稿。");
       if (template.status !== "confirmed")
         throw new Error("字段清单尚未确认，请先确认字段清单。");
       blankPath = join(folder, template.blank_docx_path);

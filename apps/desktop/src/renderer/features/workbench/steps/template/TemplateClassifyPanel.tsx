@@ -175,7 +175,7 @@ export function TemplateClassifyPanel({
             <p>
               当前不能分类：
               {material.data.reason === "template_required"
-                ? "还没有投标模版。"
+                ? "还没有投标模板。"
                 : material.data.reason === "field_required"
                   ? "还没有字段候选。"
                   : "字段材料超出发送上限。"}

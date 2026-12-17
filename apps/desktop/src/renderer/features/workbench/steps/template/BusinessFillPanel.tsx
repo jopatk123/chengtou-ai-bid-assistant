@@ -290,7 +290,7 @@ export function BusinessFillPanel({ projectId, demo, onChanged }: Props) {
             <p>
               当前不能回填：
               {material.data.reason === "template_required"
-                ? "还没有投标模版。"
+                ? "还没有投标模板。"
                 : material.data.reason === "template_unconfirmed"
                   ? "请先确认字段清单。"
                   : material.data.reason === "field_required"

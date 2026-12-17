@@ -738,7 +738,7 @@ export interface ProjectBridge {
     request: RunRuleTableDraftRequest,
   ): Promise<RunRuleTableDraftResult>;
 
-  /** 当前项目的投标模版摘要；尚未导入底稿时为 `null`。 */
+  /** 当前项目的投标模板摘要；尚未导入底稿时为 `null`。 */
   readTemplate(id: string): Promise<TemplateSummary | null>;
   /** 由主进程弹出文件选择框，导入商务底稿并建立章节范围。 */
   importTemplateDraft(id: string): Promise<ImportTemplateResult>;
@@ -779,7 +779,7 @@ export interface ProjectBridge {
     fieldId: string,
     reason: string | null,
   ): Promise<TemplateSummary>;
-  /** 确认字段清单并完成投标模版步骤；未确认不能回填。 */
+  /** 确认字段清单并完成投标模板步骤；未确认不能回填。 */
   confirmTemplate(id: string): Promise<TemplateSummary>;
   /** 撤销确认，回到可编辑状态。 */
   reopenTemplate(id: string): Promise<TemplateSummary>;

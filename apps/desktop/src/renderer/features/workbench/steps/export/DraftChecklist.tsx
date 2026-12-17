@@ -47,7 +47,7 @@ export function DraftChecklist({
                   : group.step === "facts"
                     ? "核实事实"
                     : group.step === "template"
-                      ? "查看投标模版"
+                      ? "查看投标模板"
                       : "查看目录"}
               </Button>
             </div>

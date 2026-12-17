@@ -58,7 +58,7 @@ export const STEP_META: Record<
   import: { label: STEP_LABELS.import, short: "导入", icon: FileInput },
   analysis: { label: STEP_LABELS.analysis, short: "解析", icon: ScanSearch },
   outline: { label: STEP_LABELS.outline, short: "目录", icon: ListTree },
-  template: { label: STEP_LABELS.template, short: "模版", icon: FileStack },
+  template: { label: STEP_LABELS.template, short: "模板", icon: FileStack },
   facts: { label: STEP_LABELS.facts, short: "事实", icon: BookOpenCheck },
   writing: { label: STEP_LABELS.writing, short: "写作", icon: PenLine },
   export: { label: STEP_LABELS.export, short: "导出", icon: FileOutput },

@@ -131,7 +131,7 @@ export async function rescanTemplateFields(
   const db = new DatabaseSync(join(folder, "project.db"));
   try {
     const before = readTemplateSummaryFromDatabase(db);
-    if (!before) throw new Error("还没有投标模版，请先导入商务底稿。");
+    if (!before) throw new Error("还没有投标模板，请先导入商务底稿。");
     if (before.status === "confirmed")
       throw new Error("字段清单已确认，请先点「重新编辑」。");
     const blocks = await extractTemplateBlocks(

@@ -19,7 +19,7 @@ export const templateClassifyProblems: Record<
   string
 > = {
   invalid_request: "请求参数不完整，请重新点击分类。",
-  template_required: "还没有投标模版，请先导入商务底稿。",
+  template_required: "还没有投标模板，请先导入商务底稿。",
   field_required: "还没有字段候选，请先扫描字段或换一份底稿。",
   input_changed: "字段或章节已变化，请重新分类。",
   already_running: "已有一个分类任务在运行，等它结束再试。",

@@ -17,7 +17,7 @@ export const STEP_LABELS: Record<StepKey, string> = {
   import: "导入招标文件",
   analysis: "招标解析",
   outline: "目录",
-  template: "投标模版",
+  template: "投标模板",
   facts: "项目事实",
   writing: "写作与回填",
   export: "复核与导出",

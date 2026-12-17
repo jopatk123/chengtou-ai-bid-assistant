@@ -6,7 +6,7 @@ describe("模式与步骤", () => {
     expect(stepsForMode("full")).toEqual(STEP_KEYS);
   });
 
-  it("独立技术标跳过投标模版，共六步", () => {
+  it("独立技术标跳过投标模板，共六步", () => {
     expect(stepsForMode("technical")).toEqual([
       "import",
       "analysis",
@@ -17,7 +17,7 @@ describe("模式与步骤", () => {
     ]);
   });
 
-  it("独立商务标保留投标模版，共七步", () => {
+  it("独立商务标保留投标模板，共七步", () => {
     expect(stepsForMode("business")).toContain("template");
     expect(stepsForMode("business")).toHaveLength(7);
   });

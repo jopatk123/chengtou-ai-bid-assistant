@@ -243,7 +243,7 @@ export function resolveBusinessAuthorities(
   db: DatabaseSync,
 ): number {
   const summary = readTemplateSummaryFromDatabase(db);
-  if (!summary) throw new Error("还没有投标模版，请先导入商务底稿。");
+  if (!summary) throw new Error("还没有投标模板，请先导入商务底稿。");
   if (summary.status !== "confirmed")
     throw new Error("字段清单尚未确认，请先确认字段清单。");
   const stamp = new Date().toISOString();
@@ -402,7 +402,7 @@ export function applyBusinessFillValues(
   fieldIds: Set<string>,
 ): number {
   const summary = readTemplateSummaryFromDatabase(db);
-  if (!summary) throw new Error("投标模版已不存在。");
+  if (!summary) throw new Error("投标模板已不存在。");
   const stamp = new Date().toISOString();
   let applied = 0;
   for (const item of values) {
@@ -436,7 +436,7 @@ export function setBusinessFieldValue(
   }
   withProject(folder, (db) => {
     const summary = readTemplateSummaryFromDatabase(db);
-    if (!summary) throw new Error("还没有投标模版。");
+    if (!summary) throw new Error("还没有投标模板。");
     if (summary.status !== "confirmed")
       throw new Error("字段清单尚未确认，请先确认字段清单。");
     const row = db
@@ -483,7 +483,7 @@ export function setBusinessFieldNa(
   }
   withProject(folder, (db) => {
     const summary = readTemplateSummaryFromDatabase(db);
-    if (!summary) throw new Error("还没有投标模版。");
+    if (!summary) throw new Error("还没有投标模板。");
     if (summary.status !== "confirmed")
       throw new Error("字段清单尚未确认，请先确认字段清单。");
     const row = db
@@ -522,7 +522,7 @@ export function reviewBusinessField(
 ): BusinessFillState {
   withProject(folder, (db) => {
     const summary = readTemplateSummaryFromDatabase(db);
-    if (!summary) throw new Error("还没有投标模版。");
+    if (!summary) throw new Error("还没有投标模板。");
     if (summary.status !== "confirmed")
       throw new Error("字段清单尚未确认，请先确认字段清单。");
     const row = db

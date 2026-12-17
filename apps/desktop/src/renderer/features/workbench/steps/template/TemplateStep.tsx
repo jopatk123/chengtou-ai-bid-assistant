@@ -21,7 +21,7 @@ type TemplateStepProps = {
 };
 
 /**
- * 投标模版步骤。
+ * 投标模板步骤。
  * 当前开放：导入 DOCX 底稿、按标题切出章节范围、查看章节与目录的对应关系、
  * 本地规则扫出字段候选、AI 判定字段填法、人工核对字段清单并确认。确认后开放商务回填与审核。
  */
@@ -136,7 +136,7 @@ export function TemplateStep({
           )}
           <EmptyState
             icon={FileUp}
-            title="还没有投标模版"
+            title="还没有投标模板"
             description="完整投标需要一份商务底稿。可从已导入的招标 Word 原件抽出「投标文件格式」章，也可直接导入独立底稿；随后按标题切章并生成字段清单。"
             className="py-16"
           />

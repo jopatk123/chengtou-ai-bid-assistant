@@ -4766,31 +4766,31 @@ test("新建完整投标项目，切换模式后步骤集合随之变化", async
     await expect(
       page.getByRole("heading", { name, exact: true }),
     ).toBeVisible();
-    // 完整投标才有投标模版这一步；技术标没有。
-    await expect(steps.getByRole("button", { name: /投标模版/ })).toBeVisible();
+    // 完整投标才有投标模板这一步；技术标没有。
+    await expect(steps.getByRole("button", { name: /投标模板/ })).toBeVisible();
 
     await page.getByRole("button", { name: "切换模式" }).click();
     const switching = page.getByRole("dialog", { name: "切换工作模式" });
     await switching.getByRole("radio", { name: /独立技术标/ }).click();
-    await expect(switching.getByText(/隐藏步骤：投标模版/)).toBeVisible();
+    await expect(switching.getByText(/隐藏步骤：投标模板/)).toBeVisible();
     await switching.getByRole("button", { name: "确认切换" }).click();
-    await expect(steps.getByRole("button", { name: /投标模版/ })).toHaveCount(
+    await expect(steps.getByRole("button", { name: /投标模板/ })).toHaveCount(
       0,
     );
 
-    // 切回来时步骤状态保留，投标模版重新出现。
+    // 切回来时步骤状态保留，投标模板重新出现。
     await page.getByRole("button", { name: "切换模式" }).click();
     const back = page.getByRole("dialog", { name: "切换工作模式" });
     await back.getByRole("radio", { name: /完整投标/ }).click();
-    await expect(back.getByText(/新增步骤：投标模版/)).toBeVisible();
+    await expect(back.getByText(/新增步骤：投标模板/)).toBeVisible();
     await back.getByRole("button", { name: "确认切换" }).click();
-    await expect(steps.getByRole("button", { name: /投标模版/ })).toBeVisible();
+    await expect(steps.getByRole("button", { name: /投标模板/ })).toBeVisible();
   } finally {
     await app.close();
   }
 });
 
-/** 造一份含两个标题和一张表的商务底稿，供投标模版导入用。 */
+/** 造一份含两个标题和一张表的商务底稿，供投标模板导入用。 */
 async function writeTemplateDraft(
   path: string,
   labels: string[] = ["项目名称"],
@@ -4869,8 +4869,8 @@ test("完整投标可导入商务底稿并按标题切出章节范围", async ()
     ).toBeVisible();
 
     const steps = page.getByRole("navigation", { name: "主流程步骤" });
-    await steps.getByRole("button", { name: /投标模版/ }).click();
-    await expect(page.getByText("还没有投标模版")).toBeVisible();
+    await steps.getByRole("button", { name: /投标模板/ }).click();
+    await expect(page.getByText("还没有投标模板")).toBeVisible();
 
     await app.evaluate(({ dialog }, file) => {
       dialog.showOpenDialog = async () => ({
@@ -4909,7 +4909,7 @@ test("完整投标可导入商务底稿并按标题切出章节范围", async ()
       ).toBeVisible();
       await page2
         .getByRole("navigation", { name: "主流程步骤" })
-        .getByRole("button", { name: /投标模版/ })
+        .getByRole("button", { name: /投标模板/ })
         .click();
       await expect(page2.getByRole("cell", { name: "投标函" })).toBeVisible();
     } finally {
@@ -4990,7 +4990,7 @@ test("完整投标用 AI 判定字段填法，建议写回后人工只需核对"
     ).toBeVisible();
 
     const steps = page.getByRole("navigation", { name: "主流程步骤" });
-    await steps.getByRole("button", { name: /投标模版/ }).click();
+    await steps.getByRole("button", { name: /投标模板/ }).click();
     await app.evaluate(({ dialog }, file) => {
       dialog.showOpenDialog = async () => ({
         canceled: false,
@@ -5044,7 +5044,7 @@ test("字段清单可核对、合并拆分、按章预览并确认，确认后�
     ).toBeVisible();
 
     const steps = page.getByRole("navigation", { name: "主流程步骤" });
-    await steps.getByRole("button", { name: /投标模版/ }).click();
+    await steps.getByRole("button", { name: /投标模板/ }).click();
     await app.evaluate(({ dialog }, file) => {
       dialog.showOpenDialog = async () => ({
         canceled: false,
@@ -5123,7 +5123,7 @@ test("字段清单可核对、合并拆分、按章预览并确认，确认后�
     // 确认后步骤完成，编辑入口收起；撤销确认可继续核对。
     await page.getByRole("button", { name: "确认字段清单" }).click();
     await expect(
-      steps.getByRole("button", { name: /投标模版 已完成/ }),
+      steps.getByRole("button", { name: /投标模板 已完成/ }),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "重新编辑" })).toBeVisible();
     await expect(
@@ -5208,7 +5208,7 @@ test("商务回填由 AI 出候选，人工只在清单里兜底签章位", asyn
     ).toBeVisible();
 
     const steps = page.getByRole("navigation", { name: "主流程步骤" });
-    await steps.getByRole("button", { name: /投标模版/ }).click();
+    await steps.getByRole("button", { name: /投标模板/ }).click();
     await app.evaluate(({ dialog }, file) => {
       dialog.showOpenDialog = async () => ({
         canceled: false,
@@ -5285,7 +5285,7 @@ test("商务审核按章分页，字段可编辑、可标不适用并跳转待�
     ).toBeVisible();
 
     const steps = page.getByRole("navigation", { name: "主流程步骤" });
-    await steps.getByRole("button", { name: /投标模版/ }).click();
+    await steps.getByRole("button", { name: /投标模板/ }).click();
     await app.evaluate(({ dialog }, file) => {
       dialog.showOpenDialog = async () => ({
         canceled: false,
@@ -5358,7 +5358,7 @@ test("商务回填可生成带值的 Word 底稿，重复生成结果一致", as
     ).toBeVisible();
     await page
       .getByRole("navigation", { name: "主流程步骤" })
-      .getByRole("button", { name: /投标模版/ })
+      .getByRole("button", { name: /投标模板/ })
       .click();
     await app.evaluate(({ dialog }, file) => {
       dialog.showOpenDialog = async () => ({
@@ -5427,8 +5427,8 @@ test("独立商务标从写作和导出进入商务审核，字段更新后提�
     await create.getByRole("button", { name: "创建项目" }).click();
     const steps = page.getByRole("navigation", { name: "主流程步骤" });
     await steps.getByRole("button", { name: /写作与回填/ }).click();
-    await expect(page.getByText(/请先在投标模版中导入/)).toBeVisible();
-    await page.getByRole("button", { name: "前往投标模版" }).click();
+    await expect(page.getByText(/请先在投标模板中导入/)).toBeVisible();
+    await page.getByRole("button", { name: "前往投标模板" }).click();
     await app.evaluate(({ dialog }, file) => {
       dialog.showOpenDialog = async () => ({
         canceled: false,
@@ -5472,7 +5472,7 @@ test("报价由人工录数字，程序算合计大写并在差额或大小写�
     await create.getByRole("button", { name: "创建项目" }).click();
     const steps = page.getByRole("navigation", { name: "主流程步骤" });
     await steps.getByRole("button", { name: /写作与回填/ }).click();
-    await page.getByRole("button", { name: "前往投标模版" }).click();
+    await page.getByRole("button", { name: "前往投标模板" }).click();
     await app.evaluate(({ dialog }, file) => {
       dialog.showOpenDialog = async () => ({
         canceled: false,
@@ -5560,7 +5560,7 @@ test("规则表面板在字段确认后出现，无目录时提示先确认评�
     await create.getByRole("button", { name: "创建项目" }).click();
     const steps = page.getByRole("navigation", { name: "主流程步骤" });
     await steps.getByRole("button", { name: /写作与回填/ }).click();
-    await page.getByRole("button", { name: "前往投标模版" }).click();
+    await page.getByRole("button", { name: "前往投标模板" }).click();
     await app.evaluate(({ dialog }, file) => {
       dialog.showOpenDialog = async () => ({
         canceled: false,
