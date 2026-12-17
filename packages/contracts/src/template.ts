@@ -67,7 +67,14 @@ export interface TemplateSummary {
   fields: TemplateField[];
 }
 
+export type TemplateSourceChoice = {
+  id: string;
+  name: string;
+  title: string;
+  preview: string;
+};
 export type ImportTemplateResult =
+  | { status: "choose"; choices: TemplateSourceChoice[] }
   | { status: "imported"; template: TemplateSummary }
   /** 用户在文件选择框里取消。 */
   | { status: "cancelled" }

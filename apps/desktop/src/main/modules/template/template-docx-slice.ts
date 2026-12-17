@@ -30,7 +30,7 @@ export function findBidFormatRange(
       const key = block.text.replace(/\s/g, "");
       return (
         block.kind !== "table" &&
-        /^[:：、.．]?投标文件格式(?:[（(].+[）)])?$/.test(
+        /^[:：、.．]?(?:投标|响应|报价)文件(?:的)?(?:组成及)?格式(?:[（(].+[）)])?$/.test(
           key.replace(CHAPTER, ""),
         )
       );

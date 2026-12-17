@@ -262,28 +262,32 @@ export function splitTemplateField(
 /** 标记不适用须给理由；传 null 表示撤销不适用。 */
 export function setTemplateFieldNa(
   folder: string,
-  fieldId: string,
+  fieldId: string | string[],
   reason: string | null,
 ): TemplateSummary {
-  assertUuid(fieldId);
+  const ids = Array.isArray(fieldId) ? [...new Set(fieldId)] : [fieldId];
+  if (!ids.length) fail("请选择至少一个位置。");
+  for (const id of ids) assertUuid(id);
   if (reason !== null) {
     if (typeof reason !== "string" || !reason.trim() || reason.length > 200)
       fail("不适用理由须在 1 到 200 字之间。");
   }
   return withProject(folder, (db) => {
     const templateId = currentTemplateId(db);
-    editable(db, templateId, fieldId);
+    for (const id of ids) editable(db, templateId, id);
     const stamp = now();
-    db.prepare(
+    const update = db.prepare(
       `UPDATE template_field SET status=?,na_reason=?,value_json=NULL,value_source=NULL,image_ids_json=NULL,unresolved_reason=NULL,version=version+1,updated_at=?
        WHERE id=?`,
-    ).run(
-      reason === null ? "pending" : "na",
-      reason?.trim() ?? null,
-      stamp,
-      fieldId,
     );
-    dropDependencies(db, "template_field", [fieldId]);
+    for (const id of ids)
+      update.run(
+        reason === null ? "pending" : "na",
+        reason?.trim() ?? null,
+        stamp,
+        id,
+      );
+    dropDependencies(db, "template_field", ids);
     touch(db, stamp);
     writeFieldsSidecar(db, folder, templateId);
     return summary(db);

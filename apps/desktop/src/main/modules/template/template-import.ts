@@ -34,6 +34,7 @@ const READ_ONLY = 0o400;
 export async function importTemplateDraft(
   folder: string,
   file: string,
+  source?: { id: string; automatic?: boolean },
 ): Promise<TemplateSummary> {
   if (!file.toLowerCase().endsWith(".docx"))
     throw new Error("只支持 .docx 格式的商务底稿。");
@@ -61,6 +62,13 @@ export async function importTemplateDraft(
     const row = db.prepare("SELECT id,name FROM project LIMIT 1").get() as
       { id: string; name: string } | undefined;
     if (!row) throw new Error("项目记录无效");
+    if (source?.automatic) {
+      const existing = readTemplateSummaryFromDatabase(db);
+      if (existing) {
+        db.exec("COMMIT");
+        return existing;
+      }
+    }
     const version = Number(
       (
         db
@@ -118,8 +126,8 @@ export async function importTemplateDraft(
       ).run(
         templateId,
         row.id,
-        "imported",
-        null,
+        source ? "tender" : "imported",
+        source?.id ?? null,
         join("template", `v${version}`, "draft.docx"),
         join("template", `v${version}`, "blank.docx"),
         join("template", `v${version}`, "fields.json"),

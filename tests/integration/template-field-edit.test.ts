@@ -225,3 +225,32 @@ test("重扫保留人工编辑；底稿里消失的定义标待复核而不整�
     cleanup();
   }
 });
+
+test("批量不适用一次提交，错误位置不会导致部分提交", async () => {
+  const { folder, cleanup } = await setup();
+  try {
+    const ids = fields(folder)
+      .slice(0, 2)
+      .map((f) => f.id);
+    expect(() =>
+      setTemplateFieldNa(
+        folder,
+        [...ids, "00000000-0000-4000-8000-000000000000"],
+        "不要求",
+      ),
+    ).toThrow();
+    expect(fields(folder).every((f) => f.status === "pending")).toBe(true);
+    expect(
+      setTemplateFieldNa(folder, ids, "不要求").fields.filter(
+        (f) => f.status === "na",
+      ),
+    ).toHaveLength(2);
+    expect(
+      setTemplateFieldNa(folder, ids, null).fields.every(
+        (f) => f.status === "pending",
+      ),
+    ).toBe(true);
+  } finally {
+    cleanup();
+  }
+});

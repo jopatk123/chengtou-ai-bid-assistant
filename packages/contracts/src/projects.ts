@@ -751,7 +751,10 @@ export interface ProjectBridge {
    * 从项目已导入的招标 Word 原件抽出「投标文件格式」章并建成模版。
    * 找不到格式章或没有 DOCX 原件时返回 `invalid`。
    */
-  extractTemplateFromTender(id: string): Promise<ImportTemplateResult>;
+  extractTemplateFromTender(
+    id: string,
+    options?: { automatic?: boolean; sourceId?: string },
+  ): Promise<ImportTemplateResult>;
   /** 用本地规则重扫当前底稿的字段候选。 */
   scanTemplateFields(id: string): Promise<TemplateSummary>;
   /** 字段分类的状态与最近一次运行。 */
@@ -781,7 +784,7 @@ export interface ProjectBridge {
   /** 标记不适用并记理由；传 null 撤销不适用。 */
   setTemplateFieldNa(
     id: string,
-    fieldId: string,
+    fieldId: string | string[],
     reason: string | null,
   ): Promise<TemplateSummary>;
   /** 确认字段清单并完成投标模板步骤；未确认不能回填。 */

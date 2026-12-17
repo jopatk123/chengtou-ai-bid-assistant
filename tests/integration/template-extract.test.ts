@@ -1,10 +1,14 @@
+import { DatabaseSync } from "node:sqlite";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
 import { extractBlocks } from "../../apps/desktop/src/main/infra/content/docx-blocks";
 import { findBidFormatRange } from "../../apps/desktop/src/main/modules/template/template-docx-slice";
-import { extractTemplateFromDocxFile } from "../../apps/desktop/src/main/modules/template/template-extract";
+import {
+  extractTemplateFromDocxFile,
+  extractTemplateFromTender,
+} from "../../apps/desktop/src/main/modules/template/template-extract";
 import { readTemplateSummary } from "../../apps/desktop/src/main/modules/template/template-read";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { writeTemplateDraft } from "./support/template-draft";
@@ -57,3 +61,41 @@ test.skipIf(!existsSync(sample) || process.env.BID_SKIP_SAMPLE === "1")(
     }
   },
 );
+
+test("多份原件先选来源，自动抽章重入保留现有模板", async () => {
+  const root = mkdtempSync(join(tmpdir(), "bid-extract-choice-"));
+  try {
+    const { id } = new ProjectStore(root).create("选择原件", undefined, "full");
+    const folder = join(root, id);
+    const db = new DatabaseSync(join(folder, "project.db"));
+    try {
+      for (const key of ["a", "b"]) {
+        const name = key + ".docx";
+        await writeTemplateDraft(
+          join(folder, name),
+          [],
+          [{ heading: "第七章 投标文件格式", labels: ["项目名称"] }],
+        );
+        db.prepare(
+          "INSERT INTO source_file(id,original_name,stored_path,size_bytes,sha256,imported_at) VALUES (?,?,?,1,?,?)",
+        ).run(key, name, name, key, new Date().toISOString());
+      }
+    } finally {
+      db.close();
+    }
+    const result = await extractTemplateFromTender(folder, { automatic: true });
+    expect(result.status).toBe("choose");
+    expect(readTemplateSummary(folder)).toBeNull();
+    const options = { automatic: true, sourceId: "b" };
+    await Promise.all([
+      extractTemplateFromTender(folder, options),
+      extractTemplateFromTender(folder, options),
+    ]);
+    expect(readTemplateSummary(folder)).toMatchObject({
+      version: 1,
+      sourceKind: "tender",
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

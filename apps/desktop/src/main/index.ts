@@ -1313,7 +1313,7 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle(
     "template.setFieldNa",
-    (_, id: string, fieldId: string, reason: string | null) =>
+    (_, id: string, fieldId: string | string[], reason: string | null) =>
       setTemplateFieldNa(projects.projectFolder(id), fieldId, reason),
   );
   ipcMain.handle("template.confirm", (_, id: string) =>
@@ -1364,8 +1364,13 @@ app.whenReady().then(async () => {
       return { status: "invalid", message: (error as Error).message };
     }
   });
-  ipcMain.handle("template.extractFromTender", async (_, id: string) =>
-    extractTemplateFromTender(projects.projectFolder(id)),
+  ipcMain.handle(
+    "template.extractFromTender",
+    async (
+      _,
+      id: string,
+      options?: { automatic?: boolean; sourceId?: string },
+    ) => extractTemplateFromTender(projects.projectFolder(id), options),
   );
   ipcMain.handle("project.pingOpenXml", async (_, id: string) => {
     const helper = openXmlService();
