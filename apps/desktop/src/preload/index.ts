@@ -82,6 +82,8 @@ const projects: ProjectBridge = {
     ipcRenderer.invoke("writing.readSectionLayout", id, chapterId),
   previewSectionWord: (id, chapterId, styleId) =>
     ipcRenderer.invoke("writing.previewSectionWord", id, chapterId, styleId),
+  assistSection: (id, chapterId, request) =>
+    ipcRenderer.invoke("writing.assistSection", id, chapterId, request),
   readSectionModelMaterial: (id, chapterId) =>
     ipcRenderer.invoke("writing.readSectionModelMaterial", id, chapterId),
   readSectionModelRun: (id, chapterId) =>

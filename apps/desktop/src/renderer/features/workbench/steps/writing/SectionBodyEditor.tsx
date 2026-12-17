@@ -1,3 +1,4 @@
+import { SectionAssist } from "./SectionAssist";
 import { responseIdentifiers } from "./response-identifiers";
 import { Input } from "../../../../components/Input";
 import type {
@@ -10,12 +11,16 @@ import { Button } from "../../../../components/Button";
 import { Dialog } from "../../../../components/Dialog";
 
 export function SectionBodyEditor({
+  projectId,
+  chapterId,
   initial,
   outdated,
   save,
   refresh,
   close,
 }: {
+  projectId: string;
+  chapterId: string;
   initial: AdoptedSectionDraft["body"];
   outdated: boolean;
   save: (request: SectionBodyEditRequest) => Promise<void>;
@@ -24,6 +29,7 @@ export function SectionBodyEditor({
 }) {
   const rich = initial.markdown !== undefined;
   const original = initial.markdown ?? initial.paragraphs.join("\n\n");
+  const [selection, setSelection] = useState<[number, number]>([0, 0]);
   const [text, setText] = useState(original);
   const [beforeFill, setBeforeFill] = useState<string[]>([]);
   const [identifier, setIdentifier] = useState("");
@@ -162,6 +168,12 @@ export function SectionBodyEditor({
         <span>{rich ? "章节正文（Markdown）" : "章节正文"}</span>
         <textarea
           rows={9}
+          onSelect={(e) =>
+            setSelection([
+              e.currentTarget.selectionStart,
+              e.currentTarget.selectionEnd,
+            ])
+          }
           className="w-full resize-y rounded-md border border-line-strong bg-surface p-3 leading-relaxed text-fg"
           value={text}
           readOnly={mutation.isPending}
@@ -179,6 +191,19 @@ export function SectionBodyEditor({
           ? `${length.toLocaleString()} / 100,000 字符`
           : `${paragraphs.length} / 100 段 · ${length.toLocaleString()} / 50,000 字符`}
       </p>
+      <SectionAssist
+        projectId={projectId}
+        chapterId={chapterId}
+        bodyId={initial.id}
+        original={original}
+        selection={selection}
+        disabled={outdated || dirty || mutation.isPending}
+        apply={(value) => {
+          setText(value);
+          setConfirmDiscard(false);
+          mutation.reset();
+        }}
+      />
       {dirty && !valid && (
         <p role="alert" className="mt-2 text-stale-fg">
           {rich

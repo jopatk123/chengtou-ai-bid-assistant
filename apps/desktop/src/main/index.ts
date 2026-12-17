@@ -1,3 +1,5 @@
+import { assistSection } from "./modules/writing/section-assist";
+import type { SectionAssistRequest } from "@chengtou/contracts";
 import { locateFormatHeading } from "./modules/template/template-locate";
 import { liveText, liveImage, watchModels } from "./infra/ai/live-models";
 import { TenderAgent } from "./modules/analysis/report";
@@ -663,6 +665,17 @@ app.whenReady().then(async () => {
     "writing.readSectionModelMaterial",
     (_, id: string, chapterId: string) =>
       readSectionModelMaterialReview(projects.projectFolder(id), chapterId),
+  );
+  ipcMain.handle(
+    "writing.assistSection",
+    (_, id: string, chapterId: string, request: SectionAssistRequest) =>
+      assistSection(
+        projects.projectFolder(id),
+        chapterId,
+        request,
+        textModelSettings,
+        liveText("正文审校"),
+      ),
   );
   const businessFill = new BusinessFillRunner(
     textModelSettings,

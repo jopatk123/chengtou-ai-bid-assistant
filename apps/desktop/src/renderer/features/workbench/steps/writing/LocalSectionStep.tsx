@@ -553,6 +553,8 @@ function SectionDraftPanel({
       </details>{" "}
       {editing && (
         <SectionBodyEditor
+          projectId={projectId}
+          chapterId={chapterId}
           initial={editing}
           outdated={adoptedNeedsReview || adopted?.body.id !== editing.id}
           save={(request) =>

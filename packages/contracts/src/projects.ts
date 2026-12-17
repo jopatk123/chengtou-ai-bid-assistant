@@ -1,4 +1,8 @@
 import type {
+  SectionAssistRequest,
+  SectionAssistResult,
+} from "./section-assist";
+import type {
   ConfirmSuboutlineRequest,
   ConfirmSuboutlineResult,
   SuboutlineState,
@@ -369,6 +373,11 @@ export interface ProjectBridge {
     chapterId: string,
     styleId?: string,
   ): Promise<SectionWordPreviewResult>;
+  assistSection(
+    id: string,
+    chapterId: string,
+    request: SectionAssistRequest,
+  ): Promise<SectionAssistResult>;
   readSectionModelMaterial(
     id: string,
     chapterId: string,
