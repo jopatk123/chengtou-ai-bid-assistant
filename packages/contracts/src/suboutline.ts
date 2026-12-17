@@ -1,4 +1,8 @@
-export interface SuboutlineLeaf {
+export interface SectionGuidance {
+  focus?: string;
+  scoreIds?: string[];
+}
+export interface SuboutlineLeaf extends SectionGuidance {
   id: string;
   title: string;
 }
@@ -15,7 +19,7 @@ export interface SuboutlineSnapshot {
   savedAt: string;
 }
 
-export interface SuboutlineEditLeaf {
+export interface SuboutlineEditLeaf extends SectionGuidance {
   id?: string;
   title: string;
 }
@@ -42,7 +46,8 @@ export type ConfirmSuboutlineResult =
   | { status: "saved"; state: SuboutlineState }
   | { status: "changed" | "invalid"; message: string };
 
-export interface WritingOutlineNode {
+export interface WritingOutlineNode extends SectionGuidance {
+  targetWords?: number;
   id: string;
   title: string;
   rootId: string;

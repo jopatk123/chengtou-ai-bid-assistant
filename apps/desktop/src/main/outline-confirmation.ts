@@ -1,3 +1,4 @@
+import { buildNodes } from "./modules/outline/section-nodes";
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -127,6 +128,21 @@ export function confirmOutlineSelection(
       snapshotJson,
       confirmedAt,
     );
+    // 同一事务首次落地预览过的子目录。已有人工版本（包括手动清空）始终优先。
+    for (const chapter of snapshot.chapters) {
+      if (chapter.contentMode !== "ai" || !chapter.sections?.length) continue;
+      db.prepare(
+        `INSERT INTO suboutline_confirmation(id,root_id,outline_confirmation_id,parent_id,nodes_json,saved_at)
+       SELECT ?,?,?,NULL,?,? WHERE NOT EXISTS (SELECT 1 FROM suboutline_confirmation WHERE root_id=?)`,
+      ).run(
+        randomUUID(),
+        chapter.id,
+        id,
+        JSON.stringify(buildNodes(chapter.sections, null)),
+        confirmedAt,
+        chapter.id,
+      );
+    }
     db.prepare("UPDATE project SET updated_at=?").run(confirmedAt);
     db.exec("COMMIT");
     return { id, confirmedAt, snapshot };

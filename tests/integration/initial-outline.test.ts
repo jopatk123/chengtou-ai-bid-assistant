@@ -77,3 +77,126 @@ test("AI 预览不写入，采纳原子保存，拒绝重复、遗漏和已变�
     basis.cleanup();
   }
 });
+
+import {
+  readOutlineSelection,
+  confirmOutlineSelection,
+} from "../../apps/desktop/src/main/outline-confirmation";
+import { readWritingOutline } from "../../apps/desktop/src/main/modules/outline/writing-outline";
+import {
+  readSuboutline,
+  confirmSuboutline,
+} from "../../apps/desktop/src/main/modules/outline/suboutline";
+import { suggestChapter } from "../../apps/desktop/src/main/modules/outline/suggest-chapter";
+import {
+  readServicePeriod,
+  confirmServicePeriod,
+} from "../../apps/desktop/src/main/project-facts";
+import { readSectionWritingPlan } from "../../apps/desktop/src/main/modules/writing/section-plan";
+
+test("分节方案随确认生效，写作计划继承要点、评分和字数，重新确认保留人工目录", async () => {
+  const basis = await prepareOutlineBasis();
+  const { folder, version, confirmedAt, analysisRevision } = basis;
+  try {
+    const scores = technicalScores(folder).result!.items;
+    const aliases = scores.map((_, i) => "S" + (i + 1));
+    const leaf = { title: "巡检安排", focus: "列出巡检频次", scores: aliases };
+    const row = {
+      candidate: null,
+      title: "巡检方案",
+      reason: "响应要求",
+      note: "按点位编排",
+      scores: aliases,
+      sections: [
+        { title: "现场组织", children: [leaf] },
+        { ...leaf, title: "巡检记录", scores: ["S1"], focus: "说明记录归档" },
+      ],
+    };
+    for (const bad of [
+      { ...leaf, scores: [] },
+      { ...leaf, scores: ["S999"] },
+      { ...leaf, title: "技术响应 1" },
+    ]) {
+      expect(() =>
+        resolveProposal(
+          { chapters: [{ ...row, sections: [bad] }] },
+          [],
+          scores,
+        ),
+      ).toThrow();
+    }
+    const proposal = resolveProposal({ chapters: [row] }, [], scores);
+    const request = initialOutlineRequest(
+      proposal,
+      version,
+      confirmedAt,
+      analysisRevision,
+    );
+    const chapter = request.chapters[0];
+    chapter.targetWords = 2400;
+    saveOutlineDraft(folder, request);
+    expect(readSuboutline(folder, chapter.id).saved).toBeNull();
+    const confirm = () =>
+      confirmOutlineSelection(
+        folder,
+        readOutlineSelection(folder).review!.reviewKey,
+      );
+    const first = confirm();
+    const saved = readSuboutline(folder, chapter.id).saved!;
+    const tree = readWritingOutline(folder);
+    expect(tree[2]).toMatchObject({
+      depth: 3,
+      targetWords: 1200,
+      focus: leaf.focus,
+    });
+    expect(tree[3].scoreIds).toEqual([scores[0].id]);
+    const period = readServicePeriod(folder).review;
+    if (period.status !== "ready") throw new Error("缺少期限");
+    confirmServicePeriod(folder, period.reviewKey);
+    expect(readSectionWritingPlan(folder, tree[2].id).review).toMatchObject({
+      suggestion: {
+        targetWords: 1200,
+        focus: expect.stringContaining(leaf.focus),
+      },
+    });
+    const result = await suggestChapter(
+      folder,
+      chapter.id,
+      first.id,
+      saved.id,
+      {
+        apiKey: "test-secret",
+        baseUrl: "http://localhost",
+        model: "test",
+        jsonMode: true,
+        timeoutMs: 10000,
+      },
+      async () => ({
+        ok: true,
+        content: JSON.stringify({ chapters: [{ ...row, candidate: "T1" }] }),
+        elapsedMs: 1,
+      }),
+    );
+    expect(result[0].children[0].id).toBe(tree[2].id);
+    expect(
+      confirmSuboutline(folder, chapter.id, {
+        outlineConfirmationId: first.id,
+        expectedSnapshotId: saved.id,
+        nodes: [{ title: "人工修改", children: [] }],
+      }).status,
+    ).toBe("saved");
+    saveOutlineDraft(folder, {
+      ...request,
+      expectedVersion: 1,
+      initialMappings: undefined,
+      chapters: [{ ...chapter, title: "夜间巡检" }],
+    });
+    confirm();
+    expect(readSuboutline(folder, chapter.id)).toMatchObject({
+      needsReview: true,
+      saved: { nodes: [{ title: "人工修改" }] },
+    });
+  } finally {
+    basis.cleanup();
+  }
+});

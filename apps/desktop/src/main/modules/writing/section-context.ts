@@ -46,7 +46,10 @@ export function readSectionWritingContextFromDatabase(
   const chapter = {
     id: selected.id,
     title: selected.title,
-    ...(root?.note ? { note: root.note } : {}),
+    ...(root?.note || selected.focus
+      ? { note: [root?.note, selected.focus].filter(Boolean).join("；") }
+      : {}),
+    ...(selected.targetWords ? { targetWords: selected.targetWords } : {}),
     ...(root?.contentMode ? { contentMode: root.contentMode } : {}),
   };
 
@@ -74,6 +77,7 @@ export function readSectionWritingContextFromDatabase(
     if (
       status !== "mapped" ||
       decision?.kind !== "chapter" ||
+      (selected.scoreIds && !selected.scoreIds.includes(scoreId)) ||
       decision.chapterId !== selected.rootId
     )
       continue;
@@ -103,6 +107,7 @@ export function readSectionWritingContextFromDatabase(
         "section-writing-context:v1",
         chapterId,
         versions,
+        ...(selected.targetWords ? [selected.targetWords] : []),
         ...(selected.nodeKey ? [selected.nodeKey] : []),
       ]),
     )

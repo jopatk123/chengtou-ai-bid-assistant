@@ -563,6 +563,13 @@ export interface ProjectBridge {
     id: string,
     request: SaveOutlineScoreMappingRequest,
   ): Promise<void>;
+  suggestChapter(
+    id: string,
+    rootId: string,
+    confirmationId: string,
+    snapshotId: string | null,
+    revision: string,
+  ): Promise<import("./suboutline").SuboutlineEditNode[]>;
   suggestInitialOutline(
     id: string,
     revision: string,

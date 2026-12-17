@@ -9,6 +9,7 @@ import {
   readOutlineReview,
   saveOutlineReviewDisposition,
 } from "./modules/outline/outline-review";
+import { suggestChapter } from "./modules/outline/suggest-chapter";
 import { suggestInitialOutline } from "./modules/outline/initial-outline";
 import { OutlineReviewAiRunner } from "./modules/outline/outline-review-ai-runner";
 import { FactDraftRunner } from "./modules/facts/fact-draft-runner";
@@ -1050,6 +1051,29 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle("outline.readReview", (_, id: string) =>
     readOutlineReview(projects.projectFolder(id)),
+  );
+  ipcMain.handle(
+    "outline.suggestChapter",
+    (
+      _,
+      id: string,
+      rootId: string,
+      confirmationId: string,
+      snapshotId: string | null,
+      revision: string,
+    ) => {
+      const selected = textModelSettings.select(revision);
+      if (selected.status !== "ready")
+        throw new Error("文本模型配置已变化，请刷新。");
+      return suggestChapter(
+        projects.projectFolder(id),
+        rootId,
+        confirmationId,
+        snapshotId,
+        selected.model,
+        liveText("细化章节"),
+      );
+    },
   );
   ipcMain.handle(
     "outline.suggestInitial",

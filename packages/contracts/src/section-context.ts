@@ -26,6 +26,7 @@ export type SectionWritingContext =
         id: string;
         title: string;
         note?: string;
+        targetWords?: number;
         contentMode?: ContentMode;
       };
       versions: {

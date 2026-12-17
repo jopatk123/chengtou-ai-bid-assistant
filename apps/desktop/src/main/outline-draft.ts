@@ -1,3 +1,4 @@
+import { plannedSections } from "./modules/outline/section-nodes";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -61,6 +62,8 @@ export function normalizeChapter(raw: Partial<OutlineChapter>): OutlineChapter {
     id: String(raw.id),
     title,
     ...(raw.source ? { source: raw.source } : {}),
+    ...(raw.sections ? { sections: raw.sections } : {}),
+    ...(raw.targetWords ? { targetWords: raw.targetWords } : {}),
     ...(raw.note ? { note: raw.note } : {}),
     contentMode,
     attribute,
@@ -149,12 +152,26 @@ function resolveChapters(
       throw new Error("内容模式无效。");
     if (!contentModeAllowed(chapter.attribute, chapter.contentMode))
       throw new Error(`「${title}」的属性不支持所选内容模式。`);
+    const targetWords = chapter.targetWords;
+    if (
+      targetWords !== undefined &&
+      (!Number.isSafeInteger(targetWords) ||
+        targetWords < 100 ||
+        targetWords > 600000)
+    )
+      throw new Error("章节字数无效。");
+    const sections =
+      chapter.sections === undefined
+        ? undefined
+        : plannedSections(chapter.sections);
     const candidate = byId.get(chapter.id);
     if (!candidate && !manualId.test(chapter.id))
       throw new Error("一级目录候选已变化，请重新选择。");
     return {
       id: chapter.id,
       title,
+      ...(sections?.length ? { sections } : {}),
+      ...(targetWords ? { targetWords } : {}),
       ...(note ? { note } : {}),
       contentMode: chapter.contentMode,
       attribute: chapter.attribute,

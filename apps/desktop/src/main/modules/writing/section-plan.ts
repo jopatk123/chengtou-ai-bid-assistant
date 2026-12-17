@@ -50,7 +50,7 @@ function suggestion(context: ReadyContext): SectionPlanInput {
       (table
         ? "\n按材料逐条列出，启用表格时直接呈现本章表格。原文条款或佐证不足时明确标出缺项，禁止笼统声称全部满足。"
         : ""),
-    targetWords: 500 + 150 * Math.min(count, 6),
+    targetWords: context.chapter.targetWords ?? 500 + 150 * Math.min(count, 6),
     knowledgeIds: [],
     wantsTable: table,
     wantsImage: false,

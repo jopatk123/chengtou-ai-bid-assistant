@@ -1,3 +1,4 @@
+import type { SuboutlineEditNode } from "./suboutline";
 import type { InfoField } from "./project-info";
 
 export interface OutlineCandidate {
@@ -72,6 +73,8 @@ export function chapterDraftFromChapter(
 ): OutlineDraftChapter {
   return {
     id: chapter.id,
+    ...(chapter.sections ? { sections: chapter.sections } : {}),
+    ...(chapter.targetWords ? { targetWords: chapter.targetWords } : {}),
     title: chapter.title,
     ...(chapter.note ? { note: chapter.note } : {}),
     contentMode: chapter.contentMode,
@@ -118,6 +121,8 @@ export interface OutlineChapter {
   source?: InfoField["source"] & { row?: number };
   /** 本章写作要求，进入写作计划（FR-OUT-09）。 */
   note?: string;
+  sections?: SuboutlineEditNode[];
+  targetWords?: number;
   contentMode: ContentMode;
   attribute: ChapterAttribute;
 }
@@ -127,6 +132,8 @@ export interface OutlineDraftChapter {
   id: string;
   title: string;
   note?: string;
+  sections?: SuboutlineEditNode[];
+  targetWords?: number;
   contentMode: ContentMode;
   attribute: ChapterAttribute;
 }
@@ -201,7 +208,7 @@ export interface InitialOutlineProposal {
   chapters: {
     chapter: OutlineDraftChapter;
     reason: string;
-    scores: { id: string; name: string }[];
+    scores: { id: string; name: string; points: number }[];
     added: boolean;
   }[];
   excluded: string[];
@@ -219,8 +226,13 @@ export function initialOutlineRequest(
     analysisRevision,
     expectedVersion: 0,
     chapters: proposal.chapters.map((c) => c.chapter),
-    initialMappings: proposal.chapters.flatMap((c) =>
-      c.scores.map((score) => ({ scoreId: score.id, chapterId: c.chapter.id })),
-    ),
+    initialMappings: proposal.chapters.some((c) => c.scores.length)
+      ? proposal.chapters.flatMap((c) =>
+          c.scores.map((score) => ({
+            scoreId: score.id,
+            chapterId: c.chapter.id,
+          })),
+        )
+      : undefined,
   };
 }
