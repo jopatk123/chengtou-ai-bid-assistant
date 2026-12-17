@@ -1,3 +1,4 @@
+import { candidateWarnings } from "./candidate-review";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -164,6 +165,14 @@ export class SectionBatchRunner {
       interruptAbandonedModelRuns(db, null, this.workerId, Date.now());
       const outline = readOutlineSelectionFromDatabase(db);
       const tree = readWritingOutlineFromDatabase(db, outline);
+      const adopted = new Set(
+        db
+          .prepare(
+            "SELECT DISTINCT c.chapter_id FROM section_adoption a JOIN section_candidate c ON c.id=a.candidate_id",
+          )
+          .all()
+          .map((row) => String(row.chapter_id)),
+      );
       return tree
         .filter(({ isLeaf }) => isLeaf)
         .map((node) => {
@@ -173,17 +182,27 @@ export class SectionBatchRunner {
               tree,
             }),
           );
+          const stored = latestModelCandidate(db, node.id);
+          const current =
+            material.status === "ready" &&
+            modelCandidateIsCurrent(db, stored, material.inputKey)
+              ? stored
+              : null;
           const base = {
             chapterId: node.id,
             number: node.number,
             title: node.title,
-            hasCandidate:
-              material.status === "ready" &&
-              modelCandidateIsCurrent(
-                db,
-                latestModelCandidate(db, node.id),
-                material.inputKey,
-              ),
+            hasBody: adopted.has(node.id),
+            hasCandidate: !!current,
+            currentCandidateId: current?.id,
+            targetWords:
+              material.status === "ready"
+                ? material.data.plan.targetWords
+                : undefined,
+            reviewReasons:
+              current && material.status === "ready"
+                ? candidateWarnings(current.body, material.data)
+                : [],
             running: hasRunningModelRun(db, node.id),
           };
           return material.status === "ready"

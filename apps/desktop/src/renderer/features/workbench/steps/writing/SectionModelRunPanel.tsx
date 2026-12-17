@@ -66,6 +66,9 @@ export function SectionModelRunPanel({
         client.invalidateQueries({
           queryKey: sectionModelRunKey(projectId, chapterId),
         }),
+        client.invalidateQueries({
+          queryKey: ["section-batch-preview", projectId],
+        }),
         client.invalidateQueries({ queryKey: ["workbench", projectId] }),
         client.invalidateQueries({ queryKey: ["tasks"] }),
       ]),
@@ -102,6 +105,9 @@ export function SectionModelRunPanel({
     onSettled: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: draftKey }),
+        client.invalidateQueries({
+          queryKey: ["section-batch-preview", projectId],
+        }),
         client.invalidateQueries({ queryKey: ["workbench", projectId] }),
         client.invalidateQueries({ queryKey: ["projects"] }),
         client.invalidateQueries({ queryKey: ["localDraftExport", projectId] }),
@@ -211,7 +217,7 @@ export function SectionModelRunPanel({
               adopt.isPending
             }
             onClick={() =>
-              setAdoptRequest({
+              (adopted ? setAdoptRequest : adopt.mutate)({
                 candidateId: candidate.id,
                 expectedBodyId: adopted?.body.id ?? null,
               })

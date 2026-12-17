@@ -4,6 +4,11 @@ import type {
   StartSectionBatchRequest,
 } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  adoptable,
+  adoptEmptySections,
+  prepareFullWriting,
+} from "./full-writing";
 import { Layers } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { Badge } from "../../../../components/Badge";
@@ -42,19 +47,19 @@ export function SectionBatchPanel({
   const settings = useQuery({
     queryKey: textModelSettingsKey,
     queryFn: () => window.settings.readTextModel(),
-    enabled: open,
+    enabled,
     refetchOnMount: "always",
   });
   const preview = useQuery({
     queryKey: sectionBatchPreviewKey(projectId),
     queryFn: () => window.projects.readSectionBatchPreview(projectId),
-    enabled: open && enabled,
+    enabled,
     refetchOnMount: "always",
   });
   const batch = useQuery({
     queryKey: sectionBatchKey(projectId),
     queryFn: () => window.projects.readSectionBatch(projectId),
-    enabled: open && enabled,
+    enabled,
     refetchOnMount: "always",
     refetchInterval: (query) => {
       // 暂停时在途请求仍会结束，状态要继续刷新。
@@ -71,7 +76,10 @@ export function SectionBatchPanel({
     mutationFn: (request: StartSectionBatchRequest) =>
       window.projects.startSectionBatch(projectId, request),
     onSuccess(result) {
-      if (result.status === "started") setSelected([]);
+      if (result.status === "started") {
+        setSelected([]);
+        setNotice("");
+      } else setOpen(true);
     },
     onSettled: refresh,
   });
@@ -81,7 +89,7 @@ export function SectionBatchPanel({
     onSettled: refresh,
   });
 
-  // 每节状态变化时刷新单节面板、任务和清单，候选仍由人工在小节内采用。
+  // 每节状态变化时刷新单节面板、任务和清单。
   const signature =
     batch.data?.items
       .map(({ chapterId, status }) => chapterId + ":" + status)
@@ -108,8 +116,70 @@ export function SectionBatchPanel({
   const chosen = ready.filter((candidate) =>
     selected.includes(candidate.chapterId),
   );
+  const [adoption, setAdoption] = useState<SectionBatchCandidate[] | null>(
+    null,
+  );
+  const [notice, setNotice] = useState("");
+  const eligible = adoptable(candidates);
+  const refreshWriting = () =>
+    Promise.all(
+      [
+        "workbench",
+        "sectionDraft",
+        "section-batch-preview",
+        "localDraftExport",
+        "section-model-run",
+      ]
+        .map((prefix) =>
+          client.invalidateQueries({ queryKey: [prefix, projectId] }),
+        )
+        .concat(client.invalidateQueries({ queryKey: ["projects"] })),
+    );
+  const prepare = useMutation({
+    mutationFn: (only?: string) =>
+      prepareFullWriting(window.projects, projectId, only),
+    onSuccess: ({ ready, all, failed }) => {
+      client.setQueryData(sectionBatchPreviewKey(projectId), all);
+      const next = ready.slice(0, 200);
+      setSelected(next.map((item) => item.chapterId));
+      setNotice(
+        [
+          failed.length ? "未能保存计划：" + failed.join("、") : "",
+          !next.length
+            ? "没有可新生成的小节。已有正文、有效候选和生成中的小节会跳过，请展开批量清单核对。"
+            : "",
+          ready.length > 200
+            ? "本次先生成前 200 节，完成后可继续生成其余小节。"
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      );
+      if (next.length) openConfirmation(next);
+      else setOpen(true);
+    },
+    onError: () => setNotice("准备全文失败，请重试。"),
+    onSettled: refreshWriting,
+  });
+  const adopt = useMutation({
+    mutationFn: (items: SectionBatchCandidate[]) =>
+      adoptEmptySections(window.projects, projectId, items),
+    onSuccess: ({ adopted, failed }) =>
+      setNotice(
+        "已采用 " +
+          adopted +
+          " 节。" +
+          (failed.length ? "未能采用，请核对：" + failed.join("、") : ""),
+      ),
+    onSettled: refreshWriting,
+  });
   const busy =
-    preview.isFetching || batch.isFetching || start.isPending || act.isPending;
+    prepare.isPending ||
+    adopt.isPending ||
+    preview.isFetching ||
+    batch.isFetching ||
+    start.isPending ||
+    act.isPending;
   const problem =
     start.data && start.data.status !== "started"
       ? sectionBatchStartMessages[start.data.status]
@@ -119,13 +189,13 @@ export function SectionBatchPanel({
           ? "批量操作未完成，请刷新后重试。"
           : undefined;
 
-  function openConfirmation() {
-    if (!config || !chosen.length) return;
+  function openConfirmation(items = chosen) {
+    if (!config || !items.length) return;
     setConfirmation({
       batchId: crypto.randomUUID(),
       settingsRevision: config.revision,
       concurrency,
-      items: chosen.map(({ chapterId, reviewKey }) => ({
+      items: items.map(({ chapterId, reviewKey }) => ({
         chapterId,
         reviewKey: reviewKey!,
       })),
@@ -135,19 +205,88 @@ export function SectionBatchPanel({
   return (
     <Section
       title="批量写作"
-      description="按已核对的材料排队生成各小节候选，候选仍需逐节人工采用。"
+      description="生成全文会补齐缺失计划，跳过已有正文和有效候选。发送前可核对范围。"
       actions={
-        <Button
-          size="sm"
-          icon={Layers}
-          aria-expanded={open}
-          aria-controls={region}
-          onClick={() => setOpen(!open)}
-        >
-          {open ? "收起批量" : "打开批量"}
-        </Button>
+        <>
+          {!active && (
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={busy || !config || batch.isError}
+              onClick={() => prepare.mutate(undefined)}
+            >
+              {prepare.isPending ? "准备中…" : "生成全文"}
+            </Button>
+          )}
+          <Button
+            size="sm"
+            icon={Layers}
+            aria-expanded={open}
+            aria-controls={region}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? "收起批量" : "打开批量"}
+          </Button>
+        </>
       }
     >
+      <div
+        className="flex flex-wrap items-center gap-2 text-xs text-fg-muted"
+        role="status"
+      >
+        {active && state && (
+          <span>
+            {sectionBatchStatusLabel[state.status]} · 已完成{" "}
+            {state.items.filter((item) => item.status === "completed").length}/
+            {state.items.length}
+          </span>
+        )}
+        {!config && !settings.isPending && (
+          <span>请先在设置中保存文本模型。</span>
+        )}
+        {!open && (preview.isError || batch.isError) && (
+          <span>无法读取清单，请打开批量重试。</span>
+        )}
+        {eligible.length > 0 && (
+          <Button
+            size="sm"
+            disabled={busy || active || preview.isError}
+            onClick={() => setAdoption(eligible)}
+          >
+            批量采用 {eligible.length} 节
+          </Button>
+        )}
+        {notice}
+      </div>
+      <Dialog
+        open={!!adoption}
+        onOpenChange={(next) => {
+          if (!next) setAdoption(null);
+        }}
+        title="批量采用空白小节的候选"
+        description="已筛除篇幅偏差超过 30%、含待填标记、缺少评分引用和响应表的候选。引用不代表满足评分要求，请核对正文。"
+        footer={
+          <>
+            <Button onClick={() => setAdoption(null)}>返回核对</Button>
+            <Button
+              variant="primary"
+              disabled={!adoption || busy || active}
+              onClick={() => {
+                if (adoption) adopt.mutate(adoption);
+                setAdoption(null);
+              }}
+            >
+              确认采用 {adoption?.length} 节
+            </Button>
+          </>
+        }
+      >
+        {adoption?.map((item) => (
+          <p key={item.chapterId}>
+            {item.number} {item.title}
+          </p>
+        ))}
+      </Dialog>
       <div id={region} hidden={!open}>
         {open &&
           (preview.isError || batch.isError ? (
@@ -195,7 +334,12 @@ export function SectionBatchPanel({
                   candidates={candidates}
                   selected={selected}
                   concurrency={concurrency}
-                  canStart={!!config && chosen.length > 0 && !busy}
+                  canStart={
+                    !!config &&
+                    chosen.length > 0 &&
+                    chosen.length <= 200 &&
+                    !busy
+                  }
                   hasConfig={!!config}
                   onToggle={(chapterId) =>
                     setSelected((current) =>
@@ -209,24 +353,19 @@ export function SectionBatchPanel({
                   }
                   onClear={() => setSelected([])}
                   onConcurrency={setConcurrency}
-                  onStart={openConfirmation}
+                  onStart={() => openConfirmation()}
                 />
               )}
             </div>
           ))}
       </div>
-      {!open && (
-        <p className="text-xs text-fg-muted">
-          一次批准多节材料，按并发排队生成；可暂停、继续、取消和单节重试。
-        </p>
-      )}
       <Dialog
         open={confirmation !== null}
         onOpenChange={(next) => {
           if (!next) setConfirmation(null);
         }}
         title="发送所选小节材料并批量生成候选"
-        description="每节按清单中已核对的材料发送到已配置的模型服务，生成结果仍需人工采用。"
+        description="每节将写作计划、事实、原文摘录及引用材料发送给模型。生成后可集中审核和采用。"
         footer={
           <>
             <Button onClick={() => setConfirmation(null)}>返回核对</Button>
@@ -240,6 +379,7 @@ export function SectionBatchPanel({
               }
               onClick={() => {
                 if (!confirmation) return;
+                setOpen(true);
                 start.mutate(confirmation);
                 setConfirmation(null);
               }}
@@ -274,7 +414,12 @@ export function SectionBatchPanel({
             <div>
               <dt className="font-medium">发送顺序</dt>
               <dd className="text-fg-muted">
-                {chosen
+                {candidates
+                  .filter((item) =>
+                    confirmation.items.some(
+                      (request) => request.chapterId === item.chapterId,
+                    ),
+                  )
                   .map(({ number, title }) => `${number} ${title}`.trim())
                   .join("、")}
               </dd>
@@ -387,11 +532,7 @@ function CandidateList({
   onStart: () => void;
 }) {
   if (!candidates.length)
-    return (
-      <p className="text-sm text-fg-muted">
-        确认目录并保存各小节写作计划后，才可批量生成。
-      </p>
-    );
+    return <p className="text-sm text-fg-muted">请先确认写作目录。</p>;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -418,7 +559,7 @@ function CandidateList({
           </select>
         </label>
         <Button variant="primary" disabled={!canStart} onClick={onStart}>
-          批量生成
+          {selected.length > 200 ? "每批最多 200 节" : "批量生成"}
         </Button>
       </div>
       {!hasConfig && (
@@ -442,6 +583,7 @@ function CandidateList({
                 <span className="min-w-0 break-words text-sm text-fg">
                   {`${candidate.number} ${candidate.title}`.trim()}
                 </span>
+                {candidate.hasBody && <Badge tone="done">已有正文</Badge>}
                 {candidate.hasCandidate && <Badge tone="done">已有候选</Badge>}
                 {candidate.running && <Badge tone="running">生成中</Badge>}
                 {candidate.materialBytes !== undefined && (
@@ -450,6 +592,11 @@ function CandidateList({
                   </span>
                 )}
               </label>
+              {candidate.reviewReasons.map((reason) => (
+                <p key={reason} className="text-xs text-stale-fg">
+                  {reason}
+                </p>
+              ))}
               {candidate.status === "blocked" && candidate.reason && (
                 <p className="text-xs text-fg-muted">
                   {sectionBlockerMessages[candidate.reason]}

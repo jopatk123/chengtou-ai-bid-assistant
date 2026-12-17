@@ -10,7 +10,10 @@ import {
   readSectionWritingPlan,
   saveSectionWritingPlan,
 } from "../../apps/desktop/src/main/modules/writing/section-plan";
-import { readSectionDraft } from "../../apps/desktop/src/main/section-draft";
+import {
+  adoptModelSectionCandidate,
+  readSectionDraft,
+} from "../../apps/desktop/src/main/section-draft";
 import {
   deferred,
   prepareWritingProject,
@@ -119,6 +122,15 @@ test("预览列出可发送小节，核对版本后按顺序生成且不自动�
     const stored = models.read(project.folder, a);
     expect(stored.latest).toMatchObject({ status: "completed" });
     expect(stored.candidate?.markdown).toContain("正文一");
+    const item = batch.preview(project.folder)[0];
+    expect(item.currentCandidateId).toBe(stored.candidate?.id);
+    expect(item.hasBody).toBe(false);
+    expect(item.reviewReasons.join("")).toContain("篇幅偏差");
+    adoptModelSectionCandidate(project.folder, a, {
+      candidateId: item.currentCandidateId!,
+      expectedBodyId: null,
+    });
+    expect(batch.preview(project.folder)[0].hasBody).toBe(true);
   } finally {
     project.cleanup();
   }

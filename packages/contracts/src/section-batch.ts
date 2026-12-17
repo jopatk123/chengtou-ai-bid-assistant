@@ -37,6 +37,10 @@ export interface SectionBatchCandidate {
   materialBytes?: number;
   /** A completed candidate already matches the current input. */
   hasCandidate: boolean;
+  hasBody: boolean;
+  currentCandidateId?: string;
+  reviewReasons: string[];
+  targetWords?: number;
   running: boolean;
 }
 
