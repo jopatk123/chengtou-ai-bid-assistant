@@ -2,12 +2,16 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   containsLabeledSensitiveText,
   findingGroups,
-  tenderTimeoutMs,
   type TenderReport,
   type ModelActivity,
   type WorkingCopy,
 } from "@chengtou/contracts";
 import { completeText, type TextModel } from "../../infra/ai/chat-completions";
+import {
+  isGlm53FlashX,
+  textOutputLimit,
+  withTextGeneration,
+} from "../../infra/ai/glm-models";
 import {
   allowedLabels,
   checkedFinding,
@@ -81,7 +85,7 @@ export async function analyze(
   preview?: ModelActivity["tender"],
 ) {
   const { entries, excluded } = evidenceIndex(copy, model.apiKey);
-  const flashX = /^glm-5\.3-flashx$/i.test(model.model.trim());
+  const flashX = isGlm53FlashX(model.model);
   const parts = segments(entries, flashX ? 3600 : 7800);
   if (!parts.length) throw new Error("锁定范围内没有可发送的原文。");
   const report: TenderReport = {
@@ -97,11 +101,7 @@ export async function analyze(
     warnings: [],
     findings: [],
   };
-  const analysisModel: TextModel = {
-    ...model,
-    timeoutMs: tenderTimeoutMs(model),
-    ...(flashX && { reasoningEffort: "high" as const }),
-  };
+  const analysisModel = withTextGeneration(model);
   const unique = new Set<string>();
   async function ask(task: string, data: unknown, canSplit: boolean) {
     signal.throwIfAborted();
@@ -135,7 +135,7 @@ export async function analyze(
       signal.throwIfAborted();
       return result;
     }
-    const limit = flashX ? 16384 : 8192;
+    const limit = textOutputLimit;
     for (let attempt = 1; attempt <= formatAttempts; attempt++) {
       if (attempt > 1)
         onProgress?.(
@@ -149,19 +149,15 @@ export async function analyze(
         attempt > 1
           ? { role: "user" as const, content: formatReminder }
           : undefined;
-      let reply = await request(limit, extra);
-      if (!reply.ok && reply.reason === "incomplete") {
-        if (canSplit) {
-          checkpoint.set(key, "split");
-          return;
-        }
-        onProgress?.("正在提高输出上限重试当前小段…");
-        reply = await request(limit * 2, extra);
+      const reply = await request(limit, extra);
+      if (!reply.ok && reply.reason === "incomplete" && canSplit) {
+        checkpoint.set(key, "split");
+        return;
       }
       if (!reply.ok) {
         if (reply.reason === "incomplete")
           throw new Error(
-            "小段重试后仍达到输出长度上限。已保留原结果和已完成的分段，可重试续跑。",
+            "达到输出长度上限。已保留原结果和已完成的分段，可重试续跑。",
           );
         if (reply.reason === "content_filter")
           throw new Error("模型服务对本段触发了内容过滤，已保留原结果。");

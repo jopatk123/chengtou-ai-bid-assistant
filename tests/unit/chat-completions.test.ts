@@ -41,6 +41,7 @@ test("sends JSON mode to the configured provider and reads the final reply and u
     model: "test-model",
     messages,
     max_tokens: 512,
+    reasoning_effort: "low",
     response_format: { type: "json_object" },
   });
 });
@@ -158,20 +159,14 @@ test("distinguishes a user cancellation from a request timeout", async () => {
   ).resolves.toMatchObject({ ok: false, reason: "timeout" });
 });
 
-test("明确指定高强度推理时发给网关", async () => {
+test("未指定思考档时默认发给网关 low", async () => {
   const request = vi.fn<typeof fetch>().mockResolvedValue(
     Response.json({
       choices: [{ finish_reason: "stop", message: { content: "{}" } }],
     }),
   );
-  await completeText(
-    { ...model, reasoningEffort: "high" },
-    messages,
-    16384,
-    undefined,
-    request,
-  );
+  await completeText(model, messages, 32768, undefined, request);
   expect(
     JSON.parse(String(request.mock.calls[0][1]?.body)).reasoning_effort,
-  ).toBe("high");
+  ).toBe("low");
 });

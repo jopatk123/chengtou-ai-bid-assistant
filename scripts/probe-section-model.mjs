@@ -1,5 +1,9 @@
 import process from "node:process";
-import { completeText } from "../apps/desktop/src/main/infra/ai/chat-completions.ts";
+import {
+  completeText,
+  textOutputLimit,
+} from "../apps/desktop/src/main/infra/ai/chat-completions.ts";
+import { withTextGeneration } from "../apps/desktop/src/main/infra/ai/glm-models.ts";
 import {
   buildMessages,
   checkReply,
@@ -32,9 +36,9 @@ const material = {
 };
 
 const reply = await completeText(
-  model,
+  withTextGeneration(model),
   buildMessages({ materialJson: JSON.stringify(material) }),
-  4096,
+  textOutputLimit,
 );
 let result;
 if (!reply.ok) {

@@ -7,7 +7,8 @@ import type {
   TemplateClassifyRun,
   TemplateClassifyState,
 } from "@chengtou/contracts";
-import { completeText } from "../../infra/ai/chat-completions";
+import { completeText, textOutputLimit } from "../../infra/ai/chat-completions";
+import { withTextGeneration } from "../../infra/ai/glm-models";
 import type { TextModelSettingsStore } from "../../infra/config/text-model-settings";
 import { withProject } from "../../infra/db/project-transaction";
 import { PROJECT_SCHEMA_VERSION } from "../../project-schema";
@@ -33,7 +34,6 @@ import { readTemplateSummaryFromDatabase } from "./template-read";
 const uuid =
   /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[0-9a-f]{12}$/;
 const revision = /^[a-f0-9]{64}$/;
-const maxTokens = 4096;
 
 type Received = Awaited<ReturnType<typeof completeText>>;
 
@@ -188,9 +188,9 @@ export class TemplateClassifyRunner {
     this.active.set(key, controller);
     try {
       const received = await this.send(
-        model,
+        withTextGeneration(model),
         material.messages,
-        maxTokens,
+        textOutputLimit,
         controller.signal,
       );
       return withProject(folder, (db) => {

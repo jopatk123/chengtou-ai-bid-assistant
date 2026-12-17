@@ -1,13 +1,19 @@
 import { readChatStream, type ChatDelta } from "./chat-stream";
 import type { TextModelFailure } from "@chengtou/contracts";
 
+/** 网关已验证的输出上限。按实际生成计费。 */
+export const textOutputLimit = 32768;
+
+/** 本网关思考档位为 low / high / max，没有 medium，用最低档。 */
+export const textReasoningEffort = "low" as const;
+
 export type TextModel = {
   baseUrl: string;
   apiKey: string;
   model: string;
   jsonMode: boolean;
   timeoutMs: number;
-  reasoningEffort?: "high";
+  reasoningEffort?: "low" | "medium" | "high";
 };
 
 type Message = {
@@ -166,7 +172,7 @@ export async function completeText(
             stream: true,
             stream_options: { include_usage: true },
           }),
-          reasoning_effort: model.reasoningEffort,
+          reasoning_effort: model.reasoningEffort ?? textReasoningEffort,
           ...(model.jsonMode
             ? { response_format: { type: "json_object" } }
             : {}),

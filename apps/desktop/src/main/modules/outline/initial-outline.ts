@@ -12,6 +12,7 @@ import {
 } from "@chengtou/contracts";
 import { buildMessages } from "../../../../../../packages/prompts/src/outline.initial/v1";
 import { completeText, type TextModel } from "../../infra/ai/chat-completions";
+import { textOutputLimit, withTextGeneration } from "../../infra/ai/glm-models";
 import { containsLabeledSensitiveText } from "../../infra/privacy/labeled-sensitive";
 import { outlineCandidates } from "../../outline-candidates";
 import { readOutlineSelection } from "../../outline-confirmation";
@@ -291,11 +292,18 @@ export async function requestOutline(
     Buffer.byteLength(material) > 128 * 1024
   )
     throw new Error("目录材料包含敏感值或过长，请核对。");
-  const reply = await send(model, messages, 8192);
-  if (!reply.ok)
+  const reply = await send(
+    withTextGeneration(model),
+    messages,
+    textOutputLimit,
+  );
+  if (!reply.ok) {
+    if (reply.reason === "incomplete")
+      throw new Error("目录生成达到输出长度上限，请稍后重试。");
     throw new Error(
       "目录模型调用失败，请检查模型连接后重试（" + reply.reason + "）。",
     );
+  }
   if (
     reply.content.includes(model.apiKey) ||
     containsLabeledSensitiveText(reply.content)

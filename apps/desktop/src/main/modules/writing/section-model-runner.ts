@@ -1,4 +1,3 @@
-import { responseTokenBudget } from "./response-table";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -9,7 +8,8 @@ import type {
   SectionModelTask,
 } from "@chengtou/contracts";
 import { sectionPreviewBlocks } from "../../infra/content/section-html-blocks";
-import { completeText } from "../../infra/ai/chat-completions";
+import { completeText, textOutputLimit } from "../../infra/ai/chat-completions";
+import { withTextGeneration } from "../../infra/ai/glm-models";
 import { withProject } from "../../infra/db/project-transaction";
 import type { TextModelSettingsStore } from "../../infra/config/text-model-settings";
 import { PROJECT_SCHEMA_VERSION } from "../../project-schema";
@@ -252,27 +252,19 @@ export class SectionModelRunner {
         model: selected.model,
         inputKey: input.inputKey,
         preview,
-        words: input.plan.fields.targetWords,
       } as const;
     });
     if (prepared.status !== "ready") return prepared;
 
-    const { model, inputKey, preview, words } = prepared;
+    const { model, inputKey, preview } = prepared;
     const key = activeKey(folder, chapterId, runId);
     const controller = new AbortController();
     this.active.set(key, controller);
     try {
-      // 逐项匹配的工作量取决于条款和候选事实，不能用章节目标字数估算。
-      const tokens = preview.response
-        ? responseTokenBudget(preview.response)
-        : Math.max(
-            4096,
-            Math.min(16_000, words * 3 + 2048 + preview.factRefs.length * 64),
-          );
       const received = await this.send(
-        model,
+        withTextGeneration(model),
         preview.messages,
-        tokens,
+        textOutputLimit,
         controller.signal,
       );
       return withProject(folder, (db) => {

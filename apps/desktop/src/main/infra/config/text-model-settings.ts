@@ -2,7 +2,12 @@ import type {
   TextModelPreferences,
   TextModelTestResult,
 } from "@chengtou/contracts";
-import { completeText, type TextModel } from "../ai/chat-completions";
+import {
+  completeText,
+  textOutputLimit,
+  type TextModel,
+} from "../ai/chat-completions";
+import { withTextGeneration } from "../ai/glm-models";
 import { parseTextModel } from "./model-config-validation";
 import { ModelSettingsStore } from "./model-settings-store";
 
@@ -29,7 +34,11 @@ async function probe(
   const content = model.jsonMode
     ? '只返回一个 JSON 对象：{"status":"ok"}。'
     : "只回复 OK。";
-  const result = await send(model, [{ role: "user", content }], 512);
+  const result = await send(
+    withTextGeneration(model),
+    [{ role: "user", content }],
+    textOutputLimit,
+  );
   const { elapsedMs } = result;
   if (!result.ok)
     return {

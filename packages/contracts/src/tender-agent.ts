@@ -1,6 +1,6 @@
 import type { TechnicalAnalysisKey } from "./analysis-confirmation";
 
-/** GLM 长文解析的推理也占用请求时间。只调整本次解析，不改保存的设置。 */
+/** GLM-5 长任务的推理也占用请求时间。只调整本次调用，不改保存的设置。 */
 export function tenderTimeoutMs({
   model,
   timeoutMs,

@@ -3,8 +3,10 @@ import { join } from "node:path";
 import { buildTechnicalDraftDocx } from "../apps/desktop/src/main/draft-docx";
 import {
   completeText,
+  textOutputLimit,
   type TextModel,
 } from "../apps/desktop/src/main/infra/ai/chat-completions";
+import { withTextGeneration } from "../apps/desktop/src/main/infra/ai/glm-models";
 import { validateSectionHtml } from "../apps/desktop/src/main/infra/content/section-html";
 import { convertSectionMarkdown } from "../apps/desktop/src/main/infra/content/section-markdown";
 import {
@@ -50,7 +52,11 @@ async function validateWriting() {
       excerpts,
     }),
   };
-  const reply = await completeText(model, buildMessages(review), 4096);
+  const reply = await completeText(
+    withTextGeneration(model),
+    buildMessages(review),
+    textOutputLimit,
+  );
   if (!reply.ok) return { sample: promptId, ...reply };
   const metadata = { elapsedMs: reply.elapsedMs, usage: reply.usage };
   const checked = checkReply(
@@ -127,12 +133,12 @@ async function validateExtraction(
   },
 ) {
   const reply = await completeText(
-    model,
+    withTextGeneration(model),
     [
       { role: "system", content: analysisInstruction },
       { role: "user", content: JSON.stringify(blocks) },
     ],
-    2048,
+    textOutputLimit,
   );
   if (!reply.ok) return { sample, ...reply };
   const result = parseJson(reply.content);

@@ -6,7 +6,8 @@ import {
   buildMessages,
   promptId,
 } from "../../../../../../packages/prompts/src/ruleTable.draft/v1";
-import { completeText } from "../../infra/ai/chat-completions";
+import { completeText, textOutputLimit } from "../../infra/ai/chat-completions";
+import { withTextGeneration } from "../../infra/ai/glm-models";
 import type { TextModelSettingsStore } from "../../infra/config/text-model-settings";
 import { withProject } from "../../infra/db/project-transaction";
 import {
@@ -71,9 +72,9 @@ export class RuleTableDraftRunner {
     try {
       void promptId;
       const received = await this.send(
-        selected.model,
+        withTextGeneration(selected.model),
         [...buildMessages(material)],
-        4096,
+        textOutputLimit,
         controller.signal,
       );
       if (controller.signal.aborted) return { status: "cancelled" };

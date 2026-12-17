@@ -9,7 +9,8 @@ import {
   type SectionLengthDirection,
   type SectionLengthTask,
 } from "@chengtou/contracts";
-import { completeText } from "../../infra/ai/chat-completions";
+import { completeText, textOutputLimit } from "../../infra/ai/chat-completions";
+import { withTextGeneration } from "../../infra/ai/glm-models";
 import type { TextModelSettingsStore } from "../../infra/config/text-model-settings";
 import { withProject } from "../../infra/db/project-transaction";
 import {
@@ -284,14 +285,10 @@ export class SectionLengthRunner {
     const controller = new AbortController();
     this.active.set(key, controller);
     try {
-      const tokens = Math.max(
-        4096,
-        Math.min(16_000, preview.targetWords * 3 + 2048),
-      );
       const received = await this.send(
-        model,
+        withTextGeneration(model),
         preview.messages,
-        tokens,
+        textOutputLimit,
         controller.signal,
       );
       return withProject(folder, (db) => {

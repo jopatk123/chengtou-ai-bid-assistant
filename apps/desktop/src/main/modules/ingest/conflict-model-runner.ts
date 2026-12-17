@@ -8,7 +8,8 @@ import type {
   SourceConflictModelState,
   SourceConflictModelTask,
 } from "@chengtou/contracts";
-import { completeText } from "../../infra/ai/chat-completions";
+import { completeText, textOutputLimit } from "../../infra/ai/chat-completions";
+import { withTextGeneration } from "../../infra/ai/glm-models";
 import type { TextModelSettingsStore } from "../../infra/config/text-model-settings";
 import { withProject } from "../../infra/db/project-transaction";
 import { containsLabeledSensitiveText } from "../../infra/privacy/labeled-sensitive";
@@ -39,7 +40,6 @@ import {
 const uuid =
   /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const revision = /^[a-f0-9]{64}$/;
-const maxTokens = 4096;
 
 type Received = Awaited<ReturnType<typeof completeText>>;
 type Ready = Extract<ConflictModelRequest, { status: "ready" }>;
@@ -246,9 +246,9 @@ export class ConflictModelRunner {
     this.active.set(key, controller);
     try {
       const received = await this.send(
-        model,
+        withTextGeneration(model),
         preview.messages,
-        maxTokens,
+        textOutputLimit,
         controller.signal,
       );
       return withProject(folder, (db) => {

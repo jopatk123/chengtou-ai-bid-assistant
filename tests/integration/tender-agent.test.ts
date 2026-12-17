@@ -373,7 +373,7 @@ function findingsFor(rows: Line[]) {
   });
 }
 
-test("FlashX 高强度解析截断后逐层拆分，续跑跳过已拆的大段和已完成的小段", async () => {
+test("FlashX 解析截断后逐层拆分，续跑跳过已拆的大段和已完成的小段", async () => {
   const copy = denseCopy(["设备甲", "设备乙", "设备丙", "设备丁"]);
   const requests: number[][] = [];
   const checkpoint = new Map();
@@ -387,9 +387,9 @@ test("FlashX 高强度解析截断后逐层拆分，续跑跳过已拆的大段�
       async (config, messages, limit) => {
         expect(config).toMatchObject({
           timeoutMs: 180000,
-          reasoningEffort: "high",
+          reasoningEffort: "low",
         });
-        expect(limit).toBe(16384);
+        expect(limit).toBe(32768);
         const rows: Line[] = JSON.parse(messages[1].content).data;
         requests.push(rows.map((r) => r.id));
         if (rows.length > 1) return truncated;
@@ -430,7 +430,7 @@ test("交叉复核截断只拆复核，逐段核实证据并提示跨组复核",
     model,
     new AbortController().signal,
     async (config, messages) => {
-      expect(config.reasoningEffort).toBeUndefined();
+      expect(config.reasoningEffort).toBe("low");
       const { task, data } = JSON.parse(messages[1].content);
       if (!task.startsWith("交叉")) return reply({ findings: [] });
       if (data.length > 1) return truncated;
@@ -453,10 +453,10 @@ test("交叉复核截断只拆复核，逐段核实证据并提示跨组复核",
 });
 
 test.each([
-  ["content_filter", [16384], "内容过滤"],
-  ["incomplete", [16384, 32768], "输出长度上限"],
+  ["content_filter", [32768], "内容过滤"],
+  ["incomplete", [32768], "输出长度上限"],
 ] as const)(
-  "单行无法继续拆分时遇到 %s 有限重试",
+  "单行无法继续拆分时遇到 %s 停止",
   async (reason, expected, message) => {
     const limits: number[] = [];
     await expect(
