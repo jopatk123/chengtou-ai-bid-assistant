@@ -169,11 +169,13 @@ export function listPersonCandidates(
   const id = entryId(requirementId);
   if (!id) throw new Error("人员要求编号无效。");
   const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
+  let role: string;
   let qualification: PersonQualification;
   try {
     db.exec("BEGIN");
     const row = readRow(db, id);
     if (!row) throw new Error("人员要求已不存在，请重新读取。");
+    role = String(row.role);
     qualification = qualificationOf(row);
   } finally {
     db.close();
@@ -197,6 +199,8 @@ export function listPersonCandidates(
     .sort(
       (a, b) =>
         Number(b.matches) - Number(a.matches) ||
+        Number(b.role === role) - Number(a.role === role) ||
+        (b.yearsExperience ?? -1) - (a.yearsExperience ?? -1) ||
         a.name.localeCompare(b.name, "zh-Hans-CN"),
     );
 }

@@ -1,8 +1,6 @@
 import type {
   AdoptFactDraftRequest,
   FactDraftLibraryReview,
-  FactDraftCandidate,
-  FactDraftCandidateGroup,
   RunFactDraftRequest,
 } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -20,7 +18,7 @@ import {
 } from "../../../../queries/factDraft";
 import { factSheetOptions } from "../../../../queries/factSheet";
 import { textModelSettingsKey } from "../../../../queries/textModel";
-import { FACT_SOURCE_META } from "../../../shared/labels";
+import { hasFactValue, servicePeriodLabels } from "@chengtou/contracts";
 
 function LibraryReview({ review }: { review: FactDraftLibraryReview }) {
   const { company, certificates, performances, knowledge } = review;
@@ -70,112 +68,6 @@ function LibraryReview({ review }: { review: FactDraftLibraryReview }) {
   );
 }
 
-function keyOf(groupTitle: string, label: string): string {
-  return `${groupTitle.trim()}\u0000${label.trim()}`;
-}
-
-/** 已进入事实表且有取值的候选无需再采用。 */
-function filledKeys(
-  groups: { id: string; title: string }[],
-  items: {
-    groupId: string;
-    label: string;
-    value: string | null;
-  }[],
-) {
-  const titles = new Map(groups.map((group) => [group.id, group.title]));
-  return new Set(
-    items
-      .filter((item) => item.value !== null)
-      .map((item) => keyOf(titles.get(item.groupId) ?? "", item.label)),
-  );
-}
-
-function CandidateRow({
-  candidate,
-  adopted,
-  pending,
-  onAdopt,
-}: {
-  candidate: FactDraftCandidate;
-  adopted: boolean;
-  pending: boolean;
-  onAdopt: () => void;
-}) {
-  const source = FACT_SOURCE_META[candidate.sourceKind];
-  return (
-    <li className="space-y-1.5 border-t border-line p-3 first:border-t-0">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-medium text-fg">{candidate.label}</span>
-        <Badge tone={source.tone}>{source.label}</Badge>
-        {candidate.hardRequirement && <Badge tone="stale">硬性要求</Badge>}
-        {candidate.blockedReason && <Badge tone="pending">不补全</Badge>}
-        <Button
-          size="sm"
-          variant="ghost"
-          className="ml-auto"
-          disabled={adopted || pending}
-          onClick={onAdopt}
-        >
-          {adopted ? "已在事实表" : "采用"}
-        </Button>
-      </div>
-      <p className="text-sm text-fg">
-        {candidate.value ?? <span className="text-fg-subtle">缺值</span>}
-      </p>
-      <p className="text-xs text-fg-subtle">来源：{candidate.sourceNote}</p>
-      {candidate.blockedReason && (
-        <p className="text-xs text-stale-fg">{candidate.blockedReason}</p>
-      )}
-    </li>
-  );
-}
-
-function CandidateGroups({
-  groups,
-  adopted,
-  pending,
-  onAdopt,
-}: {
-  groups: FactDraftCandidateGroup[];
-  adopted: Set<string>;
-  pending: boolean;
-  onAdopt: (candidate: FactDraftCandidate) => void;
-}) {
-  return (
-    <div className="space-y-3">
-      {groups.map((group) => (
-        <section
-          key={group.title}
-          aria-label={group.title}
-          className="rounded-md border border-line"
-        >
-          <header className="border-b border-line bg-subtle px-3 py-2">
-            <h4 className="text-sm font-semibold text-fg">{group.title}</h4>
-          </header>
-          <ul>
-            {group.items.map((candidate) => (
-              <CandidateRow
-                key={keyOf(candidate.groupTitle, candidate.label)}
-                candidate={candidate}
-                adopted={adopted.has(
-                  keyOf(candidate.groupTitle, candidate.label),
-                )}
-                pending={pending}
-                onAdopt={() => onAdopt(candidate)}
-              />
-            ))}
-          </ul>
-        </section>
-      ))}
-    </div>
-  );
-}
-
-/**
- * 事实起草（FR-FCT-02、FR-FCT-04）：模型只产出候选，人工采用后才写入事实表；
- * 人员、资质、业绩、报价和招标硬性要求的承诺由程序拒绝补全。
- */
 export function FactDraftPanel({ projectId }: { projectId: string }) {
   const client = useQueryClient();
   const options = factDraftOptions(projectId);
@@ -199,9 +91,24 @@ export function FactDraftPanel({ projectId }: { projectId: string }) {
   } | null>(null);
 
   const run = useMutation({
-    mutationFn: (request: RunFactDraftRequest) =>
-      window.projects.runFactDraft(projectId, request),
-    onSuccess(result) {
+    mutationFn: ({
+      runId,
+      reviewKey,
+      settingsRevision,
+    }: RunFactDraftRequest & { expectedVersion: number }) =>
+      window.projects.runFactDraft(projectId, {
+        runId,
+        reviewKey,
+        settingsRevision,
+      }),
+    onSuccess(result, request) {
+      if (result.status === "stored" && result.run.status === "completed") {
+        adopt.mutate({
+          runId: request.runId,
+          expectedVersion: request.expectedVersion,
+          organize: true,
+        });
+      }
       if (result.status === "settings_changed")
         void client.invalidateQueries({ queryKey: textModelSettingsKey });
     },
@@ -239,9 +146,6 @@ export function FactDraftPanel({ projectId }: { projectId: string }) {
       ? latest.id
       : undefined;
   const draft = state?.findings === "current" ? state.draft : undefined;
-  const adopted = sheet.data
-    ? filledKeys(sheet.data.groups, sheet.data.items)
-    : new Set<string>();
   const candidates = draft?.groups.flatMap(({ items }) => items) ?? [];
   const ready = !!state?.basisKey && !!sheet.data;
   const requestProblem =
@@ -264,19 +168,27 @@ export function FactDraftPanel({ projectId }: { projectId: string }) {
     });
   }
 
-  function adoptItems(items?: { groupTitle: string; label: string }[]) {
-    if (!draft || !sheet.data) return;
-    adopt.mutate({
-      runId: draft.runId,
-      expectedVersion: sheet.data.version,
-      items,
-    });
-  }
-
+  const differences = candidates.flatMap((c) => {
+    if (
+      c.category === "person" ||
+      c.category === "price" ||
+      servicePeriodLabels.some((label) => label === c.label) ||
+      !hasFactValue(c.value)
+    )
+      return [];
+    const previous = sheet.data?.items.find(
+      (i) => i.label === c.label && hasFactValue(i.value),
+    );
+    return previous && previous.value !== c.value
+      ? [
+          `${c.label} · 当前：${previous.value}；候选：${c.value}（${c.sourceNote}）`,
+        ]
+      : [];
+  });
   return (
     <Section
       title="AI 起草"
-      description="模型只产出候选，采用后才写入事实表；已有取值的人工内容不会被覆盖。"
+      description="起草完成后自动补入事实表草稿，保留已有取值。人员要求单独核对。"
       actions={
         <div className="flex items-center gap-2">
           {candidates.length > 0 && (
@@ -286,7 +198,13 @@ export function FactDraftPanel({ projectId }: { projectId: string }) {
             size="sm"
             variant="primary"
             icon={Sparkles}
-            disabled={!ready || !config || settings.isFetching || !!runningId}
+            disabled={
+              !ready ||
+              !config ||
+              settings.isFetching ||
+              !!runningId ||
+              adopt.isPending
+            }
             onClick={openConfirmation}
           >
             {draft ? "重新起草" : "起草事实"}
@@ -300,18 +218,25 @@ export function FactDraftPanel({ projectId }: { projectId: string }) {
               取消起草
             </Button>
           )}
-          <Button
-            size="sm"
-            disabled={
-              !draft ||
-              !sheet.data ||
-              adopt.isPending ||
-              candidates.length === 0
-            }
-            onClick={() => adoptItems()}
-          >
-            {adopt.isPending ? "正在采用…" : "全部采用"}
-          </Button>
+          {draft && (
+            <details>
+              <summary className="cursor-pointer text-sm">更多操作</summary>
+              <Button
+                size="sm"
+                disabled={!sheet.data || adopt.isPending || !!runningId}
+                onClick={() =>
+                  sheet.data &&
+                  adopt.mutate({
+                    runId: draft.runId,
+                    expectedVersion: sheet.data.version,
+                    organize: true,
+                  })
+                }
+              >
+                重新合并缺项
+              </Button>
+            </details>
+          )}
         </div>
       }
     >
@@ -341,19 +266,18 @@ export function FactDraftPanel({ projectId }: { projectId: string }) {
               <p className="text-sm text-fg-muted">
                 {formatDateTime(draft.draftedAt)} 由 {draft.model} 完成起草。
               </p>
-              <CandidateGroups
-                groups={draft.groups}
-                adopted={adopted}
-                pending={adopt.isPending}
-                onAdopt={(candidate) =>
-                  adoptItems([
-                    {
-                      groupTitle: candidate.groupTitle,
-                      label: candidate.label,
-                    },
-                  ])
-                }
-              />
+              {differences.length > 0 && (
+                <details open>
+                  <summary>
+                    保留了 {differences.length} 项不同的现有取值
+                  </summary>
+                  {differences.map((line, i) => (
+                    <p key={i} className="text-sm break-words">
+                      {line}
+                    </p>
+                  ))}
+                </details>
+              )}
             </>
           )}
           <div className="space-y-1 text-sm text-fg-muted">
@@ -379,7 +303,7 @@ export function FactDraftPanel({ projectId }: { projectId: string }) {
                 条含证件号、联系方式或财务信息的内容未发送给模型。
               </p>
             )}
-            {runningId && <p role="status">正在起草事实候选…</p>}
+            {runningId && <p role="status">正在整理事实…</p>}
             {!runningId && latest && latest.status !== "completed" && (
               <p role="status">{factDraftRunMessage(latest)}</p>
             )}
@@ -390,13 +314,13 @@ export function FactDraftPanel({ projectId }: { projectId: string }) {
             )}
             {adoptResult?.status === "adopted" && (
               <p role="status">
-                已采用：新增 {adoptResult.added} 条，补全缺值{" "}
+                已整理到草稿：新增 {adoptResult.added} 条，补全缺值{" "}
                 {adoptResult.filled} 条，跳过 {adoptResult.skipped} 条。
               </p>
             )}
             {adoptResult?.status === "conflict" && (
               <p role="alert" className="text-stale-fg">
-                事实表已被更新，本次未采用任何候选。已按最新版本刷新，请核对后重新采用。
+                事实表已被更新，本次未采用任何候选。已按最新版本刷新，请核对后在更多操作中重新合并缺项。
               </p>
             )}
             {adoptResult?.status === "input_changed" && (
@@ -431,13 +355,18 @@ export function FactDraftPanel({ projectId }: { projectId: string }) {
             <Button
               variant="primary"
               disabled={
+                !sheet.data ||
                 !confirmation ||
                 confirmation.request.reviewKey !== state?.basisKey ||
                 confirmation.request.settingsRevision !== config?.revision
               }
               onClick={() => {
                 if (!confirmation) return;
-                run.mutate(confirmation.request);
+                if (sheet.data)
+                  run.mutate({
+                    ...confirmation.request,
+                    expectedVersion: sheet.data.version,
+                  });
                 setConfirmation(null);
               }}
             >

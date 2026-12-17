@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   FACT_PLACEHOLDER,
+  servicePeriodLabels,
   hasFactValue,
   type AdoptFactDraftRequest,
   type AdoptFactDraftResult,
@@ -205,7 +206,37 @@ export function adoptFactDraft(
     if (sheet.version !== request.expectedVersion)
       return { status: "conflict", sheet };
 
-    const merged = merge(sheet, selectedCandidates(run.groups, request.items));
+    let candidates = selectedCandidates(run.groups, request.items);
+    if (request.organize) {
+      candidates = candidates
+        .filter(
+          (c) =>
+            c.category !== "person" &&
+            c.category !== "price" &&
+            !servicePeriodLabels.some((label) => label === c.label),
+        )
+        .map((c) => {
+          // 换组时沿用唯一的同名条目，避免重复录入，也保护已有人工值。
+          const matches = sheet.items.filter((i) => i.label === c.label);
+          const group =
+            matches.length === 1
+              ? sheet.groups.find((g) => g.id === matches[0].groupId)
+              : undefined;
+          const candidate = group ? { ...c, groupTitle: group.title } : c;
+          if (
+            c.sourceKind === "tender" &&
+            c.value &&
+            !basis.evidence.tender.some((t) => t.includes(c.value!))
+          )
+            return {
+              ...candidate,
+              value: null,
+              sourceNote: "未找到逐字依据，请核对招标原文",
+            };
+          return candidate;
+        });
+    }
+    const merged = merge(sheet, candidates);
     const result = applyFactSheetSave(
       db,
       normalizeFactSheetRequest(merged.request),
@@ -224,19 +255,28 @@ export function adoptFactDraft(
     for (const item of result.sheet.items) {
       if (before.get(item.id) === item.version) continue;
       const source = merged.knowledgeRefs.get(item.id);
+      const value = item.value;
+      const matching =
+        item.sourceKind === "tender" && hasFactValue(value)
+          ? deps.filter((_, index) =>
+              basis.analysis[index].passages?.some((t) => t.includes(value)),
+            )
+          : [];
+      // 无法定位到特定解析结果时保留全部依赖。
+      const upstream = matching.length ? matching : deps;
       replaceDependencies(
         db,
         { type: "fact_item", id: item.id },
         source
           ? [
-              ...deps,
+              ...upstream,
               {
                 type: "knowledge",
                 id: source.documentId,
                 version: source.version,
               },
             ]
-          : deps,
+          : upstream,
       );
     }
     return {

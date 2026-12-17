@@ -51,7 +51,7 @@ export function factDraftRunMessage(run: FactDraftRunSummary): string {
     case "running":
       return "正在起草事实候选…";
     case "completed":
-      return "起草已完成，候选须采用后才进入事实表。";
+      return "起草已完成，请核对事实表和人员要求。";
     case "cancelled":
       return "本次起草已取消。";
     case "interrupted":

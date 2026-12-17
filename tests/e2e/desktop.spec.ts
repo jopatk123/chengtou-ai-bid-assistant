@@ -1325,22 +1325,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       rehearsal.getByRole("button", { name: "运行离线演练" }),
     ).toBeDisabled();
-    await expect(plan).toContainText("请先确认服务期限");
-    await expect(
-      plan.getByRole("button", { name: "拟定写作计划" }),
-    ).toHaveCount(0);
-    await expect(evidence).toContainText("服务期限尚未确认");
-    await expect(
-      evidence.getByRole("list", { name: "本章适用技术评分" }),
-    ).toHaveCount(0);
-    await expect(
-      page.getByText("请先在「项目事实」确认当前服务期限。"),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "生成本地草稿" }),
-    ).toHaveCount(0);
     await openFacts();
-    await factPanel.getByRole("button", { name: "确认服务期限" }).click();
     await expect(factPanel.getByText("服务期限已确认")).toBeVisible();
 
     const factSheet = page.locator("section").filter({
@@ -2512,7 +2497,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await writing.click();
     await expect(reviewEvidence).toContainText("服务期限已待复核");
     await facts.click();
-    await page.getByRole("button", { name: "确认服务期限" }).click();
+    // 目录改变但期限未变，进入核对页自动继承。
     await expect(page.getByText("服务期限已确认")).toBeVisible();
     await writing.click();
     await page.getByLabel("写作章节").selectOption({ label: "巡检实施方案" });

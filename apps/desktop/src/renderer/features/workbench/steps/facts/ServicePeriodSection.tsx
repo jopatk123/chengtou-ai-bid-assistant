@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import type { ServicePeriodFact } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpenCheck, CheckCircle2, TriangleAlert } from "lucide-react";
@@ -58,6 +58,47 @@ export function ServicePeriodSection({ projectId }: { projectId: string }) {
   const current =
     state?.confirmation && !state.needsReview ? state.confirmation : null;
 
+  const attempted = useRef("");
+  const unique =
+    review?.status === "ready"
+      ? { key: review.reviewKey, value: review.fact.value }
+      : review?.status === "ambiguous" &&
+          review.candidates.length &&
+          review.candidates.every(
+            (c) => c.value.trim() === review.candidates[0].value.trim(),
+          )
+        ? {
+            key: review.candidates[0].reviewKey,
+            value: review.candidates[0].value,
+          }
+        : null;
+  // 只在进入核对页并读取到最新依据后继承，期限变更仍由用户决定。
+  useEffect(() => {
+    if (
+      !unique ||
+      current ||
+      query.isFetching ||
+      !query.isFetchedAfterMount ||
+      save.isPending ||
+      attempted.current === unique.key
+    )
+      return;
+    if (
+      state?.confirmation &&
+      state.confirmation.fact.value.trim() !== unique.value.trim()
+    )
+      return;
+    attempted.current = unique.key;
+    save.mutate(unique.key);
+  }, [
+    current,
+    query.isFetching,
+    query.isFetchedAfterMount,
+    save,
+    state,
+    unique,
+  ]);
+
   return (
     <>
       {state?.confirmation && state.needsReview && (
@@ -72,7 +113,7 @@ export function ServicePeriodSection({ projectId }: { projectId: string }) {
       )}
       <Section
         title="服务期限"
-        description="来自已确认的交货和服务要求；确认后用于相关技术章节。"
+        description="自动继承已确认的交货和服务要求，期限变更或有冲突时请核对。"
         actions={
           current ? (
             <Badge tone="done">服务期限已确认</Badge>
@@ -98,6 +139,14 @@ export function ServicePeriodSection({ projectId }: { projectId: string }) {
         ) : current ? (
           <div className="space-y-2">
             <FactValue fact={current.fact} />
+            {unique && review?.status === "ambiguous" && (
+              <details>
+                <summary>相同期限共 {review.candidates.length} 处</summary>
+                {review.candidates.map((c) => (
+                  <SourceRef key={c.reviewKey} target={c.source} />
+                ))}
+              </details>
+            )}
             <p className="text-xs text-fg-muted">
               {formatDateTime(current.confirmedAt)} 确认
             </p>

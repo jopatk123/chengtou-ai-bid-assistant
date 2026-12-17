@@ -2,7 +2,7 @@ import type { FactMissingStrategy, FactSheet } from "./facts";
 import type { TextModelFailure } from "./text-model-settings";
 
 /**
- * 事实起草（FR-FCT-02、FR-FCT-04）：模型只产出候选，事实表仍由用户采用。
+ * 事实起草（FR-FCT-02、FR-FCT-04）：自动整理仅写入草稿，人工确认后生效。
  */
 export type FactDraftRunStatus =
   | "running"
@@ -117,6 +117,8 @@ export interface AdoptFactDraftRequest {
   runId: string;
   /** 采用时的事实表版本；与当前版本不符即返回冲突。 */
   expectedVersion: number;
+  /** 自动整理时分流人员、报价和服务期限。 */
+  organize?: boolean;
   /** 省略时采用全部候选。 */
   items?: { groupTitle: string; label: string }[];
 }

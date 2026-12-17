@@ -15,6 +15,8 @@ import { Dialog } from "../../../../components/Dialog";
 import { Field, Input } from "../../../../components/Input";
 import { Notice } from "../../../../components/Notice";
 import { Section } from "../../../../components/Panel";
+import { factDraftOptions } from "../../../../queries/factDraft";
+import { personSuggestion } from "./personSuggestion";
 import { factSheetOptions } from "../../../../queries/factSheet";
 import {
   personCandidatesOptions,
@@ -275,6 +277,18 @@ export function PersonSelectionSection({ projectId }: { projectId: string }) {
   });
 
   const requirements = selection.data?.requirements ?? [];
+  const ai = useQuery(factDraftOptions(projectId)).data;
+  const suggestions =
+    ai?.findings === "current"
+      ? (ai.draft?.groups
+          .flatMap((group) => group.items)
+          .filter(
+            (item) =>
+              item.category === "person" &&
+              !requirements.some((row) => row.role === item.label),
+          )
+          .map(personSuggestion) ?? [])
+      : [];
   const pending = requirements.filter(
     (requirement) => requirement.status !== "selected",
   );
@@ -295,6 +309,20 @@ export function PersonSelectionSection({ projectId }: { projectId: string }) {
         <p role="status">正在读取人员要求…</p>
       ) : (
         <div className="space-y-3">
+          {suggestions.map((suggestion, index) => (
+            <div
+              key={index}
+              className="flex items-center gap-3 rounded-md border border-line p-3"
+            >
+              <div className="flex-1 text-sm">
+                <strong>AI 提取 · {suggestion.role}</strong>
+                <p>{suggestion.note}</p>
+              </div>
+              <Button size="sm" onClick={() => setDraft(suggestion)}>
+                核对岗位要求
+              </Button>
+            </div>
+          ))}
           {pending.length > 0 && (
             <Notice
               tone="stale"
@@ -503,6 +531,14 @@ export function PersonSelectionSection({ projectId }: { projectId: string }) {
               </p>
             ) : (
               <ul className="rounded-md border border-line">
+                {candidates.data[0].matches ? (
+                  <li role="presentation" className="bg-subtle p-2 text-sm">
+                    推荐 {candidates.data[0].name} ·
+                    符合已录入条件，优先同岗位及经验较长者
+                  </li>
+                ) : (
+                  <li className="p-2">暂无符合已录入条件的员工</li>
+                )}
                 {candidates.data.map((candidate) => (
                   <CandidateRow
                     key={candidate.employeeId}

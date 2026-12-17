@@ -512,3 +512,42 @@ test("缺值方式为留占位时，不写入模型擅自给出的示例值", as
     project.cleanup();
   }
 });
+
+test("自动整理分流人员、报价和期限，无原文的招标取值保留为缺项", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const { folder, config, settingsRevision } = project;
+    const runner = new FactDraftRunner(config, async () =>
+      draftReply([
+        {
+          title: "项目要求",
+          items: [
+            candidate({ label: "服务期限" }),
+            candidate({ category: "price", label: "总价", value: null }),
+            candidate({ category: "person", label: "项目经理", value: null }),
+            candidate({ label: "到场时间", value: "不存在的招标原文12345" }),
+          ],
+        },
+      ]),
+    );
+    const runId = randomUUID();
+    await runner.run(folder, {
+      runId,
+      reviewKey: runner.read(folder).basisKey!,
+      settingsRevision,
+    });
+    expect(
+      adoptFactDraft(folder, { runId, expectedVersion: 0, organize: true }),
+    ).toMatchObject({
+      status: "adopted",
+      added: 1,
+      sheet: {
+        items: [
+          { label: "到场时间", value: FACT_PLACEHOLDER, status: "draft" },
+        ],
+      },
+    });
+  } finally {
+    project.cleanup();
+  }
+});

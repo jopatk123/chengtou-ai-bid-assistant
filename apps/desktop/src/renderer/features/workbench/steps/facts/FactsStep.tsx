@@ -50,7 +50,7 @@ function RealFactsStep({
     <StepFrame
       step="facts"
       status={status}
-      description="先核对服务期限及原文出处，再维护全文统一口径的事实表。"
+      description="核对期限、人员和全文统一口径。AI 建议须核实后才能用于写作。"
     >
       <div className="space-y-4 p-5">
         <ServicePeriodSection projectId={data.project.id} />
