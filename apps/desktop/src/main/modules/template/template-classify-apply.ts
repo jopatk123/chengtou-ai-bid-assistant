@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import type { TemplateClassifyMaterial } from "@chengtou/contracts";
 import type { DatabaseSync } from "node:sqlite";
 import type { ClassifySuggestion } from "./template-classify-material";
 
@@ -11,6 +13,8 @@ export function applyClassifySuggestions(
   db: DatabaseSync,
   suggestions: ClassifySuggestion[],
   now: string,
+  templateId: string,
+  fields: TemplateClassifyMaterial["fields"],
 ): number {
   const update = db.prepare(
     `UPDATE template_field
@@ -19,7 +23,35 @@ export function applyClassifySuggestions(
      WHERE id=?`,
   );
   let applied = 0;
-  for (const suggestion of suggestions)
+  const insert =
+    db.prepare(`INSERT INTO template_field(id,template_id,chapter_id,name,subject,fill_by,kind,signature,required,instruction,context,status,version,updated_at)
+    VALUES(?,?,?,?,'投标人',?,?,?,?,?,?,'pending',1,?)`);
+  for (const suggestion of suggestions) {
+    if (suggestion.fieldId.startsWith("probe:")) {
+      const anchor = fields.find((f) => f.id === suggestion.fieldId);
+      if (
+        !anchor ||
+        !suggestion.discoveredName ||
+        (!suggestion.signature && suggestion.kind !== "attachment")
+      )
+        continue;
+      applied += Number(
+        insert.run(
+          randomUUID(),
+          templateId,
+          anchor.chapterId,
+          suggestion.discoveredName,
+          suggestion.signature ? "manual" : "ai",
+          suggestion.signature ? "text" : "attachment",
+          Number(suggestion.signature),
+          Number(suggestion.required),
+          suggestion.instruction ?? null,
+          anchor.context,
+          now,
+        ).changes,
+      );
+      continue;
+    }
     applied += Number(
       update.run(
         suggestion.discoveredName ?? null,
@@ -33,5 +65,6 @@ export function applyClassifySuggestions(
         suggestion.fieldId,
       ).changes,
     );
+  }
   return applied;
 }

@@ -1,3 +1,4 @@
+import { discoveryProbes, saveProbes } from "./template-discovery";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -37,6 +38,10 @@ export function writeScannedFields(
 ): number {
   const candidates = scanTemplateFields(blocks, chapters);
   insertCandidates(db, templateId, candidates);
+  const version = db
+    .prepare("SELECT version FROM template WHERE id=?")
+    .get(templateId)?.version;
+  saveProbes(folder, Number(version), discoveryProbes(blocks, chapters));
   writeFieldsSidecar(db, folder, templateId);
   return candidates.length;
 }
@@ -128,10 +133,19 @@ export function reconcileScannedFields(
     const present = existing.get(key) ?? [];
     fresh.push(...group.slice(present.length));
   }
+  const probes = discoveryProbes(blocks, chapters);
+  const anchors = new Set(
+    probes.map((p) =>
+      positionKey({ chapter_id: p.chapterId, context: p.context }),
+    ),
+  );
   for (const [key, group] of existing)
-    gone.push(
-      ...group.slice(wanted.get(key)?.length ?? 0).map((row) => String(row.id)),
-    );
+    if (!anchors.has(key))
+      gone.push(
+        ...group
+          .slice(wanted.get(key)?.length ?? 0)
+          .map((row) => String(row.id)),
+      );
 
   insertCandidates(db, templateId, fresh);
   // 底稿里消失的定义不删，标待复核，避免重扫一次把人的判断和值全抹掉。
@@ -163,6 +177,11 @@ export async function rescanTemplateFields(
       if (current?.id !== before.id || current.status === "confirmed")
         throw new Error("扫描期间模版已切换或清单已确认，请刷新后核对。");
       reconcileScannedFields(db, folder, before.id, blocks, before.chapters);
+      saveProbes(
+        folder,
+        before.version,
+        discoveryProbes(blocks, before.chapters),
+      );
       db.exec("COMMIT");
     } catch (error) {
       db.exec("ROLLBACK");

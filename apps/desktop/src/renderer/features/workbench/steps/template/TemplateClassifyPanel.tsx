@@ -116,7 +116,7 @@ export function TemplateClassifyPanel({
           if (!value) setConfirming(false);
         }}
         title="AI 判定字段填法"
-        description="发送字段名、原句和章节标题。每批最多 48 个位置，全部通过校验后统一更新。"
+        description="发送字段名、原句、章节标题及可能涉及附件或签章的段落。每批最多 48 个位置，全部通过校验后统一更新。"
         footer={
           <>
             <Button
@@ -157,7 +157,7 @@ export function TemplateClassifyPanel({
           {material.data?.status === "ready" ? (
             <>
               <p>
-                将发送 {material.data.data.fields.length} 个字段、{" "}
+                将发送 {material.data.data.fields.length} 个字段或待判断段落、{" "}
                 {material.data.data.chapters.length} 个章节标题， 约{" "}
                 {(material.data.materialBytes / 1024).toFixed(1)} KB。
               </p>

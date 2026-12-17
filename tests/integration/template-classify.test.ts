@@ -458,3 +458,53 @@ test.each([true, false])(
     }
   },
 );
+
+test("仅有原文时 AI 能补出真实附件位置，跳过说明，重扫不重复也不失效", async () => {
+  const project = await makeProject();
+  try {
+    const path = join(project.root, "附件底稿.docx");
+    await writeTemplateDraft(path, [
+      "附：单位负责人身份证复印件",
+      "说明：签字须清晰",
+    ]);
+    const before = await importTemplateDraft(project.folder, path);
+    expect(before.fields).toHaveLength(0);
+    const send = vi
+      .fn<typeof completeText>()
+      .mockImplementation(async (_, messages) => {
+        const input = JSON.parse(messages[1].content).fields as {
+          id: string;
+          context: string;
+        }[];
+        return ok(
+          input.map((f) => ({
+            id: f.id,
+            kind: "attachment",
+            fillBy: "ai",
+            required: true,
+            signature: false,
+            ...(f.context.startsWith("附：")
+              ? { discoveredName: "单位负责人身份证" }
+              : {}),
+          })),
+        );
+      });
+    const classify = runner(project, send);
+    const result = await classify.run(
+      project.folder,
+      classifyRequest(project, classify.read(project.folder).reviewKey!),
+    );
+    expect(result).toMatchObject({ run: { status: "completed", applied: 1 } });
+    const summary = await rescanTemplateFields(project.folder);
+    expect(summary.fields).toHaveLength(1);
+    expect(summary.fields[0]).toMatchObject({
+      name: "单位负责人身份证",
+      kind: "attachment",
+      status: "pending",
+      context: "附：单位负责人身份证复印件：",
+    });
+    expect(classify.read(project.folder).suggestions).toBe("current");
+  } finally {
+    project.cleanup();
+  }
+});

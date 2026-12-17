@@ -50,8 +50,14 @@ function activeKey(folder: string, runId: string): string {
   return JSON.stringify([folder, runId]);
 }
 
-function stateFromDatabase(db: DatabaseSync): TemplateClassifyState {
-  const prepared = prepareClassifyMaterial(readTemplateSummaryFromDatabase(db));
+function stateFromDatabase(
+  db: DatabaseSync,
+  folder: string,
+): TemplateClassifyState {
+  const prepared = prepareClassifyMaterial(
+    readTemplateSummaryFromDatabase(db),
+    folder,
+  );
   const reviewKey = prepared.status === "ready" ? prepared.reviewKey : null;
   const completed = latestCompletedClassifyRun(db);
   const current = !!reviewKey && completed?.reviewKey === reviewKey;
@@ -83,7 +89,7 @@ export class TemplateClassifyRunner {
   read(folder: string): TemplateClassifyState {
     return withProject(folder, (db) => {
       interruptAbandonedClassifyRuns(db, this.workerId, Date.now());
-      return stateFromDatabase(db);
+      return stateFromDatabase(db, folder);
     });
   }
 
@@ -105,6 +111,7 @@ export class TemplateClassifyRunner {
         };
       const prepared = prepareClassifyMaterial(
         readTemplateSummaryFromDatabase(db),
+        folder,
       );
       if (prepared.status !== "ready") return prepared;
       const { reviewKey, materialBytes, data } = prepared;
@@ -145,7 +152,7 @@ export class TemplateClassifyRunner {
       const summary = readTemplateSummaryFromDatabase(db);
       if (summary?.status === "confirmed")
         return { status: "input_changed" } as const;
-      const material = prepareClassifyMaterial(summary);
+      const material = prepareClassifyMaterial(summary, folder);
       if (material.status !== "ready") return blockedResult(material.reason);
       if (material.reviewKey !== reviewKey)
         return { status: "input_changed" } as const;
@@ -214,7 +221,13 @@ export class TemplateClassifyRunner {
                 usage: received.usage,
               }
             : received;
-        const finish = finishResponse(db, material, model.apiKey, response);
+        const finish = finishResponse(
+          folder,
+          db,
+          material,
+          model.apiKey,
+          response,
+        );
         // 先写回字段，再把运行记成完成：写回失败时整笔回滚，不留半套建议。
         const applied =
           finish.status === "completed" && finish.suggestions
@@ -222,6 +235,8 @@ export class TemplateClassifyRunner {
                 db,
                 finish.suggestions,
                 finish.finishedAt,
+                material.templateId,
+                material.data.fields,
               )
             : undefined;
         if (applied) {
@@ -229,6 +244,7 @@ export class TemplateClassifyRunner {
           // 为无标签空位补名后，以写回后的材料判断建议是否仍适用。
           const updated = prepareClassifyMaterial(
             readTemplateSummaryFromDatabase(db),
+            folder,
           );
           if (updated.status === "ready" && updated.reviewKey !== reviewKey)
             db.prepare(
@@ -250,8 +266,12 @@ export class TemplateClassifyRunner {
 }
 
 function finishResponse(
+  folder: string,
   db: DatabaseSync,
-  material: ClassifyRequest & { versions: Map<string, number> },
+  material: ClassifyRequest & {
+    templateId: string;
+    versions: Map<string, number>;
+  },
   apiKey: string,
   reply: Received,
 ): ClassifyRunFinish {
@@ -278,9 +298,10 @@ function finishResponse(
     };
   // 依据在请求期间变化时，结论不再适用。
   const summary = readTemplateSummaryFromDatabase(db);
-  const current = prepareClassifyMaterial(summary);
+  const current = prepareClassifyMaterial(summary, folder);
   if (
-    summary?.status === "confirmed" ||
+    summary?.id !== material.templateId ||
+    summary.status === "confirmed" ||
     summary?.fields.some(
       (field) => material.versions.get(field.id) !== field.version,
     ) ||

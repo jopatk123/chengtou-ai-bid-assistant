@@ -1,3 +1,4 @@
+import { readProbes } from "./template-discovery";
 import { createHash } from "node:crypto";
 import type {
   TemplateClassifyMaterial,
@@ -51,10 +52,9 @@ function clip(text: string): string {
  */
 export function prepareClassifyMaterial(
   summary: TemplateSummary | null,
+  folder?: string,
 ): ClassifyRequest | ClassifyMaterialBlocked {
   if (!summary) return { status: "blocked", reason: "template_required" };
-  if (!summary.fields.length)
-    return { status: "blocked", reason: "field_required" };
 
   const chapterIds = new Set(summary.chapters.map((chapter) => chapter.id));
   const data: TemplateClassifyMaterial = {
@@ -73,6 +73,7 @@ export function prepareClassifyMaterial(
         context: clip(field.context ?? ""),
       })),
   };
+  if (folder) data.fields.push(...readProbes(folder, summary));
   if (!data.fields.length)
     return { status: "blocked", reason: "field_required" };
 
