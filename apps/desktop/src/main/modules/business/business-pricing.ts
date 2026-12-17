@@ -1,3 +1,4 @@
+import { syncPricingFields } from "./pricing-fields";
 import type {
   PricingDeclaredInput,
   PricingIssue,
@@ -276,6 +277,7 @@ function writePricingRows(folder: string, inputs: PricingItemInput[]) {
     }
     touchProject(db, now);
     recount(db, now);
+    syncPricingFields(folder, db, now);
     return state(db);
   });
 }
@@ -292,6 +294,7 @@ export function deletePricingItem(
     );
     touchProject(db, now);
     recount(db, now);
+    syncPricingFields(folder, db, now);
     return state(db);
   });
 }
@@ -341,6 +344,7 @@ export function setPricingDeclared(
     );
     touchProject(db, now);
     recount(db, now);
+    syncPricingFields(folder, db, now);
     return state(db);
   });
 }
@@ -355,6 +359,7 @@ export function confirmPricing(folder: string): PricingState {
     db.prepare(
       "UPDATE pricing_summary SET confirmed_by_user=1, updated_at=? WHERE project_id=?",
     ).run(now, projectId(db));
+    syncPricingFields(folder, db, now);
     touchProject(db, now);
     return state(db);
   });

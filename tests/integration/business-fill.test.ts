@@ -1,4 +1,8 @@
 import {
+  confirmPricing,
+  savePricingItem,
+} from "../../apps/desktop/src/main/modules/business/business-pricing";
+import {
   technicalAnalysisKeys,
   type AnalysisConfirmation,
 } from "@chengtou/contracts";
@@ -678,6 +682,54 @@ test("共用的项目名称只问模型一次，写回到所有 Word 位置", as
         /共用项目名称/g,
       ),
     ).toHaveLength(2);
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("确认报价同步总价及大写，变价只撤回自动值，不动人工与限价", async () => {
+  const project = await setup([
+    "投标总价",
+    "投标总价（大写）",
+    "最高限价",
+    "投标总价（万元）",
+  ]);
+  try {
+    const { folder } = project;
+    confirmTemplate(folder);
+    const { items } = savePricingItem(folder, {
+      name: "巡检",
+      quantity: "2",
+      unitPrice: "50",
+    });
+    confirmPricing(folder);
+    const values = () => readBusinessFill(folder).values;
+    expect(values().map((row) => row.value)).toEqual([
+      "100.00",
+      "壹佰元整",
+      undefined,
+      undefined,
+    ]);
+    setBusinessFieldValue(folder, values()[0].fieldId, "人工核对");
+    savePricingItem(folder, {
+      id: items[0].id,
+      name: "巡检",
+      quantity: "3",
+      unitPrice: "50",
+    });
+    expect(values().map((row) => row.value)).toEqual([
+      "人工核对",
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    confirmPricing(folder);
+    expect(values().map((row) => row.value)).toEqual([
+      "人工核对",
+      "壹佰伍拾元整",
+      undefined,
+      undefined,
+    ]);
   } finally {
     project.cleanup();
   }

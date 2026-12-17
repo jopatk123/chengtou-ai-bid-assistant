@@ -36,6 +36,9 @@ function subjectOf(label: string): string {
 
 /** 字段名去掉括号里的填写提示，保留主体词。 */
 function nameOf(label: string): string {
+  // 大小写、金额单位和采购包限定决定实际取值，报价字段保留这些限定。
+  if (/投标总价|投标报价|投标总金额/.test(label))
+    return label.replace(/\s/g, "").replace(/[:：]+$/, "");
   return label
     .replace(/[（(][^)）]*[)）]/g, "")
     .replace(/[\s\u3000]/g, "")

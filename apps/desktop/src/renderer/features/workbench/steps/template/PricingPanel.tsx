@@ -1,3 +1,4 @@
+import { businessFillOptions } from "../../../../queries/businessFill";
 import { PricingImport } from "./PricingImport";
 import type { PricingItem } from "@chengtou/contracts";
 import { formatFen } from "@chengtou/contracts";
@@ -65,6 +66,9 @@ export function PricingPanel({ projectId, demo, onChanged }: Props) {
 
   const refresh = async () => {
     await client.invalidateQueries({ queryKey: options.queryKey });
+    await client.invalidateQueries({
+      queryKey: businessFillOptions(projectId).queryKey,
+    });
     await onChanged();
   };
 
@@ -284,7 +288,7 @@ export function PricingPanel({ projectId, demo, onChanged }: Props) {
         empty="还没有报价分项，点「新增分项」录入数量与单价。"
       />
       <p className="text-xs text-fg-subtle">
-        报价可导入或手工录入，分项金额、合计与中文大写由程序按十进制计算，改动任一分项都会撤销确认。
+        报价可导入或手工录入，分项金额、合计与中文大写由程序按十进制计算，确认后同步到明确标注投标总价的空白文本位。改动分项会撤销确认并清除自动同步的旧价，人工值保留。
       </p>
 
       {importing && (

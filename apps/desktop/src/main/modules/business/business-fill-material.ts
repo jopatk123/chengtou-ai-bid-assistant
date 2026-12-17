@@ -1,3 +1,4 @@
+import { isBidPrice } from "./pricing-fields";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -75,6 +76,7 @@ export function prepareBusinessFillMaterial(
     const reviewIds = new Set(staleOwners(db, "template_field"));
     const targets = rows.filter(
       (row) =>
+        !isBidPrice(row) &&
         !reviewIds.has(String(row.id)) &&
         row.status !== "na" &&
         row.status !== "stale" &&

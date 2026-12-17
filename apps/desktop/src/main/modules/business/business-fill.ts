@@ -1,3 +1,4 @@
+import { syncPricingFields, isBidPrice } from "./pricing-fields";
 import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import type {
@@ -100,13 +101,15 @@ function manualItems(rows: FieldRow[]): BusinessManualItem[] {
       reason:
         row.signature === 1
           ? "签章位，需人工在原位盖章或签字"
-          : row.status === "unresolved"
-            ? String(row.unresolved_reason ?? "无法确定取值")
-            : String(row.fill_by) === "manual"
-              ? "人工字段，需人工填写"
-              : String(row.kind) === "attachment"
-                ? "附件字段，需从资信库选择图片"
-                : "待 AI 出候选或人工核对",
+          : isBidPrice(row)
+            ? "请在报价区确认总价，分项和特殊单位请逐项核对。"
+            : row.status === "unresolved"
+              ? String(row.unresolved_reason ?? "无法确定取值")
+              : String(row.fill_by) === "manual"
+                ? "人工字段，需人工填写"
+                : String(row.kind) === "attachment"
+                  ? "附件字段，需从资信库选择图片"
+                  : "待 AI 出候选或人工核对",
     }));
 }
 
@@ -260,7 +263,7 @@ export function resolveBusinessAuthorities(
   let resolved = 0;
   for (const row of rows) {
     const id = String(row.id);
-    if (row.status === "na") continue;
+    if (row.status === "na" || isBidPrice(row)) continue;
     if (
       reviewIds.has(id) ||
       row.status === "stale" ||
@@ -330,6 +333,7 @@ export function resolveBusinessAuthorities(
         stamp,
       );
   }
+  syncPricingFields(folder, db, stamp);
   propagateSharedGroups(db, summary.id, stamp);
   writeFieldsSidecar(db, folder, summary.id);
   return resolved;
