@@ -394,3 +394,29 @@ test("逐项响应仅采用有效关联，既不让模型改写要求也不允�
     status: "sensitive_material",
   });
 });
+
+test("大表优先保留项目通用项和本章匹配项，别名仍指向选中的实际事实", () => {
+  const data = input();
+  data.facts = Array.from({ length: 40 }, (_, index) => ({
+    id: "local-" + index,
+    label:
+      index === 39 ? "巡检频率" : index === 38 ? "项目编号" : "设备" + index,
+    groupTitle: "履约",
+    value: "值" + index,
+    version: 1,
+  }));
+  const result = prepareSectionModelMaterial(data);
+  if (result.status !== "ready") throw new Error("应准备成功");
+  const full = prepareSectionModelMaterial(data, { preserveAllFacts: true });
+  if (full.status !== "ready") throw new Error("完整材料应可准备");
+  expect(full.data.facts).toHaveLength(40);
+  expect(result.data.facts).toHaveLength(24);
+  expect(result.data.facts.slice(-2).map((f) => f.label)).toEqual([
+    "项目编号",
+    "巡检频率",
+  ]);
+  expect(result.factRefs.at(-1)).toEqual({
+    id: "fact-24",
+    ref: { factId: "local-39", version: 1 },
+  });
+});

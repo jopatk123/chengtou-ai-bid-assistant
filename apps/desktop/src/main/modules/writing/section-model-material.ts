@@ -1,3 +1,4 @@
+import { selectSectionFacts } from "./section-fact-selection";
 import { createHash } from "node:crypto";
 import type {
   SectionModelMaterialData,
@@ -56,6 +57,7 @@ function sourceKey(kind: SectionSourceExcerpt["kind"], source: Source) {
 
 export function prepareSectionModelMaterial(
   input: SectionGenerationInput,
+  { preserveAllFacts = false } = {},
 ): SectionModelMaterial {
   if (input.status !== "ready") return input;
   const { excerpts, evidence, plan, inputKey } = input;
@@ -91,7 +93,18 @@ export function prepareSectionModelMaterial(
   if (used.size !== excerpts.length)
     return { status: "source_excerpt_unavailable" };
 
-  const factRefs = input.facts.map(({ id, version }, i) => ({
+  const facts =
+    preserveAllFacts || input.responseColumns
+      ? input.facts
+      : selectSectionFacts(
+          input.facts,
+          [
+            evidence.chapter.title,
+            plan.fields.focus,
+            ...scores.flatMap((score) => [score.name, score.criterion]),
+          ].join("\n"),
+        );
+  const factRefs = facts.map(({ id, version }, i) => ({
     id: "fact-" + (i + 1),
     ref: { factId: id, version },
   }));
@@ -117,7 +130,7 @@ export function prepareSectionModelMaterial(
     },
     servicePeriod: { value: servicePeriod.value, sourceId: periodId },
     criteria,
-    facts: input.facts.map(({ groupTitle, label, value }, i) => ({
+    facts: facts.map(({ groupTitle, label, value }, i) => ({
       id: factRefs[i].id,
       groupTitle,
       label,
