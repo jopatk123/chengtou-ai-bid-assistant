@@ -1592,38 +1592,46 @@ app.whenReady().then(async () => {
       sourceId,
     }),
   );
-  ipcMain.handle("source.importSource", async (event, id: string) => {
-    const folder = projects.projectFolder(id);
-    const owner = BrowserWindow.fromWebContents(event.sender);
-    if (!owner) throw new Error("工作台窗口已关闭");
-    const { canceled, filePaths } = await dialog.showOpenDialog(owner, {
-      title: "导入招标文件",
-      properties: ["openFile", "multiSelections"],
-      filters: [
-        { name: "招标文件（DOCX、PDF、XLSX）", extensions: SOURCE_EXTENSIONS },
-      ],
-    });
-    const files: SourceImportItem[] = [];
-    if (canceled || !filePaths.length) return { files };
-    for (const file of filePaths) {
-      const name = basename(file);
-      try {
-        const result = await runSourceWorker({ folder, file });
-        files.push({
-          name,
-          result: result === "imported" ? "imported" : "duplicate",
-        });
-      } catch (error) {
-        // 未登记就失败的情况（格式、大小、占用）没有文件行可挂提示，随结果返回。
-        files.push({
-          name,
-          result: "rejected",
-          message: (error as Error).message,
-        });
+  ipcMain.handle(
+    "source.importSource",
+    async (event, id: string, dropped?: string[]) => {
+      const folder = projects.projectFolder(id);
+      const owner = BrowserWindow.fromWebContents(event.sender);
+      if (!owner) throw new Error("工作台窗口已关闭");
+      const { canceled, filePaths } = dropped
+        ? { canceled: false, filePaths: dropped.filter(Boolean) }
+        : await dialog.showOpenDialog(owner, {
+            title: "导入招标文件",
+            properties: ["openFile", "multiSelections"],
+            filters: [
+              {
+                name: "招标文件（DOCX、PDF、XLSX）",
+                extensions: SOURCE_EXTENSIONS,
+              },
+            ],
+          });
+      const files: SourceImportItem[] = [];
+      if (canceled || !filePaths.length) return { files };
+      for (const file of filePaths) {
+        const name = basename(file);
+        try {
+          const result = await runSourceWorker({ folder, file });
+          files.push({
+            name,
+            result: result === "imported" ? "imported" : "duplicate",
+          });
+        } catch (error) {
+          // 未登记就失败的情况（格式、大小、占用）没有文件行可挂提示，随结果返回。
+          files.push({
+            name,
+            result: "rejected",
+            message: (error as Error).message,
+          });
+        }
       }
-    }
-    return { files };
-  });
+      return { files };
+    },
+  );
   await openWindow();
   app.on("activate", () => {
     if (!BrowserWindow.getAllWindows().length) void openWindow();

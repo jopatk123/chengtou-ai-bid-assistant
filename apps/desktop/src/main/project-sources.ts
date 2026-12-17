@@ -141,6 +141,14 @@ export function cleanUnpublishedSources(db: DatabaseSync, folder: string) {
   }
 }
 
+export function inferSourceRole(name: string): SourceRole {
+  if (/澄清|答疑/.test(name)) return "clarification";
+  if (/补遗|更正公告|变更公告|补充通知/.test(name)) return "addendum";
+  if (/工程量清单|报价表|技术参数表|^附件|\.xlsx$/i.test(name))
+    return "attachment";
+  return "tender";
+}
+
 /**
  * 导入一份原件：校验格式与大小、按内容去重、只读保存到 `sources/originals/<id>.<格式>`。
  *
@@ -203,8 +211,16 @@ export async function importSource(
           ).run(basename(file), path, now, id);
         } else {
           db.prepare(
-            "INSERT INTO source_file(id,original_name,stored_path,size_bytes,sha256,imported_at) VALUES (?,?,?,?,?,?)",
-          ).run(id, basename(file), path, size, sha, now);
+            "INSERT INTO source_file(id,original_name,stored_path,size_bytes,sha256,imported_at,role) VALUES (?,?,?,?,?,?,?)",
+          ).run(
+            id,
+            basename(file),
+            path,
+            size,
+            sha,
+            now,
+            inferSourceRole(basename(file)),
+          );
         }
         markSourcesChanged(db, now);
       }

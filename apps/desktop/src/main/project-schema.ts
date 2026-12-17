@@ -23,7 +23,7 @@ export const PRICING_SCHEMA_VERSION = 51;
 /** 规则表与放开取值范围的 dependency 表从该版本起存在（M2-02-07 / M2-03-03）。 */
 export const RULE_TABLE_SCHEMA_VERSION = 52;
 
-export const PROJECT_SCHEMA_VERSION = 53;
+export const PROJECT_SCHEMA_VERSION = 54;
 
 /** 批量写作表从该版本起存在，旧项目库没有这两张表。 */
 export const SECTION_BATCH_SCHEMA_VERSION = 26;
@@ -1119,6 +1119,15 @@ export function migrateProject(db: DatabaseSync) {
         scope_version INTEGER PRIMARY KEY REFERENCES scope_version(version),
         report_json TEXT NOT NULL
       ); PRAGMA user_version=53;`);
+    }
+    if (typeof version === "number" && version >= 1 && version < 54) {
+      // SQLite 不能直接修改原角色列的 CHECK 约束。
+      db.exec(`ALTER TABLE source_file ADD COLUMN new_role TEXT NOT NULL DEFAULT 'tender'
+        CHECK (new_role IN ('tender','addendum','clarification','attachment'));
+        UPDATE source_file SET new_role=role;
+        ALTER TABLE source_file DROP COLUMN role;
+        ALTER TABLE source_file RENAME COLUMN new_role TO role;
+        PRAGMA user_version=54;`);
     }
     if (
       db.prepare("PRAGMA user_version").get()?.user_version !==

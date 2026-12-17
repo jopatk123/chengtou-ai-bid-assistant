@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type {
   LibraryBridge,
   ProjectBridge,
@@ -250,7 +250,12 @@ const projects: ProjectBridge = {
   listConflictTasks: (id) => ipcRenderer.invoke("source.listConflictTasks", id),
   convertSource: (id, sourceId) =>
     ipcRenderer.invoke("source.convertSource", id, sourceId),
-  importSource: (id) => ipcRenderer.invoke("source.importSource", id),
+  importSource: (id, files) =>
+    ipcRenderer.invoke(
+      "source.importSource",
+      id,
+      files?.map((file) => webUtils.getPathForFile(file as File)),
+    ),
   list: () => ipcRenderer.invoke("project.list"),
   open: (id) => ipcRenderer.invoke("project.open", id),
   create: (name, location, mode) =>

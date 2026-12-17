@@ -71,7 +71,9 @@ export function readConflictModelBasis(
   const files = converted(allFiles);
   if (!files.length) return { status: "sources_required" };
   const originals = files.filter((file) => file.role === "tender");
-  const revised = files.filter((file) => file.role !== "tender");
+  const revised = files.filter(
+    (file) => file.role === "addendum" || file.role === "clarification",
+  );
   if (!revised.length) return { status: "no_addenda" };
 
   let excludedSensitive = 0;

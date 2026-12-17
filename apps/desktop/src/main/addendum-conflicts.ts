@@ -46,7 +46,9 @@ function modelFindings(
 export function addendumConflicts(db: DatabaseSync): AddendumConflict[] {
   const files = listSources(db).filter((file) => file.generation > 0);
   const originals = files.filter((file) => file.role === "tender");
-  const revised = files.filter((file) => file.role !== "tender");
+  const revised = files.filter(
+    (file) => file.role === "addendum" || file.role === "clarification",
+  );
   if (!revised.length) return [];
   const decisions = savedDecisions(db);
   const findings = modelFindings(db, files);

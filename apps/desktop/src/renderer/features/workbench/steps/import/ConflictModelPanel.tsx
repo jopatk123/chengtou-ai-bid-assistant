@@ -95,10 +95,17 @@ export function ConflictModelPanel({ projectId }: { projectId: string }) {
     });
   }
 
+  if (
+    !runningId &&
+    !query.isError &&
+    state?.basis === "nothing_to_review" &&
+    !identified.length
+  )
+    return null;
   return (
     <Section
       title="AI 补充识别"
-      description="模型补充识别没有条款号和改动关键词的补遗块，并为本地规则没定位到原文的条款补充出处；结果逐条按材料复核后才并入对照清单。"
+      description="查找遗漏的变更和出处。发送前可核对材料，识别后请逐条确认。"
       actions={
         <div className="flex items-center gap-2">
           {identified.length > 0 && (

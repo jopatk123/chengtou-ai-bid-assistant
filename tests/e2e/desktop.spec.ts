@@ -473,9 +473,9 @@ test("多选导入遇到扫描件时可取消移除或确认移除，再确认�
     await expect(remove).toBeVisible();
     await remove.click();
     await expect(remove).toHaveCount(0);
-    await page.getByRole("button", { name: "确认整份文件" }).click();
+    await page.getByRole("button", { name: "确认并进入招标解析" }).click();
     await expect(
-      page.getByRole("button", { name: "范围已确认" }),
+      page.getByRole("heading", { name: "招标解析", exact: true }),
     ).toBeVisible();
   } finally {
     await app.close();
@@ -813,7 +813,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       });
     }, resolve("resources/fixtures/lot-scores.docx"));
     await page.getByRole("button", { name: "添加文件" }).click();
-    const confirm = page.getByRole("button", { name: "确认所选标段" });
+    const confirm = page.getByRole("button", { name: "确认并进入招标解析" });
     const second = page.getByRole("radio", { name: "第二标段：管网维护" });
     await expect(second).toBeVisible();
     await expect(second).not.toBeChecked();
@@ -824,18 +824,18 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       "第二标段：管网维护",
     );
     await second.check();
-    await confirm.click();
+    await page.getByRole("button", { name: "确认并进入招标解析" }).click();
     await expect(
-      page.getByRole("button", { name: "标段已确认" }),
-    ).toBeDisabled();
-    await page.getByRole("button", { name: "确认投标范围" }).click();
+      page.getByRole("heading", { name: "招标解析", exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("navigation", { name: "主流程步骤" })
+      .getByRole("button", { name: /导入招标文件/ })
+      .click();
+    await page.getByRole("button", { name: "查看已锁定范围" }).click();
     const range = page.getByRole("dialog", { name: "核对投标范围" });
     await expect(range).toContainText("每月检查管网。");
     await expect(range).not.toContainText("每周巡检主机。");
-    await range.getByRole("button", { name: "锁定范围并完成导入" }).click();
-    await expect(
-      page.getByRole("button", { name: "查看已锁定范围" }),
-    ).toBeVisible();
   } finally {
     await app.close();
   }
@@ -847,9 +847,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       page.getByRole("radio", { name: "第二标段：管网维护" }),
     ).toBeChecked();
-    await expect(
-      page.getByRole("button", { name: "标段已确认" }),
-    ).toBeDisabled();
+
     await page.getByRole("button", { name: "查看已锁定范围" }).click();
     const range = page.getByRole("dialog", { name: "核对投标范围" });
     await expect(range).toContainText("已锁定版本 V1");
@@ -2533,10 +2531,10 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
 
     await steps.getByRole("button", { name: "导入招标文件" }).click();
     await page.getByRole("radio", { name: /第一标段/ }).check();
-    await page.getByRole("button", { name: "确认所选标段" }).click();
+    await page.getByRole("button", { name: "确认并进入招标解析" }).click();
     await expect(
-      page.getByRole("button", { name: "标段已确认" }),
-    ).toBeDisabled();
+      page.getByRole("heading", { name: "招标解析", exact: true }),
+    ).toBeVisible();
     await steps.getByRole("button", { name: /目录/ }).click();
     await expect(page.getByText("旧草稿待复核", { exact: true })).toBeVisible();
     await expect(previous).toContainText("巡检实施方案");
@@ -2645,12 +2643,17 @@ test("重启后恢复步骤内容的滚动位置", async () => {
     await expect(
       page.getByRole("heading", { name, exact: true }),
     ).toBeVisible();
-    await app.evaluate(({ dialog }, file) => {
-      dialog.showOpenDialog = async () => ({
-        canceled: false,
-        filePaths: [file],
-      });
-    }, resolve("resources/fixtures/tender.docx"));
+    await app.evaluate(
+      ({ dialog }, file) => {
+        dialog.showOpenDialog = async () => ({
+          canceled: false,
+          filePaths: file,
+        });
+      },
+      ["tender.docx", "lots.docx", "lot-scores.docx", "tender.xlsx"].map(
+        (name) => resolve("resources/fixtures", name),
+      ),
+    );
     await page.getByRole("button", { name: "添加文件" }).click();
     await expect(
       page
@@ -3039,6 +3042,7 @@ test("补遗冲突由模型补充识别，逐条按材料复核后才并入对�
     const panel = page.locator("section").filter({
       has: page.getByRole("heading", { name: "AI 补充识别", exact: true }),
     });
+    await page.getByText(/查看对照与识别选项/).click();
     const conflicts = page.locator("section").filter({
       has: page.getByRole("heading", { name: "补遗与澄清对照" }),
     });
@@ -5573,6 +5577,58 @@ test("规则表面板在字段确认后出现，无目录时提示先确认评�
     await expect(
       rules.getByRole("button", { name: "确认规则表" }),
     ).toBeDisabled();
+  } finally {
+    await app.close();
+  }
+});
+
+test("拖拽导入同名 Word 和盖章 PDF，提示重复版本并隐藏无关选项", async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    await page.getByRole("textbox", { name: "项目名称" }).fill("拖拽测试");
+    await page.getByRole("button", { name: "创建项目" }).click();
+    const zone = page.getByRole("button", { name: "添加文件" });
+    await expect(zone).toBeVisible();
+    const pdf = test.info().outputPath("tender（盖章版）.pdf");
+    cpSync(resolve("resources/fixtures/tender-text.pdf"), pdf);
+    await page.evaluate(() => {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.multiple = true;
+      input.id = "drag-files";
+      document.body.append(input);
+    });
+    await page
+      .locator("#drag-files")
+      .setInputFiles([
+        resolve("resources/fixtures/tender.docx"),
+        pdf,
+        resolve("resources/fixtures/tender.xlsx"),
+      ]);
+    await zone.evaluate((el) => {
+      const dataTransfer = new DataTransfer();
+      for (const file of Array.from(
+        (document.querySelector("#drag-files") as HTMLInputElement).files ?? [],
+      ))
+        dataTransfer.items.add(file);
+      el.dispatchEvent(
+        new DragEvent("drop", {
+          dataTransfer,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    await expect(page.getByLabel("tender.xlsx的文件角色")).toHaveValue(
+      "attachment",
+    );
+    await expect(page.getByText("可能是同一文件的不同版本")).toBeVisible();
+    await expect(page.getByText("补遗与澄清对照")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "确认并进入招标解析" }),
+    ).toBeEnabled();
   } finally {
     await app.close();
   }

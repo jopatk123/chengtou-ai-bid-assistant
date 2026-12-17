@@ -652,7 +652,10 @@ export interface ProjectBridge {
   cancelConflictDetection(id: string, runId: string): Promise<boolean>;
   listConflictTasks(projectId?: string): Promise<SourceConflictModelTask[]>;
   convertSource(id: string, sourceId: string): Promise<void>;
-  importSource(id: string): Promise<SourceImportOutcome>;
+  importSource(
+    id: string,
+    files?: { name: string; size: number }[],
+  ): Promise<SourceImportOutcome>;
   list(): Promise<ProjectSummary[]>;
   open(id: string): Promise<ProjectSummary | null>;
   /** 自选保存位置时传入文件夹路径；省略时使用默认项目目录。模式省略时按独立技术标。 */

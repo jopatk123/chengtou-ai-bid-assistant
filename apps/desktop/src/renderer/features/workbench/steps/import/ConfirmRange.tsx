@@ -1,3 +1,4 @@
+import { useNavigation } from "../../../../stores/navigation";
 import { useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import type { RangePreview } from "@chengtou/contracts";
@@ -6,19 +7,57 @@ import { Dialog } from "../../../../components/Dialog";
 
 export function ConfirmRange({
   projectId,
+  choice,
+  revision,
+  busy,
+  setBusy,
   completed,
   unavailable,
   refresh,
 }: {
   projectId: string;
+  choice?: string;
+  revision?: string;
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
   completed: boolean;
   unavailable?: string;
   refresh: () => Promise<unknown>;
 }) {
   const [open, setOpen] = useState(false);
   const [preview, setPreview] = useState<RangePreview>();
-  const [busy, setBusy] = useState(false);
+
   const [error, setError] = useState("");
+  async function proceed() {
+    if (!choice || !revision || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await window.projects.confirmScope(projectId, revision, choice);
+      const draft = await window.projects.previewRange(projectId);
+      if (
+        draft.copy.revision !== revision ||
+        draft.copy.scopeId !== choice ||
+        draft.pendingAddenda
+      )
+        throw new Error();
+      if (!draft.version)
+        await window.projects.confirmRange(projectId, draft.token);
+      await refresh();
+      const { route, navigate } = useNavigation.getState();
+      if (
+        route.name === "workbench" &&
+        route.projectId === projectId &&
+        (!route.step || route.step === "import")
+      )
+        navigate({ name: "workbench", projectId, step: "analysis" });
+    } catch {
+      setError("未能确认范围，请核对文件、标段及补遗后重试。");
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
   async function review() {
     setBusy(true);
     setOpen(true);
@@ -32,30 +71,26 @@ export function ConfirmRange({
       setBusy(false);
     }
   }
-  async function confirm() {
-    if (!preview) return;
-    setBusy(true);
-    try {
-      await window.projects.confirmRange(projectId, preview.token);
-      await refresh();
-      setOpen(false);
-    } catch {
-      setError("范围未能锁定，请关闭后重新核对当前工作副本。");
-      await refresh();
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
     <>
+      {error && !open && (
+        <span role="alert" className="text-xs text-failed-fg">
+          {error}
+        </span>
+      )}
+      {completed && (
+        <Button disabled={busy} onClick={review}>
+          查看已锁定范围
+        </Button>
+      )}
       <Button
         variant="primary"
         icon={CheckCircle2}
         unavailable={unavailable}
         disabled={busy}
-        onClick={review}
+        onClick={proceed}
       >
-        {completed ? "查看已锁定范围" : "确认投标范围"}
+        {completed ? "进入招标解析" : "确认并进入招标解析"}
       </Button>
       <Dialog
         open={open}
@@ -73,15 +108,6 @@ export function ConfirmRange({
             <Button disabled={busy} onClick={() => setOpen(false)}>
               关闭
             </Button>
-            {preview && !preview.version && (
-              <Button
-                variant="primary"
-                disabled={busy || Boolean(error) || preview.pendingAddenda > 0}
-                onClick={confirm}
-              >
-                锁定范围并完成导入
-              </Button>
-            )}
           </>
         }
       >

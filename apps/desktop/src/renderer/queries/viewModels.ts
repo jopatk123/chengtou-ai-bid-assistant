@@ -57,7 +57,7 @@ export type SourceFile = {
   id: string;
   name: string;
   kind: SourceKind;
-  role: "tender" | "addendum" | "clarification";
+  role: import("@chengtou/contracts").SourceRole;
   sizeBytes: number;
   blockCount: number;
   status: "pending" | "converted" | "failed";
