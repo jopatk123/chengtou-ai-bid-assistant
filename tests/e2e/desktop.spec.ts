@@ -4716,7 +4716,9 @@ test("写作计划可引用资料库知识，材料列出将发送的知识片�
     const knowledge = editor.getByRole("checkbox", {
       name: new RegExp(documentTitle),
     });
-    await expect(knowledge).not.toBeChecked();
+    await expect(knowledge).toBeChecked();
+    await knowledge.uncheck();
+    await expect(editor).toContainText("写作时可引用 0 / 8 篇");
     await knowledge.check();
     await expect(editor).toContainText("写作时可引用 1 / 8 篇");
     await editor.getByRole("button", { name: "保存写作计划" }).click();
