@@ -472,6 +472,50 @@ test.each([
   },
 );
 
+test("清单不是规定 JSON 时同一段最多再问两次，第三次合格则继续", async () => {
+  let tries = 0;
+  const extras: string[] = [];
+  const result = await analyze(
+    denseCopy(["每月检查管网。"]),
+    1,
+    model,
+    new AbortController().signal,
+    async (_, messages) => {
+      const { task, data } = JSON.parse(messages[1].content);
+      if (task.startsWith("交叉")) return reply({ findings: [] });
+      tries++;
+      extras.push(messages[2]?.content ?? "");
+      if (tries < 3) return { ok: true, content: "先看这段材料", elapsedMs: 1 };
+      return findingsFor(data);
+    },
+  );
+  expect(tries).toBe(3);
+  expect(extras).toEqual([
+    "",
+    expect.stringContaining("有效 JSON"),
+    expect.stringContaining("有效 JSON"),
+  ]);
+  expect(result.findings).toHaveLength(1);
+  expect(result.calls).toBe(3);
+});
+
+test("三次仍得不到清单则停止，不把非结构化回复当空结果", async () => {
+  let calls = 0;
+  await expect(
+    analyze(
+      denseCopy(["每月检查管网。"]),
+      1,
+      model,
+      new AbortController().signal,
+      async () => {
+        calls++;
+        return { ok: true, content: "{}", elapsedMs: 1 };
+      },
+    ),
+  ).rejects.toThrow("有效");
+  expect(calls).toBe(3);
+});
+
 test("追查关联条款截断后保留原段，拆分关联行并分别校验", async () => {
   const copy = denseCopy([
     "甲".repeat(3900),

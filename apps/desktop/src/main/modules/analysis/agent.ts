@@ -44,6 +44,20 @@ function material(rows: Evidence[]) {
 type Answer = { findings: unknown[]; search?: unknown; near?: unknown };
 export type Checkpoint = Map<string, Answer | "split">;
 type Batch = { rows: Evidence[]; related?: Evidence[] };
+const formatAttempts = 3;
+const formatReminder =
+  "上次未返回有效 JSON 对象。仅输出规定格式，findings 必须是数组，不要解释。";
+
+function parseAnswer(content: string): Answer | undefined {
+  try {
+    const value = JSON.parse(
+      content.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gu, ""),
+    );
+    if (Array.isArray(value?.findings)) return value as Answer;
+  } catch {
+    /* 非结构化响应不能作为空报告发布 */
+  }
+}
 
 function bisect({ rows, related }: Batch): Batch[] | undefined {
   // 追查时保留一侧作为上下文，另一侧按原文行切分，评分行不从中间截断。
@@ -105,51 +119,67 @@ export async function analyze(
       { role: "system", content: instructions },
       { role: "user", content },
     ] as const;
-    async function request(limit: number) {
+    async function request(
+      limit: number,
+      extra?: { role: "user"; content: string },
+    ) {
       signal.throwIfAborted();
       report.calls++;
       if (preview) preview.calls = report.calls;
-      const result = await send(analysisModel, messages, limit, signal);
+      const result = await send(
+        analysisModel,
+        extra ? [...messages, extra] : messages,
+        limit,
+        signal,
+      );
       signal.throwIfAborted();
       return result;
     }
     const limit = flashX ? 16384 : 8192;
-    let reply = await request(limit);
-    if (!reply.ok && reply.reason === "incomplete") {
-      if (canSplit) {
-        checkpoint.set(key, "split");
-        return;
+    for (let attempt = 1; attempt <= formatAttempts; attempt++) {
+      if (attempt > 1)
+        onProgress?.(
+          "模型未返回有效清单格式，正在重试（" +
+            attempt +
+            "/" +
+            formatAttempts +
+            "）…",
+        );
+      const extra =
+        attempt > 1
+          ? { role: "user" as const, content: formatReminder }
+          : undefined;
+      let reply = await request(limit, extra);
+      if (!reply.ok && reply.reason === "incomplete") {
+        if (canSplit) {
+          checkpoint.set(key, "split");
+          return;
+        }
+        onProgress?.("正在提高输出上限重试当前小段…");
+        reply = await request(limit * 2, extra);
       }
-      onProgress?.("正在提高输出上限重试当前小段…");
-      reply = await request(limit * 2);
-    }
-    if (!reply.ok) {
-      if (reply.reason === "incomplete")
+      if (!reply.ok) {
+        if (reply.reason === "incomplete")
+          throw new Error(
+            "小段重试后仍达到输出长度上限。已保留原结果和已完成的分段，可重试续跑。",
+          );
+        if (reply.reason === "content_filter")
+          throw new Error("模型服务对本段触发了内容过滤，已保留原结果。");
+        if (reply.reason === "timeout")
+          throw new Error(
+            "模型响应超时。可重试续跑，或在设置中调高超时时间后重新解析。",
+          );
         throw new Error(
-          "小段重试后仍达到输出长度上限。已保留原结果和已完成的分段，可重试续跑。",
+          "文本模型调用失败（" + reply.reason + "），已保留原结果。",
         );
-      if (reply.reason === "content_filter")
-        throw new Error("模型服务对本段触发了内容过滤，已保留原结果。");
-      if (reply.reason === "timeout")
-        throw new Error(
-          "模型响应超时。可重试续跑，或在设置中调高超时时间后重新解析。",
-        );
-      throw new Error(
-        "文本模型调用失败（" + reply.reason + "），已保留原结果。",
-      );
-    }
-    if (reply.content.includes(model.apiKey))
-      throw new Error("模型响应包含凭据，已丢弃。");
-    try {
-      const value = JSON.parse(
-        reply.content.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gu, ""),
-      );
-      if (Array.isArray(value?.findings)) {
+      }
+      if (reply.content.includes(model.apiKey))
+        throw new Error("模型响应包含凭据，已丢弃。");
+      const value = parseAnswer(reply.content);
+      if (value) {
         checkpoint.set(key, value);
-        return value as Answer;
+        return value;
       }
-    } catch {
-      /* 非结构化响应不能作为空报告发布 */
     }
     throw new Error("模型未返回有效的解析清单，请检查模型的 JSON 输出。");
   }
