@@ -15,6 +15,8 @@ import { PROJECT_SCHEMA_VERSION } from "../../project-schema";
 import { writeFieldsSidecar } from "./template-field-sidecar";
 import { applyClassifySuggestions } from "./template-classify-apply";
 import {
+  classifyBatches,
+  buildMessages,
   checkClassifyReply,
   prepareClassifyMaterial,
   type ClassifyRequest,
@@ -66,7 +68,7 @@ function stateFromDatabase(db: DatabaseSync): TemplateClassifyState {
 }
 
 /**
- * 字段分类（M2-01-03）：一次结构化调用，模型只给「怎么填」的建议，
+ * 字段分类（M2-01-03）：分批结构化调用，模型只给「怎么填」的建议，
  * 建议通过枚举与 id 校验后才写回字段定义；不合格整批作废。
  */
 export class TemplateClassifyRunner {
@@ -162,7 +164,10 @@ export class TemplateClassifyRunner {
         reviewKey,
         workerId: this.workerId,
         workerPid: process.pid,
-        expiresAt: now + selected.model.timeoutMs + 10_000,
+        expiresAt:
+          now +
+          selected.model.timeoutMs * classifyBatches(material.data).length +
+          10_000,
         startedAt: new Date(now).toISOString(),
         model: selected.model.model,
         requestJson: material.materialJson,
@@ -187,11 +192,17 @@ export class TemplateClassifyRunner {
     const controller = new AbortController();
     this.active.set(key, controller);
     try {
-      const received = await this.send(
-        withTextGeneration(model),
-        material.messages,
-        textOutputLimit,
+      const received = await sendBatches(
+        material,
         controller.signal,
+        model.apiKey,
+        (messages) =>
+          this.send(
+            withTextGeneration(model),
+            messages,
+            textOutputLimit,
+            controller.signal,
+          ),
       );
       return withProject(folder, (db) => {
         const response: Received =
@@ -213,7 +224,17 @@ export class TemplateClassifyRunner {
                 finish.finishedAt,
               )
             : undefined;
-        if (applied) writeFieldsSidecar(db, folder, material.templateId);
+        if (applied) {
+          writeFieldsSidecar(db, folder, material.templateId);
+          // 为无标签空位补名后，以写回后的材料判断建议是否仍适用。
+          const updated = prepareClassifyMaterial(
+            readTemplateSummaryFromDatabase(db),
+          );
+          if (updated.status === "ready" && updated.reviewKey !== reviewKey)
+            db.prepare(
+              "UPDATE template_classify_run SET review_key=? WHERE id=?",
+            ).run(updated.reviewKey, runId);
+        }
         finishClassifyRun(db, runId, this.workerId, {
           ...finish,
           ...(applied !== undefined && { applied }),
@@ -282,4 +303,42 @@ function finishResponse(
     responseText: reply.content,
     suggestions: checked.suggestions,
   };
+}
+
+async function sendBatches(
+  material: ClassifyRequest,
+  signal: AbortSignal,
+  apiKey: string,
+  send: (messages: ClassifyRequest["messages"]) => Promise<Received>,
+): Promise<Received> {
+  const batches = classifyBatches(material.data);
+  if (batches.length === 1) return send(material.messages);
+  const fields: unknown[] = [];
+  let elapsedMs = 0;
+  const usage = { inputTokens: 0, outputTokens: 0 };
+  for (const batch of batches) {
+    if (signal.aborted)
+      return { ok: false, reason: "cancelled", elapsedMs, usage };
+    const reply = await send(
+      buildMessages({ materialJson: JSON.stringify(batch) }),
+    );
+    elapsedMs += reply.elapsedMs;
+    usage.inputTokens += reply.usage?.inputTokens ?? 0;
+    usage.outputTokens += reply.usage?.outputTokens ?? 0;
+    if (!reply.ok || reply.content.includes(apiKey))
+      return { ...reply, elapsedMs, usage };
+    const checked = checkClassifyReply(
+      reply.content,
+      new Set(batch.fields.map((f) => f.id)),
+    );
+    if (checked.status !== "ready")
+      return {
+        ...reply,
+        content: JSON.stringify({ fields: [] }),
+        elapsedMs,
+        usage,
+      };
+    fields.push(...JSON.parse(reply.content).fields);
+  }
+  return { ok: true, content: JSON.stringify({ fields }), elapsedMs, usage };
 }

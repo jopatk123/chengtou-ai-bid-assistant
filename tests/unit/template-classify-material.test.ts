@@ -96,7 +96,7 @@ test("没有模版、没有字段、字段都不归章节时给出阻断原因",
 });
 
 test("材料超出上限时阻断，不发给模型", () => {
-  const fields = Array.from({ length: 600 }, (_, index) =>
+  const fields = Array.from({ length: 900 }, (_, index) =>
     field({
       id: `f${index}`,
       name: `字段${index}`,

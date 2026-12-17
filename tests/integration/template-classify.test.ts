@@ -410,3 +410,51 @@ test("模型不能取消已有签章标记", async () => {
     project.cleanup();
   }
 });
+
+test.each([true, false])(
+  "分批识别句中空位，全部成功才发布（末批完整 %s）",
+  async (complete) => {
+    const project = await makeProject();
+    try {
+      const path = join(project.root, "长底稿.docx");
+      await writeTemplateDraft(path, [
+        "我方为（填写单位名称）",
+        ...Array.from({ length: 48 }, (_, i) => "项目" + i),
+      ]);
+      const before = await importTemplateDraft(project.folder, path);
+      expect(before.fields[0].name).toContain("待识别");
+      const send = vi
+        .fn<typeof completeText>()
+        .mockImplementation(async (_, messages) => {
+          const input = JSON.parse(messages[1].content).fields as {
+            id: string;
+          }[];
+          return ok(
+            !complete && input.length === 1
+              ? []
+              : input.map(({ id }) =>
+                  suggestion(project, { id, discoveredName: "投标人" }),
+                ),
+          );
+        });
+      const classify = runner(project, send);
+      const result = await classify.run(
+        project.folder,
+        classifyRequest(project, classify.read(project.folder).reviewKey!),
+      );
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(result).toMatchObject({
+        run: { status: complete ? "completed" : "failed" },
+      });
+      const fields = readTemplateSummary(project.folder)!.fields;
+      if (!complete) expect(fields).toEqual(before.fields);
+      else {
+        expect(fields[0].name).toBe("投标人");
+        expect(fields[1].name).toBe("项目0");
+        expect(classify.read(project.folder).suggestions).toBe("current");
+      }
+    } finally {
+      project.cleanup();
+    }
+  },
+);

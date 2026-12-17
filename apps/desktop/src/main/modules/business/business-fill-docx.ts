@@ -409,7 +409,10 @@ function inlineTarget(
         });
     }
   }
-  const anchor = spans[slot.start - 1];
+  const anchor =
+    slot.start === 0 && spans.length
+      ? { end: spans[0].start }
+      : spans[slot.start - 1];
   if (!anchor || slot.end > spans.length) return null;
   return {
     insertAt: anchor.end,

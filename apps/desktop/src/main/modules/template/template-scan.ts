@@ -166,7 +166,7 @@ export function scanTemplateFields(
           chapterId,
           signature,
           subject: subjectOf(name),
-          fillBy: signature ? "manual" : "ai",
+          fillBy: signature || name.startsWith("待识别·") ? "manual" : "ai",
           kind: "text",
         });
       return;

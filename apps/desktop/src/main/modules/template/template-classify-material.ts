@@ -12,7 +12,7 @@ import {
 } from "../../../../../../packages/prompts/src/template.classify/v1";
 
 /** 材料上限按字节粗估：字段数一多就分批，不把整份底稿塞进一次调用。 */
-const MAX_MATERIAL_BYTES = 48_000;
+const MAX_MATERIAL_BYTES = 192_000;
 const MAX_INSTRUCTION = 80;
 
 const FILL_BY: readonly TemplateFillBy[] = ["ai", "manual", "rule"];
@@ -98,6 +98,7 @@ export type ClassifySuggestion = {
   kind: TemplateFieldKind;
   required: boolean;
   signature: boolean;
+  discoveredName?: string;
   instruction?: string;
 };
 
@@ -153,6 +154,11 @@ export function checkClassifyReply(
       return { status: "invalid", reason: "instruction_too_long" };
     suggestions.push({
       fieldId: item.id,
+      ...(typeof item.discoveredName === "string" &&
+      item.discoveredName.trim() &&
+      item.discoveredName.length <= 40
+        ? { discoveredName: item.discoveredName.trim() }
+        : {}),
       // 签章位只能人工；模型标成 ai 时按契约纠正，不直接拒绝整批。
       fillBy: item.signature ? "manual" : fillBy,
       kind,
@@ -161,7 +167,23 @@ export function checkClassifyReply(
       ...(instruction ? { instruction } : {}),
     });
   }
+  if (seen.size !== fieldIds.size)
+    return { status: "invalid", reason: "missing_field" };
   return { status: "ready", suggestions };
 }
 
 export { outputSchema };
+
+/** 每批仅携带涉及的章节，控制模型输出长度。 */
+export function classifyBatches(data: TemplateClassifyMaterial) {
+  const batches: TemplateClassifyMaterial[] = [];
+  for (let i = 0; i < data.fields.length; i += 48) {
+    const fields = data.fields.slice(i, i + 48);
+    const chapters = data.chapters.filter((c) =>
+      fields.some((f) => f.chapterId === c.id),
+    );
+    batches.push({ ...data, chapters, fields });
+  }
+  return batches;
+}
+export { buildMessages };

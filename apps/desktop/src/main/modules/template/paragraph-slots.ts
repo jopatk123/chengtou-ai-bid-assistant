@@ -32,7 +32,7 @@ export function paragraphSlots(source: string): ParagraphSlot[] {
     });
   }
   const pair = /^([^：:]{1,22})[:：](.+)$/.exec(flat);
-  if (!pair) return [];
+  if (!pair) return embeddedPrompts(text, flat);
   const [, raw, value] = pair;
   const name = raw.replace(/^[（(]/, "");
   const start = raw.length + 1;
@@ -45,7 +45,7 @@ export function paragraphSlots(source: string): ParagraphSlot[] {
   };
   if (/^年月日?$/.test(value) && /日期|时间/.test(name)) return [slot];
   const hint = /^[（(](.+)[）)]$/.exec(value)?.[1];
-  if (!hint) return [];
+  if (!hint) return embeddedPrompts(text, flat);
   if (/签字|签名|盖章|公章|手印|签章/.test(hint)) {
     const sign = {
       ...slot,
@@ -62,4 +62,17 @@ export function paragraphSlots(source: string): ParagraphSlot[] {
   if (/^(?:由.{1,10}填写|填写.{0,14}|全称|采购人或采购代理机构)$/.test(hint))
     return [slot];
   return [];
+}
+
+// 没有冒号标签的句中提示。先锚定真实空位，再由模型结合上下文判断含义。
+function embeddedPrompts(text: string, flat: string): ParagraphSlot[] {
+  return [
+    ...flat.matchAll(/[（(](?:由投标人填写|填写[^（）()]{1,26})[）)]/g),
+  ].map((m, i) => ({
+    name: "待识别·第" + (i + 1) + "处",
+    context: text + " · 第" + (i + 1) + "处",
+    signature: false,
+    start: m.index,
+    end: m.index + m[0].length,
+  }));
 }
