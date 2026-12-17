@@ -4478,7 +4478,46 @@ test("写作计划可引用资料库知识，材料列出将发送的知识片�
   const source = test.info().outputPath("巡检作业指导书.md");
   await writeFile(source, "# 巡检频次\n\n每日巡检一次，每周汇总巡检记录。\n");
   const app = await launch();
+  const provider = createServer((_request, response) => {
+    const content = JSON.stringify({
+      groups: [
+        {
+          title: "企业信息",
+          items: [
+            {
+              label: "投标人名称",
+              category: "company",
+              value: "测试照明工程有限公司",
+              sourceKind: "credential",
+              sourceNote: "企业名称",
+              hardRequirement: false,
+            },
+            {
+              label: "巡检主管",
+              category: "person",
+              value: null,
+              sourceKind: "tender",
+              sourceNote:
+                "证书：巡检证；职称：工程师；最低年限：3；依据：巡检岗位",
+              hardRequirement: false,
+            },
+          ],
+        },
+      ],
+    });
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(
+      JSON.stringify({
+        choices: [{ finish_reason: "stop", message: { content } }],
+      }),
+    );
+  });
   try {
+    provider.listen({ host: "127.0.0.1", port: 0 });
+    await once(provider, "listening");
+    const address = provider.address();
+    if (!address || typeof address === "string")
+      throw new Error("本地模型测试服务未启动");
     const page = await app.firstWindow();
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () => ({
@@ -4589,13 +4628,13 @@ test("写作计划可引用资料库知识，材料列出将发送的知识片�
     await page.reload();
     await openProjectList(page);
     await page.getByRole("row").filter({ hasText: "知识引用测试" }).click();
-    await page.evaluate(async () => {
+    await page.evaluate(async (baseUrl) => {
       const config = await window.settings.readTextModel();
       if (config.status !== "empty") throw new Error("模型配置应为空");
       await window.settings.saveTextModel({
         expectedRevision: config.revision,
         model: {
-          baseUrl: "https://model.invalid/v1",
+          baseUrl,
           model: "test-model",
           jsonMode: true,
           timeoutMs: 5000,
@@ -4608,7 +4647,7 @@ test("写作计划可引用资料库知识，材料列出将发送的知识片�
         legalRepresentative: null,
         contactPerson: "仅供本地核对",
       });
-    });
+    }, `http://127.0.0.1:${address.port}/v1`);
     await page
       .getByRole("navigation", { name: "主流程步骤" })
       .getByRole("button", { name: /项目事实/ })
@@ -4620,7 +4659,16 @@ test("写作计划可引用资料库知识，材料列出将发送的知识片�
     await expect(consent).toContainText("测试照明工程有限公司");
     await expect(consent).not.toContainText("仅供本地核对");
     await expect(consent).toContainText("每日巡检一次，每周汇总巡检记录。");
-    await consent.getByRole("button", { name: "返回核对" }).click();
+    await consent.getByRole("button", { name: "发送并起草" }).click();
+    await expect(page.getByLabel("投标人名称统一口径")).toHaveValue(
+      "测试照明工程有限公司",
+    );
+    await expect(page.getByLabel("巡检主管统一口径")).toHaveCount(0);
+    await page.getByRole("button", { name: "核对岗位要求" }).click();
+    const roleDialog = page.getByRole("dialog", { name: "新增人员要求" });
+    await expect(roleDialog.getByLabel("角色")).toHaveValue("巡检主管");
+    await expect(roleDialog.getByLabel("最低工作年限")).toHaveValue("3");
+    await roleDialog.getByRole("button", { name: "取消" }).click();
     await page
       .getByRole("navigation", { name: "主流程步骤" })
       .getByRole("button", { name: /写作与回填/ })
@@ -4693,6 +4741,8 @@ test("写作计划可引用资料库知识，材料列出将发送的知识片�
       page.getByRole("row").filter({ hasText: documentTitle }),
     ).toHaveCount(1);
   } finally {
+    provider.closeAllConnections();
+    provider.close();
     await app.close();
   }
 });
