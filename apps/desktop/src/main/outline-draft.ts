@@ -1,4 +1,7 @@
-import { latestSuboutlines } from "./modules/outline/section-snapshots";
+import {
+  knownSections,
+  latestSuboutlines,
+} from "./modules/outline/section-snapshots";
 import {
   workspaceKey,
   editableChapter,
@@ -122,6 +125,7 @@ export function readOutlineDraft(folder: string): OutlineDraft | null {
 
 /** 逐条校验提交的章节，并带回出处：手工章节没有出处，其余必须对上当前候选。 */
 function resolveChapters(
+  db: DatabaseSync,
   latest: ReturnType<typeof latestSuboutlines>,
   request: SaveOutlineDraftRequest,
   candidates: { id: string; title: string; source: OutlineChapter["source"] }[],
@@ -177,7 +181,10 @@ function resolveChapters(
     const sections =
       chapter.sections === undefined
         ? undefined
-        : plannedSections(chapter.sections, saved);
+        : plannedSections(
+            chapter.sections,
+            knownSections(db, saved, chapter.sections),
+          );
     const candidate = byId.get(chapter.id);
     if (!candidate && !manualId.test(chapter.id))
       throw new Error("一级目录候选已变化，请重新选择。");
@@ -200,6 +207,7 @@ function resolveChapters(
 export function saveOutlineDraft(
   folder: string,
   request: SaveOutlineDraftRequest,
+  afterSave?: (db: DatabaseSync) => void,
 ): SaveOutlineDraftResult {
   const db = new DatabaseSync(join(folder, "project.db"));
   try {
@@ -230,6 +238,7 @@ export function saveOutlineDraft(
       ? JSON.parse(String(restore.chapters_json))
       : request.chapters;
     const chapters = resolveChapters(
+      db,
       latest,
       {
         ...request,
@@ -239,6 +248,23 @@ export function saveOutlineDraft(
       },
       candidates,
     );
+    // 展示用的最新小节编号不属于用户修改。只改选章时保留原始草稿，
+    // 让撤销选章后仍能命中已确认的版本，不误报正文过期。
+    if (previous?.analysis_revision === analysisRevision) {
+      const prior = outlineDraft(previous, false).chapters;
+      for (const chapter of chapters) {
+        const old = prior.find((c) => c.id === chapter.id);
+        if (!old) continue;
+        const visible = editableChapter(old, latest.get(old.id));
+        if (
+          JSON.stringify(visible.sections ?? []) ===
+          JSON.stringify(chapter.sections ?? [])
+        ) {
+          chapter.sections = old.sections;
+          chapter.sectionBase = old.sectionBase;
+        }
+      }
+    }
     if (replacing && previous?.analysis_revision === analysisRevision) {
       const old = outlineDraft(previous, false);
       const coverage = db
@@ -345,6 +371,7 @@ export function saveOutlineDraft(
       version,
     );
     db.prepare("UPDATE project SET updated_at=?").run(now);
+    afterSave?.(db);
     db.exec("COMMIT");
     return {
       status: "saved",

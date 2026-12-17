@@ -1,6 +1,7 @@
-import type { StepStatus } from "@chengtou/contracts";
+import { stepsForMode, type StepStatus } from "@chengtou/contracts";
 import { CheckCircle2, ListTree, Sparkles } from "lucide-react";
-import { useMemo } from "react";
+import { useNavigation } from "../../../../stores/navigation";
+import { useMemo, useState } from "react";
 import { Button } from "../../../../components/Button";
 import { EmptyState } from "../../../../components/EmptyState";
 import { Notice } from "../../../../components/Notice";
@@ -23,7 +24,7 @@ import { outlineDraftKey, useOutlineDraftEdit } from "./outline-draft-editor";
 import { OutlineCandidates } from "./OutlineCandidates";
 import { OutlineEditor } from "./OutlineEditor";
 import { OutlineReviewPanel } from "./OutlineReviewPanel";
-import { SuboutlinePanel } from "./SuboutlinePanel";
+
 import { ScoreCoverage } from "./ScoreCoverage";
 import { OutlineReviewList } from "./OutlineReviewList";
 
@@ -35,6 +36,11 @@ export function OutlineStep({
   status: StepStatus;
 }) {
   const { outline, scoreItems } = data;
+  const navigate = useNavigation((s) => s.navigate);
+  const [mappingPending, setMappingPending] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const steps = stepsForMode(data.project.mode);
+  const next = steps[steps.indexOf("outline") + 1];
   const { data: review } = useOutlineReview(data.project.id);
   const titles = useMemo(() => numberedTitles(outline), [outline]);
   const included = outline.filter((node) => node.included !== false);
@@ -63,7 +69,7 @@ export function OutlineStep({
     <StepFrame
       step="outline"
       status={status}
-      description="生成目录草稿，核对技术评分和拟导出章节。确认后可逐章细化、审核。"
+      description="核对章节、写作要点和评分关联。修改自动保存，确认后用于写作。"
       summary={
         scores && selection.data?.review ? (
           <>
@@ -120,8 +126,14 @@ export function OutlineStep({
             <OutlineConfirmAction
               projectId={data.project.id}
               selection={selection}
-              hasPendingEdit={!!pendingEdit}
-              scores={technical}
+              hasPendingEdit={!!pendingEdit || mappingPending || previewing}
+              onContinue={() =>
+                navigate({
+                  name: "workbench",
+                  projectId: data.project.id,
+                  step: next,
+                })
+              }
             />
           ) : (
             <Button
@@ -142,25 +154,15 @@ export function OutlineStep({
               <OutlineConfirmationNotice selection={selection} />
             </div>
           )}
-          {selection.data?.confirmation && (
-            <div className="px-5 pt-5">
-              <SuboutlinePanel
-                projectId={data.project.id}
-                scores={technical}
-                confirmation={selection.data.confirmation}
-                stale={
-                  selection.isFetching ||
-                  selection.data.needsReview ||
-                  !!pendingEdit
-                }
-              />
-            </div>
-          )}
           <div className="@container p-5">
-            <div className="grid items-start gap-4 @5xl:grid-cols-[minmax(0,1.45fr)_minmax(21rem,1fr)]">
+            <div className="grid min-w-0 grid-cols-1 gap-4">
               {scores ? (
                 <div className="min-w-0">
                   <OutlineCandidates
+                    state={selection.data}
+                    scores={technical}
+                    onPreview={setPreviewing}
+                    mappingPending={mappingPending}
                     projectId={data.project.id}
                     scopeVersion={scores.lockedVersion ?? undefined}
                     confirmedAt={scores.confirmedAt}
@@ -184,44 +186,56 @@ export function OutlineStep({
                   className={scores ? undefined : "h-full"}
                 />
               )}
-              {scores && (
-                <div className="min-w-0">
-                  <Section
-                    title="目录评分依据"
-                    description={
-                      scores.confirmedAt && scores.result
-                        ? `投标范围 V${scores.result.scopeVersion} · 评分结果 V${scores.result.version} · 已于 ${formatDateTime(scores.confirmedAt)} 确认`
-                        : undefined
-                    }
-                  >
-                    {!scores.confirmedAt ? (
-                      <p>请先确认当前投标范围的招标解析结果。</p>
-                    ) : scores.result?.manual ? (
-                      <p>
-                        技术评分要求已确认为「
-                        {ANALYSIS_STATE_META[scores.result.manual.state].label}
-                        」。
-                        {scores.result.manual.reason}
-                      </p>
-                    ) : technical.length ? (
-                      <OutlineScoreMapping
-                        projectId={data.project.id}
-                        analysisRevision={scores.analysisRevision}
-                        items={technical}
-                      />
-                    ) : (
-                      <p>已确认的结果仅含通用评分说明，没有可映射的评分项。</p>
-                    )}
-                  </Section>
-                </div>
-              )}
+              {scores &&
+                (!scores.confirmedAt ||
+                  !!selection.data?.review?.chapters.length) && (
+                  <div className="min-w-0">
+                    <Section
+                      title="目录评分依据"
+                      description={
+                        scores.confirmedAt && scores.result
+                          ? `投标范围 V${scores.result.scopeVersion} · 评分结果 V${scores.result.version} · 已于 ${formatDateTime(scores.confirmedAt)} 确认`
+                          : undefined
+                      }
+                    >
+                      {!scores.confirmedAt ? (
+                        <p>请先确认当前投标范围的招标解析结果。</p>
+                      ) : scores.result?.manual ? (
+                        <p>
+                          技术评分要求已确认为「
+                          {
+                            ANALYSIS_STATE_META[scores.result.manual.state]
+                              .label
+                          }
+                          」。
+                          {scores.result.manual.reason}
+                        </p>
+                      ) : technical.length ? (
+                        <OutlineScoreMapping
+                          onPending={setMappingPending}
+                          locked={!!pendingEdit || previewing}
+                          projectId={data.project.id}
+                          analysisRevision={scores.analysisRevision}
+                          items={technical}
+                        />
+                      ) : (
+                        <p>
+                          已确认的结果仅含通用评分说明，没有可映射的评分项。
+                        </p>
+                      )}
+                    </Section>
+                  </div>
+                )}
             </div>
           </div>
-          {!isDemoMode && (
-            <div className="px-5 pb-5">
-              <OutlineReviewPanel projectId={data.project.id} />
-            </div>
-          )}
+          {!isDemoMode &&
+            selection.data?.confirmation &&
+            !selection.data.needsReview &&
+            !pendingEdit && (
+              <div className="px-5 pb-5">
+                <OutlineReviewPanel projectId={data.project.id} />
+              </div>
+            )}
         </>
       ) : (
         <div className="@container min-h-full">

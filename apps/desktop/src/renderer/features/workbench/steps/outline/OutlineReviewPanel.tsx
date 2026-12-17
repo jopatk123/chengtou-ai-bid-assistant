@@ -69,6 +69,10 @@ export function OutlineReviewPanel({ projectId }: { projectId: string }) {
     onSettled: () => client.invalidateQueries({ queryKey: aiOptions.queryKey }),
   });
 
+  const tree = useQuery({
+    queryKey: ["writing-outline", projectId],
+    queryFn: () => window.projects.readWritingOutline(projectId),
+  });
   const review = query.data;
   const aiState = ai.data;
   const config = settings.data?.status === "ready" ? settings.data : undefined;
@@ -146,9 +150,12 @@ export function OutlineReviewPanel({ projectId }: { projectId: string }) {
       ) : review.status === "outline_required" ? (
         <p>请先确认当前一级目录。</p>
       ) : review.status === "stale" ? (
-        <p>目录或子目录依据已变化，请重新确认并保存子目录后再审核。</p>
+        <p>目录依据已变化，请重新确认整份目录。</p>
       ) : (
         <OutlineReviewIssues
+          titles={
+            new Map(tree.data?.map((n) => [n.id, n.number + " " + n.title]))
+          }
           issues={review.issues}
           pending={save.isPending}
           onAdopt={(issue) =>

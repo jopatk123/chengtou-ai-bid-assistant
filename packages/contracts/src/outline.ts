@@ -148,6 +148,7 @@ export interface SaveOutlineDraftRequest {
   analysisConfirmedAt: string;
   analysisRevision: string;
   expectedVersion: number;
+  confirmOnSave?: boolean;
   replaceKey?: string;
   restoreBackup?: boolean;
   initialMappings?: { scoreId: string; chapterId: string }[];

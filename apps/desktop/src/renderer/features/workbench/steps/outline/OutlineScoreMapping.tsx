@@ -3,7 +3,7 @@ import type {
   OutlineScoreMappings,
 } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useId, useState, useEffect, useCallback } from "react";
 import { Badge } from "../../../../components/Badge";
 import { Button } from "../../../../components/Button";
 import { refreshOutlineSelection } from "../../../../queries/outlineSelection";
@@ -15,7 +15,11 @@ export function OutlineScoreMapping({
   projectId,
   analysisRevision,
   items,
+  onPending,
+  locked,
 }: {
+  onPending: (pending: boolean) => void;
+  locked: boolean;
   projectId: string;
   analysisRevision?: string;
   items: ScoreItem[];
@@ -52,6 +56,23 @@ export function OutlineScoreMapping({
         refreshOutlineSelection(client, projectId),
       ]),
   });
+  const [dirty, setDirty] = useState<Set<string>>(new Set());
+  const [all, setAll] = useState(false);
+  const mark = useCallback(
+    (id: string, changed: boolean) =>
+      setDirty((old) => {
+        if (old.has(id) === changed) return old;
+        const next = new Set(old);
+        if (changed) next.add(id);
+        else next.delete(id);
+        return next;
+      }),
+    [],
+  );
+  useEffect(() => {
+    onPending(save.isPending || dirty.size > 0);
+    return () => onPending(false);
+  }, [save.isPending, dirty, onPending]);
   const data = query.isError ? null : query.data;
   const decisions = new Map(data?.items.map((item) => [item.scoreId, item]));
   const covered =
@@ -88,12 +109,28 @@ export function OutlineScoreMapping({
           </span>
         </div>
       ) : (
-        <p className="text-fg-muted">
-          请先在「一级目录候选」勾选并保存草稿，再分配主响应章节。
-        </p>
+        <p className="text-fg-muted">请先生成目录或从招标原文选章。</p>
+      )}
+      {data && (
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={dirty.size > 0 || save.isPending}
+          onClick={() => setAll(!all)}
+        >
+          {all ? "仅看待处理" : "查看全部评分依据"}
+        </Button>
       )}
       <ScoreList
-        items={items}
+        items={items.filter((item) => {
+          const entry = decisions.get(item.id);
+          return (
+            all ||
+            dirty.has(item.id) ||
+            entry?.status === "chapter_excluded" ||
+            entry?.status === "unmapped"
+          );
+        })}
         outline={[]}
         renderMapping={(item) => {
           const existing = decisions.get(item.id);
@@ -103,7 +140,8 @@ export function OutlineScoreMapping({
               chapters={data.chapters}
               itemName={item.name}
               entry={existing}
-              busy={save.isPending}
+              busy={save.isPending || locked}
+              mark={mark}
               error={save.isError && save.variables?.scoreId === item.id}
               onEdit={() => {
                 if (save.isError) save.reset();
@@ -138,7 +176,9 @@ function MappingRow({
   error,
   onEdit,
   onSave,
+  mark,
 }: {
+  mark: (id: string, changed: boolean) => void;
   chapters: OutlineScoreMappings["chapters"];
   itemName: string;
   entry: OutlineScoreMappings["items"][number];
@@ -163,10 +203,15 @@ function MappingRow({
   const [choice, setChoice] = useState(base);
   const [reason, setReason] = useState(baseReason);
   const reasonId = useId();
+  const undoId = useId();
   const changed =
     choice !== base ||
     (choice === "not_applicable" && reason.trim() !== baseReason);
 
+  useEffect(() => {
+    mark(entry.scoreId, changed);
+    return () => mark(entry.scoreId, false);
+  }, [entry.scoreId, changed, mark]);
   return (
     <form
       className="mt-2 space-y-2 rounded-md border border-line bg-surface p-2.5"
@@ -194,7 +239,17 @@ function MappingRow({
             value={choice}
             onChange={(event) => {
               onEdit();
-              setChoice(event.currentTarget.value);
+              const value = event.currentTarget.value;
+              setChoice(value);
+              if (value !== base && value !== "not_applicable")
+                onSave(
+                  value
+                    ? {
+                        kind: "chapter",
+                        chapterId: value.slice("chapter:".length),
+                      }
+                    : null,
+                );
             }}
           >
             <option value="">未映射</option>
@@ -228,15 +283,25 @@ function MappingRow({
             ? excludedLabel
             : statusLabels[entry.status]}
         </Badge>
-        <Button
-          type="submit"
-          size="sm"
-          disabled={
-            busy || !changed || (choice === "not_applicable" && !reason.trim())
-          }
-        >
-          保存映射
-        </Button>
+        {error && (
+          <Button type="submit" size="sm" disabled={busy || !changed}>
+            重试保存
+          </Button>
+        )}
+        {changed && (
+          <Button
+            size="sm"
+            id={undoId}
+            disabled={busy}
+            onClick={() => {
+              setChoice(base);
+              setReason(baseReason);
+              onEdit();
+            }}
+          >
+            撤销修改
+          </Button>
+        )}
       </div>
       {choice === "not_applicable" && (
         <div className="grid gap-1 text-xs">
@@ -248,6 +313,16 @@ function MappingRow({
             value={reason}
             disabled={busy}
             required
+            onBlur={(event) => {
+              if (
+                changed &&
+                !busy &&
+                !error &&
+                reason.trim() &&
+                event.relatedTarget?.id !== undoId
+              )
+                onSave({ kind: "not_applicable", reason: reason.trim() });
+            }}
             onChange={(event) => {
               onEdit();
               setReason(event.currentTarget.value);
@@ -256,7 +331,13 @@ function MappingRow({
         </div>
       )}
       {changed && !error && (
-        <p className="text-xs text-fg-muted">变更尚未保存</p>
+        <p className="text-xs text-fg-muted">
+          {busy
+            ? "正在保存…"
+            : choice === "not_applicable"
+              ? "填写理由，离开输入框时自动保存"
+              : "变更尚未保存"}
+        </p>
       )}
       {error && (
         <p role="alert" className="text-xs text-stale-fg">

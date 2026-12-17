@@ -7,7 +7,7 @@ import {
   type OutlineWorkspace,
   type SuboutlineSnapshot,
 } from "@chengtou/contracts";
-import { latestSuboutlines } from "./section-snapshots";
+import { knownSections, latestSuboutlines } from "./section-snapshots";
 import { buildNodes } from "./section-nodes";
 
 // Include independent score and section edits, even when the draft version did not change.
@@ -89,10 +89,10 @@ export function rebaseChapter(
     const old = saved?.nodes.find((s) => s.title === node.title);
     return {
       ...node,
-      id: old?.id,
+      id: node.id ?? old?.id,
       children: node.children.map((leaf) => ({
         ...leaf,
-        id: old?.children.find((s) => s.title === leaf.title)?.id,
+        id: leaf.id ?? old?.children.find((s) => s.title === leaf.title)?.id,
       })),
     };
   });
@@ -112,7 +112,10 @@ export function confirmSections(
   for (const chapter of chapters) {
     const saved = latest.get(chapter.id);
     const current = editableChapter(chapter, saved);
-    const nodes = buildNodes(current.sections ?? [], saved ?? null);
+    const nodes = buildNodes(
+      current.sections ?? [],
+      knownSections(db, saved, current.sections) ?? null,
+    );
     if (!nodes.length && !saved?.nodes.length) continue;
     insert.run(
       crypto.randomUUID(),

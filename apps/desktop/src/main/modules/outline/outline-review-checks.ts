@@ -91,7 +91,7 @@ function chaptersWithoutSections(input: OutlineReviewInput): Finding[] {
             mapped.length +
             " 项技术评分，但没有二三级小节，评分响应只能整章写作。"
           : label(root) + "没有二三级小节，正文将按整章写作。",
-        proposal: "在「二三级目录」中为本章补充写作小节，或确认按整章写作。",
+        proposal: "展开本章并添加小节，或确认按整章写作。",
         nodeId: root.id,
         number: root.number,
         title: root.title,

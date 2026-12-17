@@ -125,6 +125,7 @@ import type {
 } from "@chengtou/contracts";
 import {
   confirmOutlineSelection,
+  confirmSavedOutline,
   readOutlineSelection,
 } from "./outline-confirmation";
 import { confirmServicePeriod, readServicePeriod } from "./project-facts";
@@ -1150,7 +1151,13 @@ app.whenReady().then(async () => {
   ipcMain.handle(
     "outline.saveDraft",
     (_, id: string, request: SaveOutlineDraftRequest) =>
-      saveOutlineDraft(projects.projectFolder(id), request),
+      saveOutlineDraft(
+        projects.projectFolder(id),
+        request,
+        request.confirmOnSave && request.replaceKey
+          ? confirmSavedOutline
+          : undefined,
+      ),
   );
   ipcMain.on(
     "outline.flushDraft",
@@ -1171,8 +1178,8 @@ app.whenReady().then(async () => {
       !!owner &&
       dialog.showMessageBoxSync(owner, {
         type: "warning",
-        message: "还有未保存的一级目录选章",
-        detail: "可以返回工作台继续处理，或放弃这些选章并关闭窗口。",
+        message: "目录还有未保存的修改",
+        detail: "可以返回工作台继续处理，或放弃这些修改并关闭窗口。",
         buttons: ["返回工作台", "放弃未保存选章"],
         defaultId: 0,
         cancelId: 0,

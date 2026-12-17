@@ -1,3 +1,4 @@
+import { DraftContents } from "./steps/outline/DraftContents";
 import { ReportContents } from "./steps/analysis/ReportContents";
 import type { StepKey } from "@chengtou/contracts";
 import { useEffect, useState, type ReactNode } from "react";
@@ -117,6 +118,13 @@ export function WorkbenchLayout({
               !data.outline.length &&
               data.projectInfo?.lockedVersion ? (
                 <ReportContents items={data.analysis} />
+              ) : data.technicalScores && data.technicalScores.confirmedAt ? (
+                <DraftContents
+                  projectId={data.project.id}
+                  scores={data.technicalScores}
+                  editing={step === "outline"}
+                  onOpen={() => onLocate("outline")}
+                />
               ) : (
                 <OutlineTree
                   nodes={data.outline}

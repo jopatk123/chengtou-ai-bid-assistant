@@ -696,119 +696,156 @@ test("智能解析按原文采纳后重开确认，清单可重新读取", async
     await app.close();
   }
 });
-test("AI 目录先预览再采纳，映射随草稿保存且不代替确认", async () => {
-  const app = await launch();
-  let refine = false;
-  const server = createServer((req, res) => {
-    req.resume();
-    res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(
-      JSON.stringify({
-        choices: [
-          {
-            finish_reason: "stop",
-            message: {
-              content: JSON.stringify({
-                chapters: [
-                  {
-                    candidate: refine ? "T1" : null,
-                    title: "设备巡检方案",
-                    reason: "响应巡检频次",
-                    sections: [
+for (const direct of [true, false])
+  test(
+    direct
+      ? "AI 目录预览后直接确认并补齐遗漏评分"
+      : "AI 目录先预览再采纳，映射随草稿保存且不代替确认",
+    async () => {
+      const app = await launch();
+      let refine = false;
+      const server = createServer((req, res) => {
+        req.resume();
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({
+            choices: [
+              {
+                finish_reason: "stop",
+                message: {
+                  content: JSON.stringify({
+                    chapters: [
                       {
-                        title: refine ? "夜间巡检安排" : "巡检安排",
-                        focus: "说明频次和排班",
+                        candidate: refine ? "T1" : null,
+                        title: "设备巡检方案",
+                        reason: "响应巡检频次",
+                        sections: [
+                          {
+                            title: refine ? "夜间巡检安排" : "巡检安排",
+                            focus: "说明频次和排班",
+                            scores: ["S1"],
+                            children: [],
+                          },
+                        ],
                         scores: ["S1"],
-                        children: [],
                       },
                     ],
-                    scores: ["S1"],
-                  },
-                ],
-              }),
-            },
-          },
-        ],
-      }),
-    );
-  });
-  try {
-    server.listen(0, "127.0.0.1");
-    await once(server, "listening");
-    const address = server.address();
-    if (!address || typeof address === "string")
-      throw new Error("模型测试服务未启动");
-    const page = await app.firstWindow();
-    const id = await prepareFirstLot(
-      app,
-      page,
-      resolve("resources/fixtures/lot-scores.docx"),
-    );
-    await page.evaluate(async (baseUrl) => {
-      const config = await window.settings.readTextModel();
-      if (config.status !== "empty") throw new Error("模型配置应为空");
-      await window.settings.saveTextModel({
-        expectedRevision: config.revision,
-        model: {
-          baseUrl,
-          model: "outline-test",
-          jsonMode: true,
-          timeoutMs: 5000,
-        },
-        apiKey: "fixture-key",
+                  }),
+                },
+              },
+            ],
+          }),
+        );
       });
-    }, `http://127.0.0.1:${address.port}/v1`);
-    await page.reload();
-    await openProjectList(page);
-    await page.getByRole("row").filter({ hasText: "手工建章测试" }).click();
-    await page
-      .getByRole("navigation", { name: "主流程步骤" })
-      .getByRole("button", { name: /目录/ })
-      .click();
-    await page.getByRole("button", { name: "发送并生成完整目录" }).click();
-    await expect(page.getByText("响应巡检频次")).toBeVisible();
-    expect(
-      await page.evaluate((id) => window.projects.readOutlineDraft(id), id),
-    ).toBeNull();
-    await expect(page.getByText("说明频次和排班")).toBeVisible();
-    await page.getByLabel("AI 写作总字数").fill("1600");
-    await page.getByRole("button", { name: "采纳目录和评分映射" }).click();
-    await expect(page.getByLabel("本章预算")).toHaveValue("1600");
-    await expect(page.getByLabel("第 1 章标题")).toHaveValue("设备巡检方案");
-    await expect(
-      page.getByRole("button", { name: "确认一级目录", exact: true }),
-    ).toBeEnabled();
-    expect(
-      (
-        await page.evaluate(
-          (id) => window.projects.readOutlineScoreMappings(id),
-          id,
-        )
-      )?.items[0].status,
-    ).toBe("mapped");
-    await page
-      .getByRole("button", { name: "确认一级目录", exact: true })
-      .click();
-    await page.getByRole("button", { name: "确认并锁定" }).click();
-    await expect(
-      page.getByRole("navigation", { name: "已确认目录树" }),
-    ).toContainText("巡检安排");
-    await expect(page.getByLabel("小节写作要点")).toHaveValue("说明频次和排班");
-    refine = true;
-    await page.getByRole("button", { name: "AI 细化本章" }).click();
-    await page.getByRole("button", { name: "采纳到编辑区" }).click();
-    await expect(page.getByLabel("二级标题 1", { exact: true })).toHaveValue(
-      "夜间巡检安排",
-    );
-    await page.getByRole("button", { name: "放弃修改", exact: true }).click();
-    await expect(page.getByLabel("二级标题 1", { exact: true })).toHaveValue(
-      "巡检安排",
-    );
-  } finally {
-    server.close();
-    await app.close();
-  }
-});
+      try {
+        server.listen(0, "127.0.0.1");
+        await once(server, "listening");
+        const address = server.address();
+        if (!address || typeof address === "string")
+          throw new Error("模型测试服务未启动");
+        const page = await app.firstWindow();
+        const id = await prepareFirstLot(
+          app,
+          page,
+          resolve("resources/fixtures/lot-scores.docx"),
+        );
+        await page.evaluate(async (baseUrl) => {
+          const config = await window.settings.readTextModel();
+          if (config.status !== "empty") throw new Error("模型配置应为空");
+          await window.settings.saveTextModel({
+            expectedRevision: config.revision,
+            model: {
+              baseUrl,
+              model: "outline-test",
+              jsonMode: true,
+              timeoutMs: 5000,
+            },
+            apiKey: "fixture-key",
+          });
+        }, `http://127.0.0.1:${address.port}/v1`);
+        await page.reload();
+        await openProjectList(page);
+        await page.getByRole("row").filter({ hasText: "手工建章测试" }).click();
+        await page
+          .getByRole("navigation", { name: "主流程步骤" })
+          .getByRole("button", { name: /目录/ })
+          .click();
+        await page.getByRole("button", { name: "发送并生成完整目录" }).click();
+        await expect(page.getByText("响应巡检频次")).toBeVisible();
+        expect(
+          await page.evaluate((id) => window.projects.readOutlineDraft(id), id),
+        ).toBeNull();
+        await expect(page.getByText("说明频次和排班")).toBeVisible();
+        await page.getByLabel("AI 写作总字数").fill("1600");
+        if (direct) {
+          await page.getByRole("button", { name: "采纳并确认目录" }).click();
+          await expect(
+            page.getByRole("button", { name: "继续下一步" }),
+          ).toBeEnabled();
+          await page.getByText("查看全部评分依据").click();
+          await page.getByLabel("设备巡检方案的主响应章节").selectOption("");
+          refine = true;
+          await page.getByRole("button", { name: "AI 补齐评分关联" }).click();
+          await page.getByRole("button", { name: "采纳评分关联" }).click();
+          await expect(page.getByText("已覆盖 1 项")).toBeVisible();
+          await expect(
+            page.getByLabel("二级标题 1", { exact: true }),
+          ).toHaveValue("巡检安排");
+          await expect(page.getByLabel("本章预算")).toHaveValue("1600");
+          return;
+        }
+        await page.getByRole("button", { name: "采纳为草稿" }).click();
+        await expect(page.getByLabel("本章预算")).toHaveValue("1600");
+        await expect(page.getByLabel("第 1 章标题")).toHaveValue(
+          "设备巡检方案",
+        );
+        await expect(
+          page.getByRole("button", { name: "确认目录", exact: true }),
+        ).toBeEnabled();
+        expect(
+          (
+            await page.evaluate(
+              (id) => window.projects.readOutlineScoreMappings(id),
+              id,
+            )
+          )?.items[0].status,
+        ).toBe("mapped");
+        await page
+          .getByRole("button", { name: "确认目录", exact: true })
+          .click();
+        await expect(
+          page.getByRole("button", { name: "继续下一步" }),
+        ).toBeEnabled();
+        await expect(
+          page.getByRole("navigation", { name: "投标目录树" }),
+        ).toContainText("巡检安排");
+        await expect(page.getByLabel("小节写作要点")).toHaveValue(
+          "说明频次和排班",
+        );
+        refine = true;
+        await page.getByLabel("目录调整要求").fill("增加夜间巡检");
+        await page.getByRole("button", { name: "AI 细化本章" }).click();
+        await page.getByRole("button", { name: "采纳本章调整" }).click();
+        await expect(
+          page.getByLabel("二级标题 1", { exact: true }),
+        ).toHaveValue("夜间巡检安排");
+        await page
+          .getByRole("button", { name: "确认目录", exact: true })
+          .click();
+        await expect(
+          page.getByRole("button", { name: "继续下一步" }),
+        ).toBeEnabled();
+        await page.getByRole("button", { name: "切换到上一版目录" }).click();
+        await page.getByRole("button", { name: "恢复目录和评分" }).click();
+        await expect(
+          page.getByLabel("二级标题 1", { exact: true }),
+        ).toHaveValue("巡检安排");
+      } finally {
+        server.close();
+        await app.close();
+      }
+    },
+  );
 
 test("没有目录候选时手工建章，映射评分后从多处服务时间中确认一处", async () => {
   const app = await launch();
@@ -840,14 +877,14 @@ test("没有目录候选时手工建章，映射评分后从多处服务时间�
     await page
       .getByLabel("设备巡检方案的主响应章节")
       .selectOption({ label: "人工补入的方案" });
-    await page.getByRole("button", { name: "保存映射" }).click();
-    await page
-      .getByRole("button", { name: "确认一级目录", exact: true })
-      .click();
-    await page.getByRole("button", { name: "确认并锁定" }).click();
+
+    await page.getByRole("button", { name: "确认目录", exact: true }).click();
     await expect(
-      page.getByRole("button", { name: "一级目录已确认" }),
-    ).toBeDisabled();
+      page.getByRole("button", { name: "继续下一步" }),
+    ).toBeEnabled();
+    await expect(
+      page.getByRole("button", { name: "继续下一步" }),
+    ).toBeEnabled();
     await flow.getByRole("button", { name: /项目事实/ }).click();
     const confirm = page.getByRole("button", { name: "确认服务期限" });
     await expect(confirm).toBeDisabled();
@@ -1155,9 +1192,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(listRow).toContainText(listTime);
     await listRow.click();
     await steps.getByRole("button", { name: /目录/ }).click();
-    await expect(
-      page.getByRole("button", { name: "确认一级目录" }),
-    ).toBeDisabled();
+    await expect(page.getByRole("button", { name: "确认目录" })).toBeDisabled();
     const flow = page.getByRole("navigation", { name: "主流程步骤" });
     const openFacts = () =>
       flow.getByRole("button", { name: /项目事实/ }).click();
@@ -1173,6 +1208,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     const chapter = basis.getByRole("combobox", {
       name: "管网维护方案的主响应章节",
     });
+    await page.getByText(/从招标原文选章/).click();
     const inspection = candidates.getByRole("checkbox", {
       name: "巡检实施方案",
     });
@@ -1185,29 +1221,23 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       chapter.getByRole("option", { name: "巡检实施方案" }),
     ).toHaveCount(0);
     await chapter.selectOption({ label: "应急修复方案" });
-    await basis.getByRole("button", { name: "保存映射" }).click();
+
     await expect(basis.getByText("已覆盖 1 项")).toBeVisible();
     await expect(basis.getByText("待处理 0 项")).toBeVisible();
     const confirmOutline = page.getByRole("button", {
-      name: "确认一级目录",
+      name: "确认目录",
       exact: true,
     });
     await inspection.check();
-    await confirmOutline.click();
-    const preview = page.getByRole("dialog", { name: "核对并确认一级目录" });
-    await expect(preview).toContainText("未保存的编辑不会纳入确认");
-    await expect(preview).toContainText("应急修复方案");
-    await expect(preview).toContainText("巡检实施方案");
-    await expect(preview).toContainText("管网维护方案");
-    await preview.getByRole("button", { name: "返回编辑" }).click();
+    await expect(
+      page.getByRole("navigation", { name: "投标目录树" }),
+    ).toContainText("巡检实施方案");
     await expect(inspection).toBeChecked();
     await inspection.uncheck();
     await confirmOutline.click();
-    await preview.getByRole("button", { name: "确认并锁定" }).click();
-    await expect(preview).toHaveCount(0);
     await expect(
-      page.getByRole("button", { name: "一级目录已确认" }),
-    ).toBeDisabled();
+      page.getByRole("button", { name: "继续下一步" }),
+    ).toBeEnabled();
     await expect(
       page
         .getByRole("navigation", { name: "主流程步骤" })
@@ -1215,7 +1245,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     ).toContainText("已完成");
 
     const suboutline = page.locator("section").filter({
-      has: page.getByRole("heading", { name: "二三级目录", exact: true }),
+      has: page.getByRole("heading", { name: "投标文件目录", exact: true }),
     });
     const review = page.locator("section").filter({
       has: page.getByRole("heading", { name: "目录审核", exact: true }),
@@ -1229,9 +1259,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       "请先在设置中保存文本模型，才能运行 AI 检查。",
     );
     await expect(review).toContainText("尚未运行 AI 检查");
-    await suboutline.getByLabel("本章目标字数").fill("800");
-    await expect(suboutline).toContainText("建议 1 节");
-    await suboutline.getByRole("button", { name: "生成字数建议" }).click();
+    await suboutline.getByRole("button", { name: "添加二级节" }).click();
     await suboutline
       .getByLabel("二级标题 1", { exact: true })
       .fill("应急响应流程");
@@ -1239,8 +1267,10 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await suboutline
       .getByLabel("三级标题 1.1", { exact: true })
       .fill("接报与复核");
-    await suboutline.getByRole("button", { name: "确认子目录" }).click();
-    await expect(suboutline).toContainText("子目录已确认");
+    await confirmOutline.click();
+    await expect(
+      page.getByRole("navigation", { name: "投标目录树" }),
+    ).toContainText("接报与复核");
     await expect(review).toContainText("0 条待处理");
     await flow.getByRole("button", { name: /写作与回填/ }).click();
     await expect(
@@ -1251,8 +1281,10 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       suboutline.getByLabel("三级标题 1.1", { exact: true }),
     ).toHaveValue("接报与复核");
     await suboutline.getByRole("button", { name: "移除二级节" }).click();
-    await suboutline.getByRole("button", { name: "确认子目录" }).click();
-    await expect(suboutline).toContainText("使用一级章写作 · 子目录已确认");
+    await confirmOutline.click();
+    await expect(
+      page.getByRole("navigation", { name: "投标目录树" }),
+    ).not.toContainText("接报与复核");
     await expect(review).toContainText("1 条待处理");
     await review.getByRole("button", { name: "忽略", exact: true }).click();
     await review.getByLabel("忽略理由").fill("本章按整章写作");
@@ -1260,6 +1292,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(review).toContainText("0 条待处理");
     await expect(review).toContainText("已处理 1 条");
 
+    await basis.getByText("查看全部评分依据").click();
     await basis.getByRole("button", { name: /块 5 · 行 2/ }).click();
     await expect(
       page.locator('[data-ordinal="5"] tr[aria-current="true"]'),
@@ -2209,6 +2242,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       page.locator('[data-ordinal="7"] tr[aria-current="true"]'),
     ).toContainText("010-00000001");
     await steps.getByRole("button", { name: /目录/ }).click();
+    await page.getByText(/从招标原文选章/).click();
     const first = candidates.getByRole("checkbox", { name: "巡检实施方案" });
     await expect(first).not.toBeChecked();
     const clockTime = Date.now();
@@ -2234,6 +2268,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       .getByRole("navigation", { name: "主流程步骤" })
       .getByRole("button", { name: /目录/ })
       .click();
+    await page.getByText(/从招标原文选章/).click();
     const candidates = page.getByRole("list", { name: "一级目录候选" });
     await expect(
       candidates.getByRole("checkbox", { name: "巡检实施方案" }),
@@ -2253,6 +2288,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
         .getByRole("navigation", { name: "主流程步骤" })
         .getByRole("button", { name: /目录/ })
         .click();
+      await other.getByText(/从招标原文选章/).click();
       const otherCandidates = other.getByRole("list", { name: "一级目录候选" });
       const otherSecond = otherCandidates.getByRole("checkbox", {
         name: "应急修复方案",
@@ -2301,11 +2337,12 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     const chapter = basis.getByRole("combobox", {
       name: "管网维护方案的主响应章节",
     });
+    await basis.getByText("查看全部评分依据").click();
     await expect(chapter.locator("option:checked")).toHaveText("应急修复方案");
     const confirmationStatus = page.getByRole("button", {
-      name: "一级目录已确认",
+      name: "继续下一步",
     });
-    await expect(confirmationStatus).toBeDisabled();
+    await expect(confirmationStatus).toBeEnabled();
     const factFlow = page.getByRole("navigation", { name: "主流程步骤" });
     const facts = factFlow.getByRole("button", { name: /项目事实/ });
     await facts.click();
@@ -2390,6 +2427,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await factFlow.getByRole("button", { name: /目录/ }).click();
 
     await expect(basis.getByText("已覆盖 1 项")).toBeVisible();
+    await page.getByText(/从招标原文选章/).click();
     await candidates.getByRole("checkbox", { name: "应急修复方案" }).uncheck();
     await candidates.getByRole("checkbox", { name: "巡检实施方案" }).check();
     await expect(
@@ -2399,7 +2437,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       "原章节已移出选章",
     );
     await expect(basis.getByText("待处理 1 项")).toBeVisible();
-    await expect(page.getByText("已确认的一级目录待复核")).toBeVisible();
+    await expect(page.getByText("目录有改动，确认后生效")).toBeVisible();
     await expect(facts).toContainText("待复核");
     await facts.click();
     await expect(page.getByText("已确认的服务期限待复核")).toBeVisible();
@@ -2453,25 +2491,22 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await factFlow.getByRole("button", { name: /目录/ }).click();
 
     await expect(
-      page.getByRole("button", { name: "确认一级目录", exact: true }),
+      page.getByRole("button", { name: "确认目录", exact: true }),
     ).toBeDisabled();
     await chapter.selectOption("not_applicable");
-    const saveMapping = basis.getByRole("button", { name: "保存映射" });
-    await expect(saveMapping).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: "确认目录", exact: true }),
+    ).toBeDisabled();
     await basis.getByLabel("不适用理由").fill("本次范围不含该项服务。");
-    await saveMapping.click();
+    await basis.getByLabel("不适用理由").blur();
     await expect(basis.getByText(/不适用 1 项/)).toBeVisible();
+    await page.getByText(/从招标原文选章/).click();
     await candidates.getByRole("checkbox", { name: "应急修复方案" }).check();
     await expect(
       page.getByText("草稿已保存 · 2 章", { exact: true }),
     ).toBeVisible();
-    await page
-      .getByRole("button", { name: "确认一级目录", exact: true })
-      .click();
-    const preview = page.getByRole("dialog", { name: "核对并确认一级目录" });
-    await expect(preview).toContainText("不适用：本次范围不含该项服务。");
-    await preview.getByRole("button", { name: "确认并锁定" }).click();
-    await expect(confirmationStatus).toBeDisabled();
+    await page.getByRole("button", { name: "确认目录", exact: true }).click();
+    await expect(confirmationStatus).toBeEnabled();
     await writing.click();
     await expect(reviewEvidence).toContainText("服务期限已待复核");
     await facts.click();
@@ -2527,6 +2562,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(reopenedPlan).toContainText("按应急响应级别安排联络和复盘。");
     await factFlow.getByRole("button", { name: /目录/ }).click();
     await page.reload();
+    await basis.getByText("查看全部评分依据").click();
     await expect(basis.getByLabel("不适用理由")).toHaveValue(
       "本次范围不含该项服务。",
     );
@@ -2545,7 +2581,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     ).toBeEnabled();
     await steps.getByRole("button", { name: /目录/ }).click();
     await expect(page.getByText("旧草稿待复核", { exact: true })).toBeVisible();
-    await expect(page.getByText("已确认的一级目录待复核")).toBeVisible();
+    await expect(page.getByText("目录有改动，确认后生效")).toBeVisible();
     const previous = page.getByRole("list", { name: "旧草稿选章" });
     await expect(previous).toContainText("巡检实施方案");
     await expect(candidates).toHaveCount(0);
@@ -2557,6 +2593,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     ).toBeVisible();
     await steps.getByRole("button", { name: /目录/ }).click();
     await expect(previous).toContainText("巡检实施方案");
+    await page.getByText(/从招标原文选章/).click();
     const options = candidates.getByRole("checkbox");
     await expect(options).toHaveCount(2);
     await expect(candidates.locator("input:checked")).toHaveCount(0);
