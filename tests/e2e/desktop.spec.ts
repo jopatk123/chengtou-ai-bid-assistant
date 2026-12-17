@@ -5011,6 +5011,7 @@ test("完整投标可导入商务底稿并按标题切出章节范围", async ()
 
 test("完整投标用 AI 判定字段填法，建议写回后人工只需核对", async () => {
   const requests: string[] = [];
+  const gate = responseGate();
   const server = createServer(async (request, response) => {
     const parts: Buffer[] = [];
     for await (const part of request) parts.push(Buffer.from(part));
@@ -5019,6 +5020,7 @@ test("完整投标用 AI 判定字段填法，建议写回后人工只需核对"
     const material = JSON.parse(JSON.parse(body).messages[1].content) as {
       fields: { id: string; name: string }[];
     };
+    await gate.promise;
     response.writeHead(200, { "content-type": "application/json" });
     response.end(
       JSON.stringify({
@@ -5095,6 +5097,11 @@ test("完整投标用 AI 判定字段填法，建议写回后人工只需核对"
     await expect(confirm.getByText("将发送 1 个字段")).toBeVisible();
     await confirm.getByRole("button", { name: "发送给模型" }).click();
 
+    await expect(
+      page.getByRole("button", { name: "确认字段清单" }),
+    ).toBeDisabled();
+    await expect(page.getByRole("button", { name: "取消分类" })).toBeVisible();
+    gate.resolve();
     await expect(page.getByText("AI 已分类")).toBeVisible();
     await expect(page.getByText("写回 1 个字段")).toBeVisible();
     await page.getByRole("button", { name: "全部字段" }).click();
@@ -5112,6 +5119,7 @@ test("完整投标用 AI 判定字段填法，建议写回后人工只需核对"
     expect(sent.messages[1].content).not.toContain("e2e-key");
     expect(sent.messages[1].content).not.toContain("/Users/");
   } finally {
+    gate.resolve();
     await app.close();
     server.close();
   }

@@ -48,6 +48,7 @@ export function TemplateClassifyPanel({
   });
 
   const run = useMutation({
+    mutationKey: stateOptions.queryKey,
     mutationFn: (request: RunTemplateClassifyRequest) =>
       window.projects.runTemplateClassify(projectId, request),
     onSuccess(result) {
@@ -92,6 +93,17 @@ export function TemplateClassifyPanel({
       <Badge tone={tone} dot>
         {label}
       </Badge>
+      {running && (
+        <Button
+          size="sm"
+          onClick={() => {
+            const id = run.isPending ? run.variables?.runId : latest?.id;
+            if (id) void window.projects.cancelTemplateClassify(projectId, id);
+          }}
+        >
+          取消分类
+        </Button>
+      )}
       {data?.suggestions === "current" && latest?.applied !== undefined && (
         <span className="text-2xs text-fg-subtle">
           写回 {latest.applied} 个字段

@@ -1,3 +1,5 @@
+import { DatabaseSync } from "node:sqlite";
+import { migrateProject } from "../../apps/desktop/src/main/project-schema";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -504,6 +506,69 @@ test("仅有原文时 AI 能补出真实附件位置，跳过说明，重扫不�
       context: "附：单位负责人身份证复印件：",
     });
     expect(classify.read(project.folder).suggestions).toBe("current");
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("重扫和重新分类只更新未人工改判的属性", async () => {
+  const project = await makeProject();
+  try {
+    const first = suggestion(project);
+    const send = vi.fn<typeof completeText>().mockResolvedValue(ok([first]));
+    const classify = runner(project, send);
+    const run = () =>
+      classify.run(
+        project.folder,
+        classifyRequest(project, classify.read(project.folder).reviewKey!),
+      );
+    await run();
+    updateTemplateField(project.folder, first.id, {
+      fillBy: "manual",
+      required: false,
+      instruction: "按补遗核对",
+      kind: "text",
+    });
+    await rescanTemplateFields(project.folder);
+    send.mockResolvedValue(ok([{ ...first, kind: "select" }]));
+    await run();
+    expect(readTemplateSummary(project.folder)!.fields[0]).toMatchObject({
+      kind: "select",
+      fillBy: "manual",
+      required: false,
+      instruction: "按补遗核对",
+    });
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("旧项目升级不会让重新分类覆盖已有定义", async () => {
+  const project = await makeProject();
+  try {
+    const db = new DatabaseSync(join(project.folder, "project.db"));
+    try {
+      db.exec(
+        "ALTER TABLE template_field DROP COLUMN manual_keys; UPDATE template_field SET version=2,instruction='之前核对过',fill_by='manual'; PRAGMA user_version=55",
+      );
+      migrateProject(db);
+      migrateProject(db);
+    } finally {
+      db.close();
+    }
+    const classify = runner(
+      project,
+      vi.fn<typeof completeText>().mockResolvedValue(ok([suggestion(project)])),
+    );
+    await classify.run(
+      project.folder,
+      classifyRequest(project, classify.read(project.folder).reviewKey!),
+    );
+    expect(readTemplateSummary(project.folder)!.fields[0]).toMatchObject({
+      instruction: "之前核对过",
+      fillBy: "manual",
+      required: false,
+    });
   } finally {
     project.cleanup();
   }

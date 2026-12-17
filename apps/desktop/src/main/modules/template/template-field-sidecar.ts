@@ -5,7 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
 /** 字段行的完整列集；编辑、重扫与边车同步共用一份定义。 */
 export const FIELD_COLUMNS = `id,template_id,chapter_id,name,subject,shared_group_key,fill_by,kind,
   signature,required,instruction,context,options_json,status,value_json,value_source,
-  image_ids_json,unresolved_reason,na_reason,version,updated_at`;
+  image_ids_json,unresolved_reason,na_reason,version,updated_at,manual_keys`;
 
 export type FieldRow = Record<string, string | number | null>;
 
@@ -44,6 +44,9 @@ export function writeFieldsSidecar(
     ...(row.context ? { context: row.context } : {}),
     ...(row.options_json
       ? { options: JSON.parse(String(row.options_json)) }
+      : {}),
+    ...(row.manual_keys && row.manual_keys !== "[]"
+      ? { manualKeys: JSON.parse(String(row.manual_keys)) }
       : {}),
     ...(row.shared_group_key ? { sharedGroupKey: row.shared_group_key } : {}),
     status: row.status,

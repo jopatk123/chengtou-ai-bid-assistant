@@ -1,3 +1,4 @@
+import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { applicabilityEvidence } from "./applicability";
 import type { SourceFile } from "../../../../queries/viewModels";
 import type {
@@ -40,6 +41,10 @@ export function TemplateStep({
   const [canLocate, setCanLocate] = useState(false);
   const attempted = useRef(false);
   const confirmed = template?.status === "confirmed";
+  const classification = templateClassifyOptions(projectId);
+  const pending = useIsMutating({ mutationKey: classification.queryKey });
+  const latest = useQuery({ ...classification, enabled: false }).data?.latest;
+  const classifying = pending > 0 || latest?.status === "running";
   async function refreshWorkbench() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["workbench", projectId] }),
@@ -101,7 +106,11 @@ export function TemplateStep({
   const load = () =>
     prepare(() => window.projects.importTemplateDraft(projectId));
   const actions = template ? (
-    <Menu trigger={<Button disabled={busy || isDemoMode}>更多操作</Button>}>
+    <Menu
+      trigger={
+        <Button disabled={busy || classifying || isDemoMode}>更多操作</Button>
+      }
+    >
       {!confirmed && (
         <MenuItem
           icon={RefreshCw}
@@ -240,6 +249,7 @@ export function TemplateStep({
               )}
             </div>
             <TemplateFieldEditor
+              locked={classifying || busy}
               evidence={applicabilityEvidence(sources)}
               key={template.id}
               projectId={projectId}

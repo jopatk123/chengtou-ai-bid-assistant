@@ -18,6 +18,7 @@ import { Field, Input, Select } from "../../../../components/Input";
 
 type Props = {
   evidence: Evidence;
+  locked: boolean;
   projectId: string;
   template: TemplateSummary;
   demo: boolean;
@@ -50,6 +51,7 @@ const STATUS_LABEL: Record<TemplateFieldStatus, string> = {
  */
 export function TemplateFieldEditor({
   evidence,
+  locked,
   projectId,
   template,
   demo,
@@ -81,7 +83,7 @@ export function TemplateFieldEditor({
       filter === "chapter:" + field.chapterId,
   );
   const confirmed = template.status === "confirmed";
-  const editable = !confirmed && !demo;
+  const editable = !confirmed && !demo && !locked;
 
   async function act(call: () => Promise<unknown>, close: () => void) {
     setBusy(true);
@@ -165,7 +167,7 @@ export function TemplateFieldEditor({
               <Button
                 size="sm"
                 variant="primary"
-                disabled={busy || demo || template.fields.length === 0}
+                disabled={busy || !editable || template.fields.length === 0}
                 unavailable={demo ? "演示模式仅供预览" : undefined}
                 onClick={() =>
                   void act(

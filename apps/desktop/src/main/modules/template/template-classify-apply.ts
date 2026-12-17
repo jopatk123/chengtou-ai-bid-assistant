@@ -16,11 +16,11 @@ export function applyClassifySuggestions(
   templateId: string,
   fields: TemplateClassifyMaterial["fields"],
 ): number {
+  const previous = db.prepare(
+    "SELECT name,fill_by,kind,signature,required,instruction,manual_keys FROM template_field WHERE id=? AND template_id=?",
+  );
   const update = db.prepare(
-    `UPDATE template_field
-     SET name=CASE WHEN name LIKE '待识别·%' THEN coalesce(?,name) ELSE name END,
-       fill_by=CASE WHEN signature=1 OR (name LIKE '待识别·%' AND ? IS NULL) THEN 'manual' ELSE ? END,kind=?,signature=max(signature,?),required=?,instruction=?,version=version+1,updated_at=?
-     WHERE id=?`,
+    `UPDATE template_field SET name=?,fill_by=?,kind=?,signature=?,required=?,instruction=?,version=version+1,updated_at=? WHERE id=?`,
   );
   let applied = 0;
   const insert =
@@ -52,15 +52,30 @@ export function applyClassifySuggestions(
       );
       continue;
     }
+    const row = previous.get(suggestion.fieldId, templateId);
+    if (!row) continue;
+    const keys = new Set<string>(JSON.parse(String(row.manual_keys)));
+    const unnamed = String(row.name).startsWith("待识别·") && !keys.has("name");
+    const name = unnamed ? (suggestion.discoveredName ?? row.name) : row.name;
+    const signature =
+      row.signature === 1 || (!keys.has("signature") && suggestion.signature);
+    const fillBy = signature
+      ? "manual"
+      : keys.has("fillBy") ||
+          (unnamed && !suggestion.discoveredName) ||
+          (suggestion.signature && !signature)
+        ? row.fill_by
+        : suggestion.fillBy;
     applied += Number(
       update.run(
-        suggestion.discoveredName ?? null,
-        suggestion.discoveredName ?? null,
-        suggestion.fillBy,
-        suggestion.kind,
-        suggestion.signature ? 1 : 0,
-        suggestion.required ? 1 : 0,
-        suggestion.instruction ?? null,
+        name,
+        fillBy,
+        keys.has("kind") ? row.kind : suggestion.kind,
+        Number(signature),
+        keys.has("required") ? row.required : Number(suggestion.required),
+        keys.has("instruction")
+          ? row.instruction
+          : (suggestion.instruction ?? null),
         now,
         suggestion.fieldId,
       ).changes,

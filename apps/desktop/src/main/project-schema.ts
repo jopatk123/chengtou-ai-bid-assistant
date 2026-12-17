@@ -23,7 +23,7 @@ export const PRICING_SCHEMA_VERSION = 51;
 /** 规则表与放开取值范围的 dependency 表从该版本起存在（M2-02-07 / M2-03-03）。 */
 export const RULE_TABLE_SCHEMA_VERSION = 52;
 
-export const PROJECT_SCHEMA_VERSION = 55;
+export const PROJECT_SCHEMA_VERSION = 56;
 
 /** 批量写作表从该版本起存在，旧项目库没有这两张表。 */
 export const SECTION_BATCH_SCHEMA_VERSION = 26;
@@ -1134,6 +1134,14 @@ export function migrateProject(db: DatabaseSync) {
         id INTEGER PRIMARY KEY CHECK(id=1), revision TEXT NOT NULL,
         saved_at TEXT NOT NULL, chapters_json TEXT NOT NULL, coverage_json TEXT NOT NULL
       ); PRAGMA user_version=55;`);
+    }
+    if (typeof version === "number" && version >= 1 && version < 56) {
+      if (!hasColumn(db, "template_field", "manual_keys")) {
+        // 旧版没有逐项记录修改来源，已改过的定义保留现状。
+        db.exec(`ALTER TABLE template_field ADD COLUMN manual_keys TEXT NOT NULL DEFAULT '[]';
+          UPDATE template_field SET manual_keys='["name","kind","fillBy","signature","required","instruction"]' WHERE version>1;`);
+      }
+      db.exec("PRAGMA user_version=56");
     }
     if (
       db.prepare("PRAGMA user_version").get()?.user_version !==

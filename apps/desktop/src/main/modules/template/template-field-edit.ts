@@ -117,18 +117,28 @@ export function updateTemplateField(
     if (instruction && String(instruction).length > 80)
       fail("填写说明不超过 80 字。");
     const signature = patch.signature ?? row.signature === 1;
+    const required = patch.required ?? row.required === 1;
+    // 表单提交包含未改动的值，只保护实际改判的属性，其他属性仍可采纳模型建议。
+    const keys = new Set<string>(JSON.parse(String(row.manual_keys)));
+    if (fillBy !== row.fill_by) keys.add("fillBy");
+    if (kind !== row.kind) keys.add("kind");
+    if (required !== (row.required === 1)) keys.add("required");
+    if (signature !== (row.signature === 1)) keys.add("signature");
+    if (instruction !== row.instruction) keys.add("instruction");
+    if (name.trim() !== row.name) keys.add("name");
     const stamp = now();
     db.prepare(
       `UPDATE template_field SET name=?,chapter_id=?,fill_by=?,kind=?,signature=?,
-       required=?,instruction=?,version=version+1,updated_at=? WHERE id=?`,
+       required=?,instruction=?,manual_keys=?,version=version+1,updated_at=? WHERE id=?`,
     ).run(
       name.trim(),
       chapterId,
       signature ? "manual" : fillBy,
       kind,
       signature ? 1 : 0,
-      (patch.required ?? row.required === 1) ? 1 : 0,
+      Number(required),
       instruction,
+      JSON.stringify([...keys]),
       stamp,
       fieldId,
     );
