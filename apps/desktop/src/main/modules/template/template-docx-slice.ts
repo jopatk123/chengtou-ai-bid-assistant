@@ -24,6 +24,10 @@ export interface DocxSliceRange {
 export function findBidFormatRange(
   blocks: SourceBlock[],
 ): DocxSliceRange | null {
+  return findBidFormatRanges(blocks).at(-1) ?? null;
+}
+
+export function findBidFormatRanges(blocks: SourceBlock[]) {
   const candidates = blocks
     .map((block, index) => ({ block, index }))
     .filter(({ block }) => {
@@ -35,11 +39,16 @@ export function findBidFormatRange(
         )
       );
     });
-  const chosen =
-    candidates.find(({ block }) => block.kind === "heading") ??
-    candidates.at(-1);
-  if (!chosen) return null;
-  const { block, index } = chosen;
+  return candidates
+    .map((item) => chapterRangeAt(blocks, item.index))
+    .filter((range) => range.endBlock > range.startBlock + 1);
+}
+
+export function chapterRangeAt(
+  blocks: SourceBlock[],
+  index: number,
+): DocxSliceRange {
+  const block = blocks[index];
   const unit = CHAPTER.exec(block.text.replace(/\s/g, ""))?.[1] ?? "章";
   const end = blocks.findIndex((next, i) => {
     if (i <= index || next.kind === "table") return false;

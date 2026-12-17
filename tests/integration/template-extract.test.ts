@@ -1,3 +1,4 @@
+import { locateFormatHeading } from "../../apps/desktop/src/main/modules/template/template-locate";
 import { configureLibraryPath } from "../../apps/desktop/src/main/modules/library/library-location";
 import { confirmTemplate } from "../../apps/desktop/src/main/modules/template/template-field-edit";
 import { prepareBusinessFillMaterial } from "../../apps/desktop/src/main/modules/business/business-fill-material";
@@ -107,6 +108,66 @@ test("多份原件先选来源，自动抽章重入保留现有模板", async ()
       version: 1,
       sourceKind: "tender",
     });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("非标准章名只发送候选标题，AI 定位后预览并由用户采纳", async () => {
+  const root = mkdtempSync(join(tmpdir(), "bid-extract-locate-"));
+  try {
+    const { id } = new ProjectStore(root).create("非标准", undefined, "full");
+    const folder = join(root, id);
+    await writeTemplateDraft(
+      join(folder, "a.docx"),
+      [],
+      [
+        { heading: "第六章 应答资料范本", labels: ["项目名称"] },
+        { heading: "第七章 合同条款", labels: ["合同金额"] },
+      ],
+    );
+    const db = new DatabaseSync(join(folder, "project.db"));
+    db.exec(
+      "INSERT INTO source_file(id,original_name,stored_path,size_bytes,sha256,imported_at) VALUES ('a','a.docx','a.docx',1,'hash','now')",
+    );
+    db.close();
+    const result = await extractTemplateFromTender(
+      folder,
+      { automatic: true },
+      (blocks) =>
+        locateFormatHeading(
+          blocks,
+          {
+            model: "test",
+            apiKey: "test-key",
+            baseUrl: "https://example.invalid",
+            timeoutMs: 1000,
+            jsonMode: true,
+          },
+          async (_, messages) => {
+            expect(messages[1].content).not.toContain("合同金额");
+            const selected = JSON.parse(messages[1].content).find(
+              (item: { title: string }) => item.title.includes("范本"),
+            );
+            return {
+              ok: true,
+              content: JSON.stringify({ index: selected.index }),
+              elapsedMs: 1,
+            };
+          },
+        ),
+    );
+    if (result.status !== "choose") throw new Error("应先展示候选");
+    expect(readTemplateSummary(folder)).toBeNull();
+    expect(result.choices[0].lastLine).toBe("项目名称：");
+    await extractTemplateFromTender(folder, {
+      automatic: true,
+      sourceId: "a",
+      startBlock: result.choices[0].startBlock,
+    });
+    expect(readTemplateSummary(folder)?.fields.map((f) => f.name)).toEqual([
+      "项目名称",
+    ]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

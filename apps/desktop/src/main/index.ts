@@ -1,3 +1,4 @@
+import { locateFormatHeading } from "./modules/template/template-locate";
 import { liveText, liveImage, watchModels } from "./infra/ai/live-models";
 import { TenderAgent } from "./modules/analysis/report";
 import {
@@ -1369,8 +1370,18 @@ app.whenReady().then(async () => {
     async (
       _,
       id: string,
-      options?: { automatic?: boolean; sourceId?: string },
-    ) => extractTemplateFromTender(projects.projectFolder(id), options),
+      options?: import("@chengtou/contracts").TemplateExtractOptions,
+    ) => {
+      const folder = projects.projectFolder(id);
+      if (!options?.locateRevision)
+        return extractTemplateFromTender(folder, options);
+      const selected = textModelSettings.select(options.locateRevision);
+      if (selected.status !== "ready")
+        return { status: "invalid", message: "请先配置文本模型。" };
+      return extractTemplateFromTender(folder, options, (blocks) =>
+        locateFormatHeading(blocks, selected.model, liveText("定位投标格式")),
+      );
+    },
   );
   ipcMain.handle("project.pingOpenXml", async (_, id: string) => {
     const helper = openXmlService();

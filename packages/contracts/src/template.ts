@@ -67,7 +67,15 @@ export interface TemplateSummary {
   fields: TemplateField[];
 }
 
+export type TemplateExtractOptions = {
+  automatic?: boolean;
+  sourceId?: string;
+  startBlock?: number;
+  locateRevision?: string;
+};
 export type TemplateSourceChoice = {
+  startBlock: number;
+  lastLine: string;
   id: string;
   name: string;
   title: string;
@@ -79,7 +87,7 @@ export type ImportTemplateResult =
   /** 用户在文件选择框里取消。 */
   | { status: "cancelled" }
   /** 文件不是可读的 DOCX，或复制失败；原因原样展示。 */
-  | { status: "invalid"; message: string };
+  | { status: "invalid"; message: string; canLocate?: boolean };
 
 /** 字段分类（M2-01-03）：让模型判断每个候选字段怎么填、是否必填、要不要签章。 */
 export type TemplateClassifyRunStatus =

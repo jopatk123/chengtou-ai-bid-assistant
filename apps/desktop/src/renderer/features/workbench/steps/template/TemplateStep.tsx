@@ -33,6 +33,7 @@ export function TemplateStep({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [choices, setChoices] = useState<TemplateSourceChoice[]>([]);
+  const [canLocate, setCanLocate] = useState(false);
   const attempted = useRef(false);
   const confirmed = template?.status === "confirmed";
   async function refreshWorkbench() {
@@ -50,8 +51,10 @@ export function TemplateStep({
     setError("");
     try {
       const result = await call();
-      if (result.status === "invalid") setError(result.message);
-      else if (result.status === "choose") setChoices(result.choices);
+      if (result.status === "invalid") {
+        setError(result.message);
+        setCanLocate(Boolean(result.canLocate));
+      } else if (result.status === "choose") setChoices(result.choices);
       else if (result.status !== "cancelled") {
         setChoices([]);
         await refreshWorkbench();
@@ -64,11 +67,12 @@ export function TemplateStep({
       setBusy(false);
     }
   }
-  function extract(sourceId?: string) {
+  function extract(sourceId?: string, startBlock?: number) {
     return prepare(() =>
       window.projects.extractTemplateFromTender(projectId, {
         automatic: !template,
         sourceId,
+        startBlock,
       }),
     );
   }
@@ -77,6 +81,19 @@ export function TemplateStep({
     attempted.current = true;
     void extract();
   }, [projectId, template]);
+  const locate = () =>
+    prepare(async () => {
+      const settings = await window.settings.readTextModel();
+      if (settings.status !== "ready")
+        return {
+          status: "invalid",
+          message: "请先在设置中配置文本模型，或直接导入独立底稿。",
+        };
+      return window.projects.extractTemplateFromTender(projectId, {
+        automatic: true,
+        locateRevision: settings.revision,
+      });
+    });
   const load = () =>
     prepare(() => window.projects.importTemplateDraft(projectId));
   const actions = template ? (
@@ -142,24 +159,31 @@ export function TemplateStep({
             正在准备模板并识别填写位置…
           </p>
         )}
-        {error && template && <div role="alert">{error}</div>}
+        {error && (template || choices.length > 0) && (
+          <div role="alert">{error}</div>
+        )}
         {choices.length > 0 && (
           <section className="space-y-2 rounded-md border border-line bg-surface p-4">
             <h3 className="text-sm font-medium">
-              多份原件包含投标格式，请选择一份
+              请选择要采用的格式章，核对开头和结尾
             </h3>
             {choices.map((item) => (
               <div
-                key={item.id}
+                key={item.id + ":" + item.startBlock}
                 className="flex items-center justify-between gap-3 text-sm"
               >
                 <div>
                   <p>
                     {item.name} · {item.title}
                   </p>
-                  <p className="text-xs text-fg-subtle">{item.preview}</p>
+                  <p className="text-xs text-fg-subtle">
+                    {item.preview} … {item.lastLine}
+                  </p>
                 </div>
-                <Button disabled={busy} onClick={() => extract(item.id)}>
+                <Button
+                  disabled={busy}
+                  onClick={() => extract(item.id, item.startBlock)}
+                >
                   采用此版本
                 </Button>
               </div>
@@ -175,9 +199,16 @@ export function TemplateStep({
             title="还没有投标模板"
             description={error || "请导入商务底稿。"}
             actions={
-              <Button disabled={isDemoMode} onClick={() => extract()}>
-                重新查找格式章
-              </Button>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button disabled={isDemoMode} onClick={() => extract()}>
+                  重新查找格式章
+                </Button>
+                {canLocate && (
+                  <Button disabled={isDemoMode} onClick={locate}>
+                    发送候选标题给 AI 定位
+                  </Button>
+                )}
+              </div>
             }
           />
         )}

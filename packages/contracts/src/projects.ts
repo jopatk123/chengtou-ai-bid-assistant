@@ -168,6 +168,7 @@ import type {
 import type { StepKey, StepStatus, WorkMode } from "./workflow";
 import type {
   ImportTemplateResult,
+  TemplateExtractOptions,
   RunTemplateClassifyRequest,
   RunTemplateClassifyResult,
   TemplateChapterPreview,
@@ -753,7 +754,7 @@ export interface ProjectBridge {
    */
   extractTemplateFromTender(
     id: string,
-    options?: { automatic?: boolean; sourceId?: string },
+    options?: TemplateExtractOptions,
   ): Promise<ImportTemplateResult>;
   /** 用本地规则重扫当前底稿的字段候选。 */
   scanTemplateFields(id: string): Promise<TemplateSummary>;

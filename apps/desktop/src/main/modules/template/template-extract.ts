@@ -1,3 +1,4 @@
+import { headingCandidates } from "./template-locate";
 /**
  * 从招标 Word 原件抽出「投标文件格式」章，再走既有底稿导入路径（M2-01-01 本地实现）。
  *
@@ -10,11 +11,18 @@ import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import type {
   ImportTemplateResult,
+  TemplateExtractOptions,
+  SourceBlock,
   TemplateSummary,
   TemplateSourceChoice,
 } from "@chengtou/contracts";
 import { extractBlocks } from "../../infra/content/docx-blocks";
-import { findBidFormatRange, sliceDocxByBlocks } from "./template-docx-slice";
+import {
+  chapterRangeAt,
+  findBidFormatRanges,
+  findBidFormatRange,
+  sliceDocxByBlocks,
+} from "./template-docx-slice";
 import { importTemplateDraft } from "./template-import";
 
 /** 项目内可用的招标 DOCX 原件路径（相对项目文件夹）。 */
@@ -38,7 +46,8 @@ function listTenderDocx(folder: string) {
 /** 仅唯一匹配时自动导入，多份原件有格式章时展示原文开头供选择。 */
 export async function extractTemplateFromTender(
   folder: string,
-  options?: { automatic?: boolean; sourceId?: string },
+  options?: TemplateExtractOptions,
+  locate?: (blocks: SourceBlock[]) => Promise<number | null>,
 ): Promise<ImportTemplateResult> {
   const files = listTenderDocx(folder).filter(
     (f) => !options?.sourceId || f.id === options.sourceId,
@@ -49,38 +58,61 @@ export async function extractTemplateFromTender(
       message: "没有可用的 Word 原件，请导入独立的 DOCX 商务底稿。",
     };
   const choices: TemplateSourceChoice[] = [];
+  let selected:
+    { buffer: Buffer; range: ReturnType<typeof chapterRangeAt> } | undefined;
   let error = "未找到投标文件格式章，请导入独立底稿。";
   for (const file of files) {
     try {
-      const blocks = await extractBlocks(
-        readFileSync(join(folder, file.stored_path)),
-      );
-      const range = findBidFormatRange(blocks);
-      if (!range) continue;
-      choices.push({
-        id: file.id,
-        name: file.original_name,
-        title: range.title,
-        preview: blocks
-          .slice(
-            range.startBlock + 1,
-            Math.min(range.startBlock + 5, range.endBlock),
-          )
-          .map((b) => b.text)
-          .join(" ")
-          .slice(0, 120),
-      });
-    } catch {
+      const buffer = readFileSync(join(folder, file.stored_path));
+      const blocks = await extractBlocks(buffer);
+      let ranges = findBidFormatRanges(blocks);
+      const start = options?.startBlock;
+      if (start !== undefined) {
+        ranges = ranges.filter((r) => r.startBlock === start);
+        if (
+          !ranges.length &&
+          headingCandidates(blocks).some((h) => h.index === start)
+        )
+          ranges = [chapterRangeAt(blocks, start)];
+      } else if (!ranges.length && locate) {
+        const index = await locate(blocks);
+        if (index !== null) ranges = [chapterRangeAt(blocks, index)];
+      }
+      for (const range of ranges) {
+        if (range.endBlock <= range.startBlock + 1) continue;
+        selected = { buffer, range };
+        choices.push({
+          id: file.id,
+          name: file.original_name,
+          title: range.title,
+          startBlock: range.startBlock,
+          lastLine: blocks[range.endBlock - 1].text.slice(-60),
+          preview: blocks
+            .slice(
+              range.startBlock + 1,
+              Math.min(range.startBlock + 5, range.endBlock),
+            )
+            .map((b) => b.text)
+            .join(" ")
+            .slice(0, 120),
+        });
+      }
+    } catch (cause) {
+      if (locate && cause instanceof Error) {
+        error = cause.message;
+        continue;
+      }
       error = "部分 Word 原件无法读取，请检查文件或导入独立底稿。";
     }
   }
-  if (!choices.length) return { status: "invalid", message: error };
-  if (choices.length > 1) return { status: "choose", choices };
+  if (!selected) return { status: "invalid", message: error, canLocate: true };
+  if (choices.length > 1 || locate) return { status: "choose", choices };
   const file = files.find((f) => f.id === choices[0].id)!;
   try {
-    const template = await extractTemplateFromDocxFile(
+    const template = await importRange(
       folder,
-      join(folder, file.stored_path),
+      selected.buffer,
+      selected.range,
       { id: file.id, automatic: options?.automatic },
     );
     return { status: "imported", template };
@@ -95,12 +127,19 @@ export async function extractTemplateFromTender(
 export async function extractTemplateFromDocxFile(
   folder: string,
   file: string,
-  source?: { id: string; automatic?: boolean },
 ): Promise<TemplateSummary> {
   const buffer = readFileSync(file);
   const blocks = await extractBlocks(buffer);
   const range = findBidFormatRange(blocks);
   if (!range) throw new Error("所选文件里没有识别到「投标文件格式」章节。");
+  return importRange(folder, buffer, range);
+}
+async function importRange(
+  folder: string,
+  buffer: Buffer,
+  range: ReturnType<typeof chapterRangeAt>,
+  source?: { id: string; automatic?: boolean },
+) {
   const sliced = await sliceDocxByBlocks(
     buffer,
     range.startBlock,
