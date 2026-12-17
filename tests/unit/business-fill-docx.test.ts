@@ -323,3 +323,32 @@ test("段内多空、跨 run 填写提示和全称签章分开处理", async () 
     "日期：2026年1月1日",
   ]);
 });
+
+test("全称和公章同时不适用时原句只写一次说明", async () => {
+  const blank = await blankWithRels(
+    "<w:p><w:r><w:t>投标人：（全称并加盖单位公章）</w:t></w:r></w:p>",
+  );
+  const chapters = [{ id: "c", startBlock: 0, endBlock: 1 }];
+  const fields = scanTemplateFields(
+    await extractTemplateBlocks(blank),
+    chapters,
+  );
+  const result = await renderBusinessDraft(
+    blank,
+    fields.map((f, i) => ({
+      id: String(i),
+      chapter_id: "c",
+      context: f.context,
+      name: f.name,
+      status: "na",
+      signature: Number(f.signature),
+      kind: f.kind,
+      na_reason: "无需此项",
+    })),
+    chapters,
+  );
+  expect(result.na).toBe(2);
+  expect(
+    (await extractTemplateBlocks(result.output))[0].text.match(/无需此项/g),
+  ).toHaveLength(1);
+});

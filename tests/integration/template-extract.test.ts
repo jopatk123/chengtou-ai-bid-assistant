@@ -1,3 +1,7 @@
+import { configureLibraryPath } from "../../apps/desktop/src/main/modules/library/library-location";
+import { confirmTemplate } from "../../apps/desktop/src/main/modules/template/template-field-edit";
+import { prepareBusinessFillMaterial } from "../../apps/desktop/src/main/modules/business/business-fill-material";
+import { prepareClassifyMaterial } from "../../apps/desktop/src/main/modules/template/template-classify-material";
 import { DatabaseSync } from "node:sqlite";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -56,6 +60,14 @@ test.skipIf(!existsSync(sample) || process.env.BID_SKIP_SAMPLE === "1")(
       ).toBe(true);
       expect(readTemplateSummary(folder)?.version).toBe(1);
       expect(template.fields.length).toBeGreaterThan(0);
+      configureLibraryPath(join(root, "library.db"));
+      try {
+        expect(prepareClassifyMaterial(template, folder).status).toBe("ready");
+        confirmTemplate(folder);
+        expect(prepareBusinessFillMaterial(folder).status).toBe("ready");
+      } finally {
+        configureLibraryPath(null);
+      }
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

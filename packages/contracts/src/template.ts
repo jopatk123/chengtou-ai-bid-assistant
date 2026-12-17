@@ -45,7 +45,7 @@ export interface TemplateField {
   required: boolean;
   instruction?: string;
   context?: string;
-  /** 同名同义字段共用一个值；合并后指向保留字段的编号。 */
+  /** 同名同义字段共用一个值；各位置保留独立编号和原句。 */
   sharedGroupKey?: string;
   /** 标记不适用的理由。 */
   naReason?: string;
@@ -106,7 +106,7 @@ export interface TemplateClassifyRun {
   };
 }
 
-/** 发送给模型的材料：只有字段名、原句与章节标题，不含值、证件号和本机路径。 */
+/** 发送给模型的材料：包含字段名、原句、待判断段落和章节标题，不附加回填值。 */
 export interface TemplateClassifyMaterial {
   version: "template-classify-material:v1";
   chapters: { id: string; title: string }[];

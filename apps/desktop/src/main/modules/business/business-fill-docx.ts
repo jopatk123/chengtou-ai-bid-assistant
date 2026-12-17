@@ -606,6 +606,7 @@ export async function renderBusinessDraft(
   const taken = imageRelationships(rels);
   let filled = 0;
   let na = 0;
+  const annotated = new Set<number>();
   for (const row of rows) {
     const name = String(row.name ?? "");
     const fieldId = String(row.id);
@@ -743,13 +744,19 @@ export async function renderBusinessDraft(
       skipped.push({ fieldId, name, reason: "字段值不是可写入的文本" });
       continue;
     }
+    // 同一处的全称和盖章可同时不适用，说明只插入一次。
+    if (status === "na" && target.inline) {
+      na++;
+      if (annotated.has(target.insertAt)) continue;
+      annotated.add(target.insertAt);
+    }
     insertions.push({
       at: target.insertAt,
       xml: target.inline ? escapeWordText(text) : run(text),
       clearRuns: target.clearRuns,
     });
-    if (status === "na") na++;
-    else filled++;
+    if (status !== "na") filled++;
+    else if (!target.inline) na++;
   }
 
   // 从后往前清占位 run 再插入；后段改写不影响前段偏移。

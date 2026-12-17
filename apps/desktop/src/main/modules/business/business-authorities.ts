@@ -49,6 +49,7 @@ export function normalizeLabel(label: string): string {
 const ALIASES: Record<string, string> = {
   投标人: "公司名称",
   投标人名称: "公司名称",
+  投标人全称: "公司名称",
   投标单位: "公司名称",
   投标单位名称: "公司名称",
   企业名称: "公司名称",

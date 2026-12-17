@@ -65,7 +65,9 @@ export function prepareClassifyMaterial(
     })),
     fields: summary.fields
       // 章节已被删除的字段不送检，避免模型给出无处安放的判断。
-      .filter((field) => chapterIds.has(field.chapterId))
+      .filter(
+        (field) => field.status !== "na" && chapterIds.has(field.chapterId),
+      )
       .map((field) => ({
         id: field.id,
         chapterId: field.chapterId,

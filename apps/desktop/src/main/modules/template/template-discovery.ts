@@ -48,8 +48,17 @@ export function readProbes(folder: string, summary: TemplateSummary) {
   const file = path(folder, summary.version);
   if (!existsSync(file)) return [];
   const probes = JSON.parse(readFileSync(file, "utf8")) as Probe[];
+  const active = new Set(
+    summary.fields.filter((f) => f.status !== "na").map((f) => f.chapterId),
+  );
+  const excluded = new Set(
+    summary.fields
+      .filter((f) => !active.has(f.chapterId))
+      .map((f) => f.chapterId),
+  );
   return probes.filter(
     (p) =>
+      !excluded.has(p.chapterId) &&
       !summary.fields.some(
         (f) =>
           f.chapterId === p.chapterId &&

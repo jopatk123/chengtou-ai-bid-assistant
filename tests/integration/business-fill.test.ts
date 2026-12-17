@@ -654,3 +654,31 @@ test("同章重复字段留白也占位，人工签章备注和附件说明不�
     project.cleanup();
   }
 });
+
+test("共用的项目名称只问模型一次，写回到所有 Word 位置", async () => {
+  const project = await setup(["项目名称", "项目名称"]);
+  try {
+    confirmTemplate(project.folder);
+    const send = vi.fn<typeof completeText>();
+    const fill = runner(project, send);
+    const material = fill.material(project.folder);
+    if (material.status !== "ready") throw new Error("材料未就绪");
+    expect(material.data.fields).toHaveLength(1);
+    send.mockResolvedValue(
+      ok([{ id: material.data.fields[0].id, value: "共用项目名称" }]),
+    );
+    await fill.run(project.folder, request(project, material.reviewKey));
+    const result = await buildBusinessFilledDraft(project.folder);
+    expect(result).toMatchObject({ filled: 2 });
+    const zip = await JSZip.loadAsync(
+      readFileSync(join(project.folder, "template", "v1", "filled.docx")),
+    );
+    expect(
+      (await zip.file("word/document.xml")!.async("string")).match(
+        /共用项目名称/g,
+      ),
+    ).toHaveLength(2);
+  } finally {
+    project.cleanup();
+  }
+});

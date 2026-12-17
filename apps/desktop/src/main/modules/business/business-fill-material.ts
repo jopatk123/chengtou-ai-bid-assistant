@@ -95,8 +95,17 @@ export function prepareBusinessFillMaterial(
     for (const entry of authorityEntries)
       if (!byLabel.has(matchKey(entry.label)))
         byLabel.set(matchKey(entry.label), entry.value);
+    // 共用位置只请求一个候选，应用时统一传播，避免同一编号出现多个答案。
+    const seenGroups = new Set<string>();
     const fields = targets
       .filter((row) => !byLabel.has(matchKey(String(row.name))))
+      .filter((row) => {
+        if (!row.shared_group_key) return true;
+        const key = String(row.shared_group_key);
+        if (seenGroups.has(key)) return false;
+        seenGroups.add(key);
+        return true;
+      })
       .map((row) => ({
         id: String(row.id),
         chapterId: String(row.chapter_id),
