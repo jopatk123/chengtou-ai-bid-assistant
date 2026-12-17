@@ -1,3 +1,4 @@
+import { propagateSharedGroups } from "../business/business-fill";
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type {
@@ -137,7 +138,7 @@ export function updateTemplateField(
   });
 }
 
-/** 同名同义字段合并：保留第一条定义，其余删除，共用值靠 shared_group_key。 */
+/** 同名同义字段合并：沿用首个位置的值，保留全部原句及章节定位。 */
 export function mergeTemplateFields(
   folder: string,
   fieldIds: string[],
@@ -157,14 +158,33 @@ export function mergeTemplateFields(
     if (found.length !== fieldIds.length)
       fail("部分字段不存在或已不属于当前模版。");
     const kept = found.find((row) => row.id === fieldIds[0])!;
+    if (
+      found.some(
+        (row) =>
+          row.kind !== kept.kind ||
+          row.signature === 1 ||
+          row.fill_by === "manual" ||
+          row.status === "na" ||
+          row.status === "stale",
+      )
+    )
+      fail("请选择相同类型、可自动回填且适用的位置。");
     const stamp = now();
-    db.prepare(
-      `UPDATE template_field SET name=?,shared_group_key=?,version=version+1,updated_at=?
-       WHERE id=?`,
-    ).run(name.trim(), String(kept.id), stamp, kept.id);
+    const update = db.prepare(
+      `UPDATE template_field SET name=?,shared_group_key=?,version=version+1,updated_at=? WHERE id=?`,
+    );
+    const clear = db.prepare(
+      `UPDATE template_field SET value_json=NULL,value_source=NULL,image_ids_json=NULL,unresolved_reason=NULL,status='pending' WHERE id=?`,
+    );
+    const groupKey = found.some((row) => row.shared_group_key)
+      ? randomUUID()
+      : String(kept.id);
+    for (const id of fieldIds) {
+      update.run(name.trim(), groupKey, stamp, id);
+      if (id !== kept.id) clear.run(id);
+    }
     dropDependencies(db, "template_field", fieldIds.slice(1));
-    const remove = db.prepare("DELETE FROM template_field WHERE id=?");
-    for (const row of found) if (row.id !== kept.id) remove.run(row.id);
+    propagateSharedGroups(db, templateId, stamp, fieldIds[0]);
     touch(db, stamp);
     writeFieldsSidecar(db, folder, templateId);
     return summary(db);
@@ -191,28 +211,48 @@ export function splitTemplateField(
       `UPDATE template_field SET name=?,shared_group_key=NULL,version=version+1,updated_at=?
        WHERE id=?`,
     ).run(parts[0].trim(), stamp, fieldId);
-    const insert = db.prepare(
-      `INSERT INTO template_field
+    const linked = row.shared_group_key
+      ? readFieldRows(db, templateId).filter(
+          (other) => other.shared_group_key === row.shared_group_key,
+        )
+      : [];
+    if (linked.length) {
+      // 两个位置可直接分别命名；大组按所选位置与剩余位置拆为两组。
+      if (parts.length !== 2)
+        fail("共用位置拆分时请分别填写当前位置和其余位置的名称。");
+      db.prepare(
+        "UPDATE template_field SET name=?,shared_group_key=?,version=version+1,updated_at=? WHERE template_id=? AND shared_group_key=?",
+      ).run(
+        parts[1].trim(),
+        linked.length === 1 ? null : row.shared_group_key,
+        stamp,
+        templateId,
+        row.shared_group_key,
+      );
+    } else {
+      const insert = db.prepare(
+        `INSERT INTO template_field
        (id,template_id,chapter_id,name,subject,fill_by,kind,signature,required,
         instruction,context,options_json,status,version,updated_at)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'pending',1,?)`,
-    );
-    for (const part of parts.slice(1))
-      insert.run(
-        randomUUID(),
-        templateId,
-        row.chapter_id,
-        part.trim(),
-        row.subject,
-        row.fill_by,
-        row.kind,
-        row.signature,
-        row.required,
-        row.instruction,
-        row.context,
-        row.options_json,
-        stamp,
       );
+      for (const part of parts.slice(1))
+        insert.run(
+          randomUUID(),
+          templateId,
+          row.chapter_id,
+          part.trim(),
+          row.subject,
+          row.fill_by,
+          row.kind,
+          row.signature,
+          row.required,
+          row.instruction,
+          row.context,
+          row.options_json,
+          stamp,
+        );
+    }
     touch(db, stamp);
     writeFieldsSidecar(db, folder, templateId);
     return summary(db);

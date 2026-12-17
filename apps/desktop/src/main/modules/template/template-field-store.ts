@@ -53,9 +53,26 @@ function insertCandidates(
        instruction,context,options_json,status,version,updated_at)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   );
-  for (const candidate of candidates)
+  const share = db.prepare(
+    "UPDATE template_field SET shared_group_key=? WHERE id=?",
+  );
+  const common = new Map<string, string[]>();
+  for (const candidate of candidates) {
+    const id = randomUUID();
+    // 只关联整份投标通用的段落信息，表格同名列仍按行独立取值。
+    if (
+      !candidate.signature &&
+      candidate.kind === "text" &&
+      !candidate.context.includes("（第 ") &&
+      /^(项目名称|项目编号|招标编号|采购编号|投标人|投标人名称|投标人全称)$/.test(
+        candidate.name,
+      )
+    ) {
+      const key = candidate.name.replace(/^投标人(?:名称|全称)$/, "投标人");
+      common.set(key, [...(common.get(key) ?? []), id]);
+    }
     insert.run(
-      randomUUID(),
+      id,
       templateId,
       candidate.chapterId,
       candidate.name,
@@ -71,6 +88,9 @@ function insertCandidates(
       1,
       now,
     );
+  }
+  for (const ids of common.values())
+    if (ids.length > 1) for (const id of ids) share.run(ids[0], id);
 }
 
 /**

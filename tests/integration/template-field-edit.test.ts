@@ -98,7 +98,10 @@ test("合并同义字段共用值，拆分异义字段不再共用一个值", as
       [before[0].id, before[1].id],
       "项目与投标人名称",
     );
-    expect(merged.fields).toHaveLength(2);
+    expect(merged.fields.map((f) => f.context)).toEqual(
+      before.map((f) => f.context),
+    );
+    expect(merged.fields[1].sharedGroupKey).toBe(before[0].id);
     const kept = merged.fields.find((f) => f.id === before[0].id)!;
     expect(kept.name).toBe("项目与投标人名称");
     expect(kept.sharedGroupKey).toBe(before[0].id);

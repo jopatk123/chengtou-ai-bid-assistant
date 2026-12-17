@@ -399,3 +399,23 @@ test("共用组从任意位置改值或清空都同步接管依赖", async () =>
     cleanup();
   }
 });
+
+test("重复项目编号跨章同步，表格的同名列保持独立", async () => {
+  const { folder, cleanup } = await setup();
+  try {
+    const draft = join(folder, "多位置.docx");
+    await writeTemplateDraft(draft, ["项目编号"], {
+      extraChapters: [{ heading: "投标函附表", labels: ["项目编号"] }],
+      tableDataRows: 2,
+    });
+    const summary = await importTemplateDraft(folder, draft);
+    const numbers = summary.fields.filter((f) => f.name === "项目编号");
+    expect(numbers).toHaveLength(2);
+    expect(summary.fields.filter((f) => f.sharedGroupKey)).toHaveLength(2);
+    confirmTemplate(folder);
+    const edited = setBusinessFieldValue(folder, numbers[1].id, "编号A");
+    expect(edited.values.filter((v) => v.value === "编号A")).toHaveLength(2);
+  } finally {
+    cleanup();
+  }
+});

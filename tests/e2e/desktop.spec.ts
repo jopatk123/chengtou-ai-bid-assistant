@@ -5192,11 +5192,12 @@ test("字段清单可核对、合并拆分、按章预览并确认，确认后�
     const merge = page.getByRole("dialog", { name: "合并同义字段" });
     await merge.getByLabel("合并后的字段名").fill("项目标识");
     await merge.getByRole("button", { name: "合并" }).click();
-    await expect(page.getByText("字段清单 2")).toBeVisible();
+    await expect(page.getByText("共用值")).toHaveCount(2);
 
     await page
       .getByRole("row")
       .filter({ hasText: "项目标识" })
+      .first()
       .getByRole("button", { name: "拆分" })
       .click();
     const split = page.getByRole("dialog", { name: "拆分字段" });

@@ -328,7 +328,7 @@ export function TemplateFieldEditor({
         open={merging}
         onOpenChange={(open) => !open && closeMerge()}
         title="合并同义字段"
-        description="合并后这些位置共用一个值，其余定义删除。"
+        description="保留每个填写位置，共用首个所选位置的值，覆盖其他所选位置的旧值。"
         footer={
           <>
             <Button disabled={busy} onClick={closeMerge}>
@@ -367,7 +367,11 @@ export function TemplateFieldEditor({
         open={Boolean(splitting)}
         onOpenChange={(open) => !open && setSplitting(null)}
         title="拆分字段"
-        description="用于一个位置其实要填多个不同含义的值；拆开后不再共用一个值。"
+        description={
+          splitting?.sharedGroupKey
+            ? "分别为当前位置和其余位置命名，今后独立填写。"
+            : "将一个字段拆为多个不同含义的字段。"
+        }
         footer={
           <>
             <Button disabled={busy} onClick={() => setSplitting(null)}>
@@ -395,7 +399,14 @@ export function TemplateFieldEditor({
           </>
         }
       >
-        <Field label="拆分后的字段名" hint="用逗号或换行分隔，2 到 8 个。">
+        <Field
+          label="拆分后的字段名"
+          hint={
+            splitting?.sharedGroupKey
+              ? "用逗号分隔两个名称。"
+              : "用逗号或换行分隔，2 到 8 个。"
+          }
+        >
           <textarea
             aria-label="拆分后的字段名"
             className="h-20 w-full rounded-md border border-line-strong bg-surface px-2.5 py-2 text-base text-fg selectable"
@@ -544,6 +555,7 @@ function FieldRow({
       <td className="px-2">
         <span className="flex items-center gap-2">
           <span className="truncate text-fg">{field.name}</span>
+          {field.sharedGroupKey && <Badge outline>共用值</Badge>}
           {field.signature && <Badge outline>签章位</Badge>}
         </span>
       </td>
