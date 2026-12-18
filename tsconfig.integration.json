@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "composite": false,
+    "incremental": true,
+    "jsx": "react-jsx",
+    "types": ["node", "electron-vite/node", "vite/client"]
+  },
+  "include": [
+    "tests/integration/technical-automation.test.ts",
+    "apps/desktop/src/renderer/**/*.d.ts"
+  ]
+}

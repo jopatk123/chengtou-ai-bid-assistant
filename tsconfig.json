@@ -2,6 +2,7 @@
   "files": [],
   "references": [
     { "path": "./tsconfig.node.json" },
+    { "path": "./tsconfig.integration.json" },
     { "path": "./tsconfig.renderer.json" },
     { "path": "./tsconfig.shared.json" }
   ]
