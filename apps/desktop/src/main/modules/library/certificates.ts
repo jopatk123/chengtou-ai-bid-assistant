@@ -14,10 +14,13 @@ import { optionalText, parseStringArray } from "./row-values";
 const COLUMNS =
   "id, name, certificate_no, issuer, valid_from, valid_to, category, image_asset_ids_json, notes, updated_at";
 
-function readCertificate(row: Record<string, unknown>): LibraryCertificate {
+/** 资信库证书行映射；缺列按空值，供列表与只读全量读取共用。 */
+export function readCertificate(
+  row: Record<string, unknown>,
+): LibraryCertificate {
   return {
-    id: String(row.id),
-    name: String(row.name),
+    id: row.id == null ? "" : String(row.id),
+    name: row.name == null ? "" : String(row.name),
     number: optionalText(row.certificate_no),
     issuer: optionalText(row.issuer),
     validFrom: optionalText(row.valid_from),
@@ -25,7 +28,7 @@ function readCertificate(row: Record<string, unknown>): LibraryCertificate {
     category: optionalText(row.category),
     imageAssetIds: parseStringArray(row.image_asset_ids_json),
     notes: optionalText(row.notes),
-    updatedAt: String(row.updated_at),
+    updatedAt: row.updated_at == null ? "" : String(row.updated_at),
   };
 }
 

@@ -14,20 +14,23 @@ import { optionalText, parseStringArray } from "./row-values";
 const COLUMNS =
   "id, project_name, client_name, amount, completed_at, role, description, proof_asset_ids_json, updated_at";
 
-function readPerformance(row: Record<string, unknown>): LibraryPerformance {
+/** 资信库业绩行映射；缺列按空值，V2 的 signed_at 视为完工时间。 */
+export function readPerformance(
+  row: Record<string, unknown>,
+): LibraryPerformance {
   return {
-    id: String(row.id),
-    projectName: String(row.project_name),
+    id: row.id == null ? "" : String(row.id),
+    projectName: row.project_name == null ? "" : String(row.project_name),
     clientName: optionalText(row.client_name),
     amountWan:
       row.amount === null || row.amount === undefined
         ? null
         : Number(row.amount),
-    completedAt: optionalText(row.completed_at),
+    completedAt: optionalText(row.completed_at ?? row.signed_at),
     role: optionalText(row.role),
     proofAssetIds: parseStringArray(row.proof_asset_ids_json),
     description: optionalText(row.description),
-    updatedAt: String(row.updated_at),
+    updatedAt: row.updated_at == null ? "" : String(row.updated_at),
   };
 }
 
