@@ -1,6 +1,5 @@
 import { syncPricingFields, isBidPrice } from "./pricing-fields";
-import { existsSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import type {
   BusinessChapterState,
   BusinessFieldValue,
@@ -9,7 +8,6 @@ import type {
   BusinessValueSource,
 } from "@chengtou/contracts";
 import { withProject } from "../../infra/db/project-transaction";
-import { hasTable } from "../../infra/db/table-columns";
 import {
   interruptAbandonedBusinessFillRuns,
   latestBusinessFillRun,
@@ -20,6 +18,12 @@ import {
   readAuthorities,
   type AuthorityEntry,
 } from "./business-authorities";
+import {
+  loadCredentialLibrary,
+  localToday,
+  resolveCredentialField,
+  type CredentialLibrarySnapshot,
+} from "./credential-resolver";
 import {
   dropDependencies,
   readDependencies,
@@ -180,30 +184,24 @@ export function readBusinessFill(folder: string): BusinessFillState {
   });
 }
 
-/** 从资信库里按字段名挑图片；支持一个字段多张图。 */
-function attachmentImages(fieldName: string): string[] {
-  const file = libraryPath();
-  if (!file || !existsSync(file)) return [];
-  const db = new DatabaseSync(file, { readOnly: true });
-  try {
-    if (!hasTable(db, "credential_asset")) return [];
-    const rows = db
-      .prepare("SELECT id,name,kind FROM credential_asset ORDER BY created_at")
-      .all() as Record<string, unknown>[];
-    const key = matchKey(fieldName);
-    return rows
-      .filter((row) => {
-        const candidate = matchKey(String(row.name ?? ""));
-        return (
-          candidate.length > 0 &&
-          (candidate.includes(key) || key.includes(candidate))
-        );
-      })
-      .map((row) => String(row.id))
-      .slice(0, 8);
-  } finally {
-    db.close();
-  }
+/** 与资质业绩无关的附件：仍按文件名模糊匹配，兼容旧资料。 */
+function fallbackAttachmentImages(
+  fieldName: string,
+  snapshot: CredentialLibrarySnapshot,
+): string[] {
+  const key = matchKey(fieldName);
+  if (!key) return [];
+  return snapshot.assets
+    .filter((asset) => {
+      const candidate = matchKey(asset.name);
+      return (
+        candidate.length > 0 &&
+        (candidate.includes(key) || key.includes(candidate))
+      );
+    })
+    .map((asset) => asset.id)
+    .filter((id, index, ids) => ids.indexOf(id) === index)
+    .slice(0, 8);
 }
 
 /** 最优先的权威条目：readAuthorities 已按优先级排序。 */
@@ -246,7 +244,7 @@ function setValue(
 
 /**
  * 幂等取值：只清掉上次直取的值，再按 user > credential > tender > fact 逐字段对位。
- * 人工字段、签章位、附件与规则字段分别留待办或交 AI；`na` 字段不动。
+ * 人工字段、签章位、待复核与报价不动；资质业绩按本地匹配优先回填，无关附件保留文件名兼容。
  */
 export function resolveBusinessAuthorities(
   folder: string,
@@ -260,7 +258,9 @@ export function resolveBusinessAuthorities(
   const rows = readFieldRows(db, summary.id);
   // 刷新不能代替用户复核，保留待复核字段的原值和上游版本。
   const reviewIds = new Set(staleOwners(db, "template_field"));
-  const entries = readAuthorities(db, libraryPath());
+  const snapshot = loadCredentialLibrary(libraryPath());
+  const today = localToday();
+  const entries = readAuthorities(db, snapshot);
   let resolved = 0;
   for (const row of rows) {
     const id = String(row.id);
@@ -274,8 +274,40 @@ export function resolveBusinessAuthorities(
     )
       continue;
     const name = String(row.name);
+    const credential = resolveCredentialField(
+      name,
+      String(row.kind),
+      snapshot,
+      today,
+    );
+    if (credential.kind === "fill") {
+      setValue(
+        db,
+        id,
+        {
+          value: credential.value,
+          source: "credential",
+          status: "filled",
+          imageIds: credential.imageIds,
+        },
+        stamp,
+      );
+      replaceDependencies(db, { type: "template_field", id }, []);
+      resolved++;
+      continue;
+    }
+    if (credential.kind === "unresolved") {
+      setValue(
+        db,
+        id,
+        { status: "unresolved", reason: credential.reason },
+        stamp,
+      );
+      replaceDependencies(db, { type: "template_field", id }, []);
+      continue;
+    }
     if (row.kind === "attachment") {
-      const ids = attachmentImages(name);
+      const ids = fallbackAttachmentImages(name, snapshot);
       if (ids.length)
         setValue(
           db,

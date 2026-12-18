@@ -11,9 +11,15 @@ import {
   editProjectInfo,
 } from "../../apps/desktop/src/main/analysis-results";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import JSZip from "jszip";
 import { expect, test, vi } from "vitest";
@@ -32,8 +38,11 @@ import {
   RULE_TABLE_FILL_REASON,
 } from "../../apps/desktop/src/main/modules/business/business-rule-tables";
 import { BusinessFillRunner } from "../../apps/desktop/src/main/modules/business/business-fill-runner";
-import { configureLibraryPath } from "../../apps/desktop/src/main/modules/library/library-location";
+import { addLibraryAssets } from "../../apps/desktop/src/main/modules/library/assets";
+import { saveLibraryCertificate } from "../../apps/desktop/src/main/modules/library/certificates";
 import { saveLibraryProfile } from "../../apps/desktop/src/main/modules/library/company-profile";
+import { configureLibraryPath } from "../../apps/desktop/src/main/modules/library/library-location";
+import { saveLibraryPerformance } from "../../apps/desktop/src/main/modules/library/performances";
 import {
   confirmTemplate,
   reopenTemplate,
@@ -153,6 +162,88 @@ function field(folder: string, name: string) {
   );
   if (!found) throw new Error(`找不到字段 ${name}`);
   return found;
+}
+
+const SAFETY_NO = "（闽）JZ安许证字[2023]0018";
+const EXPIRED_NO = "（闽）JZ安许证字[2018]9901";
+const BINJIANG_CLIENT = "杭州市滨江区城市建设发展有限公司";
+const BINJIANG_AMOUNT = 1860;
+const CREDENTIAL_FIELDS = [
+  "安全生产许可证编号",
+  "滨江工程业绩委托单位",
+  "滨江工程业绩合同金额（万元）",
+  "安全生产许可证复印件",
+  "滨江工程业绩证明材料",
+] as const;
+
+function filled(folder: string, name: string) {
+  const found = readBusinessFill(folder).values.find(
+    (item) => item.name === name,
+  );
+  if (!found) throw new Error(`找不到回填字段 ${name}`);
+  return found;
+}
+
+function resolveLocal(folder: string) {
+  withProject(folder, (db) => resolveBusinessAuthorities(folder, db));
+}
+
+function importUnrelatedAsset(
+  root: string,
+  libraryFile: string,
+  fileName: string,
+  fixture: string,
+  kind: "资质证书" | "业绩证明",
+) {
+  const source = join(root, "asset-source");
+  mkdirSync(source, { recursive: true });
+  const path = join(source, fileName);
+  copyFileSync(resolve(fixture), path);
+  const result = addLibraryAssets(libraryFile, {
+    kind,
+    tags: [],
+    paths: [path],
+  });
+  if (result.status !== "imported") throw new Error(`导入 ${fileName} 失败`);
+  return {
+    id: result.assets[0].id,
+    name: result.assets[0].name,
+    bytes: readFileSync(path),
+  };
+}
+
+function saveCertificate(
+  libraryFile: string,
+  request: Parameters<typeof saveLibraryCertificate>[1],
+) {
+  const saved = saveLibraryCertificate(libraryFile, request);
+  if (saved.status !== "saved") throw new Error("证书保存失败");
+  return saved.certificate;
+}
+
+function savePerformance(
+  libraryFile: string,
+  request: Parameters<typeof saveLibraryPerformance>[1],
+) {
+  const saved = saveLibraryPerformance(libraryFile, request);
+  if (saved.status !== "saved") throw new Error("业绩保存失败");
+  return saved.performance;
+}
+
+function expectMaterialOmitsCredential(
+  prepared: ReturnType<BusinessFillRunner["material"]>,
+  secrets: string[],
+) {
+  if (prepared.status !== "ready") throw new Error("材料应就绪");
+  expect(prepared.data.fields.map((item) => item.name)).toEqual(["致函单位"]);
+  const blob = [
+    ...prepared.data.fields.map(
+      (item) => `${item.name}\n${item.context ?? ""}`,
+    ),
+    ...prepared.data.authorities.map((item) => `${item.label}\n${item.value}`),
+  ].join("\n");
+  for (const name of CREDENTIAL_FIELDS) expect(blob).not.toContain(name);
+  for (const secret of secrets) expect(blob).not.toContain(secret);
 }
 
 test("未确认字段清单时拒绝回填，确认后按权威数据优先级取值", async () => {
@@ -987,6 +1078,203 @@ test("再次回填不破坏已采纳候选、手工值、报价、签章与不�
     expect(again("投标总价")[0].value).toBe("人工核对");
     expect(again("投标总价（大写）")[0].value).toBe("壹佰元整");
     expect(send).toHaveBeenCalledTimes(2);
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("资信库按明确证书和业绩名本地回填，附件不靠文件名，人工值不被刷新覆盖", async () => {
+  const project = await setup([
+    "安全生产许可证编号",
+    "滨江工程业绩委托单位",
+    "滨江工程业绩合同金额（万元）",
+    "安全生产许可证复印件",
+    "滨江工程业绩证明材料",
+    "致函单位",
+  ]);
+  try {
+    const { folder, root } = project;
+    const libraryFile = join(root, "library.db");
+    const certAsset = importUnrelatedAsset(
+      root,
+      libraryFile,
+      "scan-a.png",
+      "resources/brand/logo-mark.png",
+      "资质证书",
+    );
+    const proofAsset = importUnrelatedAsset(
+      root,
+      libraryFile,
+      "proof-b.png",
+      "resources/brand/logo-horizontal.png",
+      "业绩证明",
+    );
+    expect(certAsset.name).toBe("scan-a.png");
+    expect(proofAsset.name).toBe("proof-b.png");
+
+    saveCertificate(libraryFile, {
+      name: "城市及道路照明工程专业承包一级",
+      number: "D235001",
+      issuer: "福建省住房和城乡建设厅",
+      validFrom: "2023-07-01",
+      validUntil: "2099-06-30",
+      category: "施工资质",
+      imageAssetIds: [],
+      notes: null,
+    });
+    saveCertificate(libraryFile, {
+      name: "安全生产许可证",
+      number: SAFETY_NO,
+      issuer: "福建省住房和城乡建设厅",
+      validFrom: "2023-01-01",
+      validUntil: "2099-12-31",
+      category: "施工许可",
+      imageAssetIds: [certAsset.id],
+      notes: null,
+    });
+    savePerformance(libraryFile, {
+      projectName: "仓山区城市道路照明设施运维服务",
+      clientName: "福州市仓山区城市管理局",
+      amountWan: 986,
+      completedAt: "2025-03",
+      role: "总承包",
+      proofAssetIds: [],
+      description: null,
+    });
+    savePerformance(libraryFile, {
+      projectName: "滨江工程",
+      clientName: BINJIANG_CLIENT,
+      amountWan: BINJIANG_AMOUNT,
+      completedAt: "2024-10",
+      role: "总承包",
+      proofAssetIds: [proofAsset.id],
+      description: null,
+    });
+
+    expect(field(folder, "安全生产许可证复印件").kind).toBe("attachment");
+    expect(field(folder, "滨江工程业绩证明材料").kind).toBe("attachment");
+    expect(field(folder, "滨江工程业绩合同金额（万元）").kind).toBe("text");
+    confirmTemplate(folder);
+
+    const fill = runner(
+      project,
+      vi.fn<typeof completeText>().mockResolvedValue(ok([])),
+    );
+    expectMaterialOmitsCredential(fill.material(folder), [
+      SAFETY_NO,
+      BINJIANG_CLIENT,
+      String(BINJIANG_AMOUNT),
+      "D235001",
+      "福州市仓山区城市管理局",
+    ]);
+
+    resolveLocal(folder);
+    expect(filled(folder, "安全生产许可证编号")).toMatchObject({
+      value: SAFETY_NO,
+      source: "credential",
+      status: "filled",
+    });
+    expect(filled(folder, "滨江工程业绩委托单位")).toMatchObject({
+      value: BINJIANG_CLIENT,
+      source: "credential",
+      status: "filled",
+    });
+    expect(filled(folder, "滨江工程业绩合同金额（万元）")).toMatchObject({
+      value: String(BINJIANG_AMOUNT),
+      source: "credential",
+      status: "filled",
+    });
+    expect(filled(folder, "安全生产许可证复印件")).toMatchObject({
+      source: "credential",
+      status: "filled",
+      imageIds: [certAsset.id],
+    });
+    expect(filled(folder, "滨江工程业绩证明材料")).toMatchObject({
+      source: "credential",
+      status: "filled",
+      imageIds: [proofAsset.id],
+    });
+
+    expectMaterialOmitsCredential(fill.material(folder), [
+      SAFETY_NO,
+      BINJIANG_CLIENT,
+      String(BINJIANG_AMOUNT),
+    ]);
+
+    setBusinessFieldValue(
+      folder,
+      filled(folder, "安全生产许可证编号").fieldId,
+      "人工核对的证号X9",
+    );
+    resolveLocal(folder);
+    expect(filled(folder, "安全生产许可证编号")).toMatchObject({
+      value: "人工核对的证号X9",
+      source: "user",
+      status: "filled",
+    });
+    expect(filled(folder, "滨江工程业绩委托单位").value).toBe(BINJIANG_CLIENT);
+    expect(filled(folder, "滨江工程业绩合同金额（万元）").value).toBe(
+      String(BINJIANG_AMOUNT),
+    );
+
+    const result = await buildBusinessFilledDraft(folder);
+    expect(result.status).toBe("written");
+    expect(result.filled).toBeGreaterThanOrEqual(5);
+    const zip = await JSZip.loadAsync(readFileSync(join(folder, result.path)));
+    const document = await zip.file("word/document.xml")!.async("string");
+    expect(document).toContain("人工核对的证号X9");
+    expect(document).not.toContain(SAFETY_NO);
+    expect(document).toContain(BINJIANG_CLIENT);
+    expect(document).toContain(String(BINJIANG_AMOUNT));
+    expect(document).toContain("<w:drawing>");
+    const media = zip.file(/word\/media\/fill-/);
+    expect(media).toHaveLength(2);
+    const embedded = await Promise.all(
+      media.map((file) => file.async("nodebuffer")),
+    );
+    expect(embedded.some((bytes) => bytes.equals(certAsset.bytes))).toBe(true);
+    expect(embedded.some((bytes) => bytes.equals(proofAsset.bytes))).toBe(true);
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("过期安全生产许可证不填并给出原因，阻断字段与证号不进 AI 材料", async () => {
+  const project = await setup(["安全生产许可证编号", "致函单位"]);
+  try {
+    const { folder, root } = project;
+    saveCertificate(join(root, "library.db"), {
+      name: "安全生产许可证",
+      number: EXPIRED_NO,
+      issuer: "福建省住房和城乡建设厅",
+      validFrom: "2018-01-01",
+      validUntil: "2020-12-31",
+      category: "施工许可",
+      imageAssetIds: [],
+      notes: null,
+    });
+    confirmTemplate(folder);
+
+    const fill = runner(
+      project,
+      vi.fn<typeof completeText>().mockResolvedValue(ok([])),
+    );
+    expectMaterialOmitsCredential(fill.material(folder), [EXPIRED_NO]);
+
+    resolveLocal(folder);
+    const blocked = filled(folder, "安全生产许可证编号");
+    expect(blocked.status).toBe("unresolved");
+    expect(blocked.value).toBeUndefined();
+    expect(blocked.source).toBeUndefined();
+    expect(blocked.unresolvedReason).toMatch(/过期|有效期/);
+    expect(
+      readBusinessFill(folder).manual.some(
+        (item) =>
+          item.name === "安全生产许可证编号" && /过期|有效期/.test(item.reason),
+      ),
+    ).toBe(true);
+
+    expectMaterialOmitsCredential(fill.material(folder), [EXPIRED_NO]);
   } finally {
     project.cleanup();
   }

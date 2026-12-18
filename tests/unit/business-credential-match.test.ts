@@ -5,6 +5,11 @@ import type {
 } from "@chengtou/contracts";
 import { matchCredential } from "../../apps/desktop/src/main/modules/business/credential-match";
 
+import {
+  resolveCredentialField,
+  credentialLocksField,
+} from "../../apps/desktop/src/main/modules/business/credential-resolver";
+
 const today = "2026-06-01";
 
 function certificate(
@@ -379,4 +384,39 @@ test("合同金额为 0 仍可填写；文字字段也返回关联图片", () =>
   expect(match("安全生产许可证发证机关")).toMatchObject({
     imageIds: ["im-1"],
   });
+});
+
+test("旧模板的文字字段不伪装成已附图，关联缺图不部分回填，缺资料不交给模型", () => {
+  const snapshot = {
+    profile: null,
+    certificates: [certificate()],
+    performances: [performance()],
+    assets: [],
+    existingAssetIds: new Set(["im-1", "im-4"]),
+  };
+  expect(
+    resolveCredentialField("安全生产许可证复印件", "text", snapshot, today),
+  ).toMatchObject({
+    kind: "unresolved",
+    reason: expect.stringContaining("附件"),
+  });
+  expect(
+    resolveCredentialField(
+      "滨江工程业绩证明材料",
+      "attachment",
+      snapshot,
+      today,
+    ),
+  ).toMatchObject({
+    kind: "unresolved",
+    reason: expect.stringContaining("不存在"),
+  });
+  expect(
+    resolveCredentialField("安全生产许可证编号", "text", snapshot, today),
+  ).toMatchObject({ kind: "fill", imageIds: [] });
+  expect(
+    credentialLocksField("其他工程业绩合同金额（万元）", snapshot, today),
+  ).toBe(true);
+  expect(credentialLocksField("证书编号", snapshot, today)).toBe(true);
+  expect(credentialLocksField("项目名称", snapshot, today)).toBe(false);
 });

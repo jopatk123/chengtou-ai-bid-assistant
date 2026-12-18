@@ -1,5 +1,4 @@
-import { existsSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import type {
   BusinessFillMaterial,
   BusinessValueSource,
@@ -12,6 +11,7 @@ import {
 import type { InfoField } from "@chengtou/contracts";
 import { hasTable } from "../../infra/db/table-columns";
 import { currentDependencyVersion } from "../dependencies/dependency";
+import type { CredentialLibrarySnapshot } from "./credential-resolver";
 
 /** 权威值引用的项目库上游，供 M2-02-07 依赖失效标记。 */
 export interface AuthorityDependency {
@@ -112,51 +112,21 @@ function push(
     });
 }
 
-/** 资信库：企业信息、证书、员工与业绩；不存在或版本过旧时按「没有资信库」。 */
+/** 资信库企业信息；证书与业绩改由字段名本地匹配，不再整表灌入权威条目。 */
 export function readLibraryAuthorities(
-  libraryFile: string | null,
+  profile: Record<string, unknown> | null,
 ): AuthorityEntry[] {
   const entries: AuthorityEntry[] = [];
-  if (!libraryFile || !existsSync(libraryFile)) return entries;
-  // 与项目库分开的资料库，只读打开；表缺失就跳过这一类。
-  const library = new DatabaseSync(libraryFile, { readOnly: true });
-  try {
-    if (hasTable(library, "credential_profile")) {
-      const row = library
-        .prepare(
-          `SELECT company_name,credit_code,legal_representative,address,contact_person,
-                  contact_phone,email,bank_name,bank_account
-           FROM credential_profile ORDER BY updated_at DESC LIMIT 1`,
-        )
-        .get() as Record<string, unknown> | undefined;
-      if (row) {
-        push(entries, "公司名称", row.company_name, "credential");
-        push(entries, "统一社会信用代码", row.credit_code, "credential");
-        push(entries, "法定代表人", row.legal_representative, "credential");
-        push(entries, "地址", row.address, "credential");
-        push(entries, "联系人", row.contact_person, "credential");
-        push(entries, "电话", row.contact_phone, "credential");
-        push(entries, "邮箱", row.email, "credential");
-        push(entries, "开户银行", row.bank_name, "credential");
-        push(entries, "银行账号", row.bank_account, "credential");
-      }
-    }
-    if (hasTable(library, "credential_certificate")) {
-      const rows = library
-        .prepare(
-          "SELECT name,certificate_no,issuer FROM credential_certificate ORDER BY name LIMIT 20",
-        )
-        .all() as Record<string, unknown>[];
-      for (const row of rows) {
-        const name = text(row.name);
-        if (!name) continue;
-        push(entries, name, row.certificate_no, "credential", true);
-        push(entries, `${name}发证机关`, row.issuer, "credential");
-      }
-    }
-  } finally {
-    library.close();
-  }
+  if (!profile) return entries;
+  push(entries, "公司名称", profile.company_name, "credential");
+  push(entries, "统一社会信用代码", profile.credit_code, "credential");
+  push(entries, "法定代表人", profile.legal_representative, "credential");
+  push(entries, "地址", profile.address, "credential");
+  push(entries, "联系人", profile.contact_person, "credential");
+  push(entries, "电话", profile.contact_phone, "credential");
+  push(entries, "邮箱", profile.email, "credential");
+  push(entries, "开户银行", profile.bank_name, "credential");
+  push(entries, "银行账号", profile.bank_account, "credential");
   return entries;
 }
 
@@ -211,10 +181,10 @@ export function readFactAuthorities(db: DatabaseSync): AuthorityEntry[] {
 /** 汇总并按优先级排序；同名同值时高优先级在前，低优先级的仍留作参考材料。 */
 export function readAuthorities(
   db: DatabaseSync,
-  libraryFile: string | null,
+  snapshot: CredentialLibrarySnapshot,
 ): AuthorityEntry[] {
   return [
-    ...readLibraryAuthorities(libraryFile),
+    ...readLibraryAuthorities(snapshot.profile),
     ...readTenderAuthorities(db),
     ...readFactAuthorities(db),
   ].sort(

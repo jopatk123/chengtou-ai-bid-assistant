@@ -8,6 +8,11 @@ import {
   matchKey,
   readAuthorities,
 } from "./business-authorities";
+import {
+  credentialLocksField,
+  loadCredentialLibrary,
+  localToday,
+} from "./credential-resolver";
 import { staleOwners } from "../dependencies/dependency";
 import { libraryPath } from "../library/library-location";
 import {
@@ -58,7 +63,7 @@ function clip(text: string): string {
 
 /**
  * 准备一次 AI 取值的材料：只有需要 AI 出候选的字段，加上可用的权威条目。
- * 已由权威数据定值的字段、人工字段、签章位、附件字段都不进材料。
+ * 已由权威数据定值的字段、人工字段、签章位、附件、本地资信命中或 blocked 的字段都不进材料。
  */
 export function prepareBusinessFillMaterial(
   folder: string,
@@ -91,7 +96,9 @@ export function prepareBusinessFillMaterial(
     );
     if (!targets.length) return { status: "blocked", reason: "field_required" };
 
-    const authorityEntries = readAuthorities(db, libraryPath());
+    const snapshot = loadCredentialLibrary(libraryPath());
+    const today = localToday();
+    const authorityEntries = readAuthorities(db, snapshot);
     // 同名字段已有权威值时不必再问模型：这类字段在取值阶段就已写回。
     const byLabel = new Map<string, string>();
     for (const entry of authorityEntries)
@@ -100,6 +107,7 @@ export function prepareBusinessFillMaterial(
     // 共用位置只请求一个候选，应用时统一传播，避免同一编号出现多个答案。
     const seenGroups = new Set<string>();
     const fields = targets
+      .filter((row) => !credentialLocksField(String(row.name), snapshot, today))
       .filter((row) => !byLabel.has(matchKey(String(row.name))))
       .filter((row) => {
         if (!row.shared_group_key) return true;
