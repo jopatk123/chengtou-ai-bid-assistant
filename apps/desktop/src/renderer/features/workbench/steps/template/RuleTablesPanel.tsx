@@ -13,6 +13,11 @@ import { Dialog } from "../../../../components/Dialog";
 import { Field, Input } from "../../../../components/Input";
 import { ruleTablesOptions } from "../../../../queries/ruleTables";
 import { textModelSettingsKey } from "../../../../queries/textModel";
+import {
+  ruleTablesActionUnavailable,
+  ruleTablesDescription,
+  ruleTablesEmptyHint,
+} from "./rule-table-availability";
 
 type Props = {
   projectId: string;
@@ -56,7 +61,8 @@ export function RuleTablesPanel({ projectId, demo, onChanged }: Props) {
     cells: number;
   } | null>(null);
   const config = settings.data?.status === "ready" ? settings.data : undefined;
-  const unavailable = demo ? "演示模式仅供预览" : undefined;
+  const data = state.data;
+  const unavailable = ruleTablesActionUnavailable(demo, data);
 
   const refresh = async () => {
     await client.invalidateQueries({ queryKey: options.queryKey });
@@ -77,7 +83,6 @@ export function RuleTablesPanel({ projectId, demo, onChanged }: Props) {
     }
   }
 
-  const data = state.data;
   const failure = error || state.error?.message;
   const alert = failure && (
     <div role="alert" className="text-sm text-failed-fg">
@@ -224,6 +229,7 @@ export function RuleTablesPanel({ projectId, demo, onChanged }: Props) {
         <div className="flex items-center gap-2">
           <ListTree className="size-4 text-fg-muted" aria-hidden />
           <h3 className="text-sm font-medium text-fg">规则表</h3>
+          {data && !data.available && <Badge tone="neutral">待人工核对</Badge>}
           {data?.allConfirmed && <Badge tone="done">已确认</Badge>}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -272,9 +278,12 @@ export function RuleTablesPanel({ projectId, demo, onChanged }: Props) {
           </Button>
         </div>
       </div>
-      <p className="text-xs text-fg-subtle">
-        评分索引与偏离表由程序按已确认目录建行；页码导出时写域，人工只核对叙述格与结论。
-      </p>
+      <p className="text-xs text-fg-subtle">{ruleTablesDescription(data)}</p>
+      {data && !data.available && data.unavailable && (
+        <p className="text-sm text-fg-subtle" role="status">
+          {data.unavailable}
+        </p>
+      )}
       {!edit && !draftPreview && alert}
       {(data?.issues ?? [])
         .filter((i) => i.kind !== "unconfirmed")
@@ -333,11 +342,11 @@ export function RuleTablesPanel({ projectId, demo, onChanged }: Props) {
           )}
         </div>
       ))}
-      {!data?.tables.length && !state.isLoading && (
-        <p className="text-sm text-fg-subtle">
-          尚未编制规则表。确认目录与评分映射后点「编制 / 刷新」。
-        </p>
-      )}
+      {!data?.tables.length &&
+        !state.isLoading &&
+        data?.available !== false && (
+          <p className="text-sm text-fg-subtle">{ruleTablesEmptyHint(data)}</p>
+        )}
 
       <Dialog
         open={Boolean(edit)}

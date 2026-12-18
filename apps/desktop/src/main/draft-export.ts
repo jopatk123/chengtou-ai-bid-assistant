@@ -1,5 +1,5 @@
 import { archiveBusinessImages } from "./modules/business/full-book-images";
-import { listConfirmedRuleTables } from "./modules/business/business-rule-tables";
+import { ruleTableWarnings } from "./modules/business/business-rule-tables";
 import {
   assembleDraftSnapshot,
   draftFigures,
@@ -39,9 +39,6 @@ import {
   businessWarnings,
   renderFullBook,
 } from "./modules/business/full-book-snapshot";
-import { missingRulePageTargets } from "./modules/business/rule-table-word-ml";
-import { staleOwners } from "./modules/dependencies/dependency";
-import { hasTable } from "./infra/db/table-columns";
 
 const digest = (text: string) =>
   createHash("sha256").update(text).digest("hex");
@@ -129,53 +126,6 @@ function preflight(
     snapshot,
     warnings,
   };
-}
-
-/** 完整投标 / 独立商务标：规则表未确认、待复核或页码目标缺失时列入问题清单。 */
-function ruleTableWarnings(
-  db: DatabaseSync,
-  chapters: DraftExportChapter[],
-): DraftExportWarning[] {
-  const mode = String(
-    db.prepare("SELECT mode FROM project LIMIT 1").get()?.mode ?? "technical",
-  );
-  if (mode === "technical" || !hasTable(db, "rule_table")) return [];
-  const rows = db.prepare("SELECT id, status FROM rule_table").all() as {
-    id: string;
-    status: string;
-  }[];
-  const warnings: DraftExportWarning[] = [];
-  if (!rows.length) {
-    warnings.push({
-      kind: "rule_table",
-      message: "尚未编制规则表（评分索引 / 偏离表）。",
-    });
-    return warnings;
-  }
-  const stale = new Set(staleOwners(db, "rule_table"));
-  if (rows.some((row) => row.status !== "confirmed" || stale.has(row.id)))
-    warnings.push({
-      kind: "rule_table",
-      message: "规则表尚未全部确认，或上游变化后仍待复核。",
-    });
-  const confirmed = listConfirmedRuleTables(db);
-  for (const table of confirmed) {
-    for (const [index, row] of table.result.rows.entries()) {
-      if (
-        Object.values(row).some(
-          (value) => typeof value === "string" && pendingMarker.test(value),
-        )
-      )
-        warnings.push({
-          kind: "rule_table",
-          message: `${table.tableKey === "score_index" ? "评分索引表" : "偏离表"}第 ${index + 1} 行仍有待填写或待复核标记。`,
-        });
-    }
-  }
-  const chapterIds = new Set(chapters.map((c) => c.id));
-  for (const message of missingRulePageTargets(confirmed, chapterIds))
-    warnings.push({ kind: "rule_table", message });
-  return warnings;
 }
 
 /** 当前项目版本是否已成功导出。模板选择和磁盘上的成品状态由导出页单独展示。 */

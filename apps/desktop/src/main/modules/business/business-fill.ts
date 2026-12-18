@@ -35,6 +35,7 @@ import {
 } from "../template/template-field-sidecar";
 import { readTemplateSummaryFromDatabase } from "../template/template-read";
 import { prepareBusinessFillMaterial } from "./business-fill-material";
+import { ruleFillUnresolvedReason } from "./business-rule-tables";
 
 const workerId = "business-fill-reader";
 
@@ -328,7 +329,7 @@ export function resolveBusinessAuthorities(
         id,
         {
           status: "unresolved",
-          reason: "请在规则表面板编制并确认后，导出时按规则表写入",
+          reason: ruleFillUnresolvedReason(db),
         },
         stamp,
       );

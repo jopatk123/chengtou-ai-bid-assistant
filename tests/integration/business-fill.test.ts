@@ -20,11 +20,17 @@ import { expect, test, vi } from "vitest";
 import { buildBusinessFilledDraft } from "../../apps/desktop/src/main/modules/business/business-fill-docx";
 import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
 import { TextModelSettingsStore } from "../../apps/desktop/src/main/infra/config/text-model-settings";
+import { withProject } from "../../apps/desktop/src/main/infra/db/project-transaction";
 import {
   readBusinessFill,
+  resolveBusinessAuthorities,
   setBusinessFieldNa,
   setBusinessFieldValue,
 } from "../../apps/desktop/src/main/modules/business/business-fill";
+import {
+  BUSINESS_RULE_TABLE_UNAVAILABLE,
+  RULE_TABLE_FILL_REASON,
+} from "../../apps/desktop/src/main/modules/business/business-rule-tables";
 import { BusinessFillRunner } from "../../apps/desktop/src/main/modules/business/business-fill-runner";
 import { configureLibraryPath } from "../../apps/desktop/src/main/modules/library/library-location";
 import { saveLibraryProfile } from "../../apps/desktop/src/main/modules/library/company-profile";
@@ -43,6 +49,7 @@ type Project = Awaited<ReturnType<typeof setup>>;
 async function setup(
   labels: string[] = ["项目编号", "投标人名称", "致函单位"],
   draftOptions: { tableDataRows?: number } = {},
+  mode: "full" | "business" = "full",
 ) {
   const root = mkdtempSync(join(tmpdir(), "bid-business-fill-"));
   const libraryFile = join(root, "library.db");
@@ -57,7 +64,11 @@ async function setup(
     throw new Error("资信库企业信息保存失败");
 
   const store = new ProjectStore(root);
-  const { id } = store.create("完整投标", undefined, "full");
+  const { id } = store.create(
+    mode === "business" ? "独立商务标" : "完整投标",
+    undefined,
+    mode,
+  );
   const folder = join(root, id);
   const draft = join(root, "底稿.docx");
   await writeTemplateDraft(draft, labels, draftOptions);
@@ -732,5 +743,55 @@ test("确认报价同步总价及大写，变价只撤回自动值，不动人�
     ]);
   } finally {
     project.cleanup();
+  }
+});
+
+test("规则字段在完整标提示编制规则表，独立商务标改为提醒人工核对商务表格", async () => {
+  const full = await setup(["偏离对照"]);
+  try {
+    updateTemplateField(full.folder, field(full.folder, "偏离对照").id, {
+      fillBy: "rule",
+    });
+    confirmTemplate(full.folder);
+    withProject(full.folder, (db) =>
+      resolveBusinessAuthorities(full.folder, db),
+    );
+    expect(
+      readBusinessFill(full.folder).values.find(
+        (item) => item.name === "偏离对照",
+      ),
+    ).toMatchObject({
+      status: "unresolved",
+      unresolvedReason: RULE_TABLE_FILL_REASON,
+    });
+  } finally {
+    full.cleanup();
+  }
+
+  const business = await setup(["偏离对照"], {}, "business");
+  try {
+    updateTemplateField(
+      business.folder,
+      field(business.folder, "偏离对照").id,
+      { fillBy: "rule" },
+    );
+    confirmTemplate(business.folder);
+    withProject(business.folder, (db) =>
+      resolveBusinessAuthorities(business.folder, db),
+    );
+    const value = readBusinessFill(business.folder).values.find(
+      (item) => item.name === "偏离对照",
+    );
+    expect(value).toMatchObject({
+      status: "unresolved",
+      unresolvedReason: BUSINESS_RULE_TABLE_UNAVAILABLE,
+    });
+    expect(value?.unresolvedReason).not.toContain("规则表面板");
+    expect(value?.unresolvedReason).not.toContain("不适用");
+    expect(
+      readBusinessFill(business.folder).manual.map((item) => item.reason),
+    ).toContain(BUSINESS_RULE_TABLE_UNAVAILABLE);
+  } finally {
+    business.cleanup();
   }
 });

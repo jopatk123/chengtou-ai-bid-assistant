@@ -23,6 +23,8 @@ import {
   readSectionDraft,
   saveSectionBodyEdit,
 } from "../../apps/desktop/src/main/section-draft";
+import { BUSINESS_RULE_TABLE_UNAVAILABLE } from "../../apps/desktop/src/main/modules/business/business-rule-tables";
+import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { prepareWritingProject, reply } from "./support/writing-project";
 
 test("导出预检按小节列出配图占位，且不改变可锁定的预检版本", async () => {
@@ -190,3 +192,43 @@ test.each(["ai", "模拟资料", "登记原件"] as const)(
     }
   },
 );
+
+test("独立商务标无技术目录时预检提醒人工核对商务表格，不要求编制规则表", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const [a] = project.chapters;
+    const review = readSectionDraft(project.folder, a).review;
+    if (review.status !== "ready") throw new Error("样本小节应可起草");
+    adoptSectionCandidate(
+      project.folder,
+      a,
+      generateSectionCandidate(project.folder, a, review.basisKey).id,
+      null,
+    );
+    const store = new ProjectStore(project.root);
+    store.switchMode(project.id, "business");
+    const business = previewDraftExport(project.folder);
+    if (business.status !== "ready") throw new Error("采用后应可导出");
+    expect(
+      business.warnings.some(
+        (warning) =>
+          warning.kind === "rule_table" &&
+          warning.message.includes("尚未编制规则表"),
+      ),
+    ).toBe(false);
+    expect(business.warnings).toContainEqual({
+      kind: "rule_table",
+      message: BUSINESS_RULE_TABLE_UNAVAILABLE,
+    });
+
+    store.switchMode(project.id, "full");
+    const full = previewDraftExport(project.folder);
+    if (full.status !== "ready") throw new Error("完整标应可导出");
+    expect(full.warnings).toContainEqual({
+      kind: "rule_table",
+      message: "尚未编制规则表（评分索引 / 偏离表）。",
+    });
+  } finally {
+    project.cleanup();
+  }
+});

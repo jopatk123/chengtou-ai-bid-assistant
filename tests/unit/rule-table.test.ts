@@ -1,11 +1,19 @@
 import { convertSectionMarkdown } from "../../apps/desktop/src/main/infra/content/section-markdown";
 import { describe, expect, it } from "vitest";
+import type { OutlineChapter } from "@chengtou/contracts";
 import {
   builtinColumns,
   editableRuleColumns,
   inferRuleTableKey,
 } from "@chengtou/contracts";
-import { parseDeviationFromParagraphs } from "../../apps/desktop/src/main/modules/business/business-rule-tables";
+import {
+  BUSINESS_RULE_TABLE_UNAVAILABLE,
+  MISSING_RULE_TABLES_MESSAGE,
+  emptyRuleTablesExportMessage,
+  parseDeviationFromParagraphs,
+  ruleTableHosts,
+  ruleTablesAvailability,
+} from "../../apps/desktop/src/main/modules/business/business-rule-tables";
 import {
   missingRulePageTargets,
   ruleTableWordXml,
@@ -23,6 +31,116 @@ describe("rule-table contracts", () => {
     expect(builtinColumns("score_index")).toContain("page");
     expect(editableRuleColumns("score_index")).toEqual(["summary"]);
     expect(editableRuleColumns("deviation")).toContain("conclusion");
+  });
+});
+
+function chapter(
+  id: string,
+  title: string,
+  extra: Partial<OutlineChapter> = {},
+): OutlineChapter {
+  return {
+    id,
+    title,
+    contentMode: extra.contentMode ?? "ai",
+    attribute: extra.attribute ?? "general",
+  };
+}
+
+describe("ruleTableHosts", () => {
+  it("完整标无对应标题时回退到规则章和技术章", () => {
+    const chapters = [
+      chapter("biz", "投标函", { attribute: "business" }),
+      chapter("rule", "附表", { contentMode: "rule" }),
+      chapter("tech", "技术方案", { attribute: "technical" }),
+    ];
+    expect(ruleTableHosts(chapters, true)).toEqual([
+      { chapter: chapters[1], key: "score_index" },
+      { chapter: chapters[2], key: "deviation" },
+    ]);
+  });
+
+  it("独立商务标只认标题，缺少章节时不编造映射", () => {
+    const chapters = [
+      chapter("biz", "投标函", { attribute: "business" }),
+      chapter("index", "评分索引表", { contentMode: "rule" }),
+      chapter("tech", "技术方案", { attribute: "technical" }),
+    ];
+    expect(ruleTableHosts(chapters, false)).toEqual([
+      { chapter: chapters[1], key: "score_index" },
+    ]);
+    expect(ruleTableHosts(chapters.slice(0, 1), false)).toEqual([]);
+  });
+});
+
+describe("ruleTablesAvailability", () => {
+  it("独立商务标无对应章节且无已存表时不可用，文案提醒人工核对而不断言不适用", () => {
+    expect(
+      ruleTablesAvailability({
+        mode: "business",
+        tableCount: 0,
+        titledKeys: [],
+      }),
+    ).toEqual({
+      available: false,
+      unavailable: BUSINESS_RULE_TABLE_UNAVAILABLE,
+    });
+    expect(BUSINESS_RULE_TABLE_UNAVAILABLE).toContain("人工核对");
+    expect(BUSINESS_RULE_TABLE_UNAVAILABLE).not.toContain("不适用");
+    expect(
+      ruleTablesAvailability({
+        mode: "business",
+        tableCount: 0,
+        titledKeys: ["score_index"],
+      }).available,
+    ).toBe(true);
+    expect(
+      ruleTablesAvailability({
+        mode: "full",
+        tableCount: 0,
+        titledKeys: [],
+      }),
+    ).toEqual({ available: true });
+  });
+});
+
+describe("emptyRuleTablesExportMessage", () => {
+  it("独立商务标无技术目录时提醒人工核对，不要求去编制评分索引", () => {
+    expect(
+      emptyRuleTablesExportMessage({
+        mode: "business",
+        tableCount: 0,
+        titledKeys: [],
+      }),
+    ).toBe(BUSINESS_RULE_TABLE_UNAVAILABLE);
+    expect(
+      emptyRuleTablesExportMessage({
+        mode: "business",
+        tableCount: 0,
+        titledKeys: ["deviation"],
+      }),
+    ).toBe(MISSING_RULE_TABLES_MESSAGE);
+    expect(
+      emptyRuleTablesExportMessage({
+        mode: "full",
+        tableCount: 0,
+        titledKeys: [],
+      }),
+    ).toBe(MISSING_RULE_TABLES_MESSAGE);
+    expect(
+      emptyRuleTablesExportMessage({
+        mode: "technical",
+        tableCount: 0,
+        titledKeys: [],
+      }),
+    ).toBeUndefined();
+    expect(
+      emptyRuleTablesExportMessage({
+        mode: "business",
+        tableCount: 1,
+        titledKeys: [],
+      }),
+    ).toBeUndefined();
   });
 });
 

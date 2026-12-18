@@ -105,6 +105,14 @@ export type RuleTablesState = {
   canConfirm: boolean;
   /** 全部已确认且无待复核时为 true，定稿预检用。 */
   allConfirmed: boolean;
+  /**
+   * 当前是否具备编制或核对规则表的真实依据。
+   * 独立商务标没有评分索引 / 偏离对应章节时为 false，不编造技术目录映射，
+   * 也不把招标要求断言成不适用。
+   */
+  available: boolean;
+  /** 不可用原因，供回填界面用 unavailable 展示。 */
+  unavailable?: string;
 };
 
 /** 改某一格；只允许叙述格与偏离结论，程序列改不动。 */

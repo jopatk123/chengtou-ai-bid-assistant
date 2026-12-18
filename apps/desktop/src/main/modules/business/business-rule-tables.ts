@@ -2,6 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import type {
   DeviationRow,
+  DraftExportChapter,
+  DraftExportWarning,
   OutlineChapter,
   RulePageRef,
   RuleTable,
@@ -16,11 +18,13 @@ import type {
   ScoreIndexRow,
   TechnicalScores,
   UpdateRuleTableCellInput,
+  WorkMode,
 } from "@chengtou/contracts";
 import {
   builtinColumns,
   editableRuleColumns,
   inferRuleTableKey,
+  pendingMarker,
 } from "@chengtou/contracts";
 import { readAnalysisFromDatabase } from "../../analysis-results";
 import { withProject } from "../../infra/db/project-transaction";
@@ -29,6 +33,7 @@ import { readOutlineSelectionFromDatabase } from "../../outline-confirmation";
 import { sectionPreviewBlocks } from "../../infra/content/section-html-blocks";
 import { readDraftChapters } from "../../draft-snapshot";
 import { readServicePeriodFromDatabase } from "../../project-facts";
+import { missingRulePageTargets } from "./rule-table-word-ml";
 import {
   dropDependencies,
   rebaseOwnerDependencies,
@@ -101,8 +106,26 @@ function ruleUpstream(db: DatabaseSync): DependencyRef[] {
   return deps;
 }
 
-function classifyChapters(
+function projectMode(db: DatabaseSync): WorkMode {
+  const row = db.prepare("SELECT mode FROM project LIMIT 1").get() as
+    { mode: string } | undefined;
+  if (
+    row?.mode === "full" ||
+    row?.mode === "business" ||
+    row?.mode === "technical"
+  )
+    return row.mode;
+  return "technical";
+}
+
+/**
+ * 按章节标题识别规则表宿主。
+ * `inventMissing` 仅完整标 / 技术标沿用旧回退：标题认不出时挂到规则章、技术章或首章。
+ * 独立商务标必须关掉回退，缺少对应章节时不编造映射。
+ */
+export function ruleTableHosts(
   chapters: readonly OutlineChapter[],
+  inventMissing = true,
 ): { chapter: OutlineChapter; key: RuleTableKey }[] {
   const found: { chapter: OutlineChapter; key: RuleTableKey }[] = [];
   const used = new Set<RuleTableKey>();
@@ -112,6 +135,7 @@ function classifyChapters(
     used.add(key);
     found.push({ chapter, key });
   }
+  if (!inventMissing) return found;
   if (!used.has("score_index") && chapters.length) {
     const host =
       chapters.find((c) => c.contentMode === "rule") ??
@@ -131,6 +155,98 @@ function classifyChapters(
     found.push({ chapter: host, key: "deviation" });
   }
   return found;
+}
+
+export const BUSINESS_RULE_TABLE_UNAVAILABLE =
+  "独立商务标没有技术目录，程序不会自动编制评分索引或偏离表。招标文件要求的商务表格请人工核对后填入。";
+
+export const MISSING_RULE_TABLES_MESSAGE =
+  "尚未编制规则表（评分索引 / 偏离表）。";
+
+export const RULE_TABLE_FILL_REASON =
+  "请在规则表面板编制并确认后，导出时按规则表写入";
+
+/** 独立商务标：无已存表且目录标题认不出规则表时不可用；完整标保持可编制。 */
+export function ruleTablesAvailability(args: {
+  mode: WorkMode;
+  tableCount: number;
+  titledKeys: readonly RuleTableKey[];
+}): Pick<RuleTablesState, "available" | "unavailable"> {
+  if (args.mode !== "business") return { available: true };
+  if (args.tableCount > 0 || args.titledKeys.length > 0)
+    return { available: true };
+  return {
+    available: false,
+    unavailable: BUSINESS_RULE_TABLE_UNAVAILABLE,
+  };
+}
+
+/** 无已存表时的预检文案：独立商务标无技术目录则提醒人工核对，不要求去编制。 */
+export function emptyRuleTablesExportMessage(args: {
+  mode: WorkMode;
+  tableCount: number;
+  titledKeys: readonly RuleTableKey[];
+}): string | undefined {
+  if (args.mode === "technical" || args.tableCount > 0) return undefined;
+  const availability = ruleTablesAvailability(args);
+  if (!availability.available)
+    return availability.unavailable ?? BUSINESS_RULE_TABLE_UNAVAILABLE;
+  return MISSING_RULE_TABLES_MESSAGE;
+}
+
+export function ruleFillUnresolvedReason(db: DatabaseSync): string {
+  const availability = ruleTablesAvailability({
+    mode: projectMode(db),
+    tableCount: readStored(db).length,
+    titledKeys: titledRuleKeys(db),
+  });
+  return availability.available
+    ? RULE_TABLE_FILL_REASON
+    : (availability.unavailable ?? BUSINESS_RULE_TABLE_UNAVAILABLE);
+}
+
+/** 完整投标缺表时提示编制；独立商务标无技术目录时改为提醒人工核对商务表格。 */
+export function ruleTableWarnings(
+  db: DatabaseSync,
+  chapters: readonly DraftExportChapter[],
+): DraftExportWarning[] {
+  const mode = projectMode(db);
+  if (mode === "technical" || !hasTable(db, "rule_table")) return [];
+  const rows = db.prepare("SELECT id, status FROM rule_table").all() as {
+    id: string;
+    status: string;
+  }[];
+  const empty = emptyRuleTablesExportMessage({
+    mode,
+    tableCount: rows.length,
+    titledKeys: titledRuleKeys(db),
+  });
+  if (empty) return [{ kind: "rule_table", message: empty }];
+  const warnings: DraftExportWarning[] = [];
+  const stale = new Set(staleOwners(db, "rule_table"));
+  if (rows.some((row) => row.status !== "confirmed" || stale.has(row.id)))
+    warnings.push({
+      kind: "rule_table",
+      message: "规则表尚未全部确认，或上游变化后仍待复核。",
+    });
+  const confirmed = listConfirmedRuleTables(db);
+  for (const table of confirmed) {
+    for (const [index, row] of table.result.rows.entries()) {
+      if (
+        Object.values(row).some(
+          (value) => typeof value === "string" && pendingMarker.test(value),
+        )
+      )
+        warnings.push({
+          kind: "rule_table",
+          message: `${table.tableKey === "score_index" ? "评分索引表" : "偏离表"}第 ${index + 1} 行仍有待填写或待复核标记。`,
+        });
+    }
+  }
+  const chapterIds = new Set(chapters.map((chapter) => chapter.id));
+  for (const message of missingRulePageTargets(confirmed, chapterIds))
+    warnings.push({ kind: "rule_table", message });
+  return warnings;
 }
 
 function buildScoreIndexRows(
@@ -358,13 +474,20 @@ function readStored(db: DatabaseSync): RuleTable[] {
   });
 }
 
-function validate(tables: RuleTable[]): RuleTableIssue[] {
+function titledRuleKeys(db: DatabaseSync): RuleTableKey[] {
+  const outline = readOutlineSelectionFromDatabase(db);
+  const chapters = outline.confirmation?.snapshot.chapters ?? [];
+  return ruleTableHosts(chapters, false).map((item) => item.key);
+}
+
+function validate(tables: RuleTable[], mode: WorkMode): RuleTableIssue[] {
   const issues: RuleTableIssue[] = [];
   if (!tables.length) {
-    issues.push({
-      kind: "outline_required",
-      message: "请先确认一级目录与评分映射，再编制规则表。",
-    });
+    if (mode !== "business")
+      issues.push({
+        kind: "outline_required",
+        message: "请先确认一级目录与评分映射，再编制规则表。",
+      });
     return issues;
   }
   for (const table of tables) {
@@ -402,7 +525,8 @@ function validate(tables: RuleTable[]): RuleTableIssue[] {
 
 function refineState(db: DatabaseSync): RuleTablesState {
   const tables = readStored(db);
-  const issues = validate(tables);
+  const mode = projectMode(db);
+  const issues = validate(tables, mode);
   const structureBlock = issues.some((i) =>
     [
       "outline_required",
@@ -414,13 +538,24 @@ function refineState(db: DatabaseSync): RuleTablesState {
   const needsConfirm = tables.some(
     (t) => t.status !== "confirmed" || t.needsReview,
   );
+  const availability = ruleTablesAvailability({
+    mode,
+    tableCount: tables.length,
+    titledKeys: titledRuleKeys(db),
+  });
   return {
     tables,
     issues,
-    canConfirm: tables.length > 0 && !structureBlock && needsConfirm,
+    canConfirm:
+      availability.available &&
+      tables.length > 0 &&
+      !structureBlock &&
+      needsConfirm,
     allConfirmed:
+      availability.available &&
       tables.length > 0 &&
       tables.every((t) => t.status === "confirmed" && !t.needsReview),
+    ...availability,
   };
 }
 
@@ -487,11 +622,13 @@ export function buildRuleTables(folder: string): RuleTablesState {
   return withProject(folder, (db) => {
     if (!hasTable(db, "rule_table"))
       throw new Error("当前项目库版本过旧，请升级后再编制规则表。");
+    const mode = projectMode(db);
+    const inventMissing = mode !== "business";
     const outline = readOutlineSelectionFromDatabase(db);
-    if (!outline.confirmation || outline.needsReview)
+    if (inventMissing && (!outline.confirmation || outline.needsReview))
       throw new Error("请先确认当前一级目录与评分映射。");
-    const chapters = outline.confirmation.snapshot.chapters;
-    const targets = classifyChapters(chapters);
+    const chapters = outline.confirmation?.snapshot.chapters ?? [];
+    const targets = ruleTableHosts(chapters, inventMissing);
     const stamp = new Date().toISOString();
     const existing = readStored(db);
     const byKey = new Map(existing.map((t) => [t.tableKey, t]));

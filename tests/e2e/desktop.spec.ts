@@ -5836,7 +5836,7 @@ test("报价由人工录数字，程序算合计大写并在差额或大小写�
   }
 });
 
-test("规则表面板在字段确认后出现，无目录时提示先确认评分映射", async () => {
+test("规则表面板在字段确认后出现，独立商务标无技术目录时提醒人工核对商务表格", async () => {
   const draft = test.info().outputPath("规则表底稿.docx");
   await writeTemplateDraft(draft, ["备注"]);
   const app = await launch();
@@ -5864,7 +5864,13 @@ test("规则表面板在字段确认后出现，无目录时提示先确认评�
 
     const rules = page.getByRole("region", { name: "规则表" });
     await expect(rules).toBeVisible();
-    await expect(rules.getByText(/请先确认一级目录与评分映射/)).toBeVisible();
+    await expect(rules.getByText(/请先确认一级目录与评分映射/)).toHaveCount(0);
+    await expect(rules.getByText(/尚未编制规则表/)).toHaveCount(0);
+    await expect(rules.getByText(/不适用/)).toHaveCount(0);
+    await expect(rules.getByText("待人工核对")).toBeVisible();
+    await expect(rules.getByRole("status")).toContainText(
+      "招标文件要求的商务表格请人工核对",
+    );
     await expect(
       rules.getByRole("button", { name: "确认规则表" }),
     ).toBeDisabled();
