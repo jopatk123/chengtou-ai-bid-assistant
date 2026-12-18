@@ -119,3 +119,112 @@ test("明确标签直接关联，模糊提示交给 AI，附件原句保留", ()
   ]);
   expect(fields[3].kind).toBe("attachment");
 });
+
+test("标签保留业绩合同金额万元单位，未标明或元不改写成万元", () => {
+  const found = scanTemplateFields(
+    [
+      block("paragraph", "滨江工程业绩合同金额（万元）："),
+      block("paragraph", "滨江工程业绩合同金额："),
+      block("paragraph", "滨江工程业绩合同金额（元）："),
+      block("paragraph", "滨江工程业绩合同金额(万元)：＿＿＿＿"),
+    ],
+    chapters,
+  );
+  expect(found.map((item) => [item.name, item.kind])).toEqual([
+    ["滨江工程业绩合同金额（万元）", "text"],
+    ["滨江工程业绩合同金额", "text"],
+    ["滨江工程业绩合同金额（元）", "text"],
+    ["滨江工程业绩合同金额(万元)", "text"],
+  ]);
+});
+
+test("复印件和证明材料识别为附件，证书文字属性保持文本", () => {
+  const found = scanTemplateFields(
+    [
+      block("paragraph", "安全生产许可证复印件："),
+      block("paragraph", "滨江工程业绩证明材料："),
+      block("paragraph", "资质证书编号："),
+      block("paragraph", "资质证书发证机关："),
+      block("paragraph", "资质证书有效期至："),
+      block("paragraph", "安全生产许可证编号："),
+    ],
+    chapters,
+  );
+  expect(found.map((item) => [item.name, item.kind, item.signature])).toEqual([
+    ["安全生产许可证复印件", "attachment", false],
+    ["滨江工程业绩证明材料", "attachment", false],
+    ["资质证书编号", "text", false],
+    ["资质证书发证机关", "text", false],
+    ["资质证书有效期至", "text", false],
+    ["安全生产许可证编号", "text", false],
+  ]);
+});
+
+test("段内槽同样保留万元单位并区分附件与文字属性", () => {
+  const found = scanTemplateFields(
+    [
+      block("paragraph", "滨江工程业绩合同金额（万元）：（填写）"),
+      block("paragraph", "滨江工程业绩合同金额：（填写）"),
+      block("paragraph", "安全生产许可证复印件：（填写）"),
+      block("paragraph", "滨江工程业绩证明材料：（由投标人填写）"),
+      block("paragraph", "资质证书编号：（填写）"),
+      block("paragraph", "资质证书发证机关：（填写）"),
+      block("paragraph", "安全生产许可证有效期至：（填写）"),
+    ],
+    chapters,
+  );
+  expect(found.map((item) => [item.name, item.kind])).toEqual([
+    ["滨江工程业绩合同金额（万元）", "text"],
+    ["滨江工程业绩合同金额", "text"],
+    ["安全生产许可证复印件", "attachment"],
+    ["滨江工程业绩证明材料", "attachment"],
+    ["资质证书编号", "text"],
+    ["资质证书发证机关", "text"],
+    ["安全生产许可证有效期至", "text"],
+  ]);
+});
+
+test("表格列名保留万元单位，附件列与签章列分别识别", () => {
+  const found = scanTemplateFields(
+    [
+      block("table", "资信表", [
+        [
+          "滨江工程业绩合同金额（万元）",
+          "滨江工程业绩证明材料",
+          "资质证书编号",
+          "投标人（签章）",
+        ],
+        ["", "", "", ""],
+      ]),
+    ],
+    chapters,
+  );
+  expect(
+    found.map((item) => [item.name, item.kind, item.signature, item.fillBy]),
+  ).toEqual([
+    ["滨江工程业绩合同金额（万元）", "text", false, "ai"],
+    ["滨江工程业绩证明材料", "attachment", false, "ai"],
+    ["资质证书编号", "text", false, "ai"],
+    ["投标人", "text", true, "manual"],
+  ]);
+  expect(found[0].context).toContain("滨江工程业绩合同金额（万元）");
+  expect(found[3].context).toContain("投标人（签章）");
+});
+
+test("签章位即使带复印件字样也只标人工，不改成附件", () => {
+  const found = scanTemplateFields(
+    [
+      block("paragraph", "投标人（签章）："),
+      block("paragraph", "授权代表（签字）："),
+      block("paragraph", "营业执照复印件（盖章）："),
+    ],
+    chapters,
+  );
+  expect(
+    found.map((item) => [item.name, item.kind, item.signature, item.fillBy]),
+  ).toEqual([
+    ["投标人", "text", true, "manual"],
+    ["授权代表", "text", true, "manual"],
+    ["营业执照复印件", "text", true, "manual"],
+  ]);
+});

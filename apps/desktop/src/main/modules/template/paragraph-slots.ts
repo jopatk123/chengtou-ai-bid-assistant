@@ -1,3 +1,5 @@
+import { fieldNameOf, isSignatureField } from "./template-field-naming";
+
 /** 用去空白后的字符偏移定位段内空位，避免 Word 把一句话拆成多个文本节点。 */
 export interface ParagraphSlot {
   name: string;
@@ -23,7 +25,7 @@ export function paragraphSlots(source: string): ParagraphSlot[] {
         .slice(0, match.index + match[0].length)
         .replace(/\s/g, "").length;
       return {
-        name: match[1],
+        name: fieldNameOf(match[1]),
         context: text + " · 第" + (index + 1) + "处",
         start,
         end: start,
@@ -34,7 +36,8 @@ export function paragraphSlots(source: string): ParagraphSlot[] {
   const pair = /^([^：:]{1,22})[:：](.+)$/.exec(flat);
   if (!pair) return embeddedPrompts(text, flat);
   const [, raw, value] = pair;
-  const name = raw.replace(/^[（(]/, "");
+  const rawName = raw.replace(/^[（(]/, "");
+  const name = fieldNameOf(rawName);
   const start = raw.length + 1;
   const slot = {
     name,
@@ -46,7 +49,7 @@ export function paragraphSlots(source: string): ParagraphSlot[] {
   if (/^年月日?$/.test(value) && /日期|时间/.test(name)) return [slot];
   const hint = /^[（(](.+)[）)]$/.exec(value)?.[1];
   if (!hint) return embeddedPrompts(text, flat);
-  if (/签字|签名|盖章|公章|手印|签章/.test(hint)) {
+  if (isSignatureField(hint) || isSignatureField(rawName)) {
     const sign = {
       ...slot,
       name: name + "（签章）",

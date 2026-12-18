@@ -1,4 +1,5 @@
 import { paragraphSlots } from "./paragraph-slots";
+import { fieldNameOf, fieldRole } from "./template-field-naming";
 import type {
   SourceBlock,
   TemplateChapter,
@@ -23,8 +24,6 @@ export interface TemplateFieldCandidate {
 const LABELED = /^\s*([^：:]{1,20})[：:]\s*(.*)$/;
 const PLACEHOLDER_ONLY = /^(?:[＿_]{2,}|[（(]\s*[)）])$/;
 const CHECKBOX = /[□☐☑]/;
-const ATTACHMENT = /附件|复印件|扫描件|证件图片|营业执照|资质证书/;
-const SIGNATURE = /盖章|签字|签名|公章|手印|法人章/;
 const PROJECT_LABEL = /项目名称|项目编号|标段|招标编号|采购编号/;
 const PURCHASER_LABEL = /招标人|采购人|甲方|招标代理/;
 
@@ -32,18 +31,6 @@ function subjectOf(label: string): string {
   if (PROJECT_LABEL.test(label)) return "项目";
   if (PURCHASER_LABEL.test(label)) return "采购人";
   return "投标人";
-}
-
-/** 字段名去掉括号里的填写提示，保留主体词。 */
-function nameOf(label: string): string {
-  // 大小写、金额单位和采购包限定决定实际取值，报价字段保留这些限定。
-  if (/投标总价|投标报价|投标总金额/.test(label))
-    return label.replace(/\s/g, "").replace(/[:：]+$/, "");
-  return label
-    .replace(/[（(][^)）]*[)）]/g, "")
-    .replace(/[\s\u3000]/g, "")
-    .replace(/[:：]+$/, "")
-    .trim();
 }
 
 export function isBlankValue(value: string): boolean {
@@ -124,13 +111,14 @@ export function scanTemplateFields(
 
     if (block.kind === "table") {
       for (const { name, context } of tableFieldSlots(block.rows ?? [])) {
+        const role = fieldRole(name);
         candidates.push({
           chapterId,
-          name,
-          subject: subjectOf(name),
-          fillBy: SIGNATURE.test(name) ? "manual" : "ai",
-          kind: "text",
-          signature: SIGNATURE.test(name),
+          name: role.name,
+          subject: subjectOf(role.name),
+          fillBy: role.fillBy,
+          kind: role.kind,
+          signature: role.signature,
           context,
         });
       }
@@ -149,7 +137,8 @@ export function scanTemplateFields(
       if (options.length > 1)
         candidates.push({
           chapterId,
-          name: nameOf(text.replace(CHECKBOX, "")).slice(0, 20) || "勾选项",
+          name:
+            fieldNameOf(text.replace(CHECKBOX, "")).slice(0, 20) || "勾选项",
           subject: subjectOf(text),
           fillBy: "ai",
           kind: "checkbox",
@@ -178,16 +167,20 @@ export function scanTemplateFields(
     }
     const slots = paragraphSlots(text);
     if (slots.length) {
-      for (const { name, context, signature } of slots)
+      for (const slot of slots) {
+        const role = fieldRole(slot.name);
+        const signature = slot.signature || role.signature;
+        const name = slot.signature ? slot.name : role.name;
         candidates.push({
           name,
-          context,
+          context: slot.context,
           chapterId,
           signature,
           subject: subjectOf(name),
           fillBy: signature || name.startsWith("待识别·") ? "manual" : "ai",
-          kind: "text",
+          kind: signature ? "text" : role.kind,
         });
+      }
       return;
     }
     const labeled = LABELED.exec(text);
@@ -201,18 +194,16 @@ export function scanTemplateFields(
       )
     )
       return;
-    const name = nameOf(label);
-    if (!name) return;
-    const attachment = ATTACHMENT.test(label);
-    const signature = SIGNATURE.test(label);
+    const role = fieldRole(label);
+    if (!role.name) return;
     candidates.push({
       chapterId,
-      name,
+      name: role.name,
       subject: subjectOf(label),
       // 签章位只能人工；其余先按「AI 出候选」记录，分类阶段再改。
-      fillBy: signature ? "manual" : "ai",
-      kind: attachment ? "attachment" : "text",
-      signature,
+      fillBy: role.fillBy,
+      kind: role.kind,
+      signature: role.signature,
       context: text,
     });
   });
