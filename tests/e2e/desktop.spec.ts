@@ -2208,8 +2208,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     ).toBeVisible();
     await openExport();
     await expect(stylePicker).toHaveValue("builtin-official-fangsong");
-    // 重启后沿用产品默认模板，先将后续重开校验的草稿用默认模板保存。
-    await stylePicker.selectOption("builtin-technical-standard");
+    // 保留非默认模板，验证重启后单项目选择仍生效。
     await page.getByRole("button", { name: "导出 Word 草稿" }).click();
     await expect(
       page.getByRole("button", { name: "当前草稿已保存" }),
@@ -2435,6 +2434,9 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(reopenedBody.getByText("按月检查执行记录。")).toBeVisible();
     const exportPage = factFlow.getByRole("button", { name: /复核与导出/ });
     await exportPage.click();
+    await expect(page.getByLabel("样式模板", { exact: true })).toHaveValue(
+      "builtin-official-fangsong",
+    );
     await expect(
       page.getByRole("button", { name: "当前草稿已保存" }),
     ).toBeDisabled();

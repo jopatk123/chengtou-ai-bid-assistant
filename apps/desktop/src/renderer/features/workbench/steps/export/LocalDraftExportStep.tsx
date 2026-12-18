@@ -12,6 +12,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, Eye, FileOutput, TriangleAlert } from "lucide-react";
 import {
   selectDraftStyle,
+  useDefaultDraftStyle,
+  setDefaultDraftStyle,
   useDraftStyleId,
 } from "../../../../stores/draftStyle";
 import { Badge } from "../../../../components/Badge";
@@ -41,6 +43,7 @@ export function LocalDraftExportStep({
     (f) =>
       f.group === "否决风险" || f.group === "强制要求" || f.group === "疑点",
   );
+  const defaultStyle = useDefaultDraftStyle();
   const styleId = useDraftStyleId(projectId);
   const library = useQuery({
     queryKey: ["library", "styles"],
@@ -211,10 +214,10 @@ export function LocalDraftExportStep({
         >
           <div className="mb-3 space-y-1">
             <div className="flex flex-wrap items-end gap-3">
-              <div className="w-72 max-w-full space-y-1">
+              <div className="flex max-w-full items-center gap-2">
                 <label
                   htmlFor="draft-export-style"
-                  className="block text-xs font-medium text-fg-muted"
+                  className="shrink-0 text-xs font-medium text-fg-muted"
                 >
                   样式模板
                 </label>
@@ -249,6 +252,15 @@ export function LocalDraftExportStep({
               >
                 预览版式
               </Button>
+              {hasStyle && styleId !== defaultStyle && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setDefaultDraftStyle(styleId)}
+                >
+                  设为默认样式
+                </Button>
+              )}
             </div>
             {library.isError && <p role="alert">无法读取模板列表，请重试。</p>}
             {preview.data?.status === "not_found" && (
