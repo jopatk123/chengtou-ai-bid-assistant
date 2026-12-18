@@ -1,4 +1,10 @@
 import { extractTemplateBlocks } from "../../apps/desktop/src/main/infra/content/docx-blocks";
+import {
+  children,
+  descendants,
+  parseXml,
+  wordParagraphText,
+} from "../../apps/desktop/src/main/infra/openxml/xml-node";
 import { scanTemplateFields } from "../../apps/desktop/src/main/modules/template/template-scan";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -186,7 +192,8 @@ test("附件字段按 image_ids 嵌入行内图并登记关系", async () => {
   expect(xml).toContain('r:embed="rIdFill1"');
   expect(xml).toContain("<w:drawing>");
   expect(xml).toContain("xmlns:pic=");
-  expect(out.file("word/media/fill-1.png")).toBeTruthy();
+  const stored = await out.file("word/media/fill-1.png")!.async("nodebuffer");
+  expect(Buffer.from(stored).equals(png)).toBe(true);
   const rels = await out.file("word/_rels/document.xml.rels")!.async("string");
   expect(rels).toContain('Id="rIdFill1"');
   expect(rels).toContain('Target="media/fill-1.png"');
@@ -322,6 +329,208 @@ test("段内多空、跨 run 填写提示和全称签章分开处理", async () 
     "负责人：李身份证号：123手机：456",
     "日期：2026年1月1日",
   ]);
+});
+
+test("段内填写占位的单个附件槽保留周边文字并在 w:p 子层写入图", async () => {
+  const png = readFileSync(resolve("resources/brand/logo-mark.png"));
+  const blank = await blankWithRels(
+    "<w:p><w:r><w:t>营业执照复印件：（填写）</w:t></w:r></w:p>",
+  );
+  const chapters = [{ id: "c1", startBlock: 0, endBlock: 1 }];
+  const fields = scanTemplateFields(
+    await extractTemplateBlocks(blank),
+    chapters,
+  );
+  expect(fields.map((field) => field.name)).toEqual(["营业执照复印件"]);
+  const result = await renderBusinessDraft(
+    blank,
+    [
+      {
+        id: "a1",
+        chapter_id: "c1",
+        name: fields[0].name,
+        context: fields[0].context,
+        status: "filled",
+        value_json: JSON.stringify("已附"),
+        image_ids_json: JSON.stringify(["img-1"]),
+        signature: 0,
+        kind: "attachment",
+      },
+    ],
+    chapters,
+    () => [{ id: "img-1", bytes: png }],
+  );
+  expect(result.filled).toBe(1);
+  expect(result.skipped).toEqual([]);
+  const out = await JSZip.loadAsync(result.output);
+  const xml = await out.file("word/document.xml")!.async("string");
+  const stored = await out.file("word/media/fill-1.png")!.async("nodebuffer");
+  expect(Buffer.from(stored).equals(png)).toBe(true);
+  const paragraph = descendants(parseXml(xml), "w:p")[0];
+  expect(wordParagraphText(paragraph).text).toBe("营业执照复印件：");
+  expect(
+    children(paragraph, "w:r").some((run) =>
+      run.children.some((node) => node.name === "w:drawing"),
+    ),
+  ).toBe(true);
+  expect(
+    descendants(paragraph, "w:t").some((node) =>
+      node.children.some((childNode) => childNode.name === "w:drawing"),
+    ),
+  ).toBe(false);
+  expect(xml).not.toContain("（填写）");
+});
+
+test("段内附件占位跨 run 时仍去提示并在合法层级写入图", async () => {
+  const png = readFileSync(resolve("resources/brand/logo-mark.png"));
+  const blank = await blankWithRels(
+    "<w:p><w:r><w:t>营业执照复印件：（填</w:t></w:r><w:r><w:t>写）</w:t></w:r></w:p>",
+  );
+  const chapters = [{ id: "c1", startBlock: 0, endBlock: 1 }];
+  const fields = scanTemplateFields(
+    await extractTemplateBlocks(blank),
+    chapters,
+  );
+  expect(fields[0]?.context.replace(/\s/g, "")).toBe(
+    "营业执照复印件：（填写）",
+  );
+  const result = await renderBusinessDraft(
+    blank,
+    [
+      {
+        id: "a1",
+        chapter_id: "c1",
+        name: fields[0].name,
+        context: fields[0].context,
+        status: "filled",
+        value_json: JSON.stringify("已附"),
+        image_ids_json: JSON.stringify(["img-1"]),
+        signature: 0,
+        kind: "attachment",
+      },
+    ],
+    chapters,
+    () => [{ id: "img-1", bytes: png }],
+  );
+  expect(result.filled).toBe(1);
+  expect(result.skipped).toEqual([]);
+  const xml = await (
+    await JSZip.loadAsync(result.output)
+  )
+    .file("word/document.xml")!
+    .async("string");
+  const paragraph = descendants(parseXml(xml), "w:p")[0];
+  expect(wordParagraphText(paragraph).text).toBe("营业执照复印件：");
+  expect(
+    children(paragraph, "w:r").some((run) =>
+      run.children.some((node) => node.name === "w:drawing"),
+    ),
+  ).toBe(true);
+  expect(xml).not.toContain("（填");
+  expect(xml).not.toContain("写）");
+});
+
+test.each([
+  {
+    label: "资信库缺图",
+    resolve: () => [],
+    reason: "附件图片无法嵌入，请核对资信库原件",
+  },
+  {
+    label: "格式不能嵌入",
+    resolve: () => [{ id: "img-1", bytes: Buffer.from("not-an-image") }],
+    reason: "附件图片格式不能嵌入 Word",
+  },
+])("段内附件图片失败时不改原文（$label）", async ({ resolve, reason }) => {
+  const blank = await blankWithRels(
+    "<w:p><w:r><w:t>营业执照复印件：（填写）</w:t></w:r></w:p>",
+  );
+  const chapters = [{ id: "c1", startBlock: 0, endBlock: 1 }];
+  const fields = scanTemplateFields(
+    await extractTemplateBlocks(blank),
+    chapters,
+  );
+  const result = await renderBusinessDraft(
+    blank,
+    [
+      {
+        id: "a1",
+        chapter_id: "c1",
+        name: fields[0].name,
+        context: fields[0].context,
+        status: "filled",
+        value_json: JSON.stringify("已附"),
+        image_ids_json: JSON.stringify(["img-1"]),
+        signature: 0,
+        kind: "attachment",
+      },
+    ],
+    chapters,
+    resolve,
+  );
+  expect(result.filled).toBe(0);
+  expect(result.skipped).toEqual([
+    {
+      fieldId: "a1",
+      name: "营业执照复印件",
+      reason,
+    },
+  ]);
+  const out = await JSZip.loadAsync(result.output);
+  const xml = await out.file("word/document.xml")!.async("string");
+  expect(xml).toContain("营业执照复印件：（填写）");
+  expect(xml).not.toContain("<w:drawing>");
+  expect(out.file("word/media/fill-1.png")).toBeFalsy();
+});
+
+test("段内多槽附件无法归属时跳过以免错位", async () => {
+  const png = readFileSync(resolve("resources/brand/logo-mark.png"));
+  const blank = await blankWithRels(
+    "<w:p><w:r><w:t>负责人：　身份证号：　手机：</w:t></w:r></w:p>",
+  );
+  const chapters = [{ id: "c", startBlock: 0, endBlock: 1 }];
+  const fields = scanTemplateFields(
+    await extractTemplateBlocks(blank),
+    chapters,
+  );
+  expect(fields.map((field) => field.name)).toEqual([
+    "负责人",
+    "身份证号",
+    "手机",
+  ]);
+  const result = await renderBusinessDraft(
+    blank,
+    fields.map((field, index) => ({
+      id: String(index),
+      chapter_id: "c",
+      name: field.name,
+      context: field.context,
+      status: "filled",
+      signature: 0,
+      kind: index === 0 ? "attachment" : "text",
+      value_json: JSON.stringify(["已附", "123", "456"][index]),
+      image_ids_json: index === 0 ? JSON.stringify(["img-1"]) : null,
+    })),
+    chapters,
+    () => [{ id: "img-1", bytes: png }],
+  );
+  expect(result.skipped).toEqual([
+    {
+      fieldId: "0",
+      name: "负责人",
+      reason: "底稿里找不到对应的字段位置，需人工核对",
+    },
+  ]);
+  expect(result.filled).toBe(2);
+  const xml = await (
+    await JSZip.loadAsync(result.output)
+  )
+    .file("word/document.xml")!
+    .async("string");
+  expect(xml).not.toContain("<w:drawing>");
+  expect(wordParagraphText(descendants(parseXml(xml), "w:p")[0]).text).toBe(
+    "负责人：　身份证号：123　手机：456",
+  );
 });
 
 test("全称和公章同时不适用时原句只写一次说明", async () => {

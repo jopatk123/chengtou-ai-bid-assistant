@@ -422,6 +422,15 @@ function inlineTarget(
   };
 }
 
+type WriteTarget = {
+  insertAt: number;
+  verify: string;
+  inline?: boolean;
+  clearRuns?: Array<{ start: number; end: number }>;
+  /** 段内附件图的合法 w:p 子层写入点；多槽无法归属时不设，保持跳过。 */
+  drawingInsertAt?: number;
+};
+
 interface Insertion {
   at: number;
   xml: string;
@@ -536,12 +545,6 @@ export async function renderBusinessDraft(
     )?.id;
 
   // 从后往前建索引，按文档顺序取出。留白字段也要占位，否则后面的值会串行。
-  type WriteTarget = {
-    insertAt: number;
-    verify: string;
-    inline?: boolean;
-    clearRuns?: Array<{ start: number; end: number }>;
-  };
   const positions = new Map<string, (WriteTarget | null)[]>();
   const positionKey = (chapter: string, context: string) =>
     JSON.stringify([chapter, context.trim()]);
@@ -559,11 +562,16 @@ export async function renderBusinessDraft(
       const slots = paragraphSlots(block.text);
       if (slots.length) {
         const verified = compact(rangeText(xml, range)) === compact(block.text);
-        for (const slot of slots)
+        // 多槽无法把附件图明确归到某一空位，只给唯一槽补 drawing 写入点。
+        for (const slot of slots) {
+          const target = verified ? inlineTarget(xml, range, slot) : null;
           pushTarget(
             positionKey(chapter, slot.context),
-            verified ? inlineTarget(xml, range, slot) : null,
+            target && slots.length === 1
+              ? { ...target, drawingInsertAt: range.insertAt }
+              : target,
           );
+        }
         continue;
       }
       pushTarget(positionKey(chapter, block.text), {
@@ -633,7 +641,10 @@ export async function renderBusinessDraft(
 
     if (
       !target ||
-      (target.inline && row.kind === "attachment" && status !== "na")
+      (target.inline &&
+        row.kind === "attachment" &&
+        status !== "na" &&
+        target.drawingInsertAt == null)
     ) {
       skipped.push({
         fieldId,
@@ -721,7 +732,7 @@ export async function renderBusinessDraft(
         continue;
       }
       insertions.push({
-        at: target.insertAt,
+        at: target.drawingInsertAt ?? target.insertAt,
         xml: parts.join(""),
         clearRuns: target.clearRuns,
       });
