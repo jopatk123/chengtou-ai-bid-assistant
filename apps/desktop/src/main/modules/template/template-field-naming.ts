@@ -9,7 +9,7 @@ const ATTACHMENT_FILE = /复印件|扫描件|证明材料|证件图片/;
 const ATTACHMENT_DOC = /附件|营业执照|资质证书/;
 const TEXT_ATTRIBUTE = /(?:证书)?编号|证号|发证机关|发证机构|有效期(?:至|止)?/;
 
-export function compactLabel(label: string): string {
+function compactLabel(label: string): string {
   return label.replace(/[\s\u3000]/g, "").replace(/[:：]+$/, "");
 }
 
