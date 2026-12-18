@@ -51,6 +51,7 @@ function stateFromDatabase(db: DatabaseSync): FactDraftState {
   const current =
     basis.status === "ready" && completed?.basisKey === basis.basisKey;
   return {
+    basis: basis.status === "ready" ? "ready" : basis.status,
     basisKey: basis.status === "ready" ? basis.basisKey : null,
     findings: !completed ? "none" : current ? "current" : "stale",
     latest: latestDraftRun(db),

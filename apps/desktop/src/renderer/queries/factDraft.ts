@@ -23,7 +23,7 @@ export const factDraftProblems: Record<
   Exclude<RunFactDraftResult, { status: "stored" }>["status"],
   string
 > = {
-  outline_required: "起草前需先完成一级目录确认。",
+  outline_required: "当前模式需先完成一级目录确认后再起草。",
   input_changed: "起草依据已有变化，请刷新后再发送。",
   settings_changed: "模型配置已有变化，请核对最新配置后再发送。",
   model_unavailable: "请先在设置中保存文本模型。",

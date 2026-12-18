@@ -1,8 +1,22 @@
 import { randomUUID } from "node:crypto";
-import { FACT_PLACEHOLDER } from "@chengtou/contracts";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import {
+  FACT_PLACEHOLDER,
+  technicalAnalysisKeys,
+  type AnalysisConfirmation,
+} from "@chengtou/contracts";
 import { expect, test, vi } from "vitest";
+import {
+  confirmAnalysis,
+  editProjectInfo,
+  readAnalysis,
+} from "../../apps/desktop/src/main/analysis-results";
 import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
 import { adoptFactDraft } from "../../apps/desktop/src/main/modules/facts/fact-draft-adopt";
+import { readFactDraftBasis } from "../../apps/desktop/src/main/modules/facts/fact-draft-basis";
 import { FactDraftRunner } from "../../apps/desktop/src/main/modules/facts/fact-draft-runner";
 import {
   readFactSheet,
@@ -508,6 +522,160 @@ test("缺值方式为留占位时，不写入模型擅自给出的示例值", as
       "adopted",
     );
     expect(readFactSheet(folder).items[0].value).toBe(FACT_PLACEHOLDER);
+  } finally {
+    project.cleanup();
+  }
+});
+
+function readBasis(folder: string) {
+  const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
+  try {
+    db.exec("BEGIN");
+    return readFactDraftBasis(db);
+  } finally {
+    db.close();
+  }
+}
+
+function seedAnalysis(folder: string, confirm: boolean) {
+  const db = new DatabaseSync(join(folder, "project.db"));
+  const now = new Date().toISOString();
+  const versions = {} as AnalysisConfirmation["versions"];
+  db.exec("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+  db.prepare(
+    "INSERT INTO scope_version(version,token,payload_json,confirmed_at) VALUES(1,?,?,?)",
+  ).run("test-token", "{}", now);
+  db.exec("UPDATE step_state SET status='completed' WHERE step_key='import'");
+  for (const key of technicalAnalysisKeys) {
+    versions[key] = 1;
+    const payload =
+      key === "projectInfo"
+        ? [{ label: "项目名称", value: "独立商务项目" }]
+        : { manual: { state: "not_applicable", reason: "测试无需此项" } };
+    db.prepare(
+      "INSERT INTO analysis_result(item_key,version,scope_version,payload_json,error,created_at) VALUES(?,1,1,?,NULL,?)",
+    ).run(key, JSON.stringify(payload), now);
+  }
+  db.exec("COMMIT");
+  db.close();
+  if (confirm) confirmAnalysis(folder, { scopeVersion: 1, versions });
+}
+
+test("独立商务标无目录时按当前已确认解析起草，不虚构目录，人员候选可提取", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const before = readBasis(project.folder);
+    if (before.status !== "ready") throw new Error("样本依据应已就绪");
+    expect(JSON.parse(before.materialJson).outline.length).toBeGreaterThan(0);
+
+    new ProjectStore(project.root).switchMode(project.id, "business");
+    const basis = readBasis(project.folder);
+    if (basis.status !== "ready")
+      throw new Error("独立商务标取消目录后应可起草");
+    expect(JSON.parse(basis.materialJson).outline).toEqual([]);
+    expect(basis.analysis.map(({ key, version }) => [key, version])).toEqual(
+      before.analysis.map(({ key, version }) => [key, version]),
+    );
+
+    const runner = new FactDraftRunner(
+      project.config,
+      vi.fn<typeof completeText>().mockResolvedValue(draftingReply()),
+    );
+    expect(runner.read(project.folder)).toMatchObject({
+      basis: "ready",
+      findings: "none",
+    });
+    await runner.run(project.folder, {
+      runId: randomUUID(),
+      reviewKey: basis.basisKey,
+      settingsRevision: project.settingsRevision,
+    });
+    const drafted = runner.read(project.folder);
+    expect(drafted.findings).toBe("current");
+    expect(
+      drafted.draft?.groups
+        .flatMap(({ items }) => items)
+        .some((item) => item.category === "person"),
+    ).toBe(true);
+  } finally {
+    project.cleanup();
+  }
+});
+
+function currentVersions(folder: string) {
+  const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
+  try {
+    const versions = {} as AnalysisConfirmation["versions"];
+    for (const key of technicalAnalysisKeys) {
+      const row = db
+        .prepare(
+          "SELECT max(version) AS version FROM analysis_result WHERE item_key=?",
+        )
+        .get(key);
+      versions[key] = Number(row?.version);
+    }
+    return versions;
+  } finally {
+    db.close();
+  }
+}
+
+test("独立商务标用新确认的解析版本，未确认则过期；其他模式仍要目录", async () => {
+  const project = await prepareWritingProject();
+  try {
+    const info = readAnalysis<{ label: string; value: string }[]>(
+      project.folder,
+      "projectInfo",
+    );
+    const fields = info.result?.payload ?? [];
+    editProjectInfo(project.folder, {
+      scopeVersion: info.lockedVersion!,
+      resultVersion: info.result!.version,
+      values: fields.map((field, index) =>
+        index === 0 ? `${field.value}（修订）` : field.value,
+      ),
+    });
+    expect(readBasis(project.folder).status).toBe("stale");
+
+    new ProjectStore(project.root).switchMode(project.id, "business");
+    expect(readBasis(project.folder).status).toBe("stale");
+
+    const bumped = readAnalysis(project.folder, "projectInfo");
+    confirmAnalysis(project.folder, {
+      scopeVersion: info.lockedVersion!,
+      versions: currentVersions(project.folder),
+    });
+    const ready = readBasis(project.folder);
+    if (ready.status !== "ready") throw new Error("重新确认解析后应可起草");
+    expect(
+      ready.analysis.find(({ key }) => key === "projectInfo")?.version,
+    ).toBe(bumped.result!.version);
+    expect(JSON.parse(ready.materialJson).outline).toEqual([]);
+
+    const root = mkdtempSync(join(tmpdir(), "fact-draft-mode-"));
+    try {
+      const store = new ProjectStore(root);
+      const technical = store.create("无目录技术标");
+      seedAnalysis(store.projectFolder(technical.id), true);
+      expect(readBasis(store.projectFolder(technical.id)).status).toBe(
+        "outline_required",
+      );
+
+      const unconfirmed = store.create("未确认商务标", undefined, "business");
+      seedAnalysis(store.projectFolder(unconfirmed.id), false);
+      expect(readBasis(store.projectFolder(unconfirmed.id)).status).toBe(
+        "stale",
+      );
+
+      const business = store.create("无目录商务标", undefined, "business");
+      seedAnalysis(store.projectFolder(business.id), true);
+      const seeded = readBasis(store.projectFolder(business.id));
+      if (seeded.status !== "ready")
+        throw new Error("新建商务标确认解析后应可起草");
+      expect(JSON.parse(seeded.materialJson).outline).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   } finally {
     project.cleanup();
   }

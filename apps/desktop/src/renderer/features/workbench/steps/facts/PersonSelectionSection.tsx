@@ -323,6 +323,20 @@ export function PersonSelectionSection({ projectId }: { projectId: string }) {
               </Button>
             </div>
           ))}
+          {suggestions.length === 0 &&
+            requirements.length === 0 &&
+            ai?.basis === "outline_required" && (
+              <p className="text-sm text-fg-muted">
+                确认一级目录并起草事实后，可从候选岗位生成人员要求。
+              </p>
+            )}
+          {suggestions.length === 0 &&
+            requirements.length === 0 &&
+            ai?.basis === "stale" && (
+              <p className="text-sm text-fg-muted">
+                确认招标解析并起草事实后，可从候选岗位生成人员要求。
+              </p>
+            )}
           {pending.length > 0 && (
             <Notice
               tone="stale"

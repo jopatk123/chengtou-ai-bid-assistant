@@ -71,7 +71,9 @@ export interface FactDraftLibraryReview {
 
 export interface FactDraftState {
   libraryReview?: FactDraftLibraryReview;
-  /** 当前依据的指纹；未确认一级目录或依据待复核时为空。 */
+  /** 当前起草依据；独立商务标无目录时不要求一级目录确认。 */
+  basis: "ready" | "outline_required" | "stale";
+  /** 当前依据的指纹；依据未就绪或待复核时为空。 */
   basisKey: string | null;
   /** 已保存的候选是否对应当前依据。 */
   findings: "none" | "current" | "stale";
@@ -94,7 +96,7 @@ export interface FactDraftState {
 
 export interface RunFactDraftRequest {
   runId: string;
-  /** 读取时返回的依据指纹；目录、解析或缺值方式变化后与请求不一致即拒绝发送。 */
+  /** 读取时返回的依据指纹；解析、缺值方式或目录（如有）变化后与请求不一致即拒绝发送。 */
   reviewKey: string;
   settingsRevision: string;
 }

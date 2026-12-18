@@ -10,7 +10,10 @@ import type {
   TechnicalScores,
 } from "@chengtou/contracts";
 import { promptId } from "../../../../../../packages/prompts/src/facts.draft/v2";
-import { readAnalysisFromDatabase } from "../../analysis-results";
+import {
+  lockedVersion,
+  readAnalysisFromDatabase,
+} from "../../analysis-results";
 import { containsLabeledSensitiveText } from "../../infra/privacy/labeled-sensitive";
 import { hasTable } from "../../infra/db/table-columns";
 import { libraryPath } from "../library/library-location";
@@ -184,44 +187,54 @@ function knowledgeIds(db: DatabaseSync): string[] {
     .map((row) => String(row.document_id));
 }
 
-/** 事实起草依据：已确认目录、当前解析结果和项目缺值方式。 */
-export function readFactDraftBasis(db: DatabaseSync): FactDraftBasis {
-  const outline = readOutlineSelectionFromDatabase(db);
-  const confirmation = outline.confirmation;
-  if (!confirmation) return { status: "outline_required" };
-  const nodes = readWritingOutlineFromDatabase(db, outline);
-  if (outline.needsReview || nodes.some(({ needsReview }) => needsReview))
-    return { status: "stale" };
-  const { snapshot } = confirmation;
+function projectIsBusiness(db: DatabaseSync) {
+  return (
+    db.prepare("SELECT mode FROM project LIMIT 1").get()?.mode === "business"
+  );
+}
 
-  const info = current<InfoField[]>(db, "projectInfo", snapshot.scopeVersion);
+/** 事实起草依据：已确认解析与缺值方式；含目录的模式还须已确认目录。 */
+export function readFactDraftBasis(db: DatabaseSync): FactDraftBasis {
+  const business = projectIsBusiness(db);
+  const outline = business ? undefined : readOutlineSelectionFromDatabase(db);
+  const confirmation = outline?.confirmation;
+  if (!business && !confirmation) return { status: "outline_required" };
+  // 独立商务标取消目录：不读残留目录，也不编造章节。
+  const nodes = outline ? readWritingOutlineFromDatabase(db, outline) : [];
+  if (
+    outline &&
+    (outline.needsReview || nodes.some(({ needsReview }) => needsReview))
+  )
+    return { status: "stale" };
+  const scopeVersion = business
+    ? lockedVersion(db)
+    : confirmation?.snapshot.scopeVersion;
+  if (scopeVersion == null) return { status: "stale" };
+
+  const info = current<InfoField[]>(db, "projectInfo", scopeVersion);
   const delivery = current<DeliveryField[]>(
     db,
     "deliveryAndServiceRequirements",
-    snapshot.scopeVersion,
+    scopeVersion,
   );
-  const scores = current<TechnicalScores>(
-    db,
-    "techRequirements",
-    snapshot.scopeVersion,
-  );
+  const scores = current<TechnicalScores>(db, "techRequirements", scopeVersion);
   const response = current<SourcedPassage[]>(
     db,
     "responseFileRequirements",
-    snapshot.scopeVersion,
+    scopeVersion,
   );
   const overview = current<SourcedPassage[]>(
     db,
     "projectOverview",
-    snapshot.scopeVersion,
+    scopeVersion,
   );
+  if (!info || !delivery || !scores || !response || !overview)
+    return { status: "stale" };
+  // 必须是当前已确认解析；商务标用这份版本，其他模式还要与目录快照一致。
+  if (!scores.analysisRevision) return { status: "stale" };
   if (
-    !info ||
-    !delivery ||
-    !scores ||
-    !response ||
-    !overview ||
-    scores.analysisRevision !== snapshot.analysisRevision
+    !business &&
+    scores.analysisRevision !== confirmation?.snapshot.analysisRevision
   )
     return { status: "stale" };
 
@@ -275,7 +288,13 @@ export function readFactDraftBasis(db: DatabaseSync): FactDraftBasis {
     evidence,
     basisKey: createHash("sha256")
       .update(
-        JSON.stringify(["facts-draft:v4", promptId, materialJson, references]),
+        JSON.stringify([
+          "facts-draft:v4",
+          promptId,
+          materialJson,
+          references,
+          ...(business ? [scopeVersion, scores.analysisRevision] : []),
+        ]),
       )
       .digest("hex"),
     materialJson,

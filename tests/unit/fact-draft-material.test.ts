@@ -299,6 +299,11 @@ test("回复校验：格式、超长、条数上限和敏感内容分别拒绝",
   ).toEqual({ status: "invalid_output", reason: "sensitive_output" });
 });
 
+test("无目录时材料目录为空，不编造章节", () => {
+  const { materialJson } = buildFactDraftMaterial({ ...source, outline: [] });
+  expect(JSON.parse(materialJson).outline).toEqual([]);
+});
+
 test("依据未就绪时不起草，材料过大时按请求上限拒绝", () => {
   expect(prepareFactDraftRequest({ status: "outline_required" })).toEqual({
     status: "blocked",

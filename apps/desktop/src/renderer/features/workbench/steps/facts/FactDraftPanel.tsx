@@ -247,19 +247,24 @@ export function FactDraftPanel({ projectId }: { projectId: string }) {
         <p role="status">正在读取起草状态…</p>
       ) : (
         <div className="space-y-3">
-          {state.basisKey === null && (
+          {state.basis === "outline_required" && (
             <p className="text-sm text-fg-muted">
               起草依据尚未就绪：需先完成一级目录确认，且招标解析结果不在待复核状态。
             </p>
           )}
-          {state.findings === "none" && state.basisKey !== null && (
+          {state.basis === "stale" && (
+            <p className="text-sm text-fg-muted">
+              起草依据尚未就绪：需先完成招标解析确认，且解析结果不在待复核状态。
+            </p>
+          )}
+          {state.findings === "none" && state.basis === "ready" && (
             <p className="text-sm text-fg-muted">
               尚未起草。发送前可核对资信库摘要和项目引用的知识片段。已有事实表内容不发送。
             </p>
           )}
-          {state.findings === "stale" && (
+          {state.findings === "stale" && state.basis === "ready" && (
             <p className="text-sm text-stale-fg">
-              目录、解析结果、资料库材料或缺值方式已变化，之前的候选不再适用，请重新起草。
+              起草依据已变化，之前的候选不再适用，请重新起草。
             </p>
           )}
           {draft && (
@@ -348,7 +353,7 @@ export function FactDraftPanel({ projectId }: { projectId: string }) {
           if (!open) setConfirmation(null);
         }}
         title="发送招标要求并起草事实"
-        description="将发送项目信息、交货和服务要求、评分要求、响应文件要求、项目概述、目录、缺值方式及下列资料。事实表内容、知识文档版号和原件位置留在本机。"
+        description="将发送项目信息、交货和服务要求、评分要求、响应文件要求、项目概述、目录（如有）、缺值方式及下列资料。事实表内容、知识文档版号和原件位置留在本机。"
         wide
         footer={
           <>
