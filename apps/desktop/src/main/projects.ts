@@ -3,6 +3,10 @@ import { readKnowledgeUsage } from "./modules/library/knowledge-usage";
 import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
 import { readFactSheetFromDatabase } from "./modules/facts/fact-sheet";
 import { readServicePeriodFromDatabase } from "./project-facts";
+import {
+  readBusinessExportProgress,
+  readBusinessWritingProgress,
+} from "./modules/business/business-progress";
 import { readExportProgress } from "./draft-export";
 import { readWritingProgress } from "./section-draft";
 import { recoverWorkingCopies } from "./working-range";
@@ -378,14 +382,20 @@ export class ProjectStore {
           steps.facts = "awaiting_confirmation";
         else if (service.review.status === "not_found")
           steps.facts = "in_progress";
-        steps.writing = readWritingProgress(db, outline, service);
-        steps.export = readExportProgress(
-          db,
-          folder,
-          String(row.name),
-          outline,
-          service,
-        );
+        steps.writing =
+          mode === "business"
+            ? readBusinessWritingProgress(db)
+            : readWritingProgress(db, outline, service);
+        steps.export =
+          mode === "business"
+            ? readBusinessExportProgress(db, folder)
+            : readExportProgress(
+                db,
+                folder,
+                String(row.name),
+                outline,
+                service,
+              );
       }
       return {
         id,

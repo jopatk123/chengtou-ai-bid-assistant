@@ -126,7 +126,7 @@ async function runBusinessAfterAnalysisFailure(
   report(
     joinSentences([
       "招标解析未能确认，技术草稿暂不执行：" + reason,
-      "将继续制作可本地完成的商务草稿。",
+      "将继续仅用本地资料回填商务草稿，已授权的商务 AI 候选本次不执行。",
     ]),
   );
   try {

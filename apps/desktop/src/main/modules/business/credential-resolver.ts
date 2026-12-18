@@ -1,8 +1,9 @@
 import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import type {
-  LibraryCertificate,
-  LibraryPerformance,
+import {
+  localCalendarDay,
+  type LibraryCertificate,
+  type LibraryPerformance,
 } from "@chengtou/contracts";
 import { hasTable } from "../../infra/db/table-columns";
 import { matchCredential, type CredentialMatch } from "./credential-match";
@@ -35,12 +36,7 @@ const emptySnapshot = (): CredentialLibrarySnapshot => ({
 });
 
 /** 本地日历日 `YYYY-MM-DD`，与证书有效期按日比较。 */
-export function localToday(now: Date = new Date()): string {
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
+export const localToday = localCalendarDay;
 
 /**
  * 只打开一次资信库，读企业信息、证书、业绩和现存资产。

@@ -249,7 +249,7 @@ test("招标解析确认失败时不阻断本地商务，并告知原因", async
   expect(summary).toContain("请先锁定投标范围");
   expect(summary).toContain(BIZ_DONE);
   expect(report.mock.calls.flat().join("\n")).toContain(
-    "将继续制作可本地完成的商务草稿",
+    "将继续仅用本地资料回填商务草稿，已授权的商务 AI 候选本次不执行",
   );
 });
 

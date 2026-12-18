@@ -1,6 +1,7 @@
-import type {
-  LibraryCertificate,
-  LibraryPerformance,
+import {
+  localCalendarDay,
+  type LibraryCertificate,
+  type LibraryPerformance,
 } from "@chengtou/contracts";
 
 /** 商务改值弹窗可从资信库预填的通用文字字段；精确白名单，避免项目名称、投标金额等误配。 */
@@ -52,14 +53,7 @@ export function credentialKind(fieldName: string): CredentialKind | undefined {
     : undefined;
 }
 
-export function todayYmd(now = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Shanghai",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
-}
+export const todayYmd = localCalendarDay;
 
 function day(value: string | null): string | null {
   const text = value?.trim().slice(0, 10);

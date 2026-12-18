@@ -114,6 +114,48 @@ describe("正式工作台精简待办", () => {
     ]);
   });
 
+  test("独立商务标写作完成后才出现检查与导出待办", () => {
+    expect(
+      formalTodos({
+        mode: "business",
+        steps: {
+          import: "completed",
+          analysis: "completed",
+          template: "completed",
+          facts: "completed",
+          writing: "in_progress",
+          export: "not_started",
+        },
+      }).map(({ step, title }) => [step, title]),
+    ).toEqual([["writing", "继续写作与回填"]]);
+    expect(
+      formalTodos({
+        mode: "business",
+        steps: {
+          import: "completed",
+          analysis: "completed",
+          template: "completed",
+          facts: "completed",
+          writing: "completed",
+          export: "not_started",
+        },
+      }).map(({ step, title }) => [step, title]),
+    ).toEqual([["export", "前往复核与导出"]]);
+    expect(
+      formalTodos({
+        mode: "business",
+        steps: {
+          import: "completed",
+          analysis: "completed",
+          template: "completed",
+          facts: "completed",
+          writing: "completed",
+          export: "completed",
+        },
+      }),
+    ).toEqual([]);
+  });
+
   test("全部完成后没有待办，缺省步骤视为未开始", () => {
     expect(
       formalTodos({

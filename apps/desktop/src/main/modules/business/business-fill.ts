@@ -437,6 +437,19 @@ export function propagateSharedGroups(
   }
 }
 
+/** 运行期间用户可能已改值；写回前再读一遍，不覆盖人工、签章、报价和待复核。 */
+function canApplyAiFill(
+  row: FieldRow | undefined,
+  reviewIds: Set<string>,
+): row is FieldRow {
+  if (!row) return false;
+  if (reviewIds.has(String(row.id))) return false;
+  if (row.status === "na" || row.status === "stale") return false;
+  if (row.signature === 1 || row.fill_by !== "ai") return false;
+  if (isBidPrice(row) || row.value_source === "user") return false;
+  return true;
+}
+
 /** 运行 AI 取值后的写回；只处理本次材料里的字段，不碰人工与权威值。 */
 export function applyBusinessFillValues(
   db: DatabaseSync,
@@ -447,9 +460,15 @@ export function applyBusinessFillValues(
   const summary = readTemplateSummaryFromDatabase(db);
   if (!summary) throw new Error("投标模板已不存在。");
   const stamp = new Date().toISOString();
+  const rows = new Map(
+    readFieldRows(db, summary.id).map((row) => [String(row.id), row]),
+  );
+  const reviewIds = new Set(staleOwners(db, "template_field"));
   let applied = 0;
   for (const item of values) {
     if (!fieldIds.has(item.fieldId)) continue;
+    const row = rows.get(item.fieldId);
+    if (!canApplyAiFill(row, reviewIds)) continue;
     setValue(
       db,
       item.fieldId,

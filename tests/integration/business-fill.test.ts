@@ -385,6 +385,48 @@ test("回复里有材料外字段时整批作废，字段值不被改动", async
   }
 });
 
+test("模型返回前改成人工值，写回时不再覆盖", async () => {
+  const project = await setup();
+  try {
+    confirmTemplate(project.folder);
+    let resolve!: (value: Awaited<ReturnType<typeof completeText>>) => void;
+    const pending = new Promise<Awaited<ReturnType<typeof completeText>>>(
+      (done) => (resolve = done),
+    );
+    const fill = runner(
+      project,
+      vi.fn<typeof completeText>().mockReturnValue(pending),
+    );
+    const prepared = fill.material(project.folder);
+    if (prepared.status !== "ready") throw new Error("材料应就绪");
+    const target = field(project.folder, "致函单位");
+    const running = fill.run(
+      project.folder,
+      request(project, prepared.reviewKey),
+    );
+    setBusinessFieldValue(project.folder, target.id, "运行中核实的致函单位");
+    resolve(
+      ok([
+        {
+          id: target.id,
+          value: "模型后到的候选",
+        },
+      ]),
+    );
+    await running;
+    expect(
+      readBusinessFill(project.folder).values.find(
+        (item) => item.fieldId === target.id,
+      ),
+    ).toMatchObject({
+      value: "运行中核实的致函单位",
+      source: "user",
+    });
+  } finally {
+    project.cleanup();
+  }
+});
+
 test("人工改值优先级最高，重跑权威取值与回填都不覆盖", async () => {
   const project = await setup();
   try {
@@ -593,6 +635,35 @@ test("以空白底稿幂等回填出带值 DOCX，签章位与不适用按口径
     // 再跑一次：从空白底稿重新生成，结果字节一致。
     await buildBusinessFilledDraft(project.folder);
     expect(readFileSync(path).equals(bytes)).toBe(true);
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("独立商务标生成回填底稿后完成导出步骤，重开清单后待重新生成", async () => {
+  const project = await setup(
+    ["项目编号", "投标人名称", "致函单位"],
+    {},
+    "business",
+  );
+  try {
+    confirmTemplate(project.folder);
+    const store = new ProjectStore(project.root);
+    const status = () => store.list()[0]?.steps;
+    expect(status()?.writing).toBe("not_started");
+    expect(status()?.export).toBe("not_started");
+    setBusinessFieldValue(
+      project.folder,
+      field(project.folder, "致函单位").id,
+      "福州市城投集团",
+    );
+    expect(status()?.writing).toBe("in_progress");
+    expect(status()?.export).toBe("not_started");
+    await buildBusinessFilledDraft(project.folder);
+    expect(status()?.export).toBe("completed");
+    reopenTemplate(project.folder);
+    expect(status()?.export).toBe("stale");
+    expect(status()?.writing).toBe("stale");
   } finally {
     project.cleanup();
   }

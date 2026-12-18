@@ -1,8 +1,10 @@
 import { expect, test } from "vitest";
+import { localCalendarDay } from "@chengtou/contracts";
 import {
   credentialKind,
   credentialOptions,
   isCertificateCurrent,
+  todayYmd,
   type CertificateRecord,
   type PerformanceRecord,
 } from "../../../apps/desktop/src/renderer/features/workbench/steps/template/credential-options";
@@ -71,6 +73,12 @@ test("仅白名单通用文字字段可配资信库，项目名称投标金额�
   expect(credentialKind("委托单位")).toBeUndefined();
   expect(credentialKind("附件")).toBeUndefined();
   expect(credentialKind("签章")).toBeUndefined();
+});
+
+test("改值选用与自动回填使用同一套本机日历日", () => {
+  const now = new Date(2026, 11, 18, 23, 30, 0);
+  expect(todayYmd(now)).toBe(localCalendarDay(now));
+  expect(todayYmd(now)).toBe("2026-12-18");
 });
 
 test("证书当天仍有效，过期和尚未生效排除，长期和无起始可选用", () => {
