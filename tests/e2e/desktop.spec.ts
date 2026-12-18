@@ -401,9 +401,15 @@ test("创建技术标、导入 DOCX 并去重，重启后从同一工作台读�
     await add.click();
     await expect(page.getByText("1 份内容重复，未重复保存")).toBeVisible();
     await expect(source).toHaveCount(1);
+    const flow = page.getByRole("navigation", { name: "主流程步骤" });
     await expect(
-      page.getByRole("navigation", { name: "主流程步骤" }).getByRole("button"),
-    ).toHaveCount(6);
+      flow.getByRole("button", { name: /导入招标文件/ }),
+    ).toBeVisible();
+    await expect(flow.getByRole("button", { name: "制作标书" })).toBeVisible();
+    await expect(
+      flow.getByRole("button", { name: /复核与导出/ }),
+    ).toBeVisible();
+    await expect(flow.getByRole("button", { name: /投标模板/ })).toHaveCount(0);
   } finally {
     await app.close();
   }

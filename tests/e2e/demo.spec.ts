@@ -19,14 +19,19 @@ const demo = test.extend<{ app: Awaited<ReturnType<typeof electron.launch>> }>({
   },
 });
 
-demo("技术标可浏览六步，搜索和待办保留正确章节定位", async ({ app }) => {
+demo("技术标可浏览三阶段，搜索和待办保留正确章节定位", async ({ app }) => {
   const page = await app.firstWindow();
   await page
     .getByText(/福州市城区智慧路灯运维服务项目/)
     .first()
     .click();
   const steps = page.getByRole("navigation", { name: "主流程步骤" });
-  await expect(steps.getByRole("button")).toHaveCount(6);
+  await expect(
+    steps.getByRole("button", { name: /导入招标文件/ }),
+  ).toBeVisible();
+  await expect(steps.getByRole("button", { name: "制作标书" })).toBeVisible();
+  await expect(steps.getByRole("button", { name: /复核与导出/ })).toBeVisible();
+  await expect(steps.getByRole("button", { name: /投标模板/ })).toHaveCount(0);
 
   const tree = page.getByRole("tree", { name: "目录树" });
   const search = page.getByPlaceholder("搜索章节");
