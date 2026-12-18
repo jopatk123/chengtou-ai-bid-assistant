@@ -6138,3 +6138,116 @@ test("全文生成自动准备计划、集中采用并逐项审稿", async () =>
     await app.close();
   }
 });
+
+test("独立商务标从工作台顶部自动回填，仅本地取值且不覆盖手工值", async () => {
+  const name = "工作台自动回填测试";
+  const company = "福建省二建建设集团有限公司";
+  const draft = test.info().outputPath("自动回填底稿.docx");
+  await writeTemplateDraft(draft, ["投标人名称", "项目编号"]);
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page
+      .getByRole("navigation", { name: "主导航" })
+      .getByRole("button", { name: "资料库" })
+      .click();
+    await page.getByRole("button", { name: "填写企业信息" }).click();
+    const profile = page.getByRole("dialog", { name: "企业基本信息" });
+    await profile
+      .getByRole("textbox", { name: "企业名称", exact: true })
+      .fill(company);
+    await profile.getByRole("button", { name: "保存" }).click();
+    await expect(profile).toHaveCount(0);
+    await openProjectList(page);
+
+    await page.getByRole("button", { name: "新建项目" }).first().click();
+    const create = page.getByRole("dialog", { name: "新建投标项目" });
+    await create.getByRole("textbox", { name: "项目名称" }).fill(name);
+    await create.getByRole("radio", { name: /独立商务标/ }).click();
+    await create.getByRole("button", { name: "创建项目" }).click();
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "自动起草", exact: true }),
+    ).toHaveCount(0);
+
+    const steps = page.getByRole("navigation", { name: "主流程步骤" });
+    await steps.getByRole("button", { name: /投标模板/ }).click();
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [file],
+      });
+    }, draft);
+    await page.getByRole("button", { name: "导入商务底稿" }).click();
+    await expect(page.getByText("字段清单 2")).toBeVisible();
+    await page.getByRole("button", { name: "确认字段清单" }).click();
+    await expect(page.getByRole("button", { name: "重新编辑" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "自动起草", exact: true }),
+    ).toHaveCount(0);
+
+    async function fillLocally() {
+      await page.getByRole("button", { name: "自动回填", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "商务回填" });
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole("button", { name: "仅本地回填" }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "自动回填", exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("status").filter({ hasText: "已完成本地取值" }),
+      ).toBeVisible();
+    }
+
+    await expect(
+      page.getByRole("button", { name: "自动回填", exact: true }),
+    ).toBeEnabled();
+    await fillLocally();
+    const id = await page.evaluate(async () => {
+      const [project] = await window.projects.list();
+      return project.id;
+    });
+    await expect
+      .poll(async () => {
+        const state = await page.evaluate(
+          (projectId) => window.projects.readBusinessFill(projectId),
+          id,
+        );
+        return state.values.find((item) => item.name === "投标人名称")?.value;
+      })
+      .toBe(company);
+
+    await steps.getByRole("button", { name: /写作与回填/ }).click();
+    const fillState = page.getByRole("region", { name: "商务回填状态" });
+    await expect(fillState).toContainText(/已填 1/);
+    await page.getByRole("button", { name: "按章", exact: true }).click();
+    const review = page.getByRole("region", { name: "商务审核章节字段" });
+    const bidder = review.getByRole("row", { name: /投标人名称/ });
+    await expect(bidder).toContainText(company);
+
+    await bidder.getByRole("button", { name: "改值" }).click();
+    const edit = page.getByRole("dialog", { name: "人工填入字段值" });
+    await edit.getByLabel("字段值").fill("人工核实的公司名称");
+    await edit.getByRole("button", { name: "保存" }).click();
+    await expect(bidder).toContainText("人工核实的公司名称");
+
+    await fillLocally();
+    await expect(bidder).toContainText("人工核实的公司名称");
+    await expect(review.getByText(company)).toHaveCount(0);
+    const after = await page.evaluate(
+      (projectId) => window.projects.readBusinessFill(projectId),
+      id,
+    );
+    expect(
+      after.values.find((item) => item.name === "投标人名称"),
+    ).toMatchObject({
+      value: "人工核实的公司名称",
+      source: "user",
+    });
+  } finally {
+    await app.close();
+  }
+});

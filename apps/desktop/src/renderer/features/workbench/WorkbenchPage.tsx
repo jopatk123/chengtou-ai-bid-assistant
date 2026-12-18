@@ -99,6 +99,17 @@ export function WorkbenchPage({ projectId, step }: WorkbenchPageProps) {
             panes={panes}
           />
           <DraftAssistant
+            key={projectId + data.project.mode}
+            confirmed={data.template?.status === "confirmed"}
+            onBusiness={(target) => {
+              useWorkbenchUi.setState({ writingView: "business" });
+              goto("writing");
+              requestAnimationFrame(() =>
+                document
+                  .getElementById(target)
+                  ?.scrollIntoView({ block: "start" }),
+              );
+            }}
             projectId={projectId}
             mode={data.project.mode}
             steps={data.project.steps}
