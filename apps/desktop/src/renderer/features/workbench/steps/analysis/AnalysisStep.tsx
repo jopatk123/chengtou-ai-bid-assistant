@@ -5,10 +5,13 @@ import {
   technicalAnalysisKeys,
   editableFieldKeys,
   scoreEditFields,
+  nextStepForMode,
+  STEP_LABELS,
   type AnalysisConfirmation,
   type ManualConclusion,
   type TechnicalAnalysisKey,
   type StepStatus,
+  type WorkMode,
 } from "@chengtou/contracts";
 import { CheckCircle2, Play, ScanSearch } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -33,6 +36,11 @@ const settled = (item: AnalysisItem) =>
   item.state === "found" ||
   item.state === "not_mentioned" ||
   item.state === "not_applicable";
+
+function confirmAnalysisActionLabel(mode: WorkMode): string {
+  const next = nextStepForMode(mode, "analysis");
+  return next ? `确认并进入${STEP_LABELS[next]}` : "确认解析结果";
+}
 
 export function AnalysisStep({
   data,
@@ -250,13 +258,15 @@ export function AnalysisStep({
       "确认未完成，请核对最新范围和六项解析结果后重试。",
     );
     const { route, navigate } = useNavigation.getState();
+    const next = nextStepForMode(data.project.mode, "analysis");
     if (
       ok &&
+      next &&
       route.name === "workbench" &&
       route.projectId === data.project.id &&
       (route.step ?? data.project.lastStep) === "analysis"
     )
-      navigate({ ...route, step: "outline" });
+      navigate({ ...route, step: next });
   }
   const scores = data.technicalScores?.result;
   const fieldResults = {
@@ -452,7 +462,9 @@ export function AnalysisStep({
                   : undefined
             }
           >
-            {status === "completed" ? "解析结果已确认" : "确认并进入目录编制"}
+            {status === "completed"
+              ? "解析结果已确认"
+              : confirmAnalysisActionLabel(data.project.mode)}
           </Button>
         </>
       }

@@ -36,6 +36,15 @@ test("新建项目按模式生成步骤集合，模式写进数据库与清单",
 
     const business = store.create("独立商务标", undefined, "business");
     expect(business.mode).toBe("business");
+    expect(Object.keys(business.steps).sort()).toEqual([
+      "analysis",
+      "export",
+      "facts",
+      "import",
+      "template",
+      "writing",
+    ]);
+    expect(Object.keys(business.steps)).not.toContain("outline");
     expect(Object.keys(business.steps)).toContain("template");
 
     expect(() =>
@@ -103,6 +112,45 @@ test("切换影响只读：列出新增与隐藏的步骤，不改数据库", ()
     const toBusiness = store.previewModeSwitch(id, "business");
     expect(toBusiness.disablesExpansion).toBe(true);
     expect(toBusiness.addedSteps).toEqual(["template"]);
+    expect(toBusiness.hiddenSteps).toEqual(["outline"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("切到独立商务标隐藏已有目录状态，投标模板仍可见", () => {
+  const { root, store } = tempStore();
+  try {
+    const { id } = store.create("完整转商务", undefined, "full");
+    const db = new DatabaseSync(join(root, id, "project.db"));
+    try {
+      db.prepare(
+        "UPDATE step_state SET status='completed' WHERE step_key='outline'",
+      ).run();
+    } finally {
+      db.close();
+    }
+
+    const impact = store.previewModeSwitch(id, "business");
+    expect(impact.hiddenSteps).toEqual(["outline"]);
+    expect(impact.addedSteps).toEqual([]);
+
+    const business = store.switchMode(id, "business");
+    expect(business.mode).toBe("business");
+    expect(business.steps.outline).toBeUndefined();
+    expect(business.steps.template).toBe("not_started");
+
+    const check = new DatabaseSync(join(root, id, "project.db"), {
+      readOnly: true,
+    });
+    try {
+      const row = check
+        .prepare("SELECT status FROM step_state WHERE step_key='outline'")
+        .get();
+      expect(row?.status).toBe("completed");
+    } finally {
+      check.close();
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

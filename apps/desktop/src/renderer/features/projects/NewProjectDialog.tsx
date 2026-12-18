@@ -1,7 +1,11 @@
 import { isDemoMode } from "../../queries/dataSource";
 import { queryClient } from "../../queries/projects";
 import { useNavigation } from "../../stores/navigation";
-import { WORK_MODES, type WorkMode } from "@chengtou/contracts";
+import {
+  resolveStepForMode,
+  WORK_MODES,
+  type WorkMode,
+} from "@chengtou/contracts";
 import { Info } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../../components/Button";
@@ -49,7 +53,7 @@ export function NewProjectDialog({
       navigate({
         name: "workbench",
         projectId: project.id,
-        step: project.lastStep,
+        step: resolveStepForMode(project.mode, undefined, project.lastStep),
       });
     } catch {
       setError("创建失败，请检查本机存储空间和项目目录的写入权限，再试一次。");

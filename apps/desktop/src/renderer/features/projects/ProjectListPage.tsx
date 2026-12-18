@@ -1,3 +1,4 @@
+import { resolveStepForMode } from "@chengtou/contracts";
 import { FolderOpen, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "../../components/Button";
@@ -73,7 +74,11 @@ export function ProjectListPage() {
       navigate({
         name: "workbench",
         projectId: result.project.id,
-        step: result.project.lastStep,
+        step: resolveStepForMode(
+          result.project.mode,
+          undefined,
+          result.project.lastStep,
+        ),
       });
     } catch {
       setMessage("无法打开所选文件夹，请确认其中有本程序创建的项目。");
@@ -217,7 +222,11 @@ export function ProjectListPage() {
             navigate({
               name: "workbench",
               projectId: project.id,
-              step: project.lastStep,
+              step: resolveStepForMode(
+                project.mode,
+                undefined,
+                project.lastStep,
+              ),
             });
           }}
         />

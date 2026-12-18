@@ -1,5 +1,5 @@
 import { WritingSummary } from "./steps/writing/WritingSummary";
-import { stepsForMode, type StepKey } from "@chengtou/contracts";
+import { resolveStepForMode, type StepKey } from "@chengtou/contracts";
 import { FolderX } from "lucide-react";
 import { Segmented } from "../../components/Tabs";
 import { useEffect } from "react";
@@ -36,6 +36,18 @@ export function WorkbenchPage({ projectId, step }: WorkbenchPageProps) {
     [],
   );
 
+  useEffect(() => {
+    if (!data) return;
+    const current = resolveStepForMode(
+      data.project.mode,
+      step,
+      data.project.lastStep,
+    );
+    if (step === current) return;
+    if (!step && current === data.project.lastStep) return;
+    navigate({ name: "workbench", projectId, step: current });
+  }, [data, navigate, projectId, step]);
+
   if (isPending) return null;
   if (!data) {
     return (
@@ -53,9 +65,11 @@ export function WorkbenchPage({ projectId, step }: WorkbenchPageProps) {
     );
   }
 
-  const available = stepsForMode(data.project.mode);
-  const current =
-    step && available.includes(step) ? step : data.project.lastStep;
+  const current = resolveStepForMode(
+    data.project.mode,
+    step,
+    data.project.lastStep,
+  );
   const stepData =
     current === "outline" &&
     data.technicalScores &&
@@ -63,8 +77,13 @@ export function WorkbenchPage({ projectId, step }: WorkbenchPageProps) {
       ? { ...data, scoreItems: [] }
       : data;
   const goto = (next: StepKey, nodeId?: string) => {
+    const target = resolveStepForMode(
+      data.project.mode,
+      next,
+      data.project.lastStep,
+    );
     if (nodeId) useWorkbenchUi.getState().selectNode(nodeId);
-    navigate({ name: "workbench", projectId, step: next });
+    navigate({ name: "workbench", projectId, step: target });
   };
 
   return (

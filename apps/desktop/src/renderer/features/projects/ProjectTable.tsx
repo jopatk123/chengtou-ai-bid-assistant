@@ -1,3 +1,4 @@
+import { resolveStepForMode } from "@chengtou/contracts";
 import {
   Archive,
   Copy,
@@ -15,6 +16,10 @@ import type { ProjectSummary } from "../../queries/viewModels";
 import { useNavigation } from "../../stores/navigation";
 import { MODE_LABEL, NOT_AVAILABLE, STEP_META } from "../shared/labels";
 import { StepProgress } from "../shared/StepProgress";
+
+function stayStep(project: ProjectSummary) {
+  return resolveStepForMode(project.mode, undefined, project.lastStep);
+}
 
 function Deadline({ iso }: { iso?: string }) {
   if (!iso) return <span className="text-fg-subtle">—</span>;
@@ -45,7 +50,7 @@ export function ProjectTable({
     navigate({
       name: "workbench",
       projectId: project.id,
-      step: project.lastStep,
+      step: stayStep(project),
     });
 
   return (
@@ -97,7 +102,7 @@ export function ProjectTable({
               <td className="px-3">
                 <StepProgress mode={project.mode} steps={project.steps} />
                 <div className="mt-1 text-xs text-fg-subtle">
-                  上次停留：{STEP_META[project.lastStep].label}
+                  上次停留：{STEP_META[stayStep(project)].label}
                 </div>
               </td>
               <td className="px-3 text-sm text-fg-muted">

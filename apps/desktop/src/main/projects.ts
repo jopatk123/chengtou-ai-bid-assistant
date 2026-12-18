@@ -348,13 +348,16 @@ export class ProjectStore {
       // Older projects remain visible in the list before open() migrates them.
       if (version === PROJECT_SCHEMA_VERSION) {
         const outline = readOutlineSelectionFromDatabase(db);
-        blockingScoreCount = outline.review?.blockingScoreIds.length ?? 0;
-        if (outline.needsReview) steps.outline = "stale";
-        else if (outline.confirmation) steps.outline = "completed";
-        else if (outline.review?.chapters.length)
-          steps.outline = outline.review.blockingScoreIds.length
-            ? "in_progress"
-            : "awaiting_confirmation";
+        // 目录状态只在当前模式仍展示该步骤时回写，避免独立商务标读出已隐藏的目录。
+        if (visible.has("outline")) {
+          blockingScoreCount = outline.review?.blockingScoreIds.length ?? 0;
+          if (outline.needsReview) steps.outline = "stale";
+          else if (outline.confirmation) steps.outline = "completed";
+          else if (outline.review?.chapters.length)
+            steps.outline = outline.review.blockingScoreIds.length
+              ? "in_progress"
+              : "awaiting_confirmation";
+        }
         const service = readServicePeriodFromDatabase(db, outline);
         const sheet = readFactSheetFromDatabase(db);
         // 事实表为空时不要求确认；一旦有条目，确认版本落后即待确认或待复核。
