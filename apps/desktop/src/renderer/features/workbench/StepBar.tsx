@@ -100,6 +100,11 @@ export function StepBar({
               </span>
               <span className="min-[44rem]:hidden">{stage.short}</span>
               <span className="hidden min-[44rem]:inline">{stage.label}</span>
+              {!craft && (
+                <span className="hidden text-xs font-normal text-fg-muted xl:inline">
+                  {statusLabel}
+                </span>
+              )}
             </BarButton>
             {craft &&
               members.map((key) => {
@@ -120,6 +125,9 @@ export function StepBar({
                   >
                     {glyph(statusOf(key))}
                     {STEP_META[key].short}
+                    <span className="hidden text-xs font-normal text-fg-muted xl:inline">
+                      {sl}
+                    </span>
                   </BarButton>
                 );
               })}
