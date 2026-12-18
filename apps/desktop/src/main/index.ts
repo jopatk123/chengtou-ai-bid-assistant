@@ -170,7 +170,7 @@ import {
   publishDraftExport,
   readDraftExportPage,
   resolveDraftExportStyle,
-  verifiedDraftExportPath,
+  draftDeliveryPath,
 } from "./draft-export-file";
 import { readOutlineDraft, saveOutlineDraft } from "./outline-draft";
 import { extractTemplateFromTender } from "./modules/template/template-extract";
@@ -613,7 +613,7 @@ app.whenReady().then(async () => {
   ipcMain.handle(
     "export.revealDraft",
     async (_, id: string, snapshotId: string, mode?: DraftExportMode) => {
-      const path = await verifiedDraftExportPath(
+      const path = await draftDeliveryPath(
         projects.projectFolder(id),
         snapshotId,
         mode,
@@ -624,7 +624,7 @@ app.whenReady().then(async () => {
   ipcMain.handle(
     "export.openDraft",
     async (_, id: string, snapshotId: string, mode?: DraftExportMode) => {
-      const path = await verifiedDraftExportPath(
+      const path = await draftDeliveryPath(
         projects.projectFolder(id),
         snapshotId,
         mode,

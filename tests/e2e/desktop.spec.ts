@@ -1993,14 +1993,14 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       .getByText(/^技术标定稿-.*[.]docx$/)
       .innerText();
     await expect(
-      page.getByRole("heading", { name: "最近一次定稿导出" }),
+      page.getByRole("heading", { name: "Word 定稿", exact: true }),
     ).toBeVisible();
     await page.getByRole("button", { name: "导出 Word 草稿" }).click();
     await expect(
       page.getByRole("button", { name: "当前草稿已保存" }),
     ).toBeDisabled();
     const history = page.locator("section").filter({
-      has: page.getByRole("heading", { name: "最近一次草稿导出" }),
+      has: page.getByRole("heading", { name: "Word 草稿", exact: true }),
     });
     const nameOnDisk = await history
       .getByText(/^技术标草稿-.*[.]docx$/)
@@ -2069,13 +2069,27 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
           () => (process as unknown as { opened?: string }).opened,
         ),
       )
-      .toBe(resolve(dirname(exportedPath), finalName));
+      .toBe(
+        resolve(
+          dirname(exportedPath),
+          "交付",
+          finalName!.slice("技术标定稿-".length, -5),
+          name + "技术标.docx",
+        ),
+      );
     await history.getByRole("button", { name: "打开文件" }).click();
     expect(
       await finalApp.evaluate(
         () => (process as unknown as { opened?: string }).opened,
       ),
-    ).toBe(exportedPath);
+    ).toBe(
+      resolve(
+        dirname(exportedPath),
+        "交付",
+        nameOnDisk!.slice("技术标定稿-".length, -5),
+        name + "技术标（草稿）.docx",
+      ),
+    );
     await finalApp.evaluate(({ shell }) => {
       shell.openPath = async () => "没有关联的程序";
     });

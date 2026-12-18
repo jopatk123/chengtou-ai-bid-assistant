@@ -170,6 +170,7 @@ export interface DraftExportFileSummary {
   id: string;
   mode: DraftExportMode;
   fileName: string;
+  deliveryName: string;
   publishedAt: string;
   /** 导出时的模板名称和版号；没有套用模板的历史记录为 null。 */
   style: Pick<DraftExportStyle, "name" | "version"> | null;

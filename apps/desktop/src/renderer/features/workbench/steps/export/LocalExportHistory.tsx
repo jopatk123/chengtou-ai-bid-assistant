@@ -16,9 +16,9 @@ import { Section } from "../../../../components/Panel";
 import { formatDateTime, formatNumber } from "../../../../lib/format";
 
 const fileProblem = {
-  missing: "原文件已移走或删除",
-  changed: "原文件与保存记录不一致",
-  unreadable: "暂时无法读取原文件",
+  missing: "归档文件已移走或删除",
+  changed: "归档文件与保存记录不一致",
+  unreadable: "暂时无法读取归档文件",
 };
 
 function resultStats(record: DraftExportFileSummary) {
@@ -48,6 +48,7 @@ function OpenExport({
   return (
     <>
       <Button
+        variant={latest && record.isCurrent ? "primary" : "secondary"}
         size={latest ? "md" : "sm"}
         icon={latest ? ExternalLink : undefined}
         aria-label={latest ? undefined : `打开 ${record.fileName}`}
@@ -70,9 +71,21 @@ function OpenExport({
 export function LocalExportHistory({
   projectId,
   history,
+  preferredMode,
   onError,
-}: Actions & { history: DraftExportFileSummary[] }) {
-  const latest = history[0];
+}: Actions & {
+  preferredMode?: DraftExportFileSummary["mode"];
+  history: DraftExportFileSummary[];
+}) {
+  const latest =
+    history.find(
+      (r) =>
+        r.isCurrent &&
+        r.fileStatus === "verified" &&
+        r.mode === (preferredMode ?? "final"),
+    ) ??
+    history.find((r) => r.isCurrent && r.fileStatus === "verified") ??
+    history[0];
   const reveal = useMutation({
     mutationFn: (record: DraftExportFileSummary) =>
       window.projects.revealDraftExport(projectId, record.id, record.mode),
@@ -81,17 +94,17 @@ export function LocalExportHistory({
   return (
     <>
       <Section
-        title={
-          latest.mode === "final" ? "最近一次定稿导出" : "最近一次草稿导出"
-        }
+        title={latest.mode === "final" ? "Word 定稿" : "Word 草稿"}
         description={
-          latest.isCurrent ? "来自当前版本" : "历史版本 · 不代表当前正文"
+          latest.isCurrent
+            ? "来自当前版本 · 可直接编辑保存，外部修改不会同步回项目"
+            : "历史版本 · 不代表当前正文"
         }
       >
         <div className="flex flex-wrap items-start gap-3">
           <div className="min-w-0 flex-1">
             <p className="selectable break-all font-medium text-fg">
-              {latest.fileName}
+              {latest.deliveryName}
             </p>
             {latest.style && (
               <p className="mt-1 text-xs text-fg-muted">
@@ -104,7 +117,8 @@ export function LocalExportHistory({
             </p>
             {latest.words !== null && (
               <details className="mt-1 text-xs text-fg-subtle">
-                <summary className="cursor-pointer">字数统计说明</summary>
+                <summary className="cursor-pointer">归档与字数统计说明</summary>
+                <span className="block">{latest.fileName}</span>
                 字数按导出时的文档统计，含标题和说明，不计标点、页眉页脚和域结果，可能与
                 WPS 显示不同。
               </details>
@@ -136,7 +150,7 @@ export function LocalExportHistory({
               {latest.fileStatus === "unreadable"
                 ? "请检查文件权限或占用情况后重新预检。"
                 : latest.fileStatus === "changed"
-                  ? "请将改动过的文件改名或移走，再重新预检并导出。原文件不会被覆盖。"
+                  ? "请将改动过的文件改名或移走，再重新预检并导出。归档文件不会被覆盖。"
                   : "重新导出可恢复当前版本的文件。"}
             </Notice>
           )}
@@ -169,7 +183,7 @@ export function LocalExportHistory({
                     更新目录」更新；正文起始页的页码引用要按 F9 才会更新。
                   </li>
                   <li>
-                    核对目录与正文页码。更新后请另存为副本，保留原导出件供校验。
+                    核对目录与正文页码。交付件可直接保存，系统单独保留原件。
                   </li>
                 </ol>
               </details>

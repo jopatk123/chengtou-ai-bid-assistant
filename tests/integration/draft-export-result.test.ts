@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test } from "vitest";
@@ -181,6 +181,35 @@ test("旧记录无法完整迁移时回滚，保留原表和版本", async () =>
     } finally {
       db.close();
     }
+  } finally {
+    project.cleanup();
+  }
+});
+
+test("交付件可直接保存，重复打开保留修改，移走后从原件恢复", async () => {
+  const project = await exportedProject();
+  try {
+    const { draftDeliveryPath } =
+      await import("../../apps/desktop/src/main/draft-export-file");
+    const { latest } = await readDraftExportPage(project.folder);
+    const id = latest!.id;
+    const path = await draftDeliveryPath(project.folder, id);
+    const archive = await verifiedDraftExportPath(project.folder, id);
+    expect(path).toBe(
+      join(project.folder, "exports", "交付", id, latest!.deliveryName),
+    );
+    expect(readFileSync(path)).toEqual(readFileSync(archive));
+    writeFileSync(path, "手工调整");
+    expect(
+      readFileSync(await draftDeliveryPath(project.folder, id), "utf8"),
+    ).toBe("手工调整");
+    expect((await readDraftExportPage(project.folder)).latest?.fileStatus).toBe(
+      "verified",
+    );
+    rmSync(path);
+    expect(readFileSync(await draftDeliveryPath(project.folder, id))).toEqual(
+      readFileSync(archive),
+    );
   } finally {
     project.cleanup();
   }

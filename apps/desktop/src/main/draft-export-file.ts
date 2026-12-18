@@ -1,3 +1,4 @@
+import { deliveryName, ensureDelivery } from "./draft-delivery";
 import { draftChecklist } from "./draft-checklist";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
@@ -123,6 +124,7 @@ type FileRow = {
   placeholders: number | null;
   review_key: string;
   work_mode: string;
+  project_name: string;
   toc: unknown;
   style_name: unknown;
   style_version: unknown;
@@ -130,6 +132,7 @@ type FileRow = {
 
 const fileColumns = `f.snapshot_id, f.mode, f.sha256, f.published_at, f.words,
        f.placeholders, s.review_key,
+       json_extract(s.snapshot_json, '$.projectName') AS project_name,
        COALESCE(json_extract(s.snapshot_json, '$.workMode'), 'technical') AS work_mode,
        json_extract(s.snapshot_json, '$.toc') AS toc,
        json_extract(s.snapshot_json, '$.style.name') AS style_name,
@@ -175,6 +178,7 @@ async function summarize(
     id,
     mode,
     fileName: fileName(id, mode, workMode),
+    deliveryName: deliveryName(row.project_name, workMode, mode),
     publishedAt: String(row.published_at),
     style:
       row.style_name === null
@@ -277,6 +281,11 @@ export async function publishDraftExport(
   if ((await verifyFile(folder, id, sha, mode, workMode)) !== "verified")
     throw new Error("保存后的文档未通过校验，未记录为成功。");
 
+  await ensureDelivery(
+    path,
+    id,
+    deliveryName(snapshot.projectName, workMode ?? "technical", mode),
+  );
   const db = new DatabaseSync(join(folder, "project.db"));
   try {
     db.exec(
@@ -313,4 +322,19 @@ export async function verifiedDraftExportPath(
   )
     throw new Error("导出文件不存在或已被修改，无法定位原导出件。");
   return join(await exportFolder(folder), name);
+}
+
+/** 旧项目首次打开或交付件移走后，从已校验归档恢复。 */
+export async function draftDeliveryPath(
+  folder: string,
+  id: string,
+  mode: DraftExportMode = "draft",
+) {
+  const archive = await verifiedDraftExportPath(folder, id, mode);
+  const row = getFileRow(folder, id, mode)!;
+  return ensureDelivery(
+    archive,
+    id,
+    deliveryName(row.project_name, row.work_mode, mode),
+  );
 }

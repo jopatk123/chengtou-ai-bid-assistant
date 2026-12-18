@@ -289,6 +289,16 @@ export function LocalDraftExportStep({
             </p>
           )}
         </Section>
+        {history.length > 0 && (
+          <LocalExportHistory
+            projectId={projectId}
+            history={history}
+            preferredMode={
+              publish.isSuccess ? publish.variables.mode : undefined
+            }
+            onError={() => query.refetch()}
+          />
+        )}
         {(unchecked.length > 0 || tender.data?.progress) && (
           <Notice tone="stale" title="招标响应清单" icon={TriangleAlert}>
             {tender.data?.progress ? "智能解析仍在进行。" : null}
@@ -353,13 +363,6 @@ export function LocalDraftExportStep({
               ))}
             </ul>
           </details>
-        )}
-        {history.length > 0 && (
-          <LocalExportHistory
-            projectId={projectId}
-            history={history}
-            onError={() => query.refetch()}
-          />
         )}
       </div>
     </StepFrame>
