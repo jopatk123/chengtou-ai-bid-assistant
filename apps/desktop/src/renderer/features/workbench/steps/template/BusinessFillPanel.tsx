@@ -154,6 +154,7 @@ export function BusinessFillPanel({
           <Button
             size="sm"
             icon={FileDown}
+            variant={reviewOnly && !draft ? "primary" : "secondary"}
             disabled={
               demo ||
               draftBuild.isPending ||
@@ -205,7 +206,9 @@ export function BusinessFillPanel({
       {draft && (
         <div className="space-y-1 rounded-md border border-line bg-subtle px-3 py-2 text-xs">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-fg">回填底稿已生成：{draft.path}</span>
+            <span className="text-fg" title={draft.path}>
+              回填底稿已生成：{draft.path.split(/[\\/]/u).at(-1)}
+            </span>
             <span className="text-fg-subtle">
               已写 {draft.filled} · 不适用 {draft.na} · 留白{" "}
               {draft.skipped.length}
@@ -213,6 +216,7 @@ export function BusinessFillPanel({
             <Button
               size="sm"
               className="ml-auto"
+              variant={reviewOnly ? "primary" : "secondary"}
               onClick={async () => {
                 const opened = await window.projects
                   .openBusinessFilledDraft(projectId)

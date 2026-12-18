@@ -5683,6 +5683,24 @@ test("独立商务标从写作和导出进入商务审核，字段更新后提�
     await expect(
       page.getByRole("button", { name: "打开回填底稿" }),
     ).toBeVisible();
+    await app.evaluate(({ shell }) => {
+      shell.openPath = async (path) => {
+        (process as unknown as { opened?: string }).opened = path;
+        return "";
+      };
+    });
+    await page.getByRole("button", { name: "打开回填底稿" }).click();
+    const opened = () =>
+      app.evaluate(() => (process as unknown as { opened?: string }).opened);
+    await expect.poll(opened).toContain("商务标步骤测试商务标（草稿）.docx");
+    const path = await opened();
+    expect(path).toContain(join("exports", "交付"));
+    await writeFile(path!, "已人工编辑");
+    await page.getByRole("button", { name: "生成回填底稿" }).click();
+    await expect(
+      page.getByRole("button", { name: "打开回填底稿" }),
+    ).toBeVisible();
+    expect(await readFile(path!, "utf8")).toBe("已人工编辑");
     await page.getByRole("button", { name: "改值", exact: true }).click();
     const edit = page.getByRole("dialog", { name: "人工填入字段值" });
     await edit.getByLabel("字段值").fill("新备注");

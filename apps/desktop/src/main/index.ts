@@ -279,8 +279,8 @@ import {
   nativeTheme,
   shell,
 } from "electron";
-import { basename, join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { basename, join, relative } from "node:path";
+import { businessDeliveryPath } from "./draft-delivery";
 import { installApplicationMenu } from "./app-menu";
 
 const WINDOW_BACKGROUND = { light: "#f2f4f5", dark: "#0f1417" } as const;
@@ -1311,23 +1311,17 @@ app.whenReady().then(async () => {
     (_, id: string, request: RunRuleTableDraftRequest) =>
       ruleTableDraft.run(projects.projectFolder(id), request),
   );
-  ipcMain.handle("business.buildFilledDraft", (_, id: string) =>
-    buildBusinessFilledDraft(projects.projectFolder(id)),
-  );
-  ipcMain.handle("business.openFilledDraft", async (_, id: string) => {
+  ipcMain.handle("business.buildFilledDraft", async (_, id: string) => {
     const folder = projects.projectFolder(id);
-    const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
-    let path: string | undefined;
-    try {
-      const row = db
-        .prepare("SELECT version FROM template ORDER BY version DESC LIMIT 1")
-        .get() as { version: number } | undefined;
-      if (row)
-        path = join(folder, "template", `v${row.version}`, "filled.docx");
-    } finally {
-      db.close();
-    }
-    return path ? (await shell.openPath(path)) === "" : false;
+    const draft = await buildBusinessFilledDraft(folder);
+    return {
+      ...draft,
+      path: relative(folder, await businessDeliveryPath(folder)),
+    };
+  });
+  ipcMain.handle("business.openFilledDraft", async (_, id: string) => {
+    const path = await businessDeliveryPath(projects.projectFolder(id));
+    return (await shell.openPath(path)) === "";
   });
   ipcMain.handle(
     "template.updateField",
