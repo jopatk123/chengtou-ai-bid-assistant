@@ -25,19 +25,21 @@ export async function prepareFullWriting(
   >,
   projectId: string,
   only?: string,
+  signal?: AbortSignal,
 ) {
   const filter = (items: SectionBatchCandidate[]) =>
     unwritten(items).filter((item) => !only || only === item.chapterId);
   const before = filter(await api.readSectionBatchPreview(projectId));
   const failed: string[] = [];
   for (const item of before) {
+    if (signal?.aborted) break;
     if (item.reason !== "plan_required") continue;
     try {
       const { review, saved } = await api.readSectionPlan(
         projectId,
         item.chapterId,
       );
-      if (!saved && review.status === "ready")
+      if (!signal?.aborted && !saved && review.status === "ready")
         await api.saveSectionPlan(projectId, item.chapterId, {
           expectedPlanId: null,
           basisKey: review.basisKey,
@@ -58,10 +60,12 @@ export async function adoptEmptySections(
   api: Pick<ProjectBridge, "adoptSectionModel">,
   projectId: string,
   items: SectionBatchCandidate[],
+  signal?: AbortSignal,
 ) {
   const failed: string[] = [];
   let adopted = 0;
   for (const item of adoptable(items)) {
+    if (signal?.aborted) break;
     try {
       await api.adoptSectionModel(projectId, item.chapterId, {
         candidateId: item.currentCandidateId!,

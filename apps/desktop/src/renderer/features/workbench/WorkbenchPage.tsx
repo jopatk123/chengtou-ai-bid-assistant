@@ -20,6 +20,7 @@ import { StepPlaceholder } from "./steps/StepPlaceholder";
 import { BusinessStep } from "./steps/template/BusinessStep";
 import { TemplateStep } from "./steps/template/TemplateStep";
 import { WritingStep } from "./steps/writing/WritingStep";
+import { DraftAssistant } from "./automation/DraftAssistant";
 import { WorkbenchLayout } from "./WorkbenchLayout";
 
 type WorkbenchPageProps = {
@@ -91,11 +92,21 @@ export function WorkbenchPage({ projectId, step }: WorkbenchPageProps) {
       step={current}
       data={stepData}
       header={(panes) => (
-        <ProjectHeader
-          project={data.project}
-          savedAt={data.savedAt}
-          panes={panes}
-        />
+        <>
+          <ProjectHeader
+            project={data.project}
+            savedAt={data.savedAt}
+            panes={panes}
+          />
+          <DraftAssistant
+            projectId={projectId}
+            mode={data.project.mode}
+            steps={data.project.steps}
+            blockingScoreCount={data.project.blockingScoreCount}
+            locked={Boolean(data.projectInfo?.lockedVersion)}
+            onLocate={goto}
+          />
+        </>
       )}
       stepBar={
         <StepBar

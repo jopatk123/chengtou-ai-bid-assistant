@@ -795,6 +795,23 @@ for (const direct of [true, false])
         await page.reload();
         await openProjectList(page);
         await page.getByRole("row").filter({ hasText: "手工建章测试" }).click();
+        if (direct) {
+          await page
+            .getByRole("button", { name: "自动起草", exact: true })
+            .click();
+          const consent = page.getByRole("dialog", {
+            name: "授权自动起草技术正文",
+          });
+          await expect(consent).toContainText("outline-test");
+          await consent.getByRole("button", { name: "返回核对" }).click();
+          await expect(consent).toHaveCount(0);
+          expect(
+            await page.evaluate(
+              (id) => window.projects.readOutlineDraft(id),
+              id,
+            ),
+          ).toBeNull();
+        }
         await page
           .getByRole("navigation", { name: "主流程步骤" })
           .getByRole("button", { name: /目录/ })
