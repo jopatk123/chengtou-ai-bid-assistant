@@ -42,7 +42,8 @@ export function ExportStep({
       projectId={data.project.id}
       status={status}
       scope={data.technicalScores.lockedVersion}
-      onReview={() => onLocate("analysis")}
+      onLocate={onLocate}
+      full={data.project.mode === "full"}
     />
   ) : (
     <DemoExportStep data={data} status={status} onLocate={onLocate} />

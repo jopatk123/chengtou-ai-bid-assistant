@@ -29,11 +29,13 @@ export function LocalDraftExportStep({
   projectId,
   status,
   scope,
-  onReview,
+  onLocate,
+  full,
 }: {
   projectId: string;
   scope: number | null;
-  onReview: () => void;
+  onLocate: (step: "analysis" | "facts" | "outline" | "template") => void;
+  full: boolean;
   status: StepStatus;
 }) {
   const tender = useTenderState(projectId, scope);
@@ -79,7 +81,15 @@ export function LocalDraftExportStep({
     mutationFn: () => window.library.previewStyle(styleId),
   });
   const review = query.isError ? undefined : query.data?.review;
-  const history = query.data?.history ?? [];
+  const blockers =
+    review?.status === "ready" ? finalExportBlockers(review) : [];
+  // 部分核实状态不改变快照指纹，存在阻断时旧定稿只能作为历史记录。
+  const history = (query.data?.history ?? []).map((record) =>
+    record.isCurrent &&
+    (!review || (record.mode === "final" && blockers.length))
+      ? { ...record, isCurrent: false }
+      : record,
+  );
   const chapters =
     review?.status === "ready"
       ? review.snapshot.chapters
@@ -87,8 +97,7 @@ export function LocalDraftExportStep({
         ? review.chapters
         : [];
   const pending = chapters.filter(draftChapterNeedsAttention).length;
-  const full =
-    review?.status === "ready" && review.snapshot.workMode === "full";
+
   // 只看该类型最新的一条：当前预检已被导出过才置灰，换回旧模板时允许重导把顺序顶回来。
   const verifiedFor = (mode: DraftExportMode) => {
     const record = history.find((entry) => entry.mode === mode);
@@ -96,11 +105,10 @@ export function LocalDraftExportStep({
   };
   const verifiedCurrent = verifiedFor("draft");
   const finalVerified = verifiedFor("final");
-  const blockers =
-    review?.status === "ready" ? finalExportBlockers(review) : [];
+
   const finalPending = publish.isPending && publish.variables?.mode === "final";
 
-  const groups = query.data?.checklist ?? [];
+  const groups = review ? (query.data?.checklist ?? []) : [];
   const count = groups.reduce((sum, g) => sum + g.tasks.length, 0);
   const busy =
     query.isFetching || publish.isPending || library.isError || !hasStyle;
@@ -108,7 +116,9 @@ export function LocalDraftExportStep({
   const figures = ready
     ? review.warnings.filter((w) => w.kind === "figure_unavailable")
     : [];
-  const canDraft = ready && (!full || !!review.snapshot.business);
+  const canDraft =
+    ready &&
+    (review.snapshot.workMode !== "full" || !!review.snapshot.business);
   const total = chapters.filter((c) => c.status !== "container").length;
   const completed = chapters.filter((c) => c.status === "ready").length;
   return (
@@ -197,7 +207,22 @@ export function LocalDraftExportStep({
                   )}
                 </>
               )}
-              {count > 0 && (
+              {review?.status === "outline_required" && (
+                <Button variant="primary" onClick={() => onLocate("outline")}>
+                  前往确认目录
+                </Button>
+              )}
+              {review?.status === "fact_required" && (
+                <Button variant="primary" onClick={() => onLocate("facts")}>
+                  前往核实服务期限
+                </Button>
+              )}
+              {ready && !canDraft && (
+                <Button variant="primary" onClick={() => onLocate("template")}>
+                  前往投标模板
+                </Button>
+              )}
+              {count > 0 && (!ready || canDraft) && (
                 <Button
                   variant="primary"
                   onClick={() =>
@@ -330,7 +355,7 @@ export function LocalDraftExportStep({
                   .join("、")}{" "}
               </>
             )}
-            <Button size="sm" onClick={onReview}>
+            <Button size="sm" onClick={() => onLocate("analysis")}>
               返回招标解析核对
             </Button>
           </Notice>
