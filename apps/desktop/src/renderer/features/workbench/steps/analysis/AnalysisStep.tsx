@@ -6,6 +6,7 @@ import {
   editableFieldKeys,
   scoreEditFields,
   nextStepForMode,
+  resolveStepForMode,
   STEP_LABELS,
   type AnalysisConfirmation,
   type ManualConclusion,
@@ -259,14 +260,15 @@ export function AnalysisStep({
     );
     const { route, navigate } = useNavigation.getState();
     const next = nextStepForMode(data.project.mode, "analysis");
-    if (
-      ok &&
-      next &&
+    const staying =
       route.name === "workbench" &&
       route.projectId === data.project.id &&
-      (route.step ?? data.project.lastStep) === "analysis"
-    )
-      navigate({ ...route, step: next });
+      resolveStepForMode(
+        data.project.mode,
+        route.step,
+        data.project.lastStep,
+      ) === "analysis";
+    if (ok && next && staying) navigate({ ...route, step: next });
   }
   const scores = data.technicalScores?.result;
   const fieldResults = {

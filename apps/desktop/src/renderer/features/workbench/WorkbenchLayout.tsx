@@ -122,9 +122,31 @@ export function WorkbenchLayout({
               (data.project.mode !== "full" || writingView === "technical") ? (
                 <WritingDirectory projectId={data.project.id} />
               ) : step === "analysis" &&
-                !data.outline.length &&
+                (data.project.mode === "business" || !data.outline.length) &&
                 data.projectInfo?.lockedVersion ? (
                 <ReportContents items={data.analysis} />
+              ) : data.project.mode === "business" ? (
+                <div className="space-y-3 p-4 text-sm text-fg-muted">
+                  <h3 className="font-medium text-fg">商务底稿</h3>
+                  <p>
+                    按招标文件里的投标格式回填，导出前核对留白、签章和附件。
+                  </p>
+                  <button
+                    type="button"
+                    className="text-accent-fg hover:underline"
+                    onClick={() =>
+                      onLocate(
+                        data.template?.status === "confirmed"
+                          ? "writing"
+                          : "template",
+                      )
+                    }
+                  >
+                    {data.template?.status === "confirmed"
+                      ? "查看商务回填"
+                      : "查看投标模板"}
+                  </button>
+                </div>
               ) : data.technicalScores && data.technicalScores.confirmedAt ? (
                 <DraftContents
                   projectId={data.project.id}
