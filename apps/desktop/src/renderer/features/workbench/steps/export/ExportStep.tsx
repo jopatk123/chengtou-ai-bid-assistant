@@ -39,7 +39,7 @@ export function ExportStep({
 }) {
   return data.technicalScores ? (
     <LocalDraftExportStep
-      projectId={data.project.id}
+      data={data}
       status={status}
       scope={data.technicalScores.lockedVersion}
       onLocate={onLocate}

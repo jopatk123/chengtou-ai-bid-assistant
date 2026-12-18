@@ -2,7 +2,7 @@ import { PanelHeader } from "../../../../components/Panel";
 import type { AnalysisItem } from "../../../../queries/viewModels";
 
 export function ReportContents({ items }: { items: AnalysisItem[] }) {
-  const links = [{ key: "report", title: "核对清单" }, ...items];
+  const links = [{ key: "report", title: "AI 检查报告" }, ...items];
   return (
     <nav aria-label="报告目录" className="h-full overflow-auto bg-surface">
       <PanelHeader title="报告目录" />

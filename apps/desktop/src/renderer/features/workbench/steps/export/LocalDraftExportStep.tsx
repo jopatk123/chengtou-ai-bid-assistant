@@ -1,3 +1,5 @@
+import { findingRows } from "../analysis/report-checks";
+import type { WorkbenchSnapshot } from "../../../../queries/viewModels";
 import { RetryFigures } from "./RetryFigures";
 import { ExportReview } from "./ExportReview";
 import { SectionBatchPanel } from "../writing/SectionBatchPanel";
@@ -26,25 +28,25 @@ import { LocalExportHistory } from "./LocalExportHistory";
 import { StepFrame } from "../StepFrame";
 
 export function LocalDraftExportStep({
-  projectId,
+  data,
   status,
   scope,
   onLocate,
   full,
 }: {
-  projectId: string;
+  data: WorkbenchSnapshot;
   scope: number | null;
   onLocate: (step: "analysis" | "facts" | "outline" | "template") => void;
   full: boolean;
   status: StepStatus;
 }) {
+  const projectId = data.project.id;
   const tender = useTenderState(projectId, scope);
-  const unchecked =
-    tender.data?.report?.findings.filter((f) => f.status === "待核对") ?? [];
-  const risks = unchecked.filter(
-    (f) =>
-      f.group === "否决风险" || f.group === "强制要求" || f.group === "疑点",
-  );
+  const alerts = scope
+    ? findingRows(data, scope, tender.data?.report?.findings ?? []).filter(
+        (row) => row.kind === "风险与疑点" || row.kind === "内容冲突",
+      )
+    : [];
   const defaultStyle = useDefaultDraftStyle();
   const styleId = useDraftStyleId(projectId);
   const library = useQuery({
@@ -342,16 +344,15 @@ export function LocalDraftExportStep({
             onError={() => query.refetch()}
           />
         )}
-        {(unchecked.length > 0 || tender.data?.progress) && (
-          <Notice tone="stale" title="招标响应清单" icon={TriangleAlert}>
+        {(alerts.length > 0 || tender.data?.progress) && (
+          <Notice tone="stale" title="AI 检查报告" icon={TriangleAlert}>
             {tender.data?.progress ? "智能解析仍在进行。" : null}
-            {unchecked.length > 0 && (
+            {alerts.length > 0 && (
               <>
-                尚有 {unchecked.length} 条待核对，其中 {risks.length}{" "}
-                条涉及否决风险、强制要求或疑点。
-                {risks
+                尚有 {alerts.length} 条风险、疑点或冲突未处理。
+                {alerts
                   .slice(0, 3)
-                  .map((f) => f.label)
+                  .map(({ f }) => f.label)
                   .join("、")}{" "}
               </>
             )}

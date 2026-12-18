@@ -105,7 +105,7 @@ function adopt(db: DatabaseSync, request: ReviewFinding, f: TenderFinding) {
           : field.value === f.quote && field.label === f.label,
       )
     )
-      throw new Error("当前结果已包含这条原文，可直接标记已核对。");
+      throw new Error("当前结果已包含这条原文，无需重复采纳。");
     return {
       editedFields: [
         ...fields,

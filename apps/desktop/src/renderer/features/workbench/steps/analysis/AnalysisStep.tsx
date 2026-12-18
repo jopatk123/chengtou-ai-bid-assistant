@@ -285,13 +285,39 @@ export function AnalysisStep({
     issues.push(
       ...reportChecks(data, scopeVersion, tender.data?.report?.findings ?? []),
     );
+  function editor(selectedKey: string) {
+    const selected = items.find((item) => item.key === selectedKey);
+    if (!selected || isStale(selected)) return;
+    const fieldKey = editableFieldKeys.find((key) => key === selectedKey);
+    const fieldResult = fieldKey && fieldResults[fieldKey];
+    return fieldKey &&
+      fieldResult &&
+      ("fields" in fieldResult ? fieldResult.fields : fieldResult.clauses)
+        .length ? (
+      <AnalysisFieldEditor
+        key={JSON.stringify([data.project.id, fieldKey, fieldResult.version])}
+        title={selected.title}
+        result={fieldResult}
+        busy={busy}
+        save={(edit) =>
+          execute(
+            () =>
+              window.projects.editAnalysisFields(
+                data.project.id,
+                fieldKey,
+                edit,
+              ),
+            "保存未完成，请核对当前范围和结果版本后重试。",
+          )
+        }
+      />
+    ) : undefined;
+  }
   function section(selected: AnalysisItem) {
     const selectedKey = selected.key;
     const control = controls.get(selectedKey);
     const info = control?.state;
     const stale = isStale(selected);
-    const fieldKey = editableFieldKeys.find((key) => key === selectedKey);
-    const fieldResult = fieldKey && fieldResults[fieldKey];
     return (
       <div
         key={selectedKey}
@@ -325,35 +351,9 @@ export function AnalysisStep({
               >
                 确认未提及
               </Button>
-            ) : fieldKey &&
-              !stale &&
-              fieldResult &&
-              ("fields" in fieldResult
-                ? fieldResult.fields
-                : fieldResult.clauses
-              ).length ? (
-              <AnalysisFieldEditor
-                key={JSON.stringify([
-                  data.project.id,
-                  fieldKey,
-                  fieldResult.version,
-                ])}
-                title={selected.title}
-                result={fieldResult}
-                busy={busy}
-                save={(edit) =>
-                  execute(
-                    () =>
-                      window.projects.editAnalysisFields(
-                        data.project.id,
-                        fieldKey,
-                        edit,
-                      ),
-                    "保存未完成，请核对当前范围和结果版本后重试。",
-                  )
-                }
-              />
-            ) : undefined
+            ) : (
+              editor(selectedKey)
+            )
           }
           execution={
             info && (
@@ -500,6 +500,7 @@ export function AnalysisStep({
           )}
           {scopeVersion && (
             <TenderPanel
+              editor={editor}
               key={data.project.id + ":" + scopeVersion}
               data={data}
               state={tender}

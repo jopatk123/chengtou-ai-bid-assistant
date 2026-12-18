@@ -1,10 +1,10 @@
+import { findingRows } from "./report-checks";
 import type { useTenderState } from "./useTenderState";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import {
   findingGroups,
   tenderTimeoutMs,
   type TechnicalAnalysisKey,
-  type TenderFinding,
   type ReviewFinding,
 } from "@chengtou/contracts";
 import { Sparkles } from "lucide-react";
@@ -21,6 +21,7 @@ export function TenderPanel({
   state,
   scope,
   busy,
+  editor,
   prepare,
   hasPending,
   version,
@@ -30,12 +31,13 @@ export function TenderPanel({
   scope: number;
   busy: boolean;
   hasPending: boolean;
+  editor: (key: TechnicalAnalysisKey) => React.ReactNode;
   prepare: () => Promise<boolean>;
   version: (key: TechnicalAnalysisKey) => number;
 }) {
   const id = data.project.id;
   const [filter, setFilter] = useState("");
-  const [pending, setPending] = useState(true);
+  const [showAll, setShowAll] = useState(false);
   const [open, setOpen] = useState(true);
   const settings = useQuery({
     queryKey: textModelSettingsKey,
@@ -81,7 +83,7 @@ export function TenderPanel({
     }
     setOpen(true);
     setFilter("");
-    setPending(true);
+    setShowAll(false);
     action.mutate(async () => {
       if (!(await prepare())) return;
       const request = window.projects.runTenderAgent(id, scope, revision);
@@ -102,71 +104,56 @@ export function TenderPanel({
       }),
     );
   }
-  const rows = report?.findings.map((f, index) => ({ f, index })) ?? [];
+  const rows = findingRows(data, scope, report?.findings ?? []);
   const additions = rows.filter(({ f }) => f.automatic === "已补入");
-  const groups = Object.keys(findingGroups).filter((group) =>
-    rows.some(({ f }) => f.group === group),
+  const activeRows = rows.filter((row) => showAll || row.kind !== "归档");
+  const groups = Object.keys(findingGroups).filter(
+    (group) =>
+      group === filter || activeRows.some(({ f }) => f.group === group),
   );
-  const priority = (f: TenderFinding) =>
-    !pending && f.automatic === "已补入"
-      ? -1
-      : f.status !== "待核对"
-        ? 3
-        : ["否决风险", "强制要求", "疑点"].includes(f.group)
-          ? 0
-          : findingGroups[f.group]
-            ? 1
-            : 2;
-  const visible = rows
-    .filter(
-      ({ f }) =>
-        (!filter || f.group === filter) && (!pending || f.status === "待核对"),
-    )
-    .sort((a, b) => priority(a.f) - priority(b.f));
+  const categories = ["风险与疑点", "内容冲突", "建议补充", "归档"];
+  const visible = activeRows
+    .filter(({ f }) => !filter || f.group === filter)
+    .sort((a, b) => {
+      const priority = (row: typeof a) =>
+        showAll && row.f.automatic === "已补入"
+          ? -1
+          : categories.indexOf(row.kind);
+      return priority(a) - priority(b);
+    });
   const scores = data.technicalScores?.result;
   const current = scores?.scopeVersion === scope ? scores : undefined;
-  function scoreOf(f: TenderFinding) {
-    return f.group === "技术评分"
-      ? current?.items.find(
-          (item) =>
-            item.sourceKey === [f.fileId, f.generation, f.ordinal].join(":") &&
-            item.row === f.row,
-        )
-      : undefined;
-  }
-  function alreadyIncluded(f: TenderFinding) {
-    const key = findingGroups[f.group];
-    if (!key || key === "techRequirements") return false;
-    const result = {
-      projectInfo: data.projectInfo,
-      partAInfo: data.purchaser,
-      deliveryAndServiceRequirements: data.delivery,
-      responseFileRequirements: data.responseRequirements,
-      projectOverview: data.projectOverview,
-    }[key]?.result;
-    if (!result || result.scopeVersion !== scope) return false;
-    return "fields" in result
-      ? result.fields.some(
-          (field) => field.label === f.label && field.value === f.quote,
-        )
-      : result.clauses.some((c) => c.text === f.quote);
-  }
   return (
     <section className="mb-4 space-y-2 rounded-lg border border-line bg-surface p-4 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="font-semibold">招标解读报告</h3>
+        <h3 className="font-semibold">AI 检查报告</h3>
         {report && (
-          <span className="text-fg-muted">
-            {rows.length} 条 ·{" "}
-            {rows.filter(({ f }) => f.status === "待核对").length} 待核对
-          </span>
+          <div className="flex flex-wrap gap-3 text-xs text-fg-muted">
+            {categories.map((category) => {
+              const count = rows.filter((row) => row.kind === category).length;
+              return (
+                <span
+                  key={category}
+                  className={
+                    count && category === "风险与疑点"
+                      ? "font-semibold text-failed-fg"
+                      : count && category === "内容冲突"
+                        ? "font-semibold text-stale-fg"
+                        : undefined
+                  }
+                >
+                  {category} {count}
+                </span>
+              );
+            })}
+          </div>
         )}
         <div className="ml-auto flex flex-wrap gap-2">
           {additions.length > 0 && (
             <Button
               size="sm"
               onClick={() => {
-                setPending(false);
+                setShowAll(true);
                 setFilter("");
                 setOpen(true);
               }}
@@ -176,7 +163,7 @@ export function TenderPanel({
           )}
           {report && (
             <Button size="sm" onClick={() => setOpen(!open)}>
-              {open ? "收起清单" : "展开清单"}
+              {open ? "收起报告" : "展开报告"}
             </Button>
           )}
           {config && hasPending && !running && (
@@ -263,21 +250,12 @@ export function TenderPanel({
                   .reduce((sum, item) => sum + item.points, 0)
                   .toFixed(4),
               )}{" "}
-              分，另有{" "}
-              {
-                rows.filter(
-                  ({ f }) =>
-                    f.group === "技术评分" &&
-                    !scoreOf(f) &&
-                    f.status === "待核对",
-                ).length
-              }{" "}
-              条候选待核对。
+              分。
             </p>
           ) : null}
           <div className="flex flex-wrap items-center gap-3">
             <select
-              aria-label="筛选清单类别"
+              aria-label="筛选报告类别"
               className="rounded-md border border-line bg-surface p-1"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
@@ -285,146 +263,165 @@ export function TenderPanel({
               <option value="">全部类别</option>
               {groups.map((g) => (
                 <option key={g} value={g}>
-                  {g} · {rows.filter(({ f }) => f.group === g).length}
+                  {g} · {activeRows.filter(({ f }) => f.group === g).length}
                 </option>
               ))}
             </select>
             <label className="flex items-center gap-1">
               <input
                 type="checkbox"
-                checked={pending}
-                onChange={(e) => setPending(e.target.checked)}
+                checked={showAll}
+                onChange={(e) => {
+                  setShowAll(e.target.checked);
+                  setFilter("");
+                }}
               />
-              仅待核对
+              显示全部（含普通条款和已处理项）
             </label>
-            <span>
-              否决风险 {rows.filter(({ f }) => f.group === "否决风险").length} ·
-              疑点 {rows.filter(({ f }) => f.group === "疑点").length}
-            </span>
           </div>
           <div className="max-h-96 divide-y divide-line overflow-auto">
             {!visible.length && (
               <p className="py-3">
-                {pending ? "当前筛选下没有待核对条款。" : "该筛选下没有条款。"}
+                {filter || showAll
+                  ? "当前筛选下没有相关条款。"
+                  : "暂无需要关注的条款，可勾选显示全部查看归档。"}
               </p>
             )}
-            {visible.map(({ f, index }) => {
-              const score = scoreOf(f);
-              const included = alreadyIncluded(f);
-              const nameConflict =
-                f.group === "技术评分" &&
-                !score &&
-                current?.items.some((i) => i.name === f.label);
-              const target = findingGroups[f.group];
-              const targetItem = data.analysis.find((i) => i.key === target);
-              const manual =
-                targetItem?.state === "not_applicable" ||
-                targetItem?.state === "not_mentioned";
-              const mapping =
-                score &&
-                mappings.data?.items.find((item) => item.scoreId === score.id);
-              const decision = mapping?.decision;
-              const chapter =
-                decision?.kind === "chapter"
-                  ? mappings.data?.chapters.find(
-                      (c) => c.id === decision.chapterId,
-                    )
-                  : undefined;
-              return (
-                <article key={index} className="space-y-1 py-3 break-words">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <strong
-                      className={
-                        ["否决风险", "疑点"].includes(f.group)
-                          ? "text-failed-fg"
-                          : "text-accent-text"
-                      }
-                    >
-                      {f.group}
-                    </strong>
-                    <strong>
-                      {f.label} {f.points && f.points + " 分"}
-                    </strong>
-                    <span className="ml-auto text-xs">
-                      {f.automatic ?? f.status}
-                    </span>
-                  </div>
-                  <blockquote className="border-l-2 border-line pl-2 text-fg-muted">
-                    {f.quote}
-                  </blockquote>
-                  <SourceRef
-                    target={{
-                      fileId: f.fileId,
-                      ordinal: f.ordinal,
-                      generation: f.generation,
-                      row: f.row,
-                      label: f.location,
-                    }}
-                  />
-                  <p>AI 建议 · {f.action}</p>
-                  {included && (
-                    <p className="text-fg-muted">当前解析已包含这条原文。</p>
-                  )}
-                  {nameConflict && (
-                    <p className="text-stale-fg">
-                      已有同名评分项，请核对两处出处和分值。
-                    </p>
-                  )}
-                  {manual && f.status === "待核对" && (
-                    <p className="text-stale-fg">
-                      该项有人工结论，请在对应结果中核对。
-                    </p>
-                  )}
-                  {score &&
-                    f.status === "待核对" &&
-                    (score.points !== f.points ||
-                      score.name !== f.label ||
-                      score.criterion !== f.quote) && (
+            {visible.map(
+              ({
+                f,
+                index,
+                score,
+                included,
+                nameConflict,
+                manual,
+                target,
+                kind,
+                risk,
+                fieldConflict,
+                canAdopt,
+              }) => {
+                const mapping =
+                  score &&
+                  mappings.data?.items.find(
+                    (item) => item.scoreId === score.id,
+                  );
+                const decision = mapping?.decision;
+                const chapter =
+                  decision?.kind === "chapter"
+                    ? mappings.data?.chapters.find(
+                        (c) => c.id === decision.chapterId,
+                      )
+                    : undefined;
+                return (
+                  <article key={index} className="space-y-1 py-3 break-words">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <strong
+                        className={risk ? "text-failed-fg" : "text-accent-text"}
+                      >
+                        {f.group}
+                      </strong>
+                      <strong>
+                        {f.label} {f.points && f.points + " 分"}
+                      </strong>
+                      <span className="ml-auto text-xs">
+                        {f.automatic ??
+                          (f.status === "待核对"
+                            ? kind === "归档"
+                              ? "仅供参考"
+                              : kind
+                            : f.status === "不适用"
+                              ? "已忽略"
+                              : f.status === "已核对" && risk
+                                ? "已读"
+                                : f.status)}
+                      </span>
+                    </div>
+                    <blockquote className="border-l-2 border-line pl-2 text-fg-muted">
+                      {f.quote}
+                    </blockquote>
+                    <SourceRef
+                      target={{
+                        fileId: f.fileId,
+                        ordinal: f.ordinal,
+                        generation: f.generation,
+                        row: f.row,
+                        label: f.location,
+                      }}
+                    />
+                    <p>AI 建议 · {f.action}</p>
+                    {included && (
+                      <p className="text-fg-muted">当前解析已包含这条原文。</p>
+                    )}
+                    {fieldConflict && kind === "内容冲突" && (
                       <p className="text-stale-fg">
-                        同一评分行与当前结果不一致，请对照原表核对名称、分值和标准。
+                        同一字段有不同表述，请对照原文。
                       </p>
                     )}
-                  {score && (
-                    <p>
-                      已提取 {score.points} 分 ·{" "}
-                      {mapping?.status === "mapped"
-                        ? chapter?.title
-                        : decision?.kind === "not_applicable"
-                          ? "目录标记不适用"
-                          : "待映射章节"}
-                    </p>
-                  )}
-                  <div className="flex flex-wrap gap-2">
-                    {findingGroups[f.group] && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() =>
-                          document
-                            .getElementById(
-                              "analysis-" + findingGroups[f.group],
-                            )
-                            ?.scrollIntoView()
-                        }
-                      >
-                        查看对应结果
-                      </Button>
+                    {nameConflict && (
+                      <p className="text-stale-fg">
+                        已有同名评分项，请核对两处出处和分值。
+                      </p>
                     )}
-                    {f.automatic === "已补入" ? (
-                      <Button
-                        size="sm"
-                        disabled={disabled}
-                        onClick={() => review(index, "撤销补入")}
-                      >
-                        撤销补入
-                      </Button>
-                    ) : f.status === "待核对" ? (
-                      <>
-                        {target &&
-                          !manual &&
-                          !score &&
-                          !nameConflict &&
-                          !included && (
+                    {manual && f.status === "待核对" && (
+                      <p className="text-stale-fg">
+                        该项有人工结论，请在对应结果中核对。
+                      </p>
+                    )}
+                    {score &&
+                      f.status === "待核对" &&
+                      (score.points !== f.points ||
+                        score.name !== f.label ||
+                        score.criterion !== f.quote) && (
+                        <p className="text-stale-fg">
+                          同一评分行与当前结果不一致，请对照原表核对名称、分值和标准。
+                        </p>
+                      )}
+                    {score && (
+                      <p>
+                        已提取 {score.points} 分 ·{" "}
+                        {mapping?.status === "mapped"
+                          ? chapter?.title
+                          : decision?.kind === "not_applicable"
+                            ? "目录标记不适用"
+                            : "待映射章节"}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      {findingGroups[f.group] && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            document
+                              .getElementById(
+                                "analysis-" + findingGroups[f.group],
+                              )
+                              ?.scrollIntoView()
+                          }
+                        >
+                          查看对应结果
+                        </Button>
+                      )}
+                      {f.automatic === "已补入" ? (
+                        <Button
+                          size="sm"
+                          disabled={disabled}
+                          onClick={() => review(index, "撤销补入")}
+                        >
+                          撤销补入
+                        </Button>
+                      ) : kind === "风险与疑点" ? (
+                        <Button
+                          size="sm"
+                          disabled={disabled}
+                          onClick={() => review(index, "已核对")}
+                        >
+                          标记已读
+                        </Button>
+                      ) : kind === "内容冲突" || kind === "建议补充" ? (
+                        <>
+                          {canAdopt ? (
                             <Button
                               size="sm"
                               disabled={disabled}
@@ -432,37 +429,34 @@ export function TenderPanel({
                             >
                               采纳并追加原文
                             </Button>
-                          )}
+                          ) : target && !manual ? (
+                            editor(target)
+                          ) : null}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={disabled}
+                            onClick={() => review(index, "不适用")}
+                          >
+                            忽略
+                          </Button>
+                        </>
+                      ) : !f.automatic &&
+                        (risk || target) &&
+                        (f.status === "已核对" || f.status === "不适用") ? (
                         <Button
                           size="sm"
                           disabled={disabled}
-                          onClick={() => review(index, "已核对")}
+                          onClick={() => review(index, "待核对")}
                         >
-                          已核对
+                          恢复提醒
                         </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          disabled={disabled}
-                          onClick={() => review(index, "不适用")}
-                        >
-                          不适用
-                        </Button>
-                      </>
-                    ) : (
-                      <Button
-                        size="sm"
-                        disabled={disabled}
-                        onClick={() => review(index, "待核对")}
-                      >
-                        重新核对
-                        {f.status === "已采纳" ? "（保留已追加内容）" : ""}
-                      </Button>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
+                      ) : null}
+                    </div>
+                  </article>
+                );
+              },
+            )}
           </div>
         </>
       )}

@@ -524,7 +524,7 @@ async function prepareFirstLot(
   });
 }
 
-test("智能解析按原文采纳后重开确认，清单可重新读取", async () => {
+test("智能解析按原文采纳后重开确认，普通条款归档且仅提醒重要风险", async () => {
   const app = await launch();
   const gate = responseGate();
   let received = 0;
@@ -552,6 +552,13 @@ test("智能解析按原文采纳后重开确认，清单可重新读取", async
             group: "采购需求",
             quote: "每周巡检主机。",
             action: "核对巡检频次",
+          },
+          {
+            id: line.id,
+            label: "巡检要求",
+            group: "强制要求",
+            quote: "每周巡检主机。",
+            action: "明确巡检周期",
           },
         ]
       : [];
@@ -626,12 +633,22 @@ test("智能解析按原文采纳后重开确认，清单可重新读取", async
     await expect(preview).toContainText('"findings"');
     gate.resolve();
     await expect(preview).toBeHidden();
+    await expect(page.getByRole("button", { name: "标记已读" })).toBeVisible();
+    await expect(page.getByText(/核对巡检频次/)).toHaveCount(0);
     await page.getByRole("button", { name: "查看自动补入 1 条" }).click();
+    await expect(page.getByText(/核对巡检频次/)).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /^(已核对|不适用)$/ }),
+    ).toHaveCount(0);
     await expect(page.getByText(/编制巡检周计划/)).toBeVisible();
     const passages = page.getByRole("list", { name: "项目概述原文" });
     await expect(passages).toContainText("每周巡检主机。");
     await page.getByRole("button", { name: "撤销补入" }).click();
     await expect(passages).not.toContainText("每周巡检主机。");
+    await page.getByRole("button", { name: "忽略", exact: true }).click();
+    await expect(page.getByText("已忽略", { exact: true })).toBeVisible();
+    await expect(passages).not.toContainText("每周巡检主机。");
+    await page.getByRole("button", { name: "恢复提醒" }).click();
     await page.getByRole("button", { name: "采纳并追加原文" }).click();
     await expect(page.getByText("已采纳", { exact: true })).toBeVisible();
     await expect(
@@ -657,10 +674,14 @@ test("智能解析按原文采纳后重开确认，清单可重新读取", async
       .getByRole("navigation", { name: "主流程步骤" })
       .getByRole("button", { name: /复核与导出/ })
       .click();
-    await expect(page.getByText(/尚有 1 条待核对/)).toBeVisible();
+    await expect(page.getByText(/尚有 1 条风险/)).toBeVisible();
     await page.getByRole("button", { name: "返回招标解析核对" }).click();
-    await page.getByRole("button", { name: "已核对", exact: true }).click();
-    await expect(page.getByText(/2 条 · 0 待核对/)).toBeVisible();
+    await page.getByRole("button", { name: "标记已读" }).click();
+    await expect(page.getByText(/暂无需要关注的条款/)).toBeVisible();
+    await page.getByRole("checkbox", { name: /显示全部/ }).check();
+    await page.getByRole("button", { name: "恢复提醒" }).click();
+    await page.getByRole("button", { name: "标记已读" }).click();
+    await expect(page.getByText("已读", { exact: true })).toBeVisible();
 
     // 新项目从导入页直接启动，刷新报告不能重复发送。
     await page.evaluate(async () => {
@@ -682,8 +703,10 @@ test("智能解析按原文采纳后重开确认，清单可重新读取", async
     await expect(
       page.getByRole("table", { name: "解析评分项" }),
     ).toBeInViewport();
-    await contents.getByRole("button", { name: /核对清单/ }).click();
-    await expect(page.getByText("招标解读报告")).toBeInViewport();
+    await contents.getByRole("button", { name: /AI 检查报告/ }).click();
+    await expect(
+      page.getByRole("heading", { name: "AI 检查报告" }),
+    ).toBeInViewport();
     const count = received;
     await page.reload();
     await expect(
