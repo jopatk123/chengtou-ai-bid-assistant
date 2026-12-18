@@ -213,3 +213,19 @@ test("导出步骤只随成功导出和项目版本变化，单独导出定稿�
     project.cleanup();
   }
 });
+
+test("AI 补写的待核实标记进入清单并阻止定稿", async () => {
+  const project = await fullyWrittenProject("人员【待核实：负责人】。");
+  try {
+    const { review, checklist } = await readDraftExportPage(project.folder);
+    if (review.status !== "ready") throw Error("采用后应可预检");
+    expect(checklist.flatMap((g) => g.tasks).join()).toContain(
+      "待核实：负责人",
+    );
+    await expect(
+      publishDraftExport(project.folder, review.reviewKey, { mode: "final" }),
+    ).rejects.toThrow("待核实");
+  } finally {
+    project.cleanup();
+  }
+});

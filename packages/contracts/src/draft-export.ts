@@ -25,7 +25,7 @@ export type DraftExportChapter = DraftChapterHeading &
     | { status: "missing" | "stale" | "container" }
   );
 
-export const pendingMarker = /【(待填写|待复核)(?:：[^【】]*)?】/u;
+export const pendingMarker = /【(待填写|待复核|待核实)(?:：[^【】]*)?】/u;
 
 export function draftChapterNeedsAttention(chapter: DraftExportChapter) {
   return (
