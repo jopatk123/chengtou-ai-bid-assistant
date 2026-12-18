@@ -3,10 +3,12 @@ import { useState } from "react";
 import { Button } from "../../../../components/Button";
 import { Dialog } from "../../../../components/Dialog";
 import { Field, Input } from "../../../../components/Input";
+import { CredentialValuePicker } from "./CredentialValuePicker";
 
 export type BusinessEditableField = {
   id: string;
   name: string;
+  allowCredential: boolean;
   value?: string;
 };
 
@@ -87,6 +89,14 @@ export function BusinessFieldValueDialog({
             onChange={(event) => setValue(event.target.value)}
           />
         </Field>
+        {field?.allowCredential && (
+          <CredentialValuePicker
+            key={field.id}
+            fieldName={field.name}
+            disabled={override.isPending}
+            onPick={setValue}
+          />
+        )}
         {linked.length > 0 && (
           <p className="text-xs text-fg-muted">
             模板共用字段，将同步更新 {linked.length} 处（{linked.join("、")}）

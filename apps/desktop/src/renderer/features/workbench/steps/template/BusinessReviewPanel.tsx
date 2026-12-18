@@ -218,6 +218,7 @@ export function BusinessReviewPanel({ projectId, demo, onChanged }: Props) {
               setEditing({
                 id: field.fieldId,
                 name: field.name,
+                allowCredential: field.kind === "text" && !field.signature,
                 value: field.value,
               })
             }
