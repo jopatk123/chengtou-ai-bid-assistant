@@ -31,7 +31,13 @@ export function draftChecklist(
   const result: DraftChecklistGroup[] = [];
   for (const chapter of chapters) {
     const tasks: string[] = [];
-    if (pendingMarker.test(chapter.title)) tasks.push("核对目录标题");
+    if (pendingMarker.test(chapter.title))
+      result.push({
+        step: "outline",
+        chapterId: chapter.id,
+        title: chapter.title,
+        tasks: ["核对目录标题"],
+      });
     if (chapter.status === "missing") tasks.push("补充正文");
     if (chapter.status === "stale") tasks.push("复核已采用正文");
     if (chapter.status === "ready") {
@@ -96,14 +102,31 @@ export function draftChecklist(
     if (tasks.length)
       result.push({
         title: chapter.title,
-        step: chapter.status === "container" ? "outline" : "writing",
+        step: "writing",
+        editable: chapter.status === "ready",
         chapterId: chapter.id,
         tasks,
       });
   }
   if (review.status === "ready") {
+    const { projectName, style } = review.snapshot;
+    const settings = [
+      ["项目名称", projectName],
+      ["模板页眉", style?.config.header.text],
+      ["模板页脚", style?.config.footer.text],
+    ].flatMap(([label, value]) =>
+      value && pendingMarker.test(value) ? [label + "仍含待处理标记"] : [],
+    );
+    if (settings.length)
+      result.push({
+        step: "settings",
+        title: "项目名称与样式",
+        tasks: settings,
+      });
     const factTasks = review.warnings.flatMap((w) =>
-      w.kind === "unverified_fact" ? ["核实「" + w.label + "」"] : [],
+      w.kind === "unverified_fact"
+        ? ["核实「" + w.label + "」 · 引用章节：" + w.chapters.join("、")]
+        : [],
     );
     if (factTasks.length)
       result.push({ title: "项目事实", step: "facts", tasks: factTasks });
@@ -113,7 +136,7 @@ export function draftChecklist(
     if (ruleTasks.length)
       result.push({
         title: "商务底稿与规则表",
-        step: "template",
+        step: review.snapshot.business ? "business" : "template",
         tasks: ruleTasks,
       });
   }

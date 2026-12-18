@@ -1975,6 +1975,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       flow.getByRole("button", { name: /写作与回填/ }),
     ).toContainText("进行中");
     await openExport();
+    await page.getByText(/^全部章节 ·/).click();
     await expect(page.getByRole("list", { name: "待导出章节" })).toContainText(
       "应急修复方案",
     );
@@ -1986,6 +1987,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await expect(
       flow.getByRole("button", { name: /复核与导出/ }),
     ).toContainText("已完成");
+    await page.getByText(/^导出历史 ·/).click();
     const historyList = page.getByRole("list", { name: "导出记录" });
     const finalName = await historyList
       .getByText(/^技术标定稿-.*[.]docx$/)
@@ -2056,6 +2058,7 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
       };
     });
     expect(finalName).toBe(nameOnDisk!.replace("草稿", "定稿"));
+    await page.getByText(/^导出历史 ·/).click();
     const openFinal = historyList.getByRole("button", {
       name: "打开 " + finalName,
     });
@@ -4128,20 +4131,15 @@ test("Mermaid 配图在本地渲染成 PNG，源码有误时记下原因并保�
       .getByRole("navigation", { name: "主流程步骤" })
       .getByRole("button", { name: /复核与导出/ })
       .click();
-    await expect(
-      page.getByText("部分配图无法导出，将按占位保留"),
-    ).toBeVisible();
-    // 有缺项时草稿照常导出，定稿按钮置灰并说明卡在哪。
+    await expect(page.getByText(/张配图不可用/).first()).toBeVisible();
     await expect(
       page.getByRole("button", { name: "导出 Word 定稿" }),
-    ).toBeDisabled();
+    ).toHaveCount(0);
     await expect(page.getByText("定稿前须先处理这些缺项")).toBeVisible();
-    await page.getByText(/^集中复核清单/).click();
     await expect(
       page.getByRole("button", { name: "打开章节", exact: true }).first(),
     ).toBeVisible();
-    await page.getByText(/^集中复核清单/).click();
-    await page.getByRole("button", { name: "保留占位并导出草稿" }).click();
+    await page.getByRole("button", { name: "保留缺项并导出草稿" }).click();
     // 文件名在「最近一次」卡片和「导出记录」里各出现一次，取排在前面的那次。
     const name = await page
       .getByText(/^技术标草稿-.*[.]docx$/)

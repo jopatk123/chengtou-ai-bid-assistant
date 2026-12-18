@@ -103,10 +103,11 @@ export function LocalExportHistory({
               {resultStats(latest)}
             </p>
             {latest.words !== null && (
-              <p className="mt-1 text-xs text-fg-subtle">
+              <details className="mt-1 text-xs text-fg-subtle">
+                <summary className="cursor-pointer">字数统计说明</summary>
                 字数按导出时的文档统计，含标题和说明，不计标点、页眉页脚和域结果，可能与
                 WPS 显示不同。
-              </p>
+              </details>
             )}
           </div>
           {latest.fileStatus === "verified" ? (
@@ -153,67 +154,75 @@ export function LocalExportHistory({
               title="页码待更新域：需在 WPS 更新域并核对"
               className="mt-3"
             >
-              <ol className="mt-1 list-decimal space-y-0.5 pl-4">
-                <li>
-                  打开导出件，菜单「编辑 → 全选」后按 F9（Mac 上 F9
-                  若被系统占用， 请按 fn+F9）。
-                </li>
-                <li>
-                  如弹出「更新目录」对话框，选「更新整个目录」。确认目录和正文起始页均已显示页码。
-                </li>
-                <li>
-                  目录也可单独用「引用 →
-                  更新目录」更新；正文起始页的页码引用要按 F9 才会更新。
-                </li>
-                <li>
-                  核对目录与正文页码。更新后请另存为副本，保留原导出件供校验。
-                </li>
-              </ol>
+              <details>
+                <summary className="cursor-pointer">查看操作方法</summary>
+                <ol className="mt-1 list-decimal space-y-0.5 pl-4">
+                  <li>
+                    打开导出件，菜单「编辑 → 全选」后按 F9（Mac 上 F9
+                    若被系统占用， 请按 fn+F9）。
+                  </li>
+                  <li>
+                    如弹出「更新目录」对话框，选「更新整个目录」。确认目录和正文起始页均已显示页码。
+                  </li>
+                  <li>
+                    目录也可单独用「引用 →
+                    更新目录」更新；正文起始页的页码引用要按 F9 才会更新。
+                  </li>
+                  <li>
+                    核对目录与正文页码。更新后请另存为副本，保留原导出件供校验。
+                  </li>
+                </ol>
+              </details>
             </Notice>
           )}
       </Section>
-      <Section
-        title="导出记录"
-        description={`最近 ${MAX_DRAFT_EXPORT_HISTORY} 条，新的在前。同一快照的草稿与定稿各留一条。`}
-      >
-        <ul
-          aria-label="导出记录"
-          className="divide-y divide-line rounded-md border border-line"
+      <details>
+        <summary className="cursor-pointer text-sm">
+          导出历史 · {history.length} 条
+        </summary>
+        <Section
+          title="导出记录"
+          description={`最近 ${MAX_DRAFT_EXPORT_HISTORY} 条，新的在前。同一快照的草稿与定稿各留一条。`}
         >
-          {history.map((record) => (
-            <li key={record.mode + record.id} className="space-y-1 p-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge tone={record.mode === "final" ? "done" : "neutral"}>
-                  {record.mode === "final" ? "定稿" : "草稿"}
-                </Badge>
-                <span className="selectable break-all text-sm font-medium text-fg">
-                  {record.fileName}
-                </span>
-                <Badge tone={record.isCurrent ? "done" : "stale"}>
-                  {record.isCurrent ? "当前正文" : "历史版本"}
-                </Badge>
-              </div>
-              <p className="text-xs text-fg-muted">
-                {formatDateTime(record.publishedAt)} 保存
-                {record.style &&
-                  ` · ${record.style.name} 版本 ${record.style.version}`}
-                {resultStats(record)}
-              </p>
-              {record.fileStatus === "verified" ? (
-                <OpenExport
-                  record={record}
-                  projectId={projectId}
-                  onError={onError}
-                />
-              ) : (
-                <p className="text-xs text-stale-fg">
-                  {fileProblem[record.fileStatus]}
+          <ul
+            aria-label="导出记录"
+            className="divide-y divide-line rounded-md border border-line"
+          >
+            {history.map((record) => (
+              <li key={record.mode + record.id} className="space-y-1 p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone={record.mode === "final" ? "done" : "neutral"}>
+                    {record.mode === "final" ? "定稿" : "草稿"}
+                  </Badge>
+                  <span className="selectable break-all text-sm font-medium text-fg">
+                    {record.fileName}
+                  </span>
+                  <Badge tone={record.isCurrent ? "done" : "stale"}>
+                    {record.isCurrent ? "当前正文" : "历史版本"}
+                  </Badge>
+                </div>
+                <p className="text-xs text-fg-muted">
+                  {formatDateTime(record.publishedAt)} 保存
+                  {record.style &&
+                    ` · ${record.style.name} 版本 ${record.style.version}`}
+                  {resultStats(record)}
                 </p>
-              )}
-            </li>
-          ))}
-        </ul>
-      </Section>
+                {record.fileStatus === "verified" ? (
+                  <OpenExport
+                    record={record}
+                    projectId={projectId}
+                    onError={onError}
+                  />
+                ) : (
+                  <p className="text-xs text-stale-fg">
+                    {fileProblem[record.fileStatus]}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      </details>
     </>
   );
 }

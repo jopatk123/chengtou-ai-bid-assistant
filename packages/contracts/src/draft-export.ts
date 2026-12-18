@@ -196,8 +196,8 @@ export type DraftChecklistGroup = {
   title: string;
   tasks: string[];
 } & (
-  | { step: "facts" | "template" }
-  | { step: "writing" | "outline"; chapterId: string }
+  | { step: "facts" | "template" | "business" | "settings" }
+  | { step: "writing" | "outline"; chapterId: string; editable?: boolean }
 );
 
 export interface DraftExportPageState {

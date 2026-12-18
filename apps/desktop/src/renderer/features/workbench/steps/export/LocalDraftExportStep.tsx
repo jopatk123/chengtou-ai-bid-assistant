@@ -4,13 +4,7 @@ import {
   draftChapterNeedsAttention,
   finalExportBlockers,
 } from "@chengtou/contracts";
-import type {
-  DraftExportMode,
-  FigurePlaceholderWarning,
-  FigureUnavailableWarning,
-  StepStatus,
-  UnverifiedFactWarning,
-} from "@chengtou/contracts";
+import type { DraftExportMode, StepStatus } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, Eye, FileOutput, TriangleAlert } from "lucide-react";
 import {
@@ -89,19 +83,6 @@ export function LocalDraftExportStep({
   const pending = chapters.filter(draftChapterNeedsAttention).length;
   const full =
     review?.status === "ready" && review.snapshot.workMode === "full";
-  const warnings = review?.status === "ready" ? review.warnings : [];
-  const figureWarnings = warnings.filter(
-    (warning): warning is FigurePlaceholderWarning =>
-      warning.kind === "figure_placeholder",
-  );
-  const unavailableWarnings = warnings.filter(
-    (warning): warning is FigureUnavailableWarning =>
-      warning.kind === "figure_unavailable",
-  );
-  const unverifiedWarnings = warnings.filter(
-    (warning): warning is UnverifiedFactWarning =>
-      warning.kind === "unverified_fact",
-  );
   // 只看该类型最新的一条：当前预检已被导出过才置灰，换回旧模板时允许重导把顺序顶回来。
   const verifiedFor = (mode: DraftExportMode) => {
     const record = history.find((entry) => entry.mode === mode);
@@ -113,6 +94,14 @@ export function LocalDraftExportStep({
     review?.status === "ready" ? finalExportBlockers(review) : [];
   const finalPending = publish.isPending && publish.variables?.mode === "final";
 
+  const groups = query.data?.checklist ?? [];
+  const count = groups.reduce((sum, g) => sum + g.tasks.length, 0);
+  const busy =
+    query.isFetching || publish.isPending || library.isError || !hasStyle;
+  const ready = review?.status === "ready";
+  const canDraft = ready && (!full || !!review.snapshot.business);
+  const total = chapters.filter((c) => c.status !== "container").length;
+  const completed = chapters.filter((c) => c.status === "ready").length;
   return (
     <StepFrame
       step="export"
@@ -120,38 +109,98 @@ export function LocalDraftExportStep({
       description={`导出可编辑的${full ? "合册" : "技术标"}草稿或定稿。请在 WPS 更新域后核对目录与页码。`}
     >
       <div className="space-y-4 p-5">
-        {(unchecked.length > 0 || tender.data?.progress) && (
-          <Notice tone="stale" title="招标响应清单" icon={TriangleAlert}>
-            {tender.data?.progress ? "智能解析仍在进行。" : null}
-            {unchecked.length > 0 && (
-              <>
-                尚有 {unchecked.length} 条待核对，其中 {risks.length}{" "}
-                条涉及否决风险、强制要求或疑点。
-                {risks
-                  .slice(0, 3)
-                  .map((f) => f.label)
-                  .join("、")}{" "}
-              </>
-            )}
-            <Button size="sm" onClick={onReview}>
-              返回招标解析核对
-            </Button>
-          </Notice>
-        )}
         <Section
-          title={full ? "合册导出预检" : "技术标导出预检"}
-          description="导出会锁定此处看到的目录与已采用正文，文件保存在项目的 exports 文件夹。"
+          title={
+            query.isError
+              ? "预检失败"
+              : !review
+                ? "正在预检…"
+                : ready && !blockers.length
+                  ? finalVerified
+                    ? "当前定稿已导出"
+                    : "已通过定稿检查"
+                  : count
+                    ? "定稿前需处理 " + count + " 项问题"
+                    : "导出准备"
+          }
+          description={
+            total
+              ? "已采用 " + completed + " / " + total + " 节正文"
+              : undefined
+          }
           actions={
-            <Button
-              size="sm"
-              disabled={query.isFetching || publish.isPending}
-              onClick={() => {
-                void library.refetch();
-                void query.refetch();
-              }}
-            >
-              重新预检
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {(query.isError ||
+                library.isError ||
+                history.some(
+                  (r) => r.isCurrent && r.fileStatus !== "verified",
+                )) && (
+                <Button
+                  disabled={query.isFetching || publish.isPending}
+                  onClick={() => {
+                    void library.refetch();
+                    void query.refetch();
+                  }}
+                >
+                  重新预检
+                </Button>
+              )}
+              {ready && (
+                <>
+                  {canDraft && (
+                    <Button
+                      icon={FileOutput}
+                      disabled={busy || verifiedCurrent}
+                      onClick={() =>
+                        publish.mutate({
+                          reviewKey: review.reviewKey,
+                          mode: "draft",
+                        })
+                      }
+                    >
+                      {publish.isPending && !finalPending
+                        ? "正在保存…"
+                        : verifiedCurrent
+                          ? "当前草稿已保存"
+                          : pending || blockers.length
+                            ? "保留缺项并导出草稿"
+                            : "导出 Word 草稿"}
+                    </Button>
+                  )}
+                  {!blockers.length && (
+                    <Button
+                      variant="primary"
+                      icon={BadgeCheck}
+                      disabled={busy || finalVerified}
+                      onClick={() =>
+                        publish.mutate({
+                          reviewKey: review.reviewKey,
+                          mode: "final",
+                        })
+                      }
+                    >
+                      {finalPending
+                        ? "正在保存…"
+                        : finalVerified
+                          ? "当前定稿已保存"
+                          : "导出 Word 定稿"}
+                    </Button>
+                  )}
+                </>
+              )}
+              {count > 0 && (
+                <Button
+                  variant="primary"
+                  onClick={() =>
+                    document
+                      .getElementById("export-problems")
+                      ?.scrollIntoView({ block: "start" })
+                  }
+                >
+                  处理剩余问题
+                </Button>
+              )}
+            </div>
           }
         >
           <div className="mb-3 space-y-1">
@@ -195,14 +244,9 @@ export function LocalDraftExportStep({
                 预览版式
               </Button>
             </div>
-            <p className="text-xs text-fg-subtle">
-              样式决定纸张、标题、正文和页眉页脚，不改动正文；导出时连同配置一起锁定。
-            </p>
-            {library.isError && (
-              <p role="alert">无法读取模板列表，请重新预检。</p>
-            )}
+            {library.isError && <p role="alert">无法读取模板列表，请重试。</p>}
             {preview.data?.status === "not_found" && (
-              <p role="alert">所选模板已不存在，请重新预检并选择模板。</p>
+              <p role="alert">所选模板已不存在，请选择其他模板。</p>
             )}
             {preview.isError && (
               <p role="alert" className="text-xs text-stale-fg">
@@ -224,177 +268,92 @@ export function LocalDraftExportStep({
           ) : review.status === "fact_required" ? (
             <p>请先确认当前服务期限。</p>
           ) : review.status === "style_required" ? (
-            <p>所选样式模板已不存在，请重新预检并选择模板。</p>
+            <p>所选样式模板已不存在，请选择其他模板。</p>
           ) : (
             <div className="space-y-3">
               {review.status === "no_current_body" && (
                 <p>请先采用至少一节基于当前版本的正文。</p>
               )}
-              <DraftChecklist
-                projectId={projectId}
-                groups={query.data?.checklist ?? []}
-              />
-              <ul
-                className="divide-y divide-line rounded-md border border-line"
-                aria-label="待导出章节"
-              >
-                {chapters.map((chapter) => (
-                  <li
-                    key={chapter.id}
-                    className="flex items-center justify-between gap-2 p-3"
-                  >
-                    <span>
-                      {chapter.number ? chapter.number + " " : ""}
-                      {chapter.title}
-                    </span>
-                    <Badge
-                      tone={
-                        chapter.status === "ready"
-                          ? "done"
-                          : chapter.status === "container"
-                            ? "neutral"
-                            : "stale"
-                      }
-                    >
-                      {chapter.status === "ready"
-                        ? "正文已采用"
-                        : chapter.status === "container"
-                          ? "包含子章节"
-                          : chapter.status === "stale"
-                            ? "待复核 · 保留占位"
-                            : "待填写 · 保留占位"}
-                    </Badge>
-                  </li>
-                ))}
-              </ul>
-              {review.status === "ready" && figureWarnings.length > 0 && (
-                <Notice
-                  tone="stale"
-                  icon={TriangleAlert}
-                  title="正文含配图占位，导出时按占位保留"
-                >
-                  <ul className="mt-1 space-y-0.5">
-                    {figureWarnings.map((warning) => (
-                      <li key={warning.chapterId}>
-                        {warning.title}：{warning.figurePlaceholders} 处配图占位
-                      </li>
-                    ))}
-                  </ul>
-                </Notice>
-              )}
-              {review.status === "ready" && unavailableWarnings.length > 0 && (
-                <Notice
-                  tone="stale"
-                  icon={TriangleAlert}
-                  title="部分配图无法导出，将按占位保留"
-                >
-                  <ul className="mt-1 space-y-0.5">
-                    {unavailableWarnings.map((warning) => (
-                      <li key={warning.chapterId}>
-                        {warning.title}：{warning.figures}{" "}
-                        张配图待生成、生成失败或格式不支持
-                      </li>
-                    ))}
-                  </ul>
-                </Notice>
-              )}
-              {review.status === "ready" && unverifiedWarnings.length > 0 && (
-                <Notice
-                  tone="stale"
-                  icon={TriangleAlert}
-                  title="正文引用的事实仍需核实"
-                >
-                  <ul className="mt-1 space-y-0.5">
-                    {unverifiedWarnings.map((warning) => (
-                      <li key={warning.factId}>
-                        事实「{warning.label}」：{warning.chapters.join("、")}
-                        引用，请在事实表核实补全值或替换待处理资料
-                      </li>
-                    ))}
-                  </ul>
-                </Notice>
-              )}
-              {review.status === "ready" && blockers.length > 0 && (
-                <Notice
-                  tone="stale"
-                  icon={TriangleAlert}
-                  title="定稿前须先处理这些缺项"
-                >
-                  <ul className="mt-1 space-y-0.5">
-                    {blockers.map((blocker, index) => (
-                      <li key={index}>{blocker}</li>
-                    ))}
-                  </ul>
-                </Notice>
-              )}
-              {review.status === "ready" && (
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="primary"
-                    icon={FileOutput}
-                    disabled={
-                      query.isFetching ||
-                      publish.isPending ||
-                      verifiedCurrent ||
-                      (full && !review.snapshot.business) ||
-                      library.isError ||
-                      !hasStyle
-                    }
-                    onClick={() =>
-                      publish.mutate({
-                        reviewKey: review.reviewKey,
-                        mode: "draft",
-                      })
-                    }
-                  >
-                    {publish.isPending && !finalPending
-                      ? "正在保存…"
-                      : verifiedCurrent
-                        ? "当前草稿已保存"
-                        : pending ||
-                            unavailableWarnings.length ||
-                            figureWarnings.length
-                          ? "保留占位并导出草稿"
-                          : "导出 Word 草稿"}
-                  </Button>
-                  <Button
-                    icon={BadgeCheck}
-                    disabled={
-                      query.isFetching ||
-                      publish.isPending ||
-                      finalVerified ||
-                      blockers.length > 0 ||
-                      library.isError ||
-                      !hasStyle
-                    }
-                    onClick={() =>
-                      publish.mutate({
-                        reviewKey: review.reviewKey,
-                        mode: "final",
-                      })
-                    }
-                  >
-                    {finalPending
-                      ? "正在保存…"
-                      : finalVerified
-                        ? "当前定稿已保存"
-                        : "导出 Word 定稿"}
-                  </Button>
-                </div>
-              )}
-              {review.status === "ready" && (
-                <p className="text-xs text-fg-subtle">
-                  草稿保留缺项标记和出处。处理完缺项后可导出定稿，定稿不含内部核对说明和逐节出处。
+              {ready && (
+                <p className="text-xs text-fg-muted">
+                  {canDraft
+                    ? "草稿保留缺项和出处，定稿不含内部核对说明。"
+                    : "请先确认商务模板，再导出合册。"}
                 </p>
               )}
             </div>
           )}
           {publish.isError && (
-            <p role="alert" className="mt-3 text-stale-fg">
-              未确认保存成功。请重新预检，并检查项目导出目录；已有文件不会被覆盖。
+            <p role="alert" className="text-stale-fg">
+              {publish.error.message}
             </p>
           )}
         </Section>
+        {(unchecked.length > 0 || tender.data?.progress) && (
+          <Notice tone="stale" title="招标响应清单" icon={TriangleAlert}>
+            {tender.data?.progress ? "智能解析仍在进行。" : null}
+            {unchecked.length > 0 && (
+              <>
+                尚有 {unchecked.length} 条待核对，其中 {risks.length}{" "}
+                条涉及否决风险、强制要求或疑点。
+                {risks
+                  .slice(0, 3)
+                  .map((f) => f.label)
+                  .join("、")}{" "}
+              </>
+            )}
+            <Button size="sm" onClick={onReview}>
+              返回招标解析核对
+            </Button>
+          </Notice>
+        )}
+
+        {!query.isError && (
+          <DraftChecklist projectId={projectId} groups={groups} />
+        )}
+        {ready && blockers.length > 0 && !count && (
+          <p role="alert">{blockers.join("、")}</p>
+        )}
+        {chapters.length > 0 && (
+          <details className="text-sm">
+            <summary className="cursor-pointer">
+              全部章节 · {total} 节正文
+            </summary>
+            <ul
+              className="divide-y divide-line rounded-md border border-line"
+              aria-label="待导出章节"
+            >
+              {chapters.map((chapter) => (
+                <li
+                  key={chapter.id}
+                  className="flex items-center justify-between gap-2 p-3"
+                >
+                  <span>
+                    {chapter.number ? chapter.number + " " : ""}
+                    {chapter.title}
+                  </span>
+                  <Badge
+                    tone={
+                      chapter.status === "ready"
+                        ? "done"
+                        : chapter.status === "container"
+                          ? "neutral"
+                          : "stale"
+                    }
+                  >
+                    {chapter.status === "ready"
+                      ? "正文已采用"
+                      : chapter.status === "container"
+                        ? "包含子章节"
+                        : chapter.status === "stale"
+                          ? "待复核 · 保留占位"
+                          : "待填写 · 保留占位"}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         {history.length > 0 && (
           <LocalExportHistory
             projectId={projectId}

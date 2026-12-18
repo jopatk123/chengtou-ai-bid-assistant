@@ -40,3 +40,14 @@ test("清单分列、按连续行压缩，保留核对原因，不读过期正�
   ]);
   expect(groups[1].tasks).toEqual(["复核已采用正文"]);
 });
+
+test("目录标题和正文分别定位，避免跳错编辑器", () => {
+  const groups = draftChecklist({
+    status: "no_current_body",
+    chapters: [{ id: "a", title: "【待填写】", status: "missing" }],
+  });
+  expect(groups.map((g) => [g.step, g.tasks])).toEqual([
+    ["outline", ["核对目录标题"]],
+    ["writing", ["补充正文"]],
+  ]);
+});

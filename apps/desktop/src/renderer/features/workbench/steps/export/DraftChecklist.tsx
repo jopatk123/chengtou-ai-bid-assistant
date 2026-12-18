@@ -1,3 +1,6 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useWorkbenchUi } from "../../../../stores/workbench";
+import { SectionBodyEditor } from "../writing/SectionBodyEditor";
 import type { DraftChecklistGroup } from "@chengtou/contracts";
 import { useNavigation } from "../../../../stores/navigation";
 import { Button } from "../../../../components/Button";
@@ -12,53 +15,124 @@ export function DraftChecklist({
   const navigate = useNavigation((s) => s.navigate);
   if (!groups.length) return null;
   return (
-    <details className="rounded-md border border-line bg-subtle p-3 text-sm">
-      <summary className="cursor-pointer font-medium">
-        集中复核清单 · {groups.reduce((n, g) => n + g.tasks.length, 0)} 组
-      </summary>
-      <p className="my-2 text-fg-muted">
-        相同事项按章节和列合并。表格行号从表头下第一行算起，正文块按编辑顺序编号。修改保存后请重新预检。
-      </p>
-      <div className="max-h-96 divide-y divide-line overflow-auto">
+    <section
+      id="export-problems"
+      className="rounded-md border border-line bg-surface p-4 text-sm"
+    >
+      <h3 className="font-medium">定稿前须先处理这些缺项</h3>
+      <div className="divide-y divide-line">
         {groups.map((group) => (
           <div
-            className="py-2"
-            key={"chapterId" in group ? group.chapterId : group.step}
+            key={group.step + ("chapterId" in group ? group.chapterId : "")}
+            className="flex items-start justify-between gap-3 py-3"
           >
-            <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0 break-words">
               <strong>{group.title}</strong>
-              <Button
-                size="sm"
-                onClick={() =>
-                  navigate(
-                    group.step === "writing"
-                      ? {
-                          name: "workbench",
-                          projectId,
-                          step: "writing",
-                          chapterId: group.chapterId,
-                        }
-                      : { name: "workbench", projectId, step: group.step },
-                  )
-                }
-              >
-                {group.step === "writing"
-                  ? "打开章节"
-                  : group.step === "facts"
-                    ? "核实事实"
-                    : group.step === "template"
-                      ? "查看投标模板"
-                      : "查看目录"}
-              </Button>
+              <ul className="ml-4 list-disc text-fg-muted">
+                {group.tasks.map((task, i) => (
+                  <li key={i}>{task}</li>
+                ))}
+              </ul>
             </div>
-            <ul className="ml-4 list-disc break-words">
-              {group.tasks.map((task, i) => (
-                <li key={i}>{task}</li>
-              ))}
-            </ul>
+            <div className="flex shrink-0 gap-2">
+              {group.step === "writing" && group.editable && (
+                <EditChapter
+                  projectId={projectId}
+                  chapterId={group.chapterId}
+                />
+              )}
+              {group.step === "settings" ? (
+                <span>请重命名项目或更换样式</span>
+              ) : (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    if (group.step === "settings") return;
+                    if (group.step === "writing" || group.step === "business")
+                      useWorkbenchUi.setState({
+                        writingView:
+                          group.step === "business" ? "business" : "technical",
+                      });
+                    navigate({
+                      name: "workbench",
+                      projectId,
+                      step: group.step === "business" ? "writing" : group.step,
+                      ...(group.step === "writing"
+                        ? { chapterId: group.chapterId }
+                        : {}),
+                    });
+                  }}
+                >
+                  {group.step === "writing"
+                    ? "打开章节"
+                    : group.step === "business"
+                      ? "处理商务回填"
+                      : group.step === "facts"
+                        ? "核实事实"
+                        : group.step === "template"
+                          ? "查看投标模板"
+                          : "查看目录"}
+                </Button>
+              )}
+            </div>
           </div>
         ))}
       </div>
-    </details>
+    </section>
+  );
+}
+
+function EditChapter({
+  projectId,
+  chapterId,
+}: {
+  projectId: string;
+  chapterId: string;
+}) {
+  const client = useQueryClient();
+  const edit = useMutation({
+    mutationFn: async () => {
+      const draft = await window.projects.readSectionDraft(
+        projectId,
+        chapterId,
+      );
+      if (!draft.adopted || draft.adoptedNeedsReview) throw Error("正文已变化");
+      return draft.adopted.body;
+    },
+  });
+  const refresh = () =>
+    Promise.all(
+      [
+        "workbench",
+        "localDraftExport",
+        "sectionDraft",
+        "section-batch-preview",
+        "projects",
+      ].map((key) =>
+        client.invalidateQueries({
+          queryKey: key === "projects" ? [key] : [key, projectId],
+        }),
+      ),
+    );
+  return (
+    <>
+      <Button size="sm" disabled={edit.isPending} onClick={() => edit.mutate()}>
+        编辑正文
+      </Button>
+      {edit.isError && <span role="alert">请打开章节核对</span>}
+      {edit.data && (
+        <SectionBodyEditor
+          projectId={projectId}
+          chapterId={chapterId}
+          initial={edit.data}
+          outdated={false}
+          save={(request) =>
+            window.projects.saveSectionBodyEdit(projectId, chapterId, request)
+          }
+          refresh={refresh}
+          close={() => edit.reset()}
+        />
+      )}
+    </>
   );
 }
