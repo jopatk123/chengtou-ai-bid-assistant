@@ -1,6 +1,7 @@
 import {
   draftChapterPending,
   draftChapterNeedsAttention,
+  legacyChapterNeedsAttention,
   type DraftExportMode,
   type RuleTable,
   type StyleTemplateConfig,
@@ -159,7 +160,11 @@ function frontMatter(
     );
   }
   const missing = snapshot.chapters.filter(
-    snapshot.headingLayout ? draftChapterNeedsAttention : draftChapterPending,
+    !snapshot.headingLayout
+      ? draftChapterPending
+      : snapshot.countUnverified
+        ? draftChapterNeedsAttention
+        : legacyChapterNeedsAttention,
   ).length;
   const blocks = [
     paragraph("技术标草稿", "DraftTitle"),

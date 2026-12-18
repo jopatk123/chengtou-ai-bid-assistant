@@ -28,12 +28,20 @@ export type DraftExportChapter = DraftChapterHeading &
 export const pendingMarker = /【(待填写|待复核|待核实)(?:：[^【】]*)?】/u;
 
 export function draftChapterNeedsAttention(chapter: DraftExportChapter) {
+  return chapterNeedsAttention(chapter, pendingMarker);
+}
+
+/** 历史草稿封面只识别前两类标记。 */
+export function legacyChapterNeedsAttention(chapter: DraftExportChapter) {
+  return chapterNeedsAttention(chapter, /【(待填写|待复核)(?:：[^【】]*)?】/u);
+}
+function chapterNeedsAttention(chapter: DraftExportChapter, marker: RegExp) {
   return (
     draftChapterPending(chapter) ||
-    pendingMarker.test(chapter.title) ||
+    marker.test(chapter.title) ||
     (chapter.status === "ready" &&
       (!!chapter.responseProblem ||
-        chapter.paragraphs.some((text) => pendingMarker.test(text))))
+        chapter.paragraphs.some((text) => marker.test(text))))
   );
 }
 
@@ -75,6 +83,8 @@ export interface TechnicalDraftSnapshot {
   ruleTables?: RuleTable[];
   business?: BusinessDraftSnapshot;
   format: "technical-draft-v1";
+  /** 仅在待核实标记影响封面计数时升级指纹。 */
+  countUnverified?: true;
   headingLayout?: "single-number-v1" | "single-number-v2";
   /**
    * 套用的样式模板；样式加入快照之前的快照没有该字段，

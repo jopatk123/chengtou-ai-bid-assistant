@@ -550,6 +550,15 @@ test("新草稿封面按章统计正文占位并去除原章号，历史快照�
   const old = await xml(sample);
   expect(old).toContain("1. 一、技术响应表");
   expect(old).toContain("待补齐或复核章节：1");
+  const unverified = {
+    ...sample,
+    headingLayout: "single-number-v2" as const,
+    chapters: [{ ...first, paragraphs: ["【待核实】"] }],
+  };
+  expect(await xml(unverified)).toContain("待补齐或复核章节：0");
+  expect(await xml({ ...unverified, countUnverified: true })).toContain(
+    "待补齐或复核章节：1",
+  );
 });
 
 test("正文分节起始页缓存使用模板编号并保留动态页码引用", async () => {

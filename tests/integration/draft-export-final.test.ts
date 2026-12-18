@@ -219,6 +219,7 @@ test("AI 补写的待核实标记进入清单并阻止定稿", async () => {
   try {
     const { review, checklist } = await readDraftExportPage(project.folder);
     if (review.status !== "ready") throw Error("采用后应可预检");
+    expect(review.snapshot.countUnverified).toBe(true);
     expect(checklist.flatMap((g) => g.tasks).join()).toContain(
       "待核实：负责人",
     );
