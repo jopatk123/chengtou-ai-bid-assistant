@@ -795,3 +795,199 @@ test("规则字段在完整标提示编制规则表，独立商务标改为提�
     business.cleanup();
   }
 });
+
+test("再次回填不破坏已采纳候选、手工值、报价、签章与不适用，未采纳 AI 让位权威", async () => {
+  const project = await setup([
+    "项目名称",
+    "项目名称",
+    "项目编号",
+    "投标人名称",
+    "投标人名称",
+    "致函单位",
+    "联系人",
+    "备注",
+    "盖章",
+    "投标总价",
+    "投标总价（大写）",
+  ]);
+  try {
+    const { folder } = project;
+    confirmTemplate(folder);
+    withProject(folder, (db) => resolveBusinessAuthorities(folder, db));
+    const names = readTemplateSummary(folder)!.fields.filter(
+      (item) => item.name === "投标人名称",
+    );
+    const titles = readTemplateSummary(folder)!.fields.filter(
+      (item) => item.name === "项目名称",
+    );
+    expect(names).toHaveLength(2);
+    expect(titles).toHaveLength(2);
+    expect(names.every((item) => item.sharedGroupKey)).toBe(true);
+    expect(titles.every((item) => item.sharedGroupKey)).toBe(true);
+
+    const send = vi.fn<typeof completeText>();
+    const fill = runner(project, send);
+    const first = fill.material(folder);
+    if (first.status !== "ready") throw new Error("材料应就绪");
+    expect(first.data.fields.map((item) => item.name).sort()).toEqual([
+      "备注",
+      "联系人",
+      "致函单位",
+      "项目名称",
+    ]);
+    const idOf = (name: string) => {
+      const found = first.data.fields.find((item) => item.name === name);
+      if (!found) throw new Error(`材料里没有 ${name}`);
+      return found.id;
+    };
+    send.mockResolvedValueOnce(
+      ok([
+        { id: idOf("项目名称"), value: "共用项目名称" },
+        { id: idOf("致函单位"), value: "福州市城投集团" },
+        { id: idOf("联系人"), value: "李联系人" },
+        { id: idOf("备注"), value: null, reason: "招标文件未写明" },
+      ]),
+    );
+    expect(
+      await fill.run(folder, request(project, first.reviewKey)),
+    ).toMatchObject({ run: { status: "completed" } });
+    const beforeHuman = readBusinessFill(folder).values;
+    expect(beforeHuman.find((item) => item.name === "致函单位")).toMatchObject({
+      value: "福州市城投集团",
+      source: "ai",
+    });
+    expect(
+      beforeHuman.filter((item) => item.name === "项目名称"),
+    ).toMatchObject([
+      { value: "共用项目名称", source: "ai" },
+      { value: "共用项目名称", source: "ai" },
+    ]);
+
+    const contact = field(folder, "联系人");
+    setBusinessFieldValue(folder, contact.id, "李联系人");
+    setBusinessFieldValue(folder, titles[0].id, "共用项目名称");
+    setBusinessFieldValue(folder, names[0].id, "人工核实的公司名称");
+    setBusinessFieldNa(folder, field(folder, "项目编号").id, "本项目不要求");
+    savePricingItem(folder, { name: "巡检", quantity: "2", unitPrice: "50" });
+    confirmPricing(folder);
+    const priceId = readBusinessFill(folder).values.find(
+      (item) => item.name === "投标总价",
+    )!.fieldId;
+    setBusinessFieldValue(folder, priceId, "人工核对");
+
+    const now = new Date().toISOString();
+    const facts = new DatabaseSync(join(folder, "project.db"));
+    facts
+      .prepare(
+        "INSERT INTO fact_group(id,title,sort_order,version,updated_at) VALUES('g1','项目事实',1,1,?)",
+      )
+      .run(now);
+    facts
+      .prepare(
+        `INSERT INTO fact_item(id,group_id,label,value_text,value_strategy,source_kind,
+          source_ref_json,status,sort_order,version,updated_at)
+         VALUES(?,?,?,?,'inherit','user','{}','confirmed',1,1,?)`,
+      )
+      .run("f-title", "g1", "项目名称", "权威项目名称", now);
+    facts
+      .prepare(
+        `INSERT INTO fact_item(id,group_id,label,value_text,value_strategy,source_kind,
+          source_ref_json,status,sort_order,version,updated_at)
+         VALUES(?,?,?,?,'inherit','user','{}','confirmed',1,1,?)`,
+      )
+      .run("f-addressee", "g1", "致函单位", "正式采购人", now);
+    facts.close();
+
+    withProject(folder, (db) => resolveBusinessAuthorities(folder, db));
+    const afterLocal = readBusinessFill(folder);
+    const named = (name: string) =>
+      afterLocal.values.filter((item) => item.name === name);
+    expect(named("项目编号")[0]).toMatchObject({
+      status: "na",
+      naReason: "本项目不要求",
+    });
+    expect(named("项目编号")[0].value).toBeUndefined();
+    expect(named("投标人名称").map((item) => item.value)).toEqual([
+      "人工核实的公司名称",
+      "人工核实的公司名称",
+    ]);
+    expect(named("投标人名称").every((item) => item.source === "user")).toBe(
+      true,
+    );
+    expect(named("项目名称").map((item) => item.value)).toEqual([
+      "共用项目名称",
+      "共用项目名称",
+    ]);
+    expect(named("项目名称").every((item) => item.source === "user")).toBe(
+      true,
+    );
+    expect(named("联系人")[0]).toMatchObject({
+      value: "李联系人",
+      source: "user",
+      status: "filled",
+    });
+    expect(named("致函单位")[0]).toMatchObject({
+      value: "正式采购人",
+      source: "fact",
+      status: "filled",
+    });
+    expect(named("备注")[0]).toMatchObject({
+      status: "unresolved",
+      unresolvedReason: "招标文件未写明",
+    });
+    expect(named("盖章")[0]).toMatchObject({ status: "pending" });
+    expect(named("盖章")[0].source).toBeUndefined();
+    expect(named("投标总价")[0]).toMatchObject({
+      value: "人工核对",
+      source: "user",
+    });
+    expect(named("投标总价（大写）")[0]).toMatchObject({
+      value: "壹佰元整",
+      source: "rule",
+    });
+
+    const second = fill.material(folder);
+    if (second.status !== "ready") throw new Error("补填材料应就绪");
+    expect(second.data.fields.map((item) => item.name)).toEqual(["备注"]);
+    send.mockResolvedValueOnce(
+      ok([{ id: second.data.fields[0].id, value: "补充说明" }]),
+    );
+    expect(
+      await fill.run(folder, request(project, second.reviewKey)),
+    ).toMatchObject({ run: { status: "completed" } });
+
+    const afterFill = readBusinessFill(folder);
+    const again = (name: string) =>
+      afterFill.values.filter((item) => item.name === name);
+    expect(again("项目编号")[0]).toMatchObject({
+      status: "na",
+      naReason: "本项目不要求",
+    });
+    expect(again("投标人名称").every((item) => item.source === "user")).toBe(
+      true,
+    );
+    expect(again("投标人名称")[0].value).toBe("人工核实的公司名称");
+    expect(again("项目名称").every((item) => item.source === "user")).toBe(
+      true,
+    );
+    expect(again("项目名称")[0].value).toBe("共用项目名称");
+    expect(again("联系人")[0]).toMatchObject({
+      value: "李联系人",
+      source: "user",
+    });
+    expect(again("致函单位")[0]).toMatchObject({
+      value: "正式采购人",
+      source: "fact",
+    });
+    expect(again("备注")[0]).toMatchObject({
+      value: "补充说明",
+      source: "ai",
+    });
+    expect(again("盖章")[0]).toMatchObject({ status: "pending" });
+    expect(again("投标总价")[0].value).toBe("人工核对");
+    expect(again("投标总价（大写）")[0].value).toBe("壹佰元整");
+    expect(send).toHaveBeenCalledTimes(2);
+  } finally {
+    project.cleanup();
+  }
+});
