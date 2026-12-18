@@ -14,7 +14,7 @@ export function personSelectionOptions(projectId: string) {
   });
 }
 
-/** 某个角色要求下的资信库候选；只在打开选择对话框时读取。 */
+/** 某个角色要求下的资信库候选；多岗推荐与选择对话框共用这份查询。 */
 export function personCandidatesOptions(
   projectId: string,
   requirementId: string,
