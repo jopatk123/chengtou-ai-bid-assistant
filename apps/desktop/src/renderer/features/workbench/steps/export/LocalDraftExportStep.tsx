@@ -1,3 +1,5 @@
+import { ExportReview } from "./ExportReview";
+import { SectionBatchPanel } from "../writing/SectionBatchPanel";
 import { useTenderState } from "../analysis/useTenderState";
 import { DraftChecklist } from "./DraftChecklist";
 import {
@@ -318,11 +320,21 @@ export function LocalDraftExportStep({
           </Notice>
         )}
 
+        {chapters.some((c) => c.status === "missing") && (
+          <SectionBatchPanel projectId={projectId} enabled exportReview />
+        )}
         {!query.isError && (
           <DraftChecklist projectId={projectId} groups={groups} />
         )}
         {ready && blockers.length > 0 && !count && (
           <p role="alert">{blockers.join("、")}</p>
+        )}
+        {ready && (
+          <ExportReview
+            key={review.reviewKey}
+            projectId={projectId}
+            chapters={chapters}
+          />
         )}
         {chapters.length > 0 && (
           <details className="text-sm">

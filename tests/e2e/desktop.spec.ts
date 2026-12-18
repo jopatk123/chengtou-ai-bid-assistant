@@ -2078,18 +2078,20 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
         ),
       );
     await history.getByRole("button", { name: "打开文件" }).click();
-    expect(
-      await finalApp.evaluate(
-        () => (process as unknown as { opened?: string }).opened,
-      ),
-    ).toBe(
-      resolve(
-        dirname(exportedPath),
-        "交付",
-        nameOnDisk!.slice("技术标定稿-".length, -5),
-        name + "技术标（草稿）.docx",
-      ),
-    );
+    await expect
+      .poll(() =>
+        finalApp.evaluate(
+          () => (process as unknown as { opened?: string }).opened,
+        ),
+      )
+      .toBe(
+        resolve(
+          dirname(exportedPath),
+          "交付",
+          nameOnDisk!.slice("技术标草稿-".length, -5),
+          name + "技术标（草稿）.docx",
+        ),
+      );
     await finalApp.evaluate(({ shell }) => {
       shell.openPath = async () => "没有关联的程序";
     });
@@ -6030,6 +6032,31 @@ test("全文生成自动准备计划、集中采用并逐项审稿", async () =>
     );
     await editor.getByRole("button", { name: "保存正文" }).click();
     await expect(editor).toHaveCount(0);
+    await page
+      .getByRole("navigation", { name: "主流程步骤" })
+      .getByRole("button", { name: /复核与导出/ })
+      .click();
+    await page.getByText(/^建议核对 · 全文一致性/).click();
+    await page.getByRole("button", { name: "发送并逐节检查评分响应" }).click();
+    const review = page
+      .locator("section")
+      .filter({
+        has: page.getByRole("heading", { name: "评分响应复核", exact: true }),
+      })
+      .last();
+    await expect(review).toContainText("进度 2/2 节");
+    await expect(review).toContainText("缺少检查周期");
+    await review
+      .getByRole("button", { name: "编辑正文", exact: true })
+      .last()
+      .click();
+    await editor.getByRole("button", { name: "追加评分补写建议" }).click();
+    await expect(editor.getByRole("textbox", { name: /章节正文/ })).toHaveValue(
+      /每次巡检后整理问题清单/,
+    );
+    await editor.getByRole("button", { name: "保存正文" }).click();
+    await expect(editor).toHaveCount(0);
+    await expect(page.getByText("缺少检查周期")).toHaveCount(0);
   } finally {
     provider.closeAllConnections();
     provider.close();

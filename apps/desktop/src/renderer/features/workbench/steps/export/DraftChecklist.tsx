@@ -82,12 +82,16 @@ export function DraftChecklist({
   );
 }
 
-function EditChapter({
+export function EditChapter({
+  bodyId,
+  suggestion,
   projectId,
   chapterId,
 }: {
   projectId: string;
   chapterId: string;
+  bodyId?: string;
+  suggestion?: string;
 }) {
   const client = useQueryClient();
   const edit = useMutation({
@@ -96,7 +100,12 @@ function EditChapter({
         projectId,
         chapterId,
       );
-      if (!draft.adopted || draft.adoptedNeedsReview) throw Error("正文已变化");
+      if (
+        !draft.adopted ||
+        draft.adoptedNeedsReview ||
+        (bodyId && bodyId !== draft.adopted.body.id)
+      )
+        throw Error("正文已变化");
       return draft.adopted.body;
     },
   });
@@ -125,6 +134,7 @@ function EditChapter({
           projectId={projectId}
           chapterId={chapterId}
           initial={edit.data}
+          suggestion={suggestion}
           outdated={false}
           save={(request) =>
             window.projects.saveSectionBodyEdit(projectId, chapterId, request)

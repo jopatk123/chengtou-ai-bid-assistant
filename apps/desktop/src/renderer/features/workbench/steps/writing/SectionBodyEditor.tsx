@@ -14,6 +14,7 @@ export function SectionBodyEditor({
   projectId,
   chapterId,
   initial,
+  suggestion,
   outdated,
   save,
   refresh,
@@ -21,6 +22,7 @@ export function SectionBodyEditor({
 }: {
   projectId: string;
   chapterId: string;
+  suggestion?: string;
   initial: AdoptedSectionDraft["body"];
   outdated: boolean;
   save: (request: SectionBodyEditRequest) => Promise<void>;
@@ -110,6 +112,17 @@ export function SectionBodyEditor({
         )
       }
     >
+      {suggestion && !dirty && (
+        <div className="mb-2 space-y-2 rounded-md bg-subtle p-3 text-sm">
+          <p className="whitespace-pre-wrap">{suggestion}</p>
+          <Button
+            disabled={mutation.isPending || outdated}
+            onClick={() => setText(original + "\n\n" + suggestion)}
+          >
+            追加评分补写建议
+          </Button>
+        </div>
+      )}
       {batch && (
         <div className="mb-3 space-y-2 rounded-md bg-subtle p-3 text-sm">
           <p>

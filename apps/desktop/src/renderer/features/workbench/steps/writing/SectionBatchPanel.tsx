@@ -32,9 +32,11 @@ import { useNavigation } from "../../../../stores/navigation";
 export function SectionBatchPanel({
   projectId,
   enabled,
+  exportReview,
 }: {
   projectId: string;
   enabled: boolean;
+  exportReview?: boolean;
 }) {
   const client = useQueryClient();
   const region = useId();
@@ -223,7 +225,7 @@ export function SectionBatchPanel({
 
   return (
     <Section
-      title="批量写作"
+      title={exportReview ? "补齐空白小节" : "批量写作"}
       description="生成全文会按目录补齐计划并匹配项目知识，跳过已有正文和有效候选。"
       actions={
         <>
@@ -234,7 +236,11 @@ export function SectionBatchPanel({
               disabled={busy || !config || batch.isError}
               onClick={() => prepare.mutate(undefined)}
             >
-              {prepare.isPending ? "准备中…" : "生成全文"}
+              {prepare.isPending
+                ? "准备中…"
+                : exportReview
+                  ? "AI 补写空白小节"
+                  : "生成全文"}
             </Button>
           )}
           <Button
