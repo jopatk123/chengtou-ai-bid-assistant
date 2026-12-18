@@ -53,7 +53,7 @@ export function readSectionWritingContextFromDatabase(
     ...(root?.contentMode ? { contentMode: root.contentMode } : {}),
   };
 
-  const period = readServicePeriodFromDatabase(db, outline);
+  const period = readServicePeriodFromDatabase(db);
   if (!period.confirmation) return { status: "fact_required" };
   if (period.needsReview) return { status: "fact_stale" };
 

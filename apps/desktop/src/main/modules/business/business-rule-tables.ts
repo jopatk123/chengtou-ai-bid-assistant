@@ -256,7 +256,7 @@ function buildDeviationRows(
   outline: ReturnType<typeof readOutlineSelectionFromDatabase>,
   chapters: readonly OutlineChapter[],
 ): DeviationRow[] {
-  const period = readServicePeriodFromDatabase(db, outline);
+  const period = readServicePeriodFromDatabase(db);
   if (period.confirmation) {
     const draftChapters = readDraftChapters(db, outline, period);
     const rows: DeviationRow[] = [];

@@ -8,6 +8,7 @@ import { Notice } from "../../../../components/Notice";
 import { Section } from "../../../../components/Panel";
 import { formatDateTime } from "../../../../lib/format";
 import { SourceRef } from "../../SourceRef";
+import { servicePeriodNeedsParse, uniqueServicePeriod } from "./service-period";
 
 function FactValue({ fact }: { fact: ServicePeriodFact }) {
   return (
@@ -59,19 +60,7 @@ export function ServicePeriodSection({ projectId }: { projectId: string }) {
     state?.confirmation && !state.needsReview ? state.confirmation : null;
 
   const attempted = useRef("");
-  const unique =
-    review?.status === "ready"
-      ? { key: review.reviewKey, value: review.fact.value }
-      : review?.status === "ambiguous" &&
-          review.candidates.length &&
-          review.candidates.every(
-            (c) => c.value.trim() === review.candidates[0].value.trim(),
-          )
-        ? {
-            key: review.candidates[0].reviewKey,
-            value: review.candidates[0].value,
-          }
-        : null;
+  const unique = uniqueServicePeriod(review);
   // 只在进入核对页并读取到最新依据后继承，期限变更仍由用户决定。
   useEffect(() => {
     if (
@@ -153,9 +142,13 @@ export function ServicePeriodSection({ projectId }: { projectId: string }) {
           </div>
         ) : review?.status === "ready" ? (
           <FactValue fact={review.fact} />
-        ) : review?.status === "outline_required" ? (
-          <Notice tone="info" icon={BookOpenCheck} title="请先确认当前一级目录">
-            目录和招标解析确认后，才能核对本次范围的服务期限。
+        ) : servicePeriodNeedsParse(review?.status) ? (
+          <Notice
+            tone="info"
+            icon={BookOpenCheck}
+            title="请先完成当前范围的交货和服务要求解析"
+          >
+            锁定投标范围并完成该项解析后，即可核对本次范围的服务期限，不必先确认目录。
           </Notice>
         ) : review?.status === "not_found" ? (
           <Notice
@@ -196,7 +189,7 @@ export function ServicePeriodSection({ projectId }: { projectId: string }) {
         )}
         {save.isError && (
           <p role="alert" className="mt-3 text-stale-fg">
-            服务期限未确认。已重新读取，请核对当前目录和期限后重试。
+            服务期限未确认。已重新读取，请核对当前范围和期限后重试。
           </p>
         )}
       </Section>

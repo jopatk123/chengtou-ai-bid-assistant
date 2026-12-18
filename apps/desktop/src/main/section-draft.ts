@@ -60,7 +60,7 @@ function reviewSection(
   );
   if (!chapter) return { status: "chapter_excluded" } as const;
   if (chapter.needsReview) return { status: "outline_required" } as const;
-  const period = currentPeriod ?? readServicePeriodFromDatabase(db, outline);
+  const period = currentPeriod ?? readServicePeriodFromDatabase(db);
   if (!period.confirmation || period.needsReview)
     return { status: "fact_required" } as const;
   const basisKey = readSectionBasisKey({

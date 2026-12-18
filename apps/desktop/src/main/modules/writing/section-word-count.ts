@@ -24,7 +24,7 @@ export function readWritingWordCountFromDatabase(
   const outline = readOutlineSelectionFromDatabase(db);
   if (!outline.confirmation)
     return { sections: [], totalWords: 0, totalTargetWords: 0 };
-  const period = readServicePeriodFromDatabase(db, outline);
+  const period = readServicePeriodFromDatabase(db);
   const tree = readWritingOutlineFromDatabase(db, outline);
   const texts = new Map<string, string[]>();
   const sections: SectionWordCount[] = tree

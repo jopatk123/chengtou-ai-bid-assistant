@@ -101,7 +101,7 @@ export function assembleDraftSnapshot(
   const outline = readOutlineSelectionFromDatabase(db);
   if (!outline.confirmation || outline.needsReview)
     return { status: "outline_required" } as const;
-  const period = readServicePeriodFromDatabase(db, outline);
+  const period = readServicePeriodFromDatabase(db);
   if (!period.confirmation || period.needsReview)
     return { status: "fact_required" } as const;
   const single = chapterId !== undefined;

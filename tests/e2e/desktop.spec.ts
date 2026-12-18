@@ -1222,10 +1222,8 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     const openFacts = () =>
       flow.getByRole("button", { name: /项目事实/ }).click();
     await openFacts();
-    await expect(page.getByText("请先确认当前一级目录")).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "确认服务期限" }),
-    ).toHaveCount(0);
+    await expect(page.getByText("服务期限已确认")).toBeVisible();
+    await expect(page.getByText("请先确认当前一级目录")).toHaveCount(0);
     await flow.getByRole("button", { name: /目录/ }).click();
     await expect(basis).toContainText("评分结果 V2");
     await expect(basis).toContainText("巡检和应急修复均达标得 13.25 分。");
@@ -2510,9 +2508,9 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     );
     await expect(basis.getByText("待处理 1 项")).toBeVisible();
     await expect(page.getByText("目录有改动，确认后生效")).toBeVisible();
-    await expect(facts).toContainText("待复核");
     await facts.click();
-    await expect(page.getByText("已确认的服务期限待复核")).toBeVisible();
+    await expect(page.getByText("服务期限已确认")).toBeVisible();
+    await expect(page.getByText("已确认的服务期限待复核")).toHaveCount(0);
     await expect(writing).toContainText("待复核");
     await writing.click();
     await expect(page.getByText("已采用正文待复核")).toBeVisible();
@@ -2581,9 +2579,8 @@ test("多标段解析和选章可追溯，旧草稿不会套到新解析或新�
     await page.getByRole("button", { name: "确认目录", exact: true }).click();
     await expect(confirmationStatus).toBeEnabled();
     await writing.click();
-    await expect(reviewEvidence).toContainText("服务期限已待复核");
+    await expect(reviewEvidence).toContainText("已确认服务期限");
     await facts.click();
-    // 目录改变但期限未变，进入核对页自动继承。
     await expect(page.getByText("服务期限已确认")).toBeVisible();
     await writing.click();
     await page.getByLabel("写作章节").selectOption({ label: "巡检实施方案" });

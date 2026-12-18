@@ -3,7 +3,8 @@ import type { DeliveryField } from "./delivery";
 export interface ServicePeriodFact {
   key: "service_period";
   scopeVersion: number;
-  outlineConfirmationId: string;
+  /** 历史确认快照可能带目录编号；当前核对不再写入，也不用它做依据。 */
+  outlineConfirmationId?: string;
   analysisResultVersion: number;
   value: string;
   source: Pick<
@@ -13,7 +14,7 @@ export interface ServicePeriodFact {
 }
 
 export type ServicePeriodReview =
-  | { status: "outline_required" | "not_found" }
+  | { status: "outline_required" | "scope_required" | "not_found" }
   | {
       status: "ambiguous";
       candidates: (ServicePeriodFact & { reviewKey: string })[];

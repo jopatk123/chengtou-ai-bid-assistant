@@ -10,48 +10,71 @@ import type {
 } from "@chengtou/contracts";
 import { servicePeriodLabels } from "@chengtou/contracts";
 import { readAnalysisFromDatabase } from "./analysis-results";
-import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
 
 const factKey = "service_period";
 
-function reviewServicePeriod(
-  db: DatabaseSync,
-  outline = readOutlineSelectionFromDatabase(db),
-): ServicePeriodReview {
-  if (!outline.confirmation || outline.needsReview)
-    return { status: "outline_required" };
-  const { id, snapshot } = outline.confirmation;
-  // The current outline comparison already validates the exact six analysis versions in this transaction.
+function citation(
+  source: ServicePeriodFact["source"],
+): ServicePeriodFact["source"] {
+  const { fileId, generation, ordinal, row, label } = source;
+  return {
+    fileId,
+    generation,
+    ordinal,
+    ...(row === undefined ? {} : { row }),
+    label,
+  };
+}
+
+/** 当前核对身份：范围、解析版本、原文出处和期限文本。不含目录确认。 */
+function factIdentity(fact: ServicePeriodFact) {
+  return {
+    key: fact.key,
+    scopeVersion: fact.scopeVersion,
+    analysisResultVersion: fact.analysisResultVersion,
+    value: fact.value,
+    source: citation(fact.source),
+  };
+}
+
+function keyOf(fact: ServicePeriodFact) {
+  return createHash("sha256")
+    .update(JSON.stringify(factIdentity(fact)))
+    .digest("hex");
+}
+
+function sameFact(left: ServicePeriodFact, right: ServicePeriodFact) {
+  return keyOf(left) === keyOf(right);
+}
+
+function reviewServicePeriod(db: DatabaseSync): ServicePeriodReview {
   const analysis = readAnalysisFromDatabase<DeliveryField[]>(
     db,
     "deliveryAndServiceRequirements",
   );
+  const scope = analysis.lockedVersion;
   const { result } = analysis;
   if (
+    scope === null ||
     !result ||
     result.error ||
-    result.scopeVersion !== snapshot.scopeVersion ||
-    analysis.lockedVersion !== snapshot.scopeVersion
+    result.scopeVersion !== scope
   )
-    return { status: "outline_required" };
+    return { status: "scope_required" };
 
   const candidates: ServicePeriodFact[] = [];
   for (const { label, value, source } of result.payload ?? []) {
     if (!servicePeriodLabels.some((name) => name === label) || !value.trim())
       continue;
-    const { fileId, generation, ordinal, row, label: citation } = source;
     candidates.push({
       key: factKey,
-      scopeVersion: snapshot.scopeVersion,
-      outlineConfirmationId: id,
+      scopeVersion: scope,
       analysisResultVersion: result.version,
       value,
-      source: { fileId, generation, ordinal, row, label: citation },
+      source: citation(source),
     });
   }
   if (candidates.length === 0) return { status: "not_found" };
-  const keyOf = (fact: ServicePeriodFact) =>
-    createHash("sha256").update(JSON.stringify(fact)).digest("hex");
   if (candidates.length > 1)
     return {
       status: "ambiguous",
@@ -64,7 +87,7 @@ function reviewServicePeriod(
   return { status: "ready", reviewKey: keyOf(fact), fact };
 }
 
-/** 只接受当次确认目录、解析版本和具体出处共同生成的候选。 */
+/** 只接受当前范围和解析来源生成的候选。 */
 function selectedFact(
   review: ServicePeriodReview,
   key: unknown,
@@ -73,6 +96,25 @@ function selectedFact(
   if (review.status === "ambiguous") {
     for (const { reviewKey, ...fact } of review.candidates) {
       if (reviewKey === key) return fact;
+    }
+  }
+  return undefined;
+}
+
+function matchingFact(
+  review: ServicePeriodReview,
+  latest: { reviewKey: unknown; confirmation: ServicePeriodConfirmation },
+) {
+  const byKey = selectedFact(review, latest.reviewKey);
+  if (byKey) return byKey;
+  if (
+    review.status === "ready" &&
+    sameFact(review.fact, latest.confirmation.fact)
+  )
+    return review.fact;
+  if (review.status === "ambiguous") {
+    for (const candidate of review.candidates) {
+      if (sameFact(candidate, latest.confirmation.fact)) return candidate;
     }
   }
   return undefined;
@@ -95,14 +137,13 @@ function latestConfirmation(db: DatabaseSync) {
 
 export function readServicePeriodFromDatabase(
   db: DatabaseSync,
-  outline?: ReturnType<typeof readOutlineSelectionFromDatabase>,
 ): ServicePeriodState {
-  const review = reviewServicePeriod(db, outline);
+  const review = reviewServicePeriod(db);
   const latest = latestConfirmation(db);
   return {
     review,
     confirmation: latest?.confirmation ?? null,
-    needsReview: latest !== null && !selectedFact(review, latest.reviewKey),
+    needsReview: latest !== null && !matchingFact(review, latest),
   };
 }
 
@@ -128,14 +169,23 @@ export function confirmServicePeriod(
       "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE",
     );
     const review = reviewServicePeriod(db);
-    if (review.status === "outline_required")
-      throw new Error("请先确认当前一级目录。");
+    if (
+      review.status === "scope_required" ||
+      review.status === "outline_required"
+    )
+      throw new Error("请先锁定投标范围并完成交货和服务要求解析。");
     const fact = selectedFact(review, reviewKey);
     if (!fact)
-      throw new Error("服务期限或目录已变化，请重新核对并选择唯一的期限。");
+      throw new Error(
+        "服务期限、投标范围或解析来源已变化，请重新核对并选择唯一的期限。",
+      );
 
     const latest = latestConfirmation(db);
-    if (latest?.reviewKey === reviewKey) {
+    if (
+      latest &&
+      (latest.reviewKey === reviewKey ||
+        sameFact(latest.confirmation.fact, fact))
+    ) {
       db.exec("COMMIT");
       return latest.confirmation;
     }
@@ -143,14 +193,7 @@ export function confirmServicePeriod(
     const confirmedAt = new Date().toISOString();
     db.prepare(
       "INSERT INTO project_fact_confirmation (id, fact_key, outline_confirmation_id, review_key, snapshot_json, confirmed_at) VALUES (?, ?, ?, ?, ?, ?)",
-    ).run(
-      id,
-      factKey,
-      fact.outlineConfirmationId,
-      reviewKey,
-      JSON.stringify(fact),
-      confirmedAt,
-    );
+    ).run(id, factKey, null, reviewKey, JSON.stringify(fact), confirmedAt);
     db.prepare("UPDATE project SET updated_at=?").run(confirmedAt);
     db.exec("COMMIT");
     return { id, confirmedAt, fact };

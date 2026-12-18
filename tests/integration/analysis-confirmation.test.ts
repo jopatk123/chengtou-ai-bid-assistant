@@ -278,12 +278,13 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
       fact: {
         key: "service_period",
         scopeVersion: version,
-        outlineConfirmationId: firstSelection.id,
         analysisResultVersion: 1,
         value: "自开工通知之日起十二个月",
         source: { fileId: sourceId, generation: 1, ordinal: 6, row: 2 },
       },
     });
+    if (fact.review.status === "ready")
+      expect(fact.review.fact.outlineConfirmationId).toBeUndefined();
     if (fact.review.status !== "ready") throw new Error("预期有唯一的服务期限");
     const originalFactKey = fact.review.reviewKey;
     expect(fact.review.fact.source).not.toHaveProperty("block");
@@ -569,12 +570,14 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
       needsReview: true,
     });
     expect(excluded.review?.blockingScoreIds).toEqual([item.scoreId]);
-    expect(readServicePeriod(folder)).toEqual({
-      review: { status: "outline_required" },
+    expect(readServicePeriod(folder)).toMatchObject({
       confirmation: confirmedFact,
-      needsReview: true,
+      needsReview: false,
+      review: { status: "ready" },
     });
-    expect(() => confirmServicePeriod(folder, originalFactKey)).toThrow("目录");
+    expect(confirmServicePeriod(folder, originalFactKey)).toEqual(
+      confirmedFact,
+    );
     expect(readSectionDraft(folder, writingChapter.id)).toMatchObject({
       review: { status: "outline_required" },
       candidate,
@@ -625,25 +628,18 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
     const refreshedFact = readServicePeriod(folder);
     expect(refreshedFact).toMatchObject({
       confirmation: confirmedFact,
-      needsReview: true,
-      review: {
-        status: "ready",
-        fact: { outlineConfirmationId: secondSelection.id },
-      },
+      needsReview: false,
+      review: { status: "ready" },
     });
-    expect(() => confirmServicePeriod(folder, originalFactKey)).toThrow(
-      "已变化",
+    expect(confirmServicePeriod(folder, originalFactKey)).toEqual(
+      confirmedFact,
     );
 
     expect(readSectionDraft(folder, writingChapter.id).review.status).toBe(
-      "fact_required",
+      "ready",
     );
     if (refreshedFact.review.status !== "ready")
-      throw new Error("预期服务期限可重新确认");
-    const newFact = confirmServicePeriod(
-      folder,
-      refreshedFact.review.reviewKey,
-    );
+      throw new Error("预期服务期限仍有效");
     const nextSection = readSectionDraft(folder, writingChapter.id);
     if (nextSection.review.status !== "ready")
       throw new Error("预期写作依据已更新");
@@ -652,7 +648,7 @@ test("人工确认绑定六项版本，重复确认和相同重跑幂等，结�
       writingChapter.id,
       nextSection.review.basisKey,
     );
-    expect(nextCandidate.factConfirmationId).toBe(newFact.id);
+    expect(nextCandidate.factConfirmationId).toBe(confirmedFact.id);
     expect(nextCandidate.id).not.toBe(candidate.id);
     expect(() =>
       adoptSectionCandidate(folder, writingChapter.id, candidate.id),
@@ -917,7 +913,8 @@ test.each([
           responseFileRequirements: 1,
         },
       });
-      expect(readServicePeriod(folder).review.status).toBe("outline_required");
+      expect(readServicePeriod(folder).review.status).toBe(expectedStatus);
+      expect(readOutlineSelection(folder).confirmation).toBeNull();
       const { confirmedAt, analysisRevision } = technicalScores(folder);
       const [chapter] = outlineCandidates(folder, scopeVersion, confirmedAt!);
       saveOutlineDraft(folder, {

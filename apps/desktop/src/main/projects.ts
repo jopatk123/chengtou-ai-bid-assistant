@@ -358,7 +358,7 @@ export class ProjectStore {
               ? "in_progress"
               : "awaiting_confirmation";
         }
-        const service = readServicePeriodFromDatabase(db, outline);
+        const service = readServicePeriodFromDatabase(db);
         const sheet = readFactSheetFromDatabase(db);
         // 事实表为空时不要求确认；一旦有条目，确认版本落后即待确认或待复核。
         const sheetPending =
@@ -376,7 +376,7 @@ export class ProjectStore {
           sheetPending
         )
           steps.facts = "awaiting_confirmation";
-        else if (service.review.status !== "outline_required")
+        else if (service.review.status === "not_found")
           steps.facts = "in_progress";
         steps.writing = readWritingProgress(db, outline, service);
         steps.export = readExportProgress(

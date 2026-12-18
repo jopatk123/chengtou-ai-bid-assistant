@@ -721,11 +721,13 @@ test("只装配本章确认依据；本地写作计划保留版本并拒绝过�
       readOutlineSelection(folder).review!.reviewKey,
     );
     expect(revised.id).not.toBe(outline.id);
-    expect(read(a.id)).toEqual({ status: "fact_stale" });
-    expect(readInput()).toEqual({ status: "fact_stale" });
+    expect(readServicePeriod(folder)).toMatchObject({
+      confirmation: fact,
+      needsReview: false,
+    });
     const period2 = readServicePeriod(folder).review;
-    if (period2.status !== "ready") throw new Error("样本服务期限应可重新确认");
-    confirmServicePeriod(folder, period2.reviewKey);
+    if (period2.status !== "ready") throw new Error("样本服务期限应仍有效");
+    expect(confirmServicePeriod(folder, period2.reviewKey)).toEqual(fact);
     const revisedA = read(a.id);
     expect(revisedA).toMatchObject({ status: "ready", scores: [] });
     if (revisedA.status !== "ready") throw new Error("预计重新确认后可读取");

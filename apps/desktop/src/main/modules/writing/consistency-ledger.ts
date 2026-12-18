@@ -65,7 +65,7 @@ export function readConsistencyScopeFromDatabase(
 ): ConsistencyScope | null {
   const outline = readOutlineSelectionFromDatabase(db);
   if (!outline.confirmation) return null;
-  const period = readServicePeriodFromDatabase(db, outline);
+  const period = readServicePeriodFromDatabase(db);
   const tree = readWritingOutlineFromDatabase(db, outline);
   const leaves = tree.filter(({ isLeaf }) => isLeaf);
   const scope = lockedVersion(db);

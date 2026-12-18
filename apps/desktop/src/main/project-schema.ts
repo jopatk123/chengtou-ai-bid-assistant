@@ -23,7 +23,10 @@ export const PRICING_SCHEMA_VERSION = 51;
 /** 规则表与放开取值范围的 dependency 表从该版本起存在（M2-02-07 / M2-03-03）。 */
 export const RULE_TABLE_SCHEMA_VERSION = 52;
 
-export const PROJECT_SCHEMA_VERSION = 56;
+/** 服务期限确认不再绑定目录确认，outline_confirmation_id 可为空。 */
+export const SERVICE_PERIOD_DECOUPLE_SCHEMA_VERSION = 57;
+
+export const PROJECT_SCHEMA_VERSION = 57;
 
 /** 批量写作表从该版本起存在，旧项目库没有这两张表。 */
 export const SECTION_BATCH_SCHEMA_VERSION = 26;
@@ -1142,6 +1145,26 @@ export function migrateProject(db: DatabaseSync) {
           UPDATE template_field SET manual_keys='["name","kind","fillBy","signature","required","instruction"]' WHERE version>1;`);
       }
       db.exec("PRAGMA user_version=56");
+    }
+    if (
+      typeof version === "number" &&
+      version >= 1 &&
+      version < SERVICE_PERIOD_DECOUPLE_SCHEMA_VERSION
+    ) {
+      if (hasTable(db, "project_fact_confirmation")) {
+        const col = db
+          .prepare(
+            "SELECT \"notnull\" AS required FROM pragma_table_info('project_fact_confirmation') WHERE name='outline_confirmation_id'",
+          )
+          .get();
+        if (col && Number(col.required) === 1) {
+          db.exec(`ALTER TABLE project_fact_confirmation ADD COLUMN outline_confirmation_ref TEXT REFERENCES outline_confirmation(id);
+            UPDATE project_fact_confirmation SET outline_confirmation_ref=outline_confirmation_id;
+            ALTER TABLE project_fact_confirmation DROP COLUMN outline_confirmation_id;
+            ALTER TABLE project_fact_confirmation RENAME COLUMN outline_confirmation_ref TO outline_confirmation_id;`);
+        }
+      }
+      db.exec(`PRAGMA user_version=${SERVICE_PERIOD_DECOUPLE_SCHEMA_VERSION}`);
     }
     if (
       db.prepare("PRAGMA user_version").get()?.user_version !==
