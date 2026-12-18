@@ -1,3 +1,4 @@
+import { RetryFigures } from "./RetryFigures";
 import { ExportReview } from "./ExportReview";
 import { SectionBatchPanel } from "../writing/SectionBatchPanel";
 import { useTenderState } from "../analysis/useTenderState";
@@ -101,6 +102,9 @@ export function LocalDraftExportStep({
   const busy =
     query.isFetching || publish.isPending || library.isError || !hasStyle;
   const ready = review?.status === "ready";
+  const figures = ready
+    ? review.warnings.filter((w) => w.kind === "figure_unavailable")
+    : [];
   const canDraft = ready && (!full || !!review.snapshot.business);
   const total = chapters.filter((c) => c.status !== "container").length;
   const completed = chapters.filter((c) => c.status === "ready").length;
@@ -322,6 +326,9 @@ export function LocalDraftExportStep({
 
         {chapters.some((c) => c.status === "missing") && (
           <SectionBatchPanel projectId={projectId} enabled exportReview />
+        )}
+        {figures.length > 0 && (
+          <RetryFigures projectId={projectId} warnings={figures} />
         )}
         {!query.isError && (
           <DraftChecklist projectId={projectId} groups={groups} />

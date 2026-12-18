@@ -4152,6 +4152,12 @@ test("Mermaid 配图在本地渲染成 PNG，源码有误时记下原因并保�
       page.getByRole("button", { name: "导出 Word 定稿" }),
     ).toHaveCount(0);
     await expect(page.getByText("定稿前须先处理这些缺项")).toBeVisible();
+    await page.getByRole("button", { name: "批量处理缺图" }).click();
+    const retry = page.getByRole("dialog", { name: "核对待生成配图" });
+    await expect(retry).toContainText("未写完的流程");
+    await expect(retry).not.toContainText("巡检路线示意");
+    await retry.getByRole("button", { name: "确认生成 1 张" }).click();
+    await expect(page.getByText(/未写完的流程 · /).first()).toBeVisible();
     await expect(
       page.getByRole("button", { name: "打开章节", exact: true }).first(),
     ).toBeVisible();
