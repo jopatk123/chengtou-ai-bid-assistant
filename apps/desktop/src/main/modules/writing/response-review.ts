@@ -1,4 +1,4 @@
-import type { SectionBodyBlock } from "@chengtou/contracts";
+import { pendingMarker, type SectionBodyBlock } from "@chengtou/contracts";
 import { sectionPreviewBlocks } from "../../infra/content/section-html-blocks";
 
 /** 手工校订可修改响应和偏离结论。核对采用时的条款，避免删行后反而通过定稿。 */
@@ -41,5 +41,28 @@ export function responseReviewProblem(
     const blank = row.findIndex((value) => !value.trim());
     if (blank !== -1)
       return `响应表第 ${i + 1} 项的「${original.headings[blank]}」为空。`;
+  }
+}
+
+// 将关键项从大量普通占位提示中单列。仅按原文提示要求，不推断附件是否已提供。
+export function pendingCriticalResponse(blocks: SectionBodyBlock[]) {
+  for (const block of blocks) {
+    if (block.kind !== "table") continue;
+    const requirement = block.headings.indexOf("技术和服务要求");
+    const answer = block.headings.indexOf("投标响应");
+    if (requirement < 0 || answer < 0) continue;
+    for (const row of block.rows) {
+      const text = row[requirement]?.replace(/\s/g, "") ?? "";
+      const mark = /^【★评审项\d+】/u.exec(text);
+      if (!mark || (row[answer]?.trim() && !pendingMarker.test(row[answer])))
+        continue;
+      return (
+        mark[0] +
+        "投标响应尚未完成。" +
+        (/须.{0,20}提供专项承诺函/u.test(text)
+          ? "请核对原文要求的专项承诺函。"
+          : "请优先核对该项要求。")
+      );
+    }
   }
 }

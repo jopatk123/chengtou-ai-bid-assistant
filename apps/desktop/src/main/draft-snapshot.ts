@@ -14,7 +14,10 @@ import { validateSectionHtml } from "./infra/content/section-html";
 import { lockExportAssets } from "./modules/writing/export-assets";
 import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
 import { readServicePeriodFromDatabase } from "./project-facts";
-import { responseReviewProblem } from "./modules/writing/response-review";
+import {
+  pendingCriticalResponse,
+  responseReviewProblem,
+} from "./modules/writing/response-review";
 import { readSectionDraftFromDatabase } from "./section-draft";
 
 /** 正文里已绑定资源的配图引用的资源编号，按配图出现顺序。 */
@@ -53,9 +56,9 @@ export function readDraftChapters(
       if (section.adoptedNeedsReview) return { ...heading, status: "stale" };
       const { body, candidate } = section.adopted;
       const responseProblem =
-        body.origin === "manual" && candidate.origin === "text_model"
+        (body.origin === "manual" && candidate.origin === "text_model"
           ? responseReviewProblem(candidate.contentHtml, body.blocks ?? [])
-          : undefined;
+          : undefined) ?? pendingCriticalResponse(body.blocks ?? []);
       return {
         ...heading,
         status: "ready",

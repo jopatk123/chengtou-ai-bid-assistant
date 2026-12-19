@@ -321,6 +321,11 @@ test.skipIf(
         skipped: draft.skipped.length,
         blockers: finalExportBlockers(review),
       };
+      expect(
+        report.blockers.some(
+          (b) => b.includes("★评审项1") && b.includes("专项承诺函"),
+        ),
+      ).toBe(true);
       expect(draft.filled).toBe(fill.stats.filled);
       await expect(
         publishDraftExport(folder, review.reviewKey, { mode: "final" }),
