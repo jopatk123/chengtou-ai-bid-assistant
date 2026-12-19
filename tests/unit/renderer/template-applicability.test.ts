@@ -42,3 +42,13 @@ test("按项目原文判断选用条件，排除通用条款和混合采购包",
     ]),
   ).toEqual({});
 });
+
+test("环保价格扣除和加分单独判断，补遗冲突时撤回", () => {
+  const line = "优先类节能产品、环境标志产品的价格扣除规则如下：";
+  const evidence = applicabilityEvidence([tender(line + "无")]);
+  expect(evidence.greenPrice?.quote).toBe(line + "无");
+  expect(evidence.greenBonus).toBeUndefined();
+  expect(
+    applicabilityEvidence([tender(line + "无"), tender(line + "5%")]),
+  ).toEqual({});
+});

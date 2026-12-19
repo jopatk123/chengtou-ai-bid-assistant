@@ -1,3 +1,4 @@
+import { conditionalFields } from "./conditional-fields";
 import { clauseFields, isClause } from "./business-clauses";
 import { formIdentifiers, formValue, tenderBlocks } from "./tender-forms";
 import { personnelAuthorities } from "./personnel";
@@ -80,7 +81,11 @@ export function prepareBusinessFillMaterial(
     if (summary.status !== "confirmed")
       return { status: "blocked", reason: "template_unconfirmed" };
 
-    const rows = clauseFields(db, summary.id, readFieldRows(db, summary.id));
+    const rows = clauseFields(
+      db,
+      summary.id,
+      conditionalFields(db, summary.id, readFieldRows(db, summary.id)),
+    );
     const form = formIdentifiers(db, tenderBlocks(db, summary.id));
     const chapterIds = new Set(summary.chapters.map((chapter) => chapter.id));
     const reviewIds = new Set(staleOwners(db, "template_field"));

@@ -1,3 +1,4 @@
+import { conditionalFields } from "./conditional-fields";
 import { businessResponseXml, letterXml } from "./clause-word";
 import { clauseFields, isClause, businessHeader } from "./business-clauses";
 import { personnelFields, expandPersonnelTable } from "./personnel";
@@ -493,7 +494,11 @@ export async function buildBusinessFilledDraft(
       version = Number(template.version);
       return personnelFields(
         db,
-        clauseFields(db, template.id, readFieldRows(db, template.id)),
+        clauseFields(
+          db,
+          template.id,
+          conditionalFields(db, template.id, readFieldRows(db, template.id)),
+        ),
         new Set(staleOwners(db, "template_field")),
       );
     } finally {
@@ -741,6 +746,23 @@ export async function renderBusinessDraft(
     const fieldId = String(row.id);
     const status = String(row.status);
     const signature = row.signature === 1;
+    if (row.chapter_exempt) {
+      const chapter = chapters.find((c) => c.id === row.chapter_id);
+      if (chapter && ranges[chapter.startBlock]) {
+        const at = ranges[chapter.startBlock].end;
+        if (!annotated.has(at))
+          insertions.push({
+            at,
+            xml:
+              "<w:p>" +
+              run("本节不适用（" + String(row.na_reason) + "）") +
+              "</w:p>",
+          });
+        annotated.add(at);
+        na++;
+        continue;
+      }
+    }
     if (renderedClauses && isClause(row) && row.form_lot) {
       if (status === "filled") filled++;
       else if (status === "na") na++;

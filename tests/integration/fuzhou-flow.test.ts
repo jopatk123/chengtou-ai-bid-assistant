@@ -354,7 +354,16 @@ test.skipIf(
       const fill = readBusinessFill(folder);
       const salutations = fill.values.filter((f) => f.name === "致");
       expect(salutations).toHaveLength(11);
-      for (const field of salutations)
+      expect(
+        fill.chapters
+          .filter((c) => c.na && c.na === c.total)
+          .map((c) => c.title),
+      ).toEqual([
+        "二-10联合体协议（若有）",
+        "二-11分包意向协议（若有）",
+        "三-1优先类节能产品、环境标志产品价格扣除证明材料（若有）",
+      ]);
+      for (const field of salutations.filter((f) => f.status !== "na"))
         expect(field).toMatchObject({
           value: "中华人民共和国福州海关",
           source: "tender",
@@ -411,6 +420,9 @@ test.skipIf(
       copyFileSync(book, join(root, "full.docx"));
       for (const path of [join(root, "business.docx"), book]) {
         const blocks = await extractTemplateBlocks(readFileSync(path));
+        expect(
+          blocks.filter((b) => b.text.startsWith("本节不适用（")),
+        ).toHaveLength(3);
         const roster = blocks.find((b) =>
           b.rows?.[0]?.includes("拟在本项目中分担的任务"),
         );

@@ -1,3 +1,4 @@
+import { conditionalFields } from "./conditional-fields";
 import { clauseFields, isClause, clauseDraft } from "./business-clauses";
 import { formIdentifiers, formValue, tenderBlocks } from "./tender-forms";
 import { personnelAuthorities } from "./personnel";
@@ -161,7 +162,11 @@ export function readBusinessFill(folder: string): BusinessFillState {
     const current = !!reviewKey && completed?.reviewKey === reviewKey;
     const rows =
       summary?.status === "confirmed"
-        ? clauseFields(db, summary.id, readFieldRows(db, summary.id))
+        ? clauseFields(
+            db,
+            summary.id,
+            conditionalFields(db, summary.id, readFieldRows(db, summary.id)),
+          )
         : summary
           ? readFieldRows(db, summary.id)
           : [];
@@ -269,7 +274,7 @@ export function resolveBusinessAuthorities(
   const rows = clauseFields(
     db,
     summary.id,
-    readFieldRows(db, summary.id),
+    conditionalFields(db, summary.id, readFieldRows(db, summary.id)),
     stamp,
   );
   const form = formIdentifiers(db, tenderBlocks(db, summary.id));
@@ -531,7 +536,9 @@ export function applyBusinessFillValues(
   if (!summary) throw new Error("投标模板已不存在。");
   const stamp = new Date().toISOString();
   const rows = new Map(
-    readFieldRows(db, summary.id).map((row) => [String(row.id), row]),
+    conditionalFields(db, summary.id, readFieldRows(db, summary.id)).map(
+      (row) => [String(row.id), row],
+    ),
   );
   const reviewIds = new Set(staleOwners(db, "template_field"));
   let applied = 0;
@@ -577,7 +584,7 @@ export function setBusinessFieldValue(
       clauseFields(
         db,
         summary.id,
-        readFieldRows(db, summary.id),
+        conditionalFields(db, summary.id, readFieldRows(db, summary.id)),
         new Date().toISOString(),
       );
     const row = db
@@ -631,7 +638,7 @@ export function setBusinessFieldNa(
       clauseFields(
         db,
         summary.id,
-        readFieldRows(db, summary.id),
+        conditionalFields(db, summary.id, readFieldRows(db, summary.id)),
         new Date().toISOString(),
       );
     const row = db
@@ -654,7 +661,12 @@ export function setBusinessFieldNa(
     );
     dropDependencies(db, "template_field", [fieldId]);
     // 撤销不适用时把共用组里已有的值同步回来，省人工重填。
-    if (reason === null) propagateSharedGroups(db, summary.id, stamp);
+    if (reason === null) {
+      db.prepare(
+        "UPDATE template_field SET manual_keys=json_insert(manual_keys,'$[#]','applicability') WHERE id=? AND manual_keys NOT LIKE '%applicability%'",
+      ).run(fieldId);
+      propagateSharedGroups(db, summary.id, stamp);
+    }
     writeFieldsSidecar(db, folder, summary.id);
   });
   return readBusinessFill(folder);

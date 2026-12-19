@@ -1,3 +1,4 @@
+import { chapterExemption } from "@chengtou/contracts";
 import { useState } from "react";
 import type { Evidence } from "./applicability";
 import type { TemplateField, TemplateSummary } from "@chengtou/contracts";
@@ -37,11 +38,7 @@ export function TemplateReview({
       const optional = /若有|如有|如适用|联合体协议|分包意向/.test(
         chapter.title,
       );
-      const basis = /联合体协议/.test(chapter.title)
-        ? evidence.consortium
-        : /分包意向/.test(chapter.title)
-          ? evidence.subcontract
-          : undefined;
+      const basis = chapterExemption(chapter.title, evidence);
       return { chapter, active, questions, optional, basis };
     })
     .filter(

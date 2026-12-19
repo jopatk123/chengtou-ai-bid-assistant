@@ -1,3 +1,4 @@
+import { conditionalFields } from "./conditional-fields";
 import { coveredTemplateFields } from "./full-book-response";
 import { clauseFields } from "./business-clauses";
 import { personnelFields } from "./personnel";
@@ -57,7 +58,11 @@ export function fullBookInputs(
       clauseFields(
         db,
         String(template.id),
-        readFieldRows(db, String(template.id)),
+        conditionalFields(
+          db,
+          String(template.id),
+          readFieldRows(db, String(template.id)),
+        ),
       ),
       stale,
     ),
