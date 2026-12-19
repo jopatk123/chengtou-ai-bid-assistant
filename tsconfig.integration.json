@@ -8,6 +8,7 @@
   },
   "include": [
     "tests/integration/technical-automation.test.ts",
+    "tests/integration/fuzhou-flow.test.ts",
     "apps/desktop/src/renderer/**/*.d.ts"
   ]
 }

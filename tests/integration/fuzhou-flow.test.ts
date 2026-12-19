@@ -1,0 +1,351 @@
+import { ProjectStore } from "../../apps/desktop/src/main/projects";
+import { importSource } from "../../apps/desktop/src/main/project-sources";
+import { convertSource } from "../../apps/desktop/src/main/source-conversion";
+import {
+  projectScopes,
+  confirmScope,
+} from "../../apps/desktop/src/main/bid-scopes";
+import {
+  confirmRange,
+  previewRange,
+} from "../../apps/desktop/src/main/working-range";
+import { confirmAnalysis } from "../../apps/desktop/src/main/analysis-results";
+import { runProjectInfo } from "../../apps/desktop/src/main/project-info";
+import { runProjectOverview } from "../../apps/desktop/src/main/project-overview";
+import { runPurchaser, purchaser } from "../../apps/desktop/src/main/purchaser";
+import { runDelivery } from "../../apps/desktop/src/main/delivery";
+import {
+  runTechnicalScores,
+  technicalScores,
+} from "../../apps/desktop/src/main/technical-scores";
+import { runResponseRequirements } from "../../apps/desktop/src/main/response-requirements";
+import { saveOutlineDraft } from "../../apps/desktop/src/main/outline-draft";
+import {
+  readOutlineScoreMappings,
+  saveOutlineScoreMapping,
+} from "../../apps/desktop/src/main/outline-score-mapping";
+import {
+  confirmOutlineSelection,
+  readOutlineSelection,
+} from "../../apps/desktop/src/main/outline-confirmation";
+import {
+  readServicePeriod,
+  confirmServicePeriod,
+} from "../../apps/desktop/src/main/project-facts";
+import { adoptModelSectionCandidate } from "../../apps/desktop/src/main/section-draft";
+import { SectionModelRunner } from "../../apps/desktop/src/main/modules/writing/section-model-runner";
+import { readSectionModelMaterial } from "../../apps/desktop/src/main/modules/writing/section-model-material";
+import {
+  readSectionWritingPlan,
+  saveSectionWritingPlan,
+} from "../../apps/desktop/src/main/modules/writing/section-plan";
+import { testModelSettings, reply } from "./support/writing-project";
+import { configureLibraryPath } from "../../apps/desktop/src/main/modules/library/library-location";
+import { saveLibraryProfile } from "../../apps/desktop/src/main/modules/library/company-profile";
+import { addLibraryAssets } from "../../apps/desktop/src/main/modules/library/assets";
+import { extractTemplateFromTender } from "../../apps/desktop/src/main/modules/template/template-extract";
+import { confirmTemplate } from "../../apps/desktop/src/main/modules/template/template-field-edit";
+import {
+  readBusinessFill,
+  resolveBusinessAuthorities,
+} from "../../apps/desktop/src/main/modules/business/business-fill";
+import { buildBusinessFilledDraft } from "../../apps/desktop/src/main/modules/business/business-fill-docx";
+import {
+  savePricingItem,
+  confirmPricing,
+} from "../../apps/desktop/src/main/modules/business/business-pricing";
+import { buildRuleTables } from "../../apps/desktop/src/main/modules/business/business-rule-tables";
+import { withProject } from "../../apps/desktop/src/main/infra/db/project-transaction";
+import { previewDraftExport } from "../../apps/desktop/src/main/draft-export";
+import {
+  publishDraftExport,
+  readDraftExportPage,
+  verifiedDraftExportPath,
+} from "../../apps/desktop/src/main/draft-export-file";
+import { extractTemplateBlocks } from "../../apps/desktop/src/main/infra/content/docx-blocks";
+import { finalExportBlockers, SINGLE_SCOPE_ID } from "@chengtou/contracts";
+import { randomUUID } from "node:crypto";
+import {
+  existsSync,
+  readFileSync,
+  readdirSync,
+  mkdirSync,
+  mkdtempSync,
+  copyFileSync,
+  writeFileSync,
+  rmSync,
+} from "node:fs";
+import { join, resolve } from "node:path";
+import { test, expect } from "vitest";
+import JSZip from "jszip";
+
+const sample = resolve(
+  "测试项目/10.10【定稿】福州海关缉私局海水上新型洞察感知技术服务项目招标文件-金丰.docx",
+);
+const materials = resolve("测试项目/测试资料");
+function rows(file: string) {
+  return readFileSync(join(materials, file + ".md"), "utf8")
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("|"))
+    .map((line) =>
+      line
+        .split("|")
+        .slice(1, -1)
+        .map((cell) => cell.trim().replace(/（虚构）$/, "")),
+    );
+}
+function company(library: string) {
+  const profile = new Map(rows("公司资料").map(([k, v]) => [k, v]));
+  const [contactPerson, phone] = profile.get("联系人 / 电话")!.split(" / ");
+  expect(
+    saveLibraryProfile(library, {
+      name: profile.get("公司名称"),
+      legalRepresentative: profile.get("法定代表人"),
+      address: profile.get("注册地址"),
+      creditCode: profile.get("统一社会信用代码"),
+      contactPerson,
+      phone,
+      email: profile.get("电子邮箱"),
+      bank: profile.get("开户银行"),
+      bankAccount: profile.get("银行账号"),
+    }).status,
+  ).toBe("saved");
+  const dir = join(materials, "空白占位图");
+  const files = readdirSync(dir).filter((name) => name.endsWith(".png"));
+  for (const name of files) {
+    const kind = name.startsWith("业绩-")
+      ? "业绩证明"
+      : name.includes("身份证")
+        ? "人员照片"
+        : name.includes("体系认证")
+          ? "体系认证"
+          : name.includes("-证书") || name.includes("职称")
+            ? "人员证书"
+            : "资质证书";
+    expect(
+      addLibraryAssets(library, { kind, tags: [], paths: [join(dir, name)] })
+        .status,
+      name,
+    ).toBe("imported");
+  }
+  return files.length;
+}
+async function analyze(folder: string) {
+  const { sourceId } = await importSource(folder, sample);
+  await convertSource(folder, sourceId);
+  const scope = projectScopes(folder);
+  expect(scope.single).toBe(true);
+  confirmScope(folder, scope.revision, SINGLE_SCOPE_ID);
+  const scopeVersion = confirmRange(folder, previewRange(folder).token);
+  for (const run of [
+    runProjectInfo,
+    runProjectOverview,
+    runPurchaser,
+    runDelivery,
+    runTechnicalScores,
+    runResponseRequirements,
+  ])
+    run(folder, scopeVersion);
+  confirmAnalysis(folder, {
+    scopeVersion,
+    versions: {
+      projectInfo: 1,
+      projectOverview: 1,
+      partAInfo: 1,
+      techRequirements: 1,
+      deliveryAndServiceRequirements: 1,
+      responseFileRequirements: 1,
+    },
+  });
+  expect(new Set(purchaser(folder).result!.fields.map((f) => f.value))).toEqual(
+    new Set(["中华人民共和国福州海关"]),
+  );
+  const { confirmedAt, analysisRevision, result } = technicalScores(folder);
+  const scores = result!.items;
+  expect(scores).toHaveLength(9);
+  expect(scores.reduce((n, s) => n + s.points, 0)).toBe(72);
+  const chapters = scores.map((s) => ({
+    id: "manual:" + randomUUID(),
+    title: s.name.includes("响应情况") ? "技术和服务要求响应表" : s.name,
+    attribute: "general" as const,
+    contentMode: "ai" as const,
+  }));
+  saveOutlineDraft(folder, {
+    scopeVersion,
+    analysisConfirmedAt: confirmedAt!,
+    analysisRevision: analysisRevision!,
+    expectedVersion: 0,
+    chapters,
+  });
+  const { basisKey } = readOutlineScoreMappings(folder)!;
+  scores.forEach((s, i) =>
+    saveOutlineScoreMapping(folder, {
+      basisKey,
+      scoreId: s.id,
+      decision: { kind: "chapter", chapterId: chapters[i].id },
+    }),
+  );
+  confirmOutlineSelection(
+    folder,
+    readOutlineSelection(folder).review!.reviewKey,
+  );
+  const period = readServicePeriod(folder).review;
+  const selected =
+    period.status === "ambiguous"
+      ? period.candidates.find((c) => c.value.includes("经采购人验收"))
+      : period.status === "ready"
+        ? { ...period.fact, reviewKey: period.reviewKey }
+        : null;
+  if (!selected) throw Error(period.status);
+  confirmServicePeriod(folder, selected.reviewKey);
+  const notes = rows("公司资料补充-模拟服务记录").find(
+    ([key]) => key === "日常保养台账",
+  )![1];
+  const { config, settingsRevision } = testModelSettings(folder);
+  for (const chapter of chapters) {
+    const { review } = readSectionWritingPlan(folder, chapter.id);
+    if (review.status !== "ready") throw Error(review.status);
+    saveSectionWritingPlan(folder, chapter.id, {
+      basisKey: review.basisKey,
+      expectedPlanId: null,
+      plan: review.suggestion,
+    });
+    const material = readSectionModelMaterial(folder, chapter.id);
+    if (material.status !== "ready") throw Error(material.status);
+    const response = chapter.title.includes("响应表");
+    if (response)
+      expect(
+        material.data.excerpts.filter(
+          (e) => e.kind === "technical_requirement",
+        ),
+      ).toHaveLength(46);
+    const body = chapter.title.includes("维护服务")
+      ? notes
+      : chapter.title.includes("实施方案")
+        ? selected.value
+        : "请按本项评分标准补充方案与证明。";
+    // 仅替代网络调用，不替投标人承诺满足任何评审项。
+    const runner = new SectionModelRunner(config, async () =>
+      response
+        ? { ok: true, content: JSON.stringify({ matches: [] }), elapsedMs: 1 }
+        : reply("【待核实】流程演示 · " + chapter.title + "\n\n" + body),
+    );
+    const runId = randomUUID();
+    const result = await runner.generate(folder, chapter.id, {
+      runId,
+      settingsRevision,
+      reviewKey: material.reviewKey,
+    });
+    expect(result).toMatchObject({ status: "stored" });
+    adoptModelSectionCandidate(folder, chapter.id, {
+      candidateId: runId,
+      expectedBodyId: null,
+    });
+  }
+}
+test.skipIf(
+  !existsSync(sample) ||
+    !existsSync(materials) ||
+    process.env.BID_SKIP_SAMPLE === "1",
+)(
+  "福州原件与虚拟公司资料从导入到合册草稿",
+  async () => {
+    const out = resolve("test-results/fuzhou");
+    mkdirSync(out, { recursive: true });
+    const root = mkdtempSync(join(out, "run-"));
+    const library = join(root, "library.db");
+    configureLibraryPath(library);
+    try {
+      const assets = company(library);
+      const store = new ProjectStore(root);
+      const { id } = store.create("福州流程演示", undefined, "full");
+      const folder = store.projectFolder(id);
+      await analyze(folder);
+      const template = await extractTemplateFromTender(folder, {
+        automatic: true,
+      });
+      expect(template.status).toBe("imported");
+      confirmTemplate(folder);
+      withProject(folder, (db) => resolveBusinessAuthorities(folder, db));
+      const prices = rows("投标报价信息").filter(([, price]) =>
+        /^[\d,]+$/.test(price),
+      );
+      expect(prices).toHaveLength(3);
+      for (const [name, price] of prices)
+        savePricingItem(folder, {
+          name,
+          spec: "",
+          unit: "项",
+          quantity: "1",
+          unitPrice: price.replaceAll(",", ""),
+        });
+      const pricing = confirmPricing(folder);
+      expect(pricing.summary).toMatchObject({
+        totalFen: 96800000,
+        totalCn: "玖拾陆万捌仟元整",
+      });
+      const tables = buildRuleTables(folder);
+      const fill = readBusinessFill(folder);
+      const draft = await buildBusinessFilledDraft(folder);
+      copyFileSync(join(folder, draft.path), join(root, "business.docx"));
+      const review = previewDraftExport(folder);
+      if (review.status !== "ready") throw Error(review.status);
+      const report = {
+        assets,
+        pricing: pricing.summary,
+        tables: tables.tables.map((t) => [t.result.key, t.result.rows.length]),
+        stats: fill.stats,
+        filled: draft.filled,
+        skipped: draft.skipped.length,
+        blockers: finalExportBlockers(review),
+      };
+      expect(draft.filled).toBe(fill.stats.filled);
+      await expect(
+        publishDraftExport(folder, review.reviewKey, { mode: "final" }),
+      ).rejects.toThrow(/待核实/);
+      writeFileSync(
+        join(root, "report.json"),
+        JSON.stringify(
+          { ...report, fields: fill.values, warnings: review.warnings },
+          null,
+          2,
+        ),
+      );
+      await publishDraftExport(folder, review.reviewKey);
+      const page = await readDraftExportPage(folder);
+      expect(page.history[0].fileStatus).toBe("verified");
+      const book = await verifiedDraftExportPath(folder, page.latest!.id);
+      copyFileSync(book, join(root, "full.docx"));
+      for (const path of [join(root, "business.docx"), book]) {
+        const blocks = await extractTemplateBlocks(readFileSync(path));
+        const responses = blocks.filter(
+          (b) =>
+            b.rows?.[0]?.includes("投标响应") &&
+            b.rows[0].includes("技术和服务要求"),
+        );
+        expect(responses).toHaveLength(1);
+        if (path === book) expect(responses[0].rows).toHaveLength(47);
+        const price = blocks.find((block) =>
+          block.rows?.[0]?.includes("投标总价"),
+        );
+        expect(price?.rows?.[1]?.[2]?.replace(/\s/g, "")).toBe(
+          "（大写金额）：玖拾陆万捌仟元整（小写金额）：968000.00",
+        );
+      }
+      const doc = await JSZip.loadAsync(readFileSync(book));
+      const xml = await doc.file("word/document.xml")!.async("string");
+      for (const token of [
+        "福建海丝数智科技有限公司",
+        "FJJF20250072",
+        "SIM-04",
+        "保障车辆",
+      ])
+        expect(xml.includes(token), token).toBe(true);
+    } finally {
+      configureLibraryPath(null);
+      if (!process.env.BID_KEEP_FUZHOU)
+        rmSync(root, { recursive: true, force: true });
+    }
+  },
+  60000,
+);

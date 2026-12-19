@@ -79,6 +79,18 @@ npm test                   # 单元测试
 npm run test:integration   # 集成测试
 ```
 
+### 福州海关样本回归
+
+在仓库根目录执行，需有 `测试项目` 中的福州原件和配套测试资料。默认集成测试会自动清理临时项目，以下命令保留本次结果。
+
+```sh
+BID_KEEP_FUZHOU=1 npm run test:integration -- fuzhou-flow
+```
+
+在 `test-results/fuzhou/run-*/` 查看 `business.docx`、`full.docx` 和 `report.json`。可用 `node scripts/check-response-table.mjs 测试项目/10.10*.docx 本次合册路径` 独立核对评审项顺序和首段。
+
+测试从空项目导入原件，按评分创建和关联章节，选择采购需求中的服务期限，导入虚拟企业基本信息、图片与三项报价。脚本替代人工操作及模型网络回复，执行本地解析、写作计划与候选采用、商务回填、规则表、定稿拦截和合册导出。模拟回复不作履约承诺，46 项投标响应保留待填写。测试不覆盖桌面点击、在线模型质量或 Word 分页。
+
 打包：
 
 ```sh

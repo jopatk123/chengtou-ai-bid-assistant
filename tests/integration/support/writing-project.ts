@@ -205,6 +205,18 @@ export async function prepareWritingProject() {
     plans.set(chapterId, { id: saved.id, basisKey: state.review.basisKey });
   }
 
+  return {
+    root,
+    folder,
+    id,
+    chapters: [a.id, b.id],
+    plans,
+    ...testModelSettings(root),
+    cleanup: () => rmSync(root, { recursive: true, force: true }),
+  };
+}
+
+export function testModelSettings(root: string) {
   const config = new TextModelSettingsStore(join(root, "test-config"));
   const empty = config.read();
   if (empty.status !== "empty") throw new Error("配置应从空值开始");
@@ -220,16 +232,7 @@ export async function prepareWritingProject() {
   });
   if (savedConfig.status !== "saved") throw new Error("测试配置保存失败");
 
-  return {
-    root,
-    folder,
-    id,
-    chapters: [a.id, b.id],
-    plans,
-    config,
-    settingsRevision: savedConfig.settings.revision,
-    cleanup: () => rmSync(root, { recursive: true, force: true }),
-  };
+  return { config, settingsRevision: savedConfig.settings.revision };
 }
 
 export type WritingProject = Awaited<ReturnType<typeof prepareWritingProject>>;
