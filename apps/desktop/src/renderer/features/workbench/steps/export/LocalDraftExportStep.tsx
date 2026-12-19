@@ -1,3 +1,4 @@
+import { FinalRepairPanel } from "./FinalRepairPanel";
 import { findingRows } from "../analysis/report-checks";
 import type { WorkbenchSnapshot } from "../../../../queries/viewModels";
 import { RetryFigures } from "./RetryFigures";
@@ -438,6 +439,13 @@ export function LocalDraftExportStep({
         )}
         {figures.length > 0 && (
           <RetryFigures projectId={projectId} warnings={figures} />
+        )}
+        {ready && (
+          <FinalRepairPanel
+            key={review.reviewKey}
+            reviewKey={review.reviewKey}
+            projectId={projectId}
+          />
         )}
         {!query.isError && (
           <DraftChecklist projectId={projectId} groups={groups} />

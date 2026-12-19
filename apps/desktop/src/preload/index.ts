@@ -68,6 +68,11 @@ const projects: ProjectBridge = {
     ipcRenderer.invoke("asset.replace", id, assetId),
   deleteAsset: (id, assetId) => ipcRenderer.invoke("asset.delete", id, assetId),
   openAsset: (id, assetId) => ipcRenderer.invoke("asset.open", id, assetId),
+  finalPlan: (id) => ipcRenderer.invoke("export.finalPlan", id),
+  trialReview: (id, key, scoreId, revision) =>
+    ipcRenderer.invoke("export.trialReview", id, key, scoreId, revision),
+  applyFinalChanges: (id, key, changes) =>
+    ipcRenderer.invoke("export.applyFinalChanges", id, key, changes),
   readDraftExportPage: (id, styleId) =>
     ipcRenderer.invoke("export.readDraft", id, styleId),
   publishDraftExport: (id, reviewKey, styleId, mode) =>

@@ -1,3 +1,5 @@
+import { finalPlan, applyFinalChanges } from "./modules/writing/final-repairs";
+import { trialReview } from "./modules/writing/trial-review";
 import { readFile as readWorkbook } from "node:fs/promises";
 import { extractXlsxBlocks } from "./infra/content/xlsx-blocks";
 import { assistSection } from "./modules/writing/section-assist";
@@ -591,6 +593,22 @@ app.whenReady().then(async () => {
     "outline.saveScoreMapping",
     (_, id: string, request: SaveOutlineScoreMappingRequest) =>
       saveOutlineScoreMapping(projects.projectFolder(id), request),
+  );
+  ipcMain.handle("export.finalPlan", (_, id) =>
+    finalPlan(projects.projectFolder(id)),
+  );
+  ipcMain.handle("export.trialReview", (_, id, key, scoreId, revision) =>
+    trialReview(
+      projects.projectFolder(id),
+      key,
+      scoreId,
+      revision,
+      textModelSettings,
+      liveText("模拟评审"),
+    ),
+  );
+  ipcMain.handle("export.applyFinalChanges", (_, id, key, changes) =>
+    applyFinalChanges(projects.projectFolder(id), key, changes),
   );
   ipcMain.handle("export.readDraft", (_, id: string, styleId?: string) =>
     readDraftExportPage(projects.projectFolder(id), { libraryFile, styleId }),

@@ -603,54 +603,63 @@ export function saveSectionBodyEdit(
   chapterId: string,
   request: SectionBodyEditRequest,
 ): AdoptedSectionDraft {
+  return withProject(folder, (db) =>
+    saveSectionEditInTransaction(db, folder, chapterId, request),
+  );
+}
+export function saveSectionEditInTransaction(
+  db: DatabaseSync,
+  folder: string,
+  chapterId: string,
+  request: SectionBodyEditRequest,
+): AdoptedSectionDraft {
   checkChapterId(chapterId);
   if (typeof request?.expectedBodyId !== "string")
     throw new Error("保存正文需要当前版本。");
   const edited = editedBody(chapterId, request);
-  return withProject(folder, (db) => {
-    const current = reviewSection(db, chapterId);
-    const latest = latestAdoption(db, chapterId);
-    if (
-      current.status !== "ready" ||
-      !latest ||
-      !adoptionIsCurrent(db, latest, current.basisKey)
-    )
-      throw new Error("请先采用基于当前目录和项目事实的正文。");
-    if (latest.adopted.body.id !== request.expectedBodyId)
-      throw new Error("正文版本已变化，请重新核对后保存。");
-    const modelBody = latest.adopted.body.markdown !== undefined;
-    if (modelBody !== (edited.kind === "markdown"))
-      throw new Error("请沿用当前正文的编辑格式。");
-    const unchanged =
-      edited.kind === "markdown"
-        ? latest.adopted.body.markdown === edited.markdown
-        : JSON.stringify(latest.adopted.body.paragraphs) ===
-          JSON.stringify(edited.paragraphs);
-    if (unchanged) {
-      return latest.adopted;
-    }
-    // 绑定配图资源后正文才落库：资源记录与这一版正文在同一个事务里。
-    const body: BodyContent =
-      edited.kind === "markdown"
-        ? bindSectionFigures(db, folder, chapterId, edited)
-        : { paragraphs: edited.paragraphs };
-    const id = randomUUID();
-    const savedAt = new Date().toISOString();
-    db.prepare(
-      "INSERT INTO section_body_edit (id, adoption_id, parent_body_id, paragraphs_json, saved_at, markdown, content_html) VALUES (?,?,?,?,?,?,?)",
-    ).run(
-      id,
-      latest.adopted.id,
-      request.expectedBodyId,
-      JSON.stringify(body.paragraphs),
-      savedAt,
-      body.markdown ?? null,
-      body.contentHtml ?? null,
-    );
-    db.prepare("UPDATE project SET updated_at=?").run(savedAt);
-    return {
-      ...latest.adopted,
-      body: { id, origin: "manual", ...body, savedAt },
-    };
-  });
+
+  const current = reviewSection(db, chapterId);
+  const latest = latestAdoption(db, chapterId);
+  if (
+    current.status !== "ready" ||
+    !latest ||
+    !adoptionIsCurrent(db, latest, current.basisKey)
+  )
+    throw new Error("请先采用基于当前目录和项目事实的正文。");
+  if (latest.adopted.body.id !== request.expectedBodyId)
+    throw new Error("正文版本已变化，请重新核对后保存。");
+  const modelBody = latest.adopted.body.markdown !== undefined;
+  if (modelBody !== (edited.kind === "markdown"))
+    throw new Error("请沿用当前正文的编辑格式。");
+  const unchanged =
+    edited.kind === "markdown"
+      ? latest.adopted.body.markdown === edited.markdown
+      : JSON.stringify(latest.adopted.body.paragraphs) ===
+        JSON.stringify(edited.paragraphs);
+  if (unchanged) {
+    return latest.adopted;
+  }
+  // 绑定配图资源后正文才落库：资源记录与这一版正文在同一个事务里。
+  const body: BodyContent =
+    edited.kind === "markdown"
+      ? bindSectionFigures(db, folder, chapterId, edited)
+      : { paragraphs: edited.paragraphs };
+  const id = randomUUID();
+  const savedAt = new Date().toISOString();
+  db.prepare(
+    "INSERT INTO section_body_edit (id, adoption_id, parent_body_id, paragraphs_json, saved_at, markdown, content_html) VALUES (?,?,?,?,?,?,?)",
+  ).run(
+    id,
+    latest.adopted.id,
+    request.expectedBodyId,
+    JSON.stringify(body.paragraphs),
+    savedAt,
+    body.markdown ?? null,
+    body.contentHtml ?? null,
+  );
+  db.prepare("UPDATE project SET updated_at=?").run(savedAt);
+  return {
+    ...latest.adopted,
+    body: { id, origin: "manual", ...body, savedAt },
+  };
 }

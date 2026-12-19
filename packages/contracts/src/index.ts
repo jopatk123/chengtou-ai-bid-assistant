@@ -60,3 +60,4 @@ export * from "./tender-agent";
 export * from "./model-activity";
 
 export * from "./section-assist";
+export * from "./final-assist";

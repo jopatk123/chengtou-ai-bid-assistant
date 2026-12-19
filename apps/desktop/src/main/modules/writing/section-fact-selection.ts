@@ -25,13 +25,12 @@ export function selectSectionFacts(
   function score({ label, groupTitle }: SectionFactEvidence) {
     if (common.has(label)) return 100;
     if (context.includes(label)) return 80;
+    if (groupTitle.length >= 2 && context.includes(groupTitle)) return 70;
     const matches = Array.from(
       label.matchAll(/(?=([\p{L}\p{N}]{2}))/gu),
       (m) => m[1],
     ).filter((term) => terms.has(term));
-    return (
-      Math.min(60, matches.length * 4) + (context.includes(groupTitle) ? 2 : 0)
-    );
+    return Math.min(60, matches.length * 4);
   }
   const ranked = facts
     .map((fact, index) => ({ index, score: score(fact) }))

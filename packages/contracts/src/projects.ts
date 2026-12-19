@@ -1,3 +1,4 @@
+import type { FinalChange, FinalPlan, TrialFinding } from "./final-assist";
 import type {
   SectionAssistRequest,
   SectionAssistResult,
@@ -336,6 +337,18 @@ export interface ProjectBridge {
   replaceAsset(id: string, assetId: string): Promise<ReplaceAssetResult>;
   deleteAsset(id: string, assetId: string): Promise<DeleteAssetResult>;
   openAsset(id: string, assetId: string): Promise<void>;
+  finalPlan(id: string): Promise<FinalPlan>;
+  trialReview(
+    id: string,
+    key: string,
+    scoreId: string,
+    revision: string,
+  ): Promise<TrialFinding>;
+  applyFinalChanges(
+    id: string,
+    key: string,
+    changes: FinalChange[],
+  ): Promise<number>;
   readDraftExportPage(
     id: string,
     styleId?: string,
