@@ -19,7 +19,7 @@ export function DraftChecklist({
       id="export-problems"
       className="rounded-md border border-line bg-surface p-4 text-sm"
     >
-      <h3 className="font-medium">定稿前须先处理这些缺项</h3>
+      <h3 className="font-medium">智能终审 · 定稿前须先处理这些缺项</h3>
       <div className="divide-y divide-line">
         {groups.map((group) => (
           <div
@@ -30,7 +30,32 @@ export function DraftChecklist({
               <strong>{group.title}</strong>
               <ul className="ml-4 list-disc text-fg-muted">
                 {group.tasks.map((task, i) => (
-                  <li key={i}>{task}</li>
+                  <li
+                    key={i}
+                    className={
+                      task.startsWith("重点核对") || task.includes("★")
+                        ? "font-medium text-stale-fg"
+                        : undefined
+                    }
+                  >
+                    {/^(?:签章|日期|必填字段|缺少附件)共 \d+ 处待处理：/u.test(
+                      task,
+                    ) ? (
+                      <details>
+                        <summary className="cursor-pointer">
+                          {task.split("：")[0]}
+                        </summary>
+                        {task
+                          .slice(task.indexOf("：") + 1)
+                          .split("；")
+                          .map((line, j) => (
+                            <p key={j}>{line}</p>
+                          ))}
+                      </details>
+                    ) : (
+                      task
+                    )}
+                  </li>
                 ))}
               </ul>
             </div>

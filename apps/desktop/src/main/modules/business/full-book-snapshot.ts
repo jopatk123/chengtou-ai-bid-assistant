@@ -1,3 +1,4 @@
+import { crossReview } from "./final-review";
 import { businessExportFields } from "./business-proofs";
 import { coveredTemplateFields } from "./full-book-response";
 
@@ -75,11 +76,18 @@ export function fullBookInputs(
       return result;
     throw error;
   }
+  const conflicts = crossReview(
+    db,
+    String(template.id),
+    fields,
+    technicalChapters,
+  );
   return {
     ...result,
     business: {
       version,
       blankSha256,
+      ...(conflicts.length && { conflicts }),
       chapters,
       fields,
       staleIds,
@@ -95,7 +103,16 @@ export function businessWarnings(
     return [
       { kind: "business", message: "请先导入并确认当前商务模版，才能合册。" },
     ];
-  const warnings: DraftExportWarning[] = [];
+  const warnings: DraftExportWarning[] = (business.conflicts ?? []).map(
+    (message) => ({ kind: "business", message: "重点核对 · " + message }),
+  );
+  const missing = new Map<string, string[]>();
+  const locations = new Map(
+    business.chapters.map((c, i) => [
+      c.id,
+      "第" + (i + 1) + "节 " + (c.title ?? c.id),
+    ]),
+  );
   if (
     business.fields.some(
       (f) =>
@@ -144,12 +161,24 @@ export function businessWarnings(
       field.required &&
       field.status !== "na" &&
       (field.status !== "filled" || field.signature)
-    )
-      warnings.push({
-        kind: "business",
-        message: `商务必填项「${field.name}」未能回填，请核对。`,
-      });
-    else if (
+    ) {
+      const key = field.signature
+        ? "签章"
+        : field.kind === "attachment"
+          ? "缺少附件"
+          : /日期|年（封面|月（封面|封面日期|^年份$|^月份$/u.test(
+                String(field.name),
+              )
+            ? "日期"
+            : "必填字段";
+      const entries = missing.get(key) ?? [];
+      entries.push(
+        (locations.get(String(field.chapter_id)) ?? String(field.chapter_id)) +
+          " · " +
+          field.name,
+      );
+      missing.set(key, entries);
+    } else if (
       field.required &&
       field.kind === "attachment" &&
       field.status === "filled" &&
@@ -159,6 +188,19 @@ export function businessWarnings(
         kind: "business",
         message: `商务附件「${field.name}」缺少可嵌入的图片，请核对。`,
       });
+  }
+  for (const [label, entries] of missing) {
+    const counts = new Map<string, number>();
+    for (const t of entries) counts.set(t, (counts.get(t) ?? 0) + 1);
+    warnings.push({
+      kind: "business",
+      message:
+        label +
+        "共 " +
+        entries.length +
+        " 处待处理：" +
+        [...counts].map(([t, n]) => t + (n > 1 ? " ×" + n : "")).join("；"),
+    });
   }
   if (pendingRows.size)
     warnings.push({

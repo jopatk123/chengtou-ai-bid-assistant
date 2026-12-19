@@ -46,6 +46,7 @@ export function responseReviewProblem(
 
 // 将关键项从大量普通占位提示中单列。仅按原文提示要求，不推断附件是否已提供。
 export function pendingCriticalResponse(blocks: SectionBodyBlock[]) {
+  const problems: string[] = [];
   for (const block of blocks) {
     if (block.kind !== "table") continue;
     const requirement = block.headings.indexOf("技术和服务要求");
@@ -56,13 +57,14 @@ export function pendingCriticalResponse(blocks: SectionBodyBlock[]) {
       const mark = /^【★评审项\d+】/u.exec(text);
       if (!mark || (row[answer]?.trim() && !pendingMarker.test(row[answer])))
         continue;
-      return (
+      problems.push(
         mark[0] +
-        "投标响应尚未完成。" +
-        (/须.{0,20}提供专项承诺函/u.test(text)
-          ? "请核对原文要求的专项承诺函。"
-          : "请优先核对该项要求。")
+          "投标响应尚未完成。" +
+          (/须.{0,20}提供专项承诺函/u.test(text)
+            ? "请核对原文要求的专项承诺函。"
+            : "请优先核对该项要求。"),
       );
     }
   }
+  return problems.length ? problems.join(" ") : undefined;
 }

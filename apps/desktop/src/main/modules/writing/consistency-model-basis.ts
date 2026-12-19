@@ -4,7 +4,10 @@ import type {
   ConsistencyIssue,
   ConsistencyLedgerEntry,
 } from "@chengtou/contracts";
-import { promptId } from "../../../../../../packages/prompts/src/writing.consistency/v1";
+import {
+  promptId,
+  system,
+} from "../../../../../../packages/prompts/src/writing.consistency/v1";
 import { containsLabeledSensitiveText } from "../../infra/privacy/labeled-sensitive";
 import {
   readConsistencyScopeFromDatabase,
@@ -89,7 +92,12 @@ export function readConsistencyModelBasis(
     status: "ready",
     basisKey: createHash("sha256")
       .update(
-        JSON.stringify(["writing-consistency:v1", promptId, materialJson]),
+        JSON.stringify([
+          "writing-consistency:v1",
+          promptId,
+          system,
+          materialJson,
+        ]),
       )
       .digest("hex"),
     materialJson,

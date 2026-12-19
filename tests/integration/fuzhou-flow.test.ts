@@ -565,6 +565,23 @@ test.skipIf(
         "保障车辆",
       ])
         expect(xml.includes(token), token).toBe(true);
+      expect(report.blockers.filter((t) => t.startsWith("重点核对"))).toEqual(
+        [],
+      );
+      const letter = fill.values.find((f) =>
+        f.fieldId.startsWith("biz-letter-"),
+      )!;
+      setBusinessFieldNa(folder, letter.fieldId, "不需要");
+      const priceField = fill.values.find(
+        (f) => f.name === "投标总价（小写）",
+      )!;
+      setBusinessFieldValue(folder, priceField.fieldId, "960000.00");
+      const conflict = previewDraftExport(folder);
+      const alerts = finalExportBlockers(conflict);
+      expect(
+        alerts.some((t) => t.includes("缺少完整") && t.includes("专项承诺")),
+      ).toBe(true);
+      expect(alerts.some((t) => t.includes("与确认总价不一致"))).toBe(true);
       savePricingItem(folder, {
         name: "新增分项",
         spec: "",

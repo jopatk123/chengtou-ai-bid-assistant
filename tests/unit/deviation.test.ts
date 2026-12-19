@@ -15,3 +15,36 @@ test("偏离建议保留复核标记，缺指标、方向错误或仅安排检�
     expect(draft).toContain("待复核");
   }
 });
+
+import {
+  reviewPrices,
+  deviationConflict,
+} from "../../apps/desktop/src/main/modules/business/final-review";
+test("终审比对大小写、分项与人工偏离结论", () => {
+  const field = (name: string, value: string) => ({
+    kind: "text",
+    status: "filled",
+    name,
+    value_json: JSON.stringify(value),
+    context: name,
+  });
+  const lines = [{ context: "明细", name: "服务", value: "1200.00" }];
+  expect(
+    reviewPrices(
+      [field("投标总价（小写）", "1,200.0"), field("明细", "1200")],
+      120000,
+      "壹仟贰佰元整",
+      lines,
+    ),
+  ).toEqual([]);
+  expect(
+    reviewPrices(
+      [field("投标总价（大写）", "壹仟元整"), field("明细", "12")],
+      120000,
+      "壹仟贰佰元整",
+      lines,
+    ),
+  ).toHaveLength(2);
+  expect(deviationConflict("容量≥8套", "提供7套", "无偏离")).toBe(true);
+  expect(deviationConflict("容量≥8套", "提供7套", "负偏离")).toBe(false);
+});

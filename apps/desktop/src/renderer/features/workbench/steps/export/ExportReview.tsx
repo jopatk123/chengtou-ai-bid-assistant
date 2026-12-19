@@ -30,8 +30,26 @@ export function ExportReview({ projectId, chapters }: Props) {
     <details className="space-y-3 text-sm">
       <summary className="cursor-pointer font-medium">
         建议核对 · 全文一致性与 AI 评分响应
+        {checks.data && (
+          <span className="text-fg-muted">
+            {" "}
+            · 已采用 {checks.data.checkedSections}/{checks.data.totalSections}{" "}
+            节
+          </span>
+        )}
+        {ai.data && (
+          <span className="text-fg-muted">
+            {" "}
+            ·{" "}
+            {ai.data.findings === "current"
+              ? "AI 一致性已检查"
+              : ai.data.findings === "stale"
+                ? "正文已变，请重新检查"
+                : "AI 一致性未检查"}
+          </span>
+        )}
         {conflicts > 0 && (
-          <span className="text-stale-fg"> · {conflicts} 处冲突</span>
+          <span className="text-stale-fg"> · {conflicts} 处需核对</span>
         )}
         {(checks.isError || ai.isError) && " · 检查读取失败"}
       </summary>
