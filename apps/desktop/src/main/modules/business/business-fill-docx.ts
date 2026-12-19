@@ -1,3 +1,5 @@
+import { businessResponseXml, letterXml } from "./clause-word";
+import { clauseFields, isClause, businessHeader } from "./business-clauses";
 import { personnelFields, expandPersonnelTable } from "./personnel";
 import { staleOwners } from "../dependencies/dependency";
 import {
@@ -491,7 +493,7 @@ export async function buildBusinessFilledDraft(
       version = Number(template.version);
       return personnelFields(
         db,
-        readFieldRows(db, template.id),
+        clauseFields(db, template.id, readFieldRows(db, template.id)),
         new Set(staleOwners(db, "template_field")),
       );
     } finally {
@@ -518,6 +520,7 @@ export async function buildFromBlank(
     rows,
     chapters,
     resolveLibraryImages,
+    true,
   );
   const relative = join("template", `v${version}`, "filled.docx");
   const path = join(folder, relative);
@@ -544,6 +547,7 @@ export async function renderBusinessDraft(
   rows: BusinessDraftSnapshot["fields"],
   chapters: BusinessDraftSnapshot["chapters"],
   resolveImages: (ids: string[]) => BusinessFillImage[] = resolveLibraryImages,
+  standalone = false,
 ) {
   const zip = await JSZip.loadAsync(blank);
   const document = zip.file("word/document.xml");
@@ -594,6 +598,8 @@ export async function renderBusinessDraft(
   }
 
   // 从后往前建索引，按文档顺序取出。留白字段也要占位，否则后面的值会串行。
+  const insertions: Insertion[] = [];
+  let renderedClauses = false;
   const positions = new Map<string, (WriteTarget | null)[]>();
   const positionKey = (chapter: string, context: string) =>
     JSON.stringify([chapter, context.trim()]);
@@ -630,6 +636,57 @@ export async function renderBusinessDraft(
       continue;
     }
     if (range.kind !== "table" || block.kind !== "table") continue;
+    const columns = block.rows?.[0]?.join(" | ");
+    const active = rows.filter(
+      (r) => isClause(r) && r.chapter_id === chapter && r.form_lot,
+    );
+    if (!renderedClauses && columns === businessHeader && active.length) {
+      const edit = businessResponseXml(
+        xml.slice(range.start, range.end),
+        block.rows ?? [],
+        active,
+        run,
+      );
+      if (edit) {
+        const at = range.start + edit.offset;
+        insertions.push({
+          at,
+          clearRuns: [{ start: at, end: range.start + edit.end }],
+          xml: edit.body,
+        });
+        const letter = letterXml(rows, run);
+        const last = chapters.find((c) => c.id === chapter)!.endBlock - 1;
+        if (letter) insertions.push({ at: ranges[last].end, xml: letter });
+        renderedClauses = true;
+        continue;
+      }
+    }
+    if (
+      columns === "采购包 | 品目号 | 投标标的 | 数量 | 规格 | 来源地 | 备注" ||
+      (standalone &&
+        columns ===
+          "采购包 | 品目号 | 技术和服务要求 | 投标响应 | 是否偏离及说明")
+    ) {
+      const form = rows.find((r) => r.form_lot);
+      if (form && block.rows?.[1]?.[0] === "*" && block.rows[1][1] === "*-1") {
+        const marks = [
+          ...xml
+            .slice(range.start, range.end)
+            .matchAll(/<w:t(?:\s[^>]*)?>(\*(?:-1)?)<\/w:t>/gu),
+        ];
+        if (marks.length === 2 && marks[0][1] === "*" && marks[1][1] === "*-1")
+          marks.forEach((m, i) => {
+            const at = range.start + m.index + m[0].indexOf(">") + 1;
+            insertions.push({
+              at,
+              clearRuns: [{ start: at, end: at + m[1].length }],
+              xml: escapeWordText(
+                String(i ? form.form_item || "【待填写】" : form.form_lot),
+              ),
+            });
+          });
+      }
+    }
     const cells = new Map(
       tableCellTargets(xml, range).map((cell) => [
         `${cell.row}:${cell.column}`,
@@ -661,7 +718,6 @@ export async function renderBusinessDraft(
         verify: "",
       });
     }
-  const insertions: Insertion[] = [];
   const skipped: BusinessFilledDraftSkip[] = [];
   const media: Array<{
     relationshipId: string;
@@ -685,6 +741,12 @@ export async function renderBusinessDraft(
     const fieldId = String(row.id);
     const status = String(row.status);
     const signature = row.signature === 1;
+    if (renderedClauses && isClause(row) && row.form_lot) {
+      if (status === "filled") filled++;
+      else if (status === "na") na++;
+      else skipped.push({ fieldId, name, reason: "请核对商务响应与偏离结论" });
+      continue;
+    }
     const target = positions
       .get(positionKey(String(row.chapter_id), String(row.context ?? "")))
       ?.pop();
@@ -843,7 +905,16 @@ export async function renderBusinessDraft(
     }
     insertions.push({
       at: target.insertAt,
-      xml: target.inline ? escapeWordText(text) : run(text),
+      xml: target.inline
+        ? escapeWordText(
+            text +
+              (/^（所投采购包：（由投标人填写）$/u.test(
+                compact(String(row.context)),
+              )
+                ? "）"
+                : ""),
+          )
+        : run(text),
       clearRuns: target.clearRuns,
     });
     if (status !== "na") filled++;

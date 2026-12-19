@@ -51,6 +51,7 @@ import { extractTemplateFromTender } from "../../apps/desktop/src/main/modules/t
 import { confirmTemplate } from "../../apps/desktop/src/main/modules/template/template-field-edit";
 import {
   readBusinessFill,
+  setBusinessFieldValue,
   resolveBusinessAuthorities,
 } from "../../apps/desktop/src/main/modules/business/business-fill";
 import { buildBusinessFilledDraft } from "../../apps/desktop/src/main/modules/business/business-fill-docx";
@@ -317,7 +318,7 @@ test.skipIf(
         /^[\d,]+$/.test(price),
       );
       expect(prices).toHaveLength(3);
-      for (const [name, price] of prices)
+      for (const [name, price] of prices.slice().reverse())
         savePricingItem(folder, {
           name,
           spec: "",
@@ -330,6 +331,25 @@ test.skipIf(
         totalFen: 96800000,
         totalCn: "玖拾陆万捌仟元整",
       });
+      const initial = readBusinessFill(folder);
+      const answer = initial.values.find((f) =>
+        f.name.startsWith("实质性响应2 "),
+      )!;
+      expect(answer.value).toContain("采购人指定地点");
+      expect(
+        initial.values.filter((f) => f.name.startsWith("实质性响应")),
+      ).toHaveLength(29);
+      expect(
+        initial.values
+          .filter((f) => f.name === "所投采购包")
+          .map((f) => f.value),
+      ).toEqual(["1", "1", "1"]);
+      expect(
+        initial.values.find((f) => f.name === "分项报价合计（元）")?.value,
+      ).toBe("968000.00");
+      const override = "我方将在采购人指定地点提供服务。";
+      setBusinessFieldValue(folder, answer.fieldId, override);
+      withProject(folder, (db) => resolveBusinessAuthorities(folder, db));
       const tables = buildRuleTables(folder);
       const fill = readBusinessFill(folder);
       const salutations = fill.values.filter((f) => f.name === "致");
@@ -365,6 +385,14 @@ test.skipIf(
       ).toEqual(team.slice(0, 4).map((t) => t[1]));
       expect(draft.filled).toBe(fill.stats.filled + 4 * 6 + 8);
       expect(review.snapshot.business?.images).toHaveLength(45);
+      expect(
+        review.snapshot.business?.fields.some(
+          (f) => f.covered_by_response === 1,
+        ),
+      ).toBe(true);
+      expect(
+        report.blockers.filter((s) => s.includes("商务条件响应表仍有 29 项")),
+      ).toHaveLength(1);
       await expect(
         publishDraftExport(folder, review.reviewKey, { mode: "final" }),
       ).rejects.toThrow(/待核实/);
@@ -396,9 +424,52 @@ test.skipIf(
         );
         expect(responses).toHaveLength(1);
         if (path === book) expect(responses[0].rows).toHaveLength(47);
+        const conditions = blocks.find((b) =>
+          b.rows?.[0]?.includes("商务条件"),
+        )?.rows;
+        expect(conditions).toHaveLength(30);
+        expect(conditions?.[2]?.[3]).toBe(override);
+        expect(
+          conditions
+            ?.slice(1)
+            .every(
+              (r) =>
+                r[0] === "1" &&
+                r[1] === "1-1【待复核】" &&
+                !!r[3] &&
+                r[4] === "【待填写】",
+            ),
+        ).toBe(true);
+        expect(conditions?.[4]?.[2]).toContain("中标人提交单据");
+        expect(
+          blocks.filter((b) => b.text === "设备、平台及网络运维专项承诺函"),
+        ).toHaveLength(1);
+        expect(
+          blocks.some((b) =>
+            b.text.includes(
+              "我方承诺，中标后在服务期内承担本项目设备、平台和网络的全部运维工作",
+            ),
+          ),
+        ).toBe(true);
+        const details = blocks.find((b) =>
+          b.rows?.[0]?.includes("技术服务项目"),
+        )?.rows;
+        expect(details?.slice(1).map((r) => r.at(-1))).toEqual([
+          "418000.00",
+          "352000.00",
+          "198000.00",
+          "968000.00",
+        ]);
+        if (path === book)
+          expect(
+            responses[0].rows
+              ?.slice(1)
+              .every((r) => r[0] === "1" && r[1] === "1-1【待复核】"),
+          ).toBe(true);
         const price = blocks.find((block) =>
           block.rows?.[0]?.includes("投标总价"),
         );
+        expect(price?.rows?.[1]?.[4]).toBe("9800.00");
         expect(price?.rows?.[1]?.[2]?.replace(/\s/g, "")).toBe(
           "（大写金额）：玖拾陆万捌仟元整（小写金额）：968000.00",
         );
@@ -423,6 +494,18 @@ test.skipIf(
         "保障车辆",
       ])
         expect(xml.includes(token), token).toBe(true);
+      savePricingItem(folder, {
+        name: "新增分项",
+        spec: "",
+        unit: "项",
+        quantity: "1",
+        unitPrice: "100",
+      });
+      const reset = readBusinessFill(folder).values.filter((f) =>
+        ["单价（元）", "分项报价合计（元）"].includes(f.name),
+      );
+      expect(reset).toHaveLength(4);
+      expect(reset.every((f) => !f.value)).toBe(true);
     } finally {
       configureLibraryPath(null);
       if (!process.env.BID_KEEP_FUZHOU)

@@ -10,6 +10,7 @@ export type BusinessValueSource =
   "user" | "credential" | "tender" | "fact" | "ai" | "rule";
 
 export interface BusinessFieldValue {
+  clauseText?: string;
   fieldId: string;
   sharedGroupKey?: string;
   name: string;

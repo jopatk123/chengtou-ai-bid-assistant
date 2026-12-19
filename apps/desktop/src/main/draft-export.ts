@@ -82,7 +82,7 @@ function preflight(
   const assembled = assembleDraftSnapshot(db, folder, style);
   if (assembled.status !== "ready") return assembled;
   const { snapshot, figures, unavailable } = assembled;
-  Object.assign(snapshot, fullBookInputs(db, folder));
+  Object.assign(snapshot, fullBookInputs(db, folder, snapshot.chapters));
   const { chapters } = snapshot;
   technicalDraftParagraphs(snapshot, undefined, undefined, snapshot.ruleTables);
   const warnings: DraftExportWarning[] = [
@@ -147,7 +147,7 @@ export function readExportProgress(
     return "stale";
   const chapters = readDraftChapters(db, outline, period);
   const chapterJson = JSON.stringify(chapters);
-  const inputs = fullBookInputs(db, folder);
+  const inputs = fullBookInputs(db, folder, chapters);
   // 旧版重导可能最后完成。按快照查成功记录，命中当前版本即停止，不受展示条数限制。
   const published = db.prepare(
     `SELECT s.review_key, s.snapshot_json FROM draft_export_snapshot s

@@ -1,3 +1,5 @@
+import { coveredTemplateFields } from "./full-book-response";
+import { clauseFields } from "./business-clauses";
 import { personnelFields } from "./personnel";
 import { businessImageManifest, frozenImageReader } from "./full-book-images";
 import { createHash } from "node:crypto";
@@ -33,6 +35,7 @@ function blankFile(folder: string, version: number) {
 export function fullBookInputs(
   db: DatabaseSync,
   folder: string,
+  technicalChapters: TechnicalDraftSnapshot["chapters"] = [],
 ): Pick<TechnicalDraftSnapshot, "workMode" | "business" | "ruleTables"> {
   const mode = db.prepare("SELECT mode FROM project LIMIT 1").get()?.mode;
   if (mode !== "full") return {};
@@ -48,10 +51,17 @@ export function fullBookInputs(
   if (template?.status !== "confirmed") return result;
   const version = Number(template.version);
   const stale = new Set(staleOwners(db, "template_field"));
-  const fields = personnelFields(
-    db,
-    readFieldRows(db, String(template.id)),
-    stale,
+  const fields = coveredTemplateFields(
+    personnelFields(
+      db,
+      clauseFields(
+        db,
+        String(template.id),
+        readFieldRows(db, String(template.id)),
+      ),
+      stale,
+    ),
+    technicalChapters,
   );
   const staleIds = fields
     .map((row) => String(row.id))
@@ -94,9 +104,30 @@ export function businessWarnings(
       { kind: "business", message: "请先导入并确认当前商务模版，才能合册。" },
     ];
   const warnings: DraftExportWarning[] = [];
+  if (
+    business.fields.some(
+      (f) =>
+        f.form_lot && (!f.form_item || pendingMarker.test(String(f.form_item))),
+    )
+  )
+    warnings.push({
+      kind: "business",
+      message: "品目号由采购包与标的序号推定，请在项目事实中核对并确认品目号。",
+    });
   const stale = new Set(business.staleIds);
   const available = new Set(business.images?.map((image) => image.id));
+  const pendingRows = new Set<number>();
   for (const field of business.fields) {
+    if (
+      typeof field.form_index === "number" &&
+      /^biz-(?:answer|deviation)-/u.test(String(field.id)) &&
+      field.status !== "na" &&
+      (field.status !== "filled" ||
+        pendingMarker.test(String(field.value_json)))
+    ) {
+      pendingRows.add(field.form_index + 1);
+      continue;
+    }
     const ids = parseImageIds(field);
     if (stale.has(String(field.id)))
       warnings.push({
@@ -132,6 +163,14 @@ export function businessWarnings(
         message: `商务附件「${field.name}」缺少可嵌入的图片，请核对。`,
       });
   }
+  if (pendingRows.size)
+    warnings.push({
+      kind: "business",
+      message:
+        "商务条件响应表仍有 " +
+        pendingRows.size +
+        " 项答复或偏离说明待核对，请在商务审核中逐项确认。",
+    });
   return warnings;
 }
 
@@ -166,7 +205,11 @@ export async function renderFullBook(
           "合册定稿缺少必填项：" + missing.map((item) => item.name).join("、"),
         );
     }
-    return await mergeTechnicalAndBusinessDocx(technical, output);
+    return await mergeTechnicalAndBusinessDocx(
+      technical,
+      output,
+      final && fields.some((f) => f.covered_by_response),
+    );
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : "合册合并失败。";
     await saveFullBookFailureScene(folder, {

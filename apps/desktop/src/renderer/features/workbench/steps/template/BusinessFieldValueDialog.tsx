@@ -9,6 +9,7 @@ export type BusinessEditableField = {
   id: string;
   name: string;
   allowCredential: boolean;
+  clauseText?: string;
   value?: string;
 };
 
@@ -38,7 +39,12 @@ export function BusinessFieldValueDialog({
   if (field !== shown) {
     setShown(field);
     setSelected([]);
-    setValue(field?.value ?? "");
+    const current = field?.value ?? "";
+    setValue(
+      field?.clauseText
+        ? current.replace(/【待复核：(?:确认商务响应|确认承诺并签章)】$/u, "")
+        : current,
+    );
     setError("");
   }
   const override = useMutation({
@@ -83,11 +89,29 @@ export function BusinessFieldValueDialog({
     >
       <div className="space-y-2">
         <Field label="字段值">
-          <Input
-            aria-label="字段值"
-            value={value}
-            onChange={(event) => setValue(event.target.value)}
-          />
+          {field?.clauseText ? (
+            <>
+              <p className="mb-2 selectable text-sm text-fg-muted">
+                {field.clauseText}
+              </p>
+              <textarea
+                aria-label="字段值"
+                rows={6}
+                className="w-full selectable rounded-md border border-line-strong bg-surface p-2"
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+              />
+              <p className="text-xs text-fg-muted">
+                请核对原文和拟答复，保存即确认当前文字。签章仍需另行办理。
+              </p>
+            </>
+          ) : (
+            <Input
+              aria-label="字段值"
+              value={value}
+              onChange={(event) => setValue(event.target.value)}
+            />
+          )}
         </Field>
         {field?.allowCredential && (
           <CredentialValuePicker

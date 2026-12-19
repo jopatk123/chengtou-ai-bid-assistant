@@ -123,6 +123,8 @@ export function reconcileScannedFields(
   }
   const existing = new Map<string, ReturnType<typeof readFieldRows>>();
   for (const row of readFieldRows(db, templateId)) {
+    // 商务逐条响应由采购需求派生，底稿里没有同名的物理槽位。
+    if (String(row.id).startsWith("biz-")) continue;
     const key = positionKey(row);
     existing.set(key, [...(existing.get(key) ?? []), row]);
   }

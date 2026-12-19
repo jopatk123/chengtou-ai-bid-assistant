@@ -171,25 +171,28 @@ export function BusinessReviewPanel({ projectId, demo, onChanged }: Props) {
       width: "w-48",
       render: (field) => (
         <div className="flex flex-wrap gap-1">
-          {field.source === "ai" && field.value && !field.needsReview && (
-            <Button
-              size="sm"
-              disabled={busy || demo}
-              onClick={() =>
-                void act(
-                  () =>
-                    window.projects.setBusinessFieldValue(
-                      projectId,
-                      field.fieldId,
-                      field.value!,
-                    ),
-                  () => {},
-                )
-              }
-            >
-              采纳
-            </Button>
-          )}
+          {!field.clauseText &&
+            field.source === "ai" &&
+            field.value &&
+            !field.needsReview && (
+              <Button
+                size="sm"
+                disabled={busy || demo}
+                onClick={() =>
+                  void act(
+                    () =>
+                      window.projects.setBusinessFieldValue(
+                        projectId,
+                        field.fieldId,
+                        field.value!,
+                      ),
+                    () => {},
+                  )
+                }
+              >
+                采纳
+              </Button>
+            )}
           {field.needsReview && (
             <Button
               size="sm"
@@ -218,12 +221,16 @@ export function BusinessReviewPanel({ projectId, demo, onChanged }: Props) {
               setEditing({
                 id: field.fieldId,
                 name: field.name,
-                allowCredential: field.kind === "text" && !field.signature,
+                clauseText: field.clauseText,
+                allowCredential:
+                  !field.clauseText &&
+                  field.kind === "text" &&
+                  !field.signature,
                 value: field.value,
               })
             }
           >
-            改值
+            {field.clauseText ? "对照核实" : "改值"}
           </Button>
           <Button
             size="sm"

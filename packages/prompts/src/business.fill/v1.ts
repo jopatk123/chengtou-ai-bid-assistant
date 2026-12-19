@@ -37,9 +37,14 @@ export const outputSchema = {
 export const maxContextChars = maxContext;
 
 /** 材料整段作为用户消息，不再拼接指令，避免底稿文字被当成指令执行。 */
-export function buildMessages(material: { materialJson: string }) {
+const clauseInstructions =
+  "\n特殊起草字段另按以下规则处理。biz-answer- 为商务实质性要求，biz-letter- 为运维专项承诺函，这两种字段允许最多800字，均允许以 context 原文为依据起草，必须返回非空 value。逐条以我方为主语拟定具体履约安排，保留全部期限、比例、责任主体、条件、例外和单据，不得降低要求或新增数字、责任或服务。严格保留原文的不等号、单位和时间起算点。删除条款序号，不写偏离结论，不声称已办妥。专项承诺函只写从我方承诺开始的正文，明确我方承担服务期内设备、平台和网络的全部运维，勿写标题、落款。";
+export function buildMessages(
+  material: { materialJson: string },
+  clauses = false,
+) {
   return [
-    { role: "system", content: system },
+    { role: "system", content: clauses ? system + clauseInstructions : system },
     { role: "user", content: material.materialJson },
   ] as const;
 }

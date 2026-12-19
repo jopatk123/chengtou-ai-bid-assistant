@@ -1,3 +1,5 @@
+import { clauseFields, isClause } from "./business-clauses";
+import { formIdentifiers, formValue, tenderBlocks } from "./tender-forms";
 import { personnelAuthorities } from "./personnel";
 import { isBidPrice } from "./pricing-fields";
 import { createHash } from "node:crypto";
@@ -78,13 +80,15 @@ export function prepareBusinessFillMaterial(
     if (summary.status !== "confirmed")
       return { status: "blocked", reason: "template_unconfirmed" };
 
-    const rows = readFieldRows(db, summary.id);
+    const rows = clauseFields(db, summary.id, readFieldRows(db, summary.id));
+    const form = formIdentifiers(db, tenderBlocks(db, summary.id));
     const chapterIds = new Set(summary.chapters.map((chapter) => chapter.id));
     const reviewIds = new Set(staleOwners(db, "template_field"));
     const team = personnelAuthorities(db, rows, reviewIds);
     const targets = rows.filter(
       (row) =>
         !team.has(String(row.id)) &&
+        !formValue(form, String(row.context)) &&
         !isBidPrice(row) &&
         !purchaserSalutation(String(row.name), row.context) &&
         !reviewIds.has(String(row.id)) &&
@@ -125,7 +129,9 @@ export function prepareBusinessFillMaterial(
         id: String(row.id),
         chapterId: String(row.chapter_id),
         name: String(row.name),
-        context: clip(String(row.context ?? "")),
+        context: isClause(row)
+          ? String(row.instruction)
+          : clip(String(row.context ?? "")),
       }));
     if (!fields.length) return { status: "blocked", reason: "field_required" };
 
@@ -146,7 +152,10 @@ export function prepareBusinessFillMaterial(
       status: "ready",
       reviewKey: createHash("sha256").update(materialJson).digest("hex"),
       materialJson,
-      messages: buildMessages({ materialJson }),
+      messages: buildMessages(
+        { materialJson },
+        fields.some((f) => f.id.startsWith("biz-")),
+      ),
       fieldIds: new Set(fields.map((field) => field.id)),
       materialBytes,
       data,
@@ -193,7 +202,10 @@ export function checkBusinessFillReply(
     if (typeof item.value !== "string")
       return { status: "invalid", reason: "invalid_value" };
     const value = item.value.trim();
-    if (!value || value.length > 200)
+    if (
+      !value ||
+      value.length > (/^biz-(answer|letter)-/u.test(item.id) ? 800 : 200)
+    )
       return { status: "invalid", reason: "invalid_value" };
     result.push({ fieldId: item.id, value, reason });
   }

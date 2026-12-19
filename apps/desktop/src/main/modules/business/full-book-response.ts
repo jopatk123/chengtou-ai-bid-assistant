@@ -1,3 +1,8 @@
+import type {
+  DraftExportChapter,
+  BusinessDraftSnapshot,
+} from "@chengtou/contracts";
+import { sectionPreviewBlocks } from "../../infra/content/section-html-blocks";
 import { documentBlockRanges } from "./business-fill-docx";
 import { descendants, parseXml } from "../../infra/openxml/xml-node";
 
@@ -69,5 +74,46 @@ export function referenceTechnicalResponse(tech: string, biz: string) {
     biz.slice(0, range.start) +
     "<w:p><w:r><w:t>详见本册技术部分《技术和服务要求响应表》。</w:t></w:r></w:p>" +
     biz.slice(range.end)
+  );
+}
+
+// 合册会把空样表替换为技术正文引用，不能再要求逐格填写同一张样表。
+export function coveredTemplateFields(
+  fields: BusinessDraftSnapshot["fields"],
+  chapters: DraftExportChapter[],
+) {
+  const forms = fields.filter((f) =>
+    String(f.context).startsWith(header.join(" | ") + " · "),
+  );
+  if (
+    !forms.length ||
+    forms.some(
+      (f) =>
+        f.value_json ||
+        f.status === "na" ||
+        f.status === "stale" ||
+        f.chapter_id !== forms[0].chapter_id,
+    )
+  )
+    return fields;
+  const tables = chapters
+    .flatMap((c) =>
+      c.status === "ready" && c.contentHtml?.includes("技术和服务要求")
+        ? sectionPreviewBlocks(c.contentHtml)
+        : [],
+    )
+    .filter(
+      (b) => b.kind === "table" && b.headings.join("|") === header.join("|"),
+    );
+  const [table] = tables;
+  if (
+    tables.length !== 1 ||
+    table.kind !== "table" ||
+    !table.rows.length ||
+    !table.rows.every((r) => /^【[★▲]?评审项\d+】/u.test(r[2]))
+  )
+    return fields;
+  return fields.map((f) =>
+    forms.includes(f) ? { ...f, covered_by_response: 1, required: 0 } : f,
   );
 }

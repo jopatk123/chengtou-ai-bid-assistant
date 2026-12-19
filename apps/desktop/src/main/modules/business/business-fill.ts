@@ -1,3 +1,5 @@
+import { clauseFields, isClause, clauseDraft } from "./business-clauses";
+import { formIdentifiers, formValue, tenderBlocks } from "./tender-forms";
 import { personnelAuthorities } from "./personnel";
 import { syncPricingFields, isBidPrice } from "./pricing-fields";
 import type { DatabaseSync } from "node:sqlite";
@@ -71,6 +73,7 @@ function imageIds(row: FieldRow): string[] | undefined {
 function value(row: FieldRow, reviewIds: Set<string>): BusinessFieldValue {
   return {
     fieldId: String(row.id),
+    ...(isClause(row) && { clauseText: String(row.instruction) }),
     ...(row.shared_group_key &&
       row.signature !== 1 &&
       row.fill_by !== "manual" &&
@@ -156,7 +159,12 @@ export function readBusinessFill(folder: string): BusinessFillState {
         ? prepared.reviewKey
         : (completed?.reviewKey ?? null);
     const current = !!reviewKey && completed?.reviewKey === reviewKey;
-    const rows = summary ? readFieldRows(db, summary.id) : [];
+    const rows =
+      summary?.status === "confirmed"
+        ? clauseFields(db, summary.id, readFieldRows(db, summary.id))
+        : summary
+          ? readFieldRows(db, summary.id)
+          : [];
     const reviewIds = new Set(staleOwners(db, "template_field"));
     const values = rows.map((row) => value(row, reviewIds));
     const reviewFieldIds = values
@@ -258,7 +266,13 @@ export function resolveBusinessAuthorities(
   if (summary.status !== "confirmed")
     throw new Error("字段清单尚未确认，请先确认字段清单。");
   const stamp = new Date().toISOString();
-  const rows = readFieldRows(db, summary.id);
+  const rows = clauseFields(
+    db,
+    summary.id,
+    readFieldRows(db, summary.id),
+    stamp,
+  );
+  const form = formIdentifiers(db, tenderBlocks(db, summary.id));
   // 刷新不能代替用户复核，保留待复核字段的原值和上游版本。
   const reviewIds = new Set(staleOwners(db, "template_field"));
   const snapshot = loadCredentialLibrary(libraryPath());
@@ -275,10 +289,29 @@ export function resolveBusinessAuthorities(
       row.status === "stale" ||
       row.value_source === "user" ||
       row.signature === 1 ||
-      row.fill_by === "manual"
+      (row.fill_by === "manual" &&
+        (!formValue(form, String(row.context)) ||
+          String(row.manual_keys).includes("fillBy")))
     )
       continue;
     const name = String(row.name);
+    if (isClause(row)) {
+      if (!row.value_json)
+        setValue(db, id, { ...clauseDraft(row), status: "filled" }, stamp);
+      continue;
+    }
+    const fixed = formValue(form, String(row.context));
+    if (fixed) {
+      setValue(
+        db,
+        id,
+        { value: fixed, source: "tender", status: "filled" },
+        stamp,
+      );
+      replaceDependencies(db, { type: "template_field", id }, []);
+      resolved++;
+      continue;
+    }
     const person = team.get(id);
     if (person) {
       setValue(
@@ -509,9 +542,11 @@ export function applyBusinessFillValues(
     setValue(
       db,
       item.fieldId,
-      item.value === null
-        ? { status: "unresolved", reason: item.reason }
-        : { value: item.value, source: "ai", status: "filled" },
+      isClause(row)
+        ? { ...clauseDraft(row, item.value), status: "filled" }
+        : item.value === null
+          ? { status: "unresolved", reason: item.reason }
+          : { value: item.value, source: "ai", status: "filled" },
       stamp,
     );
     // AI 候选由人工核对，不随解析或事实版本自动失效。
@@ -538,6 +573,13 @@ export function setBusinessFieldValue(
     if (!summary) throw new Error("还没有投标模板。");
     if (summary.status !== "confirmed")
       throw new Error("字段清单尚未确认，请先确认字段清单。");
+    if (fieldId.startsWith("biz-"))
+      clauseFields(
+        db,
+        summary.id,
+        readFieldRows(db, summary.id),
+        new Date().toISOString(),
+      );
     const row = db
       .prepare(
         "SELECT id,status FROM template_field WHERE id=? AND template_id=?",
@@ -585,6 +627,13 @@ export function setBusinessFieldNa(
     if (!summary) throw new Error("还没有投标模板。");
     if (summary.status !== "confirmed")
       throw new Error("字段清单尚未确认，请先确认字段清单。");
+    if (fieldId.startsWith("biz-"))
+      clauseFields(
+        db,
+        summary.id,
+        readFieldRows(db, summary.id),
+        new Date().toISOString(),
+      );
     const row = db
       .prepare(
         "SELECT id,status FROM template_field WHERE id=? AND template_id=?",

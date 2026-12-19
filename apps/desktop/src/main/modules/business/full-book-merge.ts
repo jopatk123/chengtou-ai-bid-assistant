@@ -17,6 +17,7 @@ import { wordNamespaces } from "../../draft-word-ml";
 export async function mergeTechnicalAndBusinessDocx(
   technical: Buffer,
   business: Buffer,
+  requireReference = false,
 ): Promise<Buffer> {
   const techZip = await JSZip.loadAsync(technical);
   const bizZip = await JSZip.loadAsync(business);
@@ -28,7 +29,10 @@ export async function mergeTechnicalAndBusinessDocx(
   const bizDoc = await bizDocFile.async("string");
 
   const techBody = extractBodyInner(techDoc);
-  const bizBody = extractBodyInner(referenceTechnicalResponse(techDoc, bizDoc));
+  const referenced = referenceTechnicalResponse(techDoc, bizDoc);
+  if (requireReference && referenced === bizDoc)
+    throw new Error("技术响应表未能与商务样表对应，请核对后再定稿。");
+  const bizBody = extractBodyInner(referenced);
   // 技术稿保留自己的 sectPr；商务正文块插在 sectPr 之前，中间加分页。
   const pageBreak =
     '<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:t xml:space="preserve">（以下为商务底稿）</w:t></w:r></w:p>';

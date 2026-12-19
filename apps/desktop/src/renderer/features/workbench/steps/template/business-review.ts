@@ -12,6 +12,8 @@ export type Queue = (typeof queues)[number];
 export function queueFor(field: BusinessFieldValue): Queue | undefined {
   if (field.status === "na") return;
   if (field.needsReview || field.status === "stale") return "待复核";
+  if (field.clauseText && field.status === "filled" && field.source === "rule")
+    return "待复核";
   if (field.status === "filled")
     return field.source === "ai" ? "AI 候选" : undefined;
   if (field.signature) return "签章";
