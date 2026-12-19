@@ -1,0 +1,85 @@
+import type { DatabaseSync } from "node:sqlite";
+import { formatFen } from "@chengtou/contracts";
+import { tableCellContext } from "../template/template-scan";
+import { tenderBlocks } from "./tender-forms";
+
+const header = [
+  "序号",
+  "技术服务项目",
+  "技术服务内容及技术要求概况",
+  "单价（元）",
+];
+const compact = (s: string) => s.replace(/\s+/gu, "");
+function category(name: string) {
+  const text = compact(name).replace(/（[^）]*）/gu, "");
+  const keys = [
+    /^(?:新增)?(?:近海)?雷达(?:监测站)?数据服务$/u,
+    /^高点视频监控数据服务$/u,
+    /^(?:海水上新型洞察)?感知(?:数据综合平台|应用模块)搭建(?:技术服务|与\d+年运维)?$/u,
+  ];
+  const hits = keys.flatMap((re, i) => (re.test(text) ? [i] : []));
+  return hits.length === 1 ? hits[0] : undefined;
+}
+
+export function matchItemPrices(
+  names: string[],
+  items: { name: string; quantity: string; amount: number }[],
+  total: number,
+) {
+  if (
+    !names.length ||
+    names.length !== items.length ||
+    items.some(
+      (i) =>
+        !/^1(?:\.0+)?$/u.test(i.quantity) || !Number.isSafeInteger(i.amount),
+    ) ||
+    items.reduce((n, i) => n + i.amount, 0) !== total
+  )
+    return;
+  const matches = names.map((name) => {
+    const exact = items.filter((i) => compact(i.name) === compact(name));
+    const key = category(name);
+    const hits =
+      exact.length || key === undefined
+        ? exact
+        : items.filter((i) => category(i.name) === key);
+    return hits.length === 1 ? hits[0] : undefined;
+  });
+  if (matches.includes(undefined) || new Set(matches).size !== names.length)
+    return;
+  return [...matches.map((i) => formatFen(i!.amount)), formatFen(total)];
+}
+
+export function priceCells(
+  db: DatabaseSync,
+  templateId: string,
+  total: number,
+) {
+  const candidates = new Set<string>();
+  for (const { rows } of tenderBlocks(db, templateId)) {
+    if (
+      rows?.[0]?.join("|") !== header.join("|") ||
+      rows.at(-1)?.[0] !== "合计"
+    )
+      continue;
+    const body = rows.slice(1, -1);
+    if (
+      body.some(
+        (r, i) => r[0] !== String(i + 1) || !r[1]?.trim() || r[3]?.trim(),
+      )
+    )
+      continue;
+    candidates.add(JSON.stringify(body.map((r) => r[1])));
+  }
+  if (candidates.size !== 1) return;
+  const names: string[] = JSON.parse([...candidates][0]);
+  const items = db
+    .prepare("SELECT name,quantity,amount_fen AS amount FROM pricing_item")
+    .all() as { name: string; quantity: string; amount: number }[];
+  const amounts = matchItemPrices(names, items, total);
+  return names.concat("合计").map((name, i) => ({
+    name,
+    context: tableCellContext(header, header[3], i + 1),
+    value: amounts?.[i],
+  }));
+}

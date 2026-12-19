@@ -148,6 +148,7 @@ export function prepareSectionModelMaterial(
       ),
     }),
     excerpts: dataExcerpts,
+    ...(input.identifiers && { identifiers: input.identifiers }),
     ...(input.responseColumns && { responseColumns: input.responseColumns }),
     ...(knowledgeRefs.length > 0 && {
       knowledge: input.knowledge.map(({ documentTitle, heading, text }, i) => ({

@@ -1,3 +1,4 @@
+import { formIdentifiers, tenderBlocks } from "../business/tender-forms";
 import { readSectionGenerationBasis } from "./section-generation-basis";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -34,6 +35,7 @@ export type SectionGenerationInput =
       evidence: Evidence;
       excerpts: SectionSourceExcerpt[];
       responseColumns?: string[];
+      identifiers?: string[];
       /**
        * 本节可引用的事实。事实不进 `inputKey`：改事实只让引用它的章节待复核，
        * 不让全部计划和候选失效。
@@ -72,6 +74,10 @@ export function readSectionGenerationInputFromDatabase(
   const basis = readSectionGenerationBasis(db, chapterId, outline, tree);
   if (basis.status !== "ready") return basis;
   const { evidence, inputKey, saved, excerpts } = basis;
+  const form =
+    basis.responseColumns?.length === 5
+      ? formIdentifiers(db, tenderBlocks(db))
+      : undefined;
   const includeProse = includeContextMaterials && !basis.responseColumns;
   const neighbors = includeProse
     ? readSectionNeighborDigests(
@@ -94,6 +100,7 @@ export function readSectionGenerationInputFromDatabase(
     evidence,
     excerpts,
     ...(basis.responseColumns && { responseColumns: basis.responseColumns }),
+    ...(form && { identifiers: [form.lot, form.item] }),
     facts: readQuotableFacts(db, !!basis.responseColumns),
     knowledge: knowledge.passages,
     knowledgeSkipped: knowledge.skipped,

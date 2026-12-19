@@ -31,3 +31,9 @@ test("混包、已分项、多个表格或内容损坏时不允许批量改写",
   ])
     expect(responseIdentifiers(text)).toBeUndefined();
 });
+test("品目号推定值可整列确认，保留响应复核标记", () => {
+  const draft = sample.replaceAll("| 1 | 【待填写】", "| 1 | 1-1【待复核】");
+  expect(responseIdentifiers(draft)?.fill("1-1")).toBe(
+    sample.replaceAll("| 1 | 【待填写】", "| 1 | 1-1"),
+  );
+});

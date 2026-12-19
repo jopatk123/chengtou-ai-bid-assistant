@@ -1,3 +1,4 @@
+import { priceCells } from "./item-prices";
 import type { DatabaseSync } from "node:sqlite";
 import { formatFen } from "@chengtou/contracts";
 import {
@@ -10,7 +11,7 @@ import { dropDependencies } from "../dependencies/dependency";
 
 // 不把未确认的投标金额交给模型猜测。
 export function isBidPrice(row: FieldRow) {
-  return /投标总价|投标报价|投标总金额|投标单价|^单价(?:[（(]|$)/.test(
+  return /分项报价合计|投标总价|投标报价|投标总金额|投标单价|^单价(?:[（(]|$)/.test(
     String(row.name).replace(/\s/g, ""),
   );
 }
@@ -52,30 +53,59 @@ export function syncPricingFields(
   const confirmed =
     summary?.confirmed_by_user === 1 && template.status === "confirmed";
   const changed: string[] = [];
-  for (const row of readFieldRows(db, template.id)) {
+  const fields = readFieldRows(db, template.id);
+  const cells = fields.some((f) =>
+    String(f.context).startsWith("序号 | 技术服务项目 | "),
+  )
+    ? priceCells(db, template.id, Number(summary?.total_amount_fen))
+    : undefined;
+  const unique = cells?.every(
+    (c) => fields.filter((f) => f.context === c.context).length === 1,
+  );
+  for (const row of fields) {
+    const line = cells?.find((c) => c.context === row.context);
+    if (
+      line &&
+      !row.signature &&
+      row.kind === "text" &&
+      !JSON.parse(String(row.manual_keys ?? "[]")).includes("name")
+    ) {
+      const name = line.name === "合计" ? "分项报价合计（元）" : "单价（元）";
+      if (row.name !== name)
+        db.prepare("UPDATE template_field SET name=? WHERE id=?").run(
+          name,
+          row.id,
+        );
+    }
     const type = totalField(row);
     if (
       row.status === "na" ||
       row.status === "stale" ||
-      !type ||
+      (!type && !line) ||
+      row.signature ||
+      row.kind !== "text" ||
       (row.value_source && row.value_source !== "rule")
     )
       continue;
     if (!confirmed && row.value_source !== "rule") continue;
-    const value = confirmed
-      ? JSON.stringify(
-          type === "cn"
-            ? String(summary.total_amount_cn)
-            : formatFen(Number(summary.total_amount_fen)),
-        )
-      : null;
-    if (row.value_json === value) continue;
+    const value = line
+      ? confirmed && unique && line.value
+        ? JSON.stringify(line.value)
+        : null
+      : confirmed
+        ? JSON.stringify(
+            type === "cn"
+              ? String(summary.total_amount_cn)
+              : formatFen(Number(summary.total_amount_fen)),
+          )
+        : null;
+    if ((row.value_json ?? null) === value) continue;
     db.prepare(
       "UPDATE template_field SET value_json=?,value_source=?,status=?,unresolved_reason=NULL,version=version+1,updated_at=? WHERE id=?",
     ).run(
       value,
-      confirmed ? "rule" : null,
-      confirmed ? "filled" : "pending",
+      value !== null ? "rule" : null,
+      value !== null ? "filled" : "pending",
       stamp,
       row.id,
     );

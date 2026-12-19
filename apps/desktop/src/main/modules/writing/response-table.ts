@@ -158,6 +158,8 @@ export function assembleResponseTable(
   // 只允许项目事实表里明确登记、且唯一的编号，不从样表的星号或项目序号猜测。
   function identifier(label: string) {
     const entries = data.facts.filter((f) => f.label === label);
+    if (!entries.length)
+      return data.identifiers?.[label === "采购包" ? 0 : 1] || "【待填写】";
     if (entries.length !== 1) return "【待填写】";
     used.add(entries[0].id);
     return entries[0].value;
@@ -177,7 +179,9 @@ export function assembleResponseTable(
       action &&
       action.length <= 160 &&
       !/已(?:经|有|提供|完成|具备|取得|通过|满足|达到|获|提交)|现有|具备|拥有|偏离|满足要求|完全符合|缺少|未提供|暂无|【|】|[\r\n]/u.test(
-        action,
+        action
+          .replace(/^(选配|配置|部署)具备/u, "$1")
+          .replace(/委托具备(?:相应)?资质(?:的)?机构/gu, "委托机构"),
       ) &&
       (action.match(/\d+(?:\.\d+)?/gu) ?? []).every((n) => numbers.has(n))
         ? "我方拟" + action.replace(/。$/u, "") + "。【待复核：确认实施方案】"

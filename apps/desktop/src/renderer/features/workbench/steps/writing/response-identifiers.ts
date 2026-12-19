@@ -35,7 +35,8 @@ export function responseIdentifiers(markdown: string) {
   const column =
     rows[0][0] === FACT_PLACEHOLDER
       ? 0
-      : rows[0][1] === FACT_PLACEHOLDER
+      : rows[0][1] === FACT_PLACEHOLDER ||
+          /^\d+-\d+【待复核】$/u.test(rows[0][1])
         ? 1
         : null;
   if (column === null) return;
@@ -48,7 +49,7 @@ export function responseIdentifiers(markdown: string) {
       const copy = [...lines];
       rows.forEach((_, i) => {
         const parts = lines[i + 3].split("|");
-        parts[column + 1] = parts[column + 1].replace(FACT_PLACEHOLDER, code);
+        parts[column + 1] = parts[column + 1].replace(rows[0][column], code);
         copy[i + 3] = parts.join("|");
       });
       return copy.join("\n");
