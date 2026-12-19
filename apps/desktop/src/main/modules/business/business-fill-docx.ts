@@ -153,6 +153,7 @@ export interface TableCellTarget {
   row: number;
   column: number;
   text: string;
+  amountPositions?: Map<string, number>;
   /** 首段 `</w:p>` 的绝对偏移，值插在它前面。 */
   insertAt: number;
   /** 首段内需清掉的占位文字（空单元格或只有下划线占位）。 */
@@ -227,14 +228,30 @@ export function tableCellTargets(
           merge && !/w:val=["']restart["']/.test(merge)
             ? null
             : firstParagraphWritePoint(xml, cellStart, cellEnd);
-        if (first)
+        if (first) {
+          let amountPositions: Map<string, number> | undefined;
+          if (compact(first.text) === "（大写金额）：") {
+            const second = firstParagraphWritePoint(
+              xml,
+              first.insertAt + "</w:p>".length,
+              cellEnd,
+              true,
+            );
+            if (second && compact(second.text) === "（小写金额）：") {
+              amountPositions = new Map();
+              amountPositions.set(compact(first.text), first.insertAt);
+              amountPositions.set(compact(second.text), second.insertAt);
+            }
+          }
           cells.push({
+            amountPositions,
             row,
             column,
             text: first.text,
             insertAt: first.insertAt,
             clearRuns: first.clearRuns,
           });
+        }
         column += width - 1;
         cellStart = -1;
       }
@@ -247,6 +264,7 @@ function firstParagraphWritePoint(
   xml: string,
   cellStart: number,
   cellEnd: number,
+  skipEmpty = false,
 ): {
   text: string;
   insertAt: number;
@@ -285,6 +303,7 @@ function firstParagraphWritePoint(
     const inner = xml.slice(paragraphStart, insertAt);
     const texts = [...inner.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)];
     const text = texts.map((item) => unescapeWordText(item[1])).join("");
+    if (skipEmpty && !text.trim()) continue;
     const clearRuns: Array<{ start: number; end: number }> = [];
     if (isBlankValue(text)) {
       const runTag = /<w:t(?:\s[^>]*)?>[\s\S]*?<\/w:t>/g;
@@ -589,6 +608,14 @@ export async function renderBusinessDraft(
     );
     for (const slot of tableFieldSlots(block.rows ?? []).reverse()) {
       const cell = cells.get(`${slot.row}:${slot.column}`);
+      if (slot.amountLabel) {
+        const insertAt = cell?.amountPositions?.get(slot.amountLabel);
+        pushTarget(
+          positionKey(chapter, slot.context),
+          insertAt === undefined ? null : { insertAt, verify: "" },
+        );
+        continue;
+      }
       pushTarget(
         positionKey(chapter, slot.context),
         cell && isBlankValue(cell.text)

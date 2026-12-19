@@ -228,3 +228,19 @@ test("签章位即使带复印件字样也只标人工，不改成附件", () =>
     ["营业执照复印件", "text", true, "manual"],
   ]);
 });
+
+test("单项报价同格大小写分别扫描，保留已填金额并排除多行和万元表头", () => {
+  const pair = "（大写金额）：　\n（小写金额）： ";
+  const scan = (header: string, ...values: string[]) =>
+    scanTemplateFields(
+      [block("table", "", [[header], ...values.map((value) => [value])])],
+      chapters,
+    ).map((f) => f.name);
+  expect(scan("投标总价", pair)).toEqual([
+    "投标总价（大写）",
+    "投标总价（小写）",
+  ]);
+  expect(scan("投标总价", pair + "100")).toEqual([]);
+  expect(scan("投标总价（万元）", pair)).toEqual([]);
+  expect(scan("投标总价", pair, pair)).toEqual([]);
+});

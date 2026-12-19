@@ -69,6 +69,7 @@ export function tableFieldSlots(rows: string[][]) {
     column: number;
     name: string;
     context: string;
+    amountLabel?: string;
   }[] = [];
   if (rows.length < 2) return slots;
   const headerIndex = tableHeaderIndex(rows);
@@ -77,7 +78,26 @@ export function tableFieldSlots(rows: string[][]) {
     if (row <= headerIndex) return;
     cells.forEach((text, column) => {
       const name = header[column]?.trim();
-      if (!name || CHECKBOX.test(name) || !isBlankValue(text)) return;
+      if (!name || CHECKBOX.test(name)) return;
+      // 单项开标一览表常把大、小写总价放在同一格。多行分项不能套用总价。
+      if (
+        rows.length === headerIndex + 2 &&
+        name === "投标总价" &&
+        text.replace(/\s/g, "") === "（大写金额）：（小写金额）："
+      ) {
+        for (const kind of ["大写", "小写"]) {
+          const field = name + "（" + kind + "）";
+          slots.push({
+            row,
+            column,
+            name: field,
+            amountLabel: "（" + kind + "金额）：",
+            context: tableCellContext(header, field, row - headerIndex),
+          });
+        }
+        return;
+      }
+      if (!isBlankValue(text)) return;
       slots.push({
         row,
         column,
