@@ -157,7 +157,7 @@ export type DraftExportWarning =
   | FigureUnavailableWarning
   | UnverifiedFactWarning
   | RuleTableWarning
-  | { kind: "business"; message: string };
+  | { kind: "business"; message: string; target?: "facts" };
 
 export type DraftExportReview =
   | { status: "outline_required" | "fact_required" }

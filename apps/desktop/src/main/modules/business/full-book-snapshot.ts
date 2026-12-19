@@ -121,12 +121,32 @@ export function businessWarnings(
   )
     warnings.push({
       kind: "business",
+      target: "facts",
       message: "品目号由采购包与标的序号推定，请在项目事实中核对并确认品目号。",
     });
   const stale = new Set(business.staleIds);
   const available = new Set(business.images?.map((image) => image.id));
+  const declarations = business.fields.filter((f) => f.sme_values);
+  const pending = new Set(
+    declarations.flatMap((f) =>
+      [...String(f.sme_values).matchAll(/【待复核：([^】]+)】/gu)].map(
+        (m) => m[1],
+      ),
+    ),
+  );
+  if (pending.size)
+    warnings.push({
+      kind: "business",
+      target: "facts",
+      message:
+        "中小企业声明函（" +
+        declarations.length +
+        " 处）请在项目事实核对：" +
+        [...pending].join("、"),
+    });
   const pendingRows = new Set<number>();
   for (const field of business.fields) {
+    if (field.sme_values) continue;
     if (
       typeof field.form_index === "number" &&
       /^biz-(?:answer|deviation)-/u.test(String(field.id)) &&

@@ -118,6 +118,12 @@ export function LocalDraftExportStep({
   const figures = ready
     ? review.warnings.filter((w) => w.kind === "figure_unavailable")
     : [];
+  const declarations = ready
+    ? (review.snapshot.business?.fields.filter((f) => f.sme_values) ?? [])
+    : [];
+  const declaration = declarations.length
+    ? (JSON.parse(String(declarations[0].sme_values)) as Record<string, string>)
+    : null;
   const proofs = ready
     ? (review.snapshot.business?.fields.filter((f) => f.proof_labels) ?? [])
     : [];
@@ -245,6 +251,35 @@ export function LocalDraftExportStep({
             </div>
           }
         >
+          {declaration && (
+            <details className="mb-3 text-sm">
+              <summary className="cursor-pointer">
+                中小企业声明函 · {declarations.length}{" "}
+                处，请核对承接企业与上一年度数据
+              </summary>
+              <dl className="my-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+                {Object.entries({
+                  buyer: "采购人",
+                  project: "项目名称",
+                  name: "采购标的",
+                  industry: "所属行业",
+                  company: "承接企业",
+                  people: "从业人员（人）",
+                  income: "营业收入（万元）",
+                  assets: "资产总额（万元）",
+                  size: "企业划型",
+                }).map(([key, label]) => (
+                  <div className="contents" key={key}>
+                    <dt className="text-fg-muted">{label}</dt>
+                    <dd>{declaration[key]}</dd>
+                  </div>
+                ))}
+              </dl>
+              <Button size="sm" onClick={() => onLocate("facts")}>
+                核对项目事实
+              </Button>
+            </details>
+          )}
           {proofs.length > 0 && (
             <details className="mb-3 text-sm">
               <summary className="cursor-pointer">

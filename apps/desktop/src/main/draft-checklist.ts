@@ -128,10 +128,15 @@ export function draftChecklist(
         ? ["核实「" + w.label + "」 · 引用章节：" + w.chapters.join("、")]
         : [],
     );
+    for (const w of review.warnings)
+      if (w.kind === "business" && w.target === "facts")
+        factTasks.push(w.message);
     if (factTasks.length)
       result.push({ title: "项目事实", step: "facts", tasks: factTasks });
     const ruleTasks = review.warnings.flatMap((w) =>
-      w.kind === "rule_table" || w.kind === "business" ? [w.message] : [],
+      w.kind === "rule_table" || (w.kind === "business" && !w.target)
+        ? [w.message]
+        : [],
     );
     if (ruleTasks.length)
       result.push({

@@ -1,3 +1,4 @@
+import { smeHeading, declarationEdits } from "./sme-declaration";
 import { businessExportFields } from "./business-proofs";
 import { businessResponseXml, letterXml } from "./clause-word";
 import { isClause, businessHeader } from "./business-clauses";
@@ -416,6 +417,7 @@ function inlineTarget(
   xml: string,
   range: DocumentBlockRange,
   slot: ParagraphSlot,
+  includeSpace = false,
 ) {
   const spans: { start: number; end: number }[] = [];
   for (const node of xml
@@ -425,7 +427,9 @@ function inlineTarget(
     for (const token of node[1].matchAll(
       /&(?:#\d+|amp|lt|gt|quot|apos);|./gs,
     )) {
-      const visible = compact(unescapeWordText(token[0]));
+      const visible = includeSpace
+        ? unescapeWordText(token[0])
+        : compact(unescapeWordText(token[0]));
       for (let i = 0; i < visible.length; i++)
         spans.push({
           start: base + token.index,
@@ -743,6 +747,68 @@ export async function renderBusinessDraft(
     const fieldId = String(row.id);
     const status = String(row.status);
     const signature = row.signature === 1;
+    if (row.sme_values) {
+      const headings = blocks.flatMap((b, i) =>
+        chapterAt(i) === row.chapter_id && compact(b.text) === smeHeading
+          ? [i]
+          : [],
+      );
+      const first = headings[0];
+      const edits =
+        headings.length === 1 && chapterAt(first + 2) === row.chapter_id
+          ? declarationEdits(
+              compact(blocks[first + 1].text),
+              compact(blocks[first + 2].text),
+              String(row.sme_values),
+            )
+          : undefined;
+      const changes: Insertion[] = [];
+      for (const [offset, needle, value] of edits ?? []) {
+        const range = ranges[first + offset];
+        const text = compact(blocks[first + offset].text);
+        if (
+          range.kind !== "paragraph" ||
+          compact(rangeText(xml, range)) !== text
+        )
+          break;
+        const gap = /^(从业人员|营业收入为|资产总额为)(人|万元)$/u.exec(needle);
+        const raw = rangeText(xml, range);
+        const space = gap
+          ? new RegExp(gap[1] + "(\\s+)" + gap[2], "u").exec(raw)
+          : null;
+        if (gap && !space) break;
+        const start =
+          space && gap ? space.index + gap[1].length : text.indexOf(needle);
+        const target = inlineTarget(
+          xml,
+          range,
+          {
+            start,
+            end: start + (space ? space[1].length : needle.length),
+            context: text,
+            name,
+            signature: false,
+          },
+          !!space,
+        );
+        if (!target) break;
+        changes.push({
+          at: target.insertAt,
+          xml: escapeWordText(value),
+          clearRuns: target.clearRuns,
+        });
+      }
+      if (edits && changes.length === edits.length) {
+        insertions.push(...changes);
+        filled++;
+      } else
+        skipped.push({
+          fieldId,
+          name,
+          reason: "服务声明函格式不匹配，请核对原件",
+        });
+      continue;
+    }
     if (row.chapter_exempt) {
       const chapter = chapters.find((c) => c.id === row.chapter_id);
       if (chapter && ranges[chapter.startBlock]) {

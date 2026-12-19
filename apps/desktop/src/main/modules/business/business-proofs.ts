@@ -1,3 +1,4 @@
+import { declarationFields } from "./sme-declaration";
 import type { DatabaseSync } from "node:sqlite";
 import { readQuotableFacts } from "../facts/quotable-facts";
 import { readFactSheetFromDatabase } from "../facts/fact-sheet";
@@ -92,7 +93,7 @@ export function businessExportFields(
     clauseFields(db, id, conditionalFields(db, id, readFieldRows(db, id))),
     stale,
   );
-  return proofFields(db, id, stale, rows);
+  return declarationFields(db, id, proofFields(db, id, stale, rows));
 }
 export function proofFields(
   db: DatabaseSync,

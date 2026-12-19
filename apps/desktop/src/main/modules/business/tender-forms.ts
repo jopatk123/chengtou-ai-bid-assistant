@@ -56,6 +56,7 @@ export function singleLot(blocks: SourceBlock[]) {
     lot,
     item,
     name: get("标的名称"),
+    industry: get("所属行业"),
     quantity: [get("数量"), get("计量单位")].join(""),
     deposit: get("投标保证金（元）"),
   };

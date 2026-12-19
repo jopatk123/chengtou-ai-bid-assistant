@@ -285,7 +285,17 @@ test.skipIf(
       );
       expect(team).toHaveLength(8);
       const evidence = rows("公司资料").flatMap(([a, b, c, d, e, f]) => {
-        if (a === "授权代表" || a === "公司名称")
+        if (
+          [
+            "授权代表",
+            "公司名称",
+            "划型结论",
+            "从业人员",
+            "营业收入",
+            "资产总额",
+            "采购标的所属行业",
+          ].includes(a)
+        )
           return [{ groupId: "company", label: a, value: b }];
         if (/^[123]$/u.test(a))
           return [
@@ -425,7 +435,9 @@ test.skipIf(
       const extra = review.snapshot.business!.fields.filter((f) =>
         String(f.id).startsWith("proof-"),
       );
-      expect(draft.filled).toBe(fill.stats.filled + 4 * 6 + 8 + extra.length);
+      expect(draft.filled).toBe(
+        fill.stats.filled + 4 * 6 + 8 + extra.length + 2,
+      );
       expect(
         extra.filter((f) => String(f.name).startsWith("同类业绩")),
       ).toHaveLength(3);
@@ -481,6 +493,23 @@ test.skipIf(
               "银行转账回单",
             ].map((k) => "业绩-" + f.label.replace(/项目$/u, "") + "-" + k),
           );
+        }
+        expect(
+          blocks.filter((b) =>
+            b.text.includes(
+              "参加中华人民共和国福州海关的福州海关缉私局海水上新型洞察感知技术服务项目采购活动",
+            ),
+          ),
+        ).toHaveLength(2);
+        const forms = blocks.filter((b) =>
+          b.text.includes("承建（承接）企业为福建海丝数智科技有限公司"),
+        );
+        expect(forms).toHaveLength(2);
+        for (const f of forms) {
+          expect(f.text.replace(/\s/gu, "")).toContain(
+            "从业人员【待复核：2024年从业人员】人，营业收入为3860万元，资产总额为5120万元",
+          );
+          expect(f.text).toContain("属于小型企业");
         }
         const roster = blocks.find((b) =>
           b.rows?.[0]?.includes("拟在本项目中分担的任务"),
