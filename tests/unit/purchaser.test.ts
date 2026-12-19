@@ -72,3 +72,23 @@ test("同一行用空格和逗号分隔双方信息时，各字段随角色切�
   );
   expect(fields.map(({ value }) => value)).toEqual(["甲单位", "甲"]);
 });
+
+test("甲乙方并列表保留单位名称，跳过签约栏其他字段", () => {
+  const fields = extractPurchaser(
+    scope([
+      {
+        kind: "table",
+        ordinal: 0,
+        text: "",
+        rows: [
+          ["甲方：", "乙方："],
+          ["测试采购单位", "测试供应商"],
+          ["住所：", "住所："],
+          ["开户银行：测试银行", "开户银行："],
+          ["签订地点：  \n签约日期： 年 月 日"],
+        ],
+      },
+    ]),
+  );
+  expect(fields.map(({ value }) => value)).toEqual(["测试采购单位"]);
+});

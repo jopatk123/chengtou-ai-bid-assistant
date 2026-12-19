@@ -84,9 +84,13 @@ function tableFields(rows: string[][], inSection: boolean): Found[] {
           ? buyerSection(row[role] ?? "")
           : (inSection || buyerHeader) && !otherHeader;
       if (role >= 0 && !context) return;
-      header.forEach((label, column) =>
-        capture(label, row[column] ?? "", context, found, index + 2),
-      );
+      header.forEach((label, column) => {
+        const value = row[column] ?? "";
+        // 合同签署栏的「甲方：| 乙方：」下常是住所、账号等表单项。
+        if (buyerSection(label) && /^\s*[^：:\n]{1,24}\s*[:：]/u.test(value))
+          return;
+        capture(label, value, context, found, index + 2);
+      });
     });
   } else {
     let active = inSection;
