@@ -118,6 +118,9 @@ export function LocalDraftExportStep({
   const figures = ready
     ? review.warnings.filter((w) => w.kind === "figure_unavailable")
     : [];
+  const proofs = ready
+    ? (review.snapshot.business?.fields.filter((f) => f.proof_labels) ?? [])
+    : [];
   const team = ready
     ? (review.snapshot.business?.fields.filter((f) => f.person_summary) ?? [])
     : [];
@@ -242,6 +245,23 @@ export function LocalDraftExportStep({
             </div>
           }
         >
+          {proofs.length > 0 && (
+            <details className="mb-3 text-sm">
+              <summary className="cursor-pointer">
+                企业资质与业绩 · {proofs.length} 组，请核对原件
+              </summary>
+              <p>
+                请核对有效期、所属单位、凭证月份、签约和评价日期、公告网址及盖章。图片按关联记录或文件名匹配。
+              </p>
+              {proofs.map((f) => (
+                <p className="mt-2" key={String(f.id)}>
+                  {f.name} · {f.proof_summary}{" "}
+                  {JSON.parse(String(f.proof_labels)).join("、")}{" "}
+                  {f.proof_warning}
+                </p>
+              ))}
+            </details>
+          )}
           {team.length > 0 && (
             <details className="mb-3 text-sm">
               <summary className="cursor-pointer">

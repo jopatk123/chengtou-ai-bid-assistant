@@ -1,7 +1,7 @@
-import { conditionalFields } from "./conditional-fields";
+import { businessExportFields } from "./business-proofs";
 import { businessResponseXml, letterXml } from "./clause-word";
-import { clauseFields, isClause, businessHeader } from "./business-clauses";
-import { personnelFields, expandPersonnelTable } from "./personnel";
+import { isClause, businessHeader } from "./business-clauses";
+import { expandPersonnelTable } from "./personnel";
 import { staleOwners } from "../dependencies/dependency";
 import {
   paragraphSlots,
@@ -492,13 +492,9 @@ export async function buildBusinessFilledDraft(
         throw new Error("字段清单尚未确认，请先确认字段清单。");
       blankPath = join(folder, template.blank_docx_path);
       version = Number(template.version);
-      return personnelFields(
+      return businessExportFields(
         db,
-        clauseFields(
-          db,
-          template.id,
-          conditionalFields(db, template.id, readFieldRows(db, template.id)),
-        ),
+        template.id,
         new Set(staleOwners(db, "template_field")),
       );
     } finally {
@@ -741,6 +737,7 @@ export async function renderBusinessDraft(
   let na = 0;
   const annotated = new Set<number>();
   const appendices: string[] = [];
+  const attachments = new Map<number, string[]>();
   for (const row of rows) {
     const name = String(row.name ?? "");
     const fieldId = String(row.id);
@@ -769,9 +766,16 @@ export async function renderBusinessDraft(
       else skipped.push({ fieldId, name, reason: "请核对商务响应与偏离结论" });
       continue;
     }
-    const target = positions
-      .get(positionKey(String(row.chapter_id), String(row.context ?? "")))
-      ?.pop();
+    const section = row.proof_labels
+      ? chapters.find((c) => c.id === row.chapter_id)
+      : undefined;
+    const anchor = section ? ranges[section.endBlock - 1]?.end : undefined;
+    const target: WriteTarget | null | undefined =
+      anchor != null
+        ? { insertAt: anchor, verify: "" }
+        : positions
+            .get(positionKey(String(row.chapter_id), String(row.context ?? "")))
+            ?.pop();
     if (
       status !== "na" &&
       (signature || status !== "filled" || !row.value_json)
@@ -880,6 +884,19 @@ export async function renderBusinessDraft(
         });
         continue;
       }
+      if (row.proof_labels && anchor != null) {
+        const labels: string[] = JSON.parse(String(row.proof_labels));
+        const content = attachments.get(anchor) ?? [];
+        const line = (text: string) =>
+          "<w:p><w:pPr><w:keepNext/></w:pPr>" + run(text) + "</w:p>";
+        content.push(line(name));
+        if (row.proof_summary) content.push(line(String(row.proof_summary)));
+        for (const [i, part] of parts.entries())
+          content.push(line(labels[i]), "<w:p>" + part + "</w:p>");
+        attachments.set(anchor, content);
+        filled++;
+        continue;
+      }
       if (row.person_proofs) {
         const labels: string[] = JSON.parse(String(row.person_proofs));
         appendices.push(
@@ -943,6 +960,8 @@ export async function renderBusinessDraft(
     else if (!target.inline) na++;
   }
 
+  for (const [at, content] of attachments)
+    insertions.push({ at, xml: content.join("") });
   if (appendices.length) {
     // 保留承诺函的落款，避免把整组图片插到签章与人员表之间。
     let anchor = teamTable;

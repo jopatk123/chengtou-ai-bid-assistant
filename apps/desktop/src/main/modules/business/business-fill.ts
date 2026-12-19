@@ -1,3 +1,4 @@
+import { proofFields } from "./business-proofs";
 import { conditionalFields } from "./conditional-fields";
 import { clauseFields, isClause, clauseDraft } from "./business-clauses";
 import { formIdentifiers, formValue, tenderBlocks } from "./tender-forms";
@@ -171,6 +172,9 @@ export function readBusinessFill(folder: string): BusinessFillState {
           ? readFieldRows(db, summary.id)
           : [];
     const reviewIds = new Set(staleOwners(db, "template_field"));
+    if (summary?.status === "confirmed") {
+      proofFields(db, summary.id, reviewIds, rows, false);
+    }
     const values = rows.map((row) => value(row, reviewIds));
     const reviewFieldIds = values
       .filter((item) => item.needsReview)

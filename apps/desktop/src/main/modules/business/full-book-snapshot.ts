@@ -1,7 +1,6 @@
-import { conditionalFields } from "./conditional-fields";
+import { businessExportFields } from "./business-proofs";
 import { coveredTemplateFields } from "./full-book-response";
-import { clauseFields } from "./business-clauses";
-import { personnelFields } from "./personnel";
+
 import { businessImageManifest, frozenImageReader } from "./full-book-images";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -14,7 +13,7 @@ import type {
   TechnicalDraftSnapshot,
 } from "@chengtou/contracts";
 import { staleOwners } from "../dependencies/dependency";
-import { readFieldRows } from "../template/template-field-sidecar";
+
 import { listConfirmedRuleTables } from "./business-rule-tables";
 import {
   readBusinessChapters,
@@ -53,19 +52,7 @@ export function fullBookInputs(
   const version = Number(template.version);
   const stale = new Set(staleOwners(db, "template_field"));
   const fields = coveredTemplateFields(
-    personnelFields(
-      db,
-      clauseFields(
-        db,
-        String(template.id),
-        conditionalFields(
-          db,
-          String(template.id),
-          readFieldRows(db, String(template.id)),
-        ),
-      ),
-      stale,
-    ),
+    businessExportFields(db, String(template.id), stale),
     technicalChapters,
   );
   const staleIds = fields
@@ -133,6 +120,11 @@ export function businessWarnings(
       pendingRows.add(field.form_index + 1);
       continue;
     }
+    if (field.proof_warning)
+      warnings.push({
+        kind: "business",
+        message: field.name + "：" + field.proof_warning,
+      });
     const ids = parseImageIds(field);
     if (stale.has(String(field.id)))
       warnings.push({

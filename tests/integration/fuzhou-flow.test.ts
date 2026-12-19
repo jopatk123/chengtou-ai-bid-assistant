@@ -52,6 +52,7 @@ import { confirmTemplate } from "../../apps/desktop/src/main/modules/template/te
 import {
   readBusinessFill,
   setBusinessFieldValue,
+  setBusinessFieldNa,
   resolveBusinessAuthorities,
 } from "../../apps/desktop/src/main/modules/business/business-fill";
 import { buildBusinessFilledDraft } from "../../apps/desktop/src/main/modules/business/business-fill-docx";
@@ -283,25 +284,54 @@ test.skipIf(
         ["项目经理", "技术负责人", "施工人员", "售后人员"].includes(role),
       );
       expect(team).toHaveLength(8);
+      const evidence = rows("公司资料").flatMap(([a, b, c, d, e, f]) => {
+        if (a === "授权代表" || a === "公司名称")
+          return [{ groupId: "company", label: a, value: b }];
+        if (/^[123]$/u.test(a))
+          return [
+            {
+              groupId: "projects",
+              label: b,
+              value: [c, d, e, f.split("；")[1].split("（")[0]].join("，"),
+            },
+          ];
+        if (["发明专利", "软件著作权", "专利证书", "检测报告"].includes(a))
+          return [{ groupId: "proofs", label: a + " · " + b, value: b }];
+        return [];
+      });
       expect(
         saveFactSheet(folder, {
           expectedVersion: 0,
-          groups: [{ id: "team", title: "项目服务团队" }],
-          items: team.map(([role, name, gender, major, years, certs], i) => ({
-            id: "staff" + i,
-            groupId: "team",
-            label: role + " · " + name,
-            value: [
-              name,
-              gender,
-              major,
-              years,
-              certs.replace(/（[BC]\d.+$/u, ""),
-            ].join("，"),
-            sourceKind: "user",
-            valueStrategy: "inherit",
-            sourceRef: { note: "虚拟公司资料" },
-          })),
+          groups: [
+            { id: "team", title: "项目服务团队" },
+            { id: "company", title: "企业" },
+            { id: "projects", title: "业绩" },
+            { id: "proofs", title: "证明材料" },
+          ],
+          items: [
+            ...team.map(([role, name, gender, major, years, certs], i) => ({
+              id: "staff" + i,
+              groupId: "team",
+              label: role + " · " + name,
+              value: [
+                name,
+                gender,
+                major,
+                years,
+                certs.replace(/（[BC]\d.+$/u, ""),
+              ].join("，"),
+              sourceKind: "user" as const,
+              valueStrategy: "inherit" as const,
+              sourceRef: { note: "虚拟公司资料" },
+            })),
+            ...evidence.map((e, i) => ({
+              ...e,
+              id: "proof" + i,
+              sourceKind: "user" as const,
+              valueStrategy: "inherit" as const,
+              sourceRef: { note: "虚拟公司资料" },
+            })),
+          ],
         }).status,
       ).toBe("saved");
       expect(confirmFactSheet(folder, { expectedVersion: 1 }).status).toBe(
@@ -392,8 +422,14 @@ test.skipIf(
           .filter((v) => v.name === "姓名" && v.source === "fact")
           .map((v) => v.value),
       ).toEqual(team.slice(0, 4).map((t) => t[1]));
-      expect(draft.filled).toBe(fill.stats.filled + 4 * 6 + 8);
-      expect(review.snapshot.business?.images).toHaveLength(45);
+      const extra = review.snapshot.business!.fields.filter((f) =>
+        String(f.id).startsWith("proof-"),
+      );
+      expect(draft.filled).toBe(fill.stats.filled + 4 * 6 + 8 + extra.length);
+      expect(
+        extra.filter((f) => String(f.name).startsWith("同类业绩")),
+      ).toHaveLength(3);
+      expect(review.snapshot.business?.images).toHaveLength(84);
       expect(
         review.snapshot.business?.fields.some(
           (f) => f.covered_by_response === 1,
@@ -423,6 +459,29 @@ test.skipIf(
         expect(
           blocks.filter((b) => b.text.startsWith("本节不适用（")),
         ).toHaveLength(3);
+        expect(
+          blocks.filter((b) =>
+            b.text.includes("公告网址：https://example.com/"),
+          ),
+        ).toHaveLength(3);
+        for (const f of evidence.filter((e) => e.groupId === "projects")) {
+          const start = blocks.findIndex((b) =>
+            b.text.endsWith(" · " + f.label),
+          );
+          expect(start).toBeGreaterThan(0);
+          expect(blocks[start + 1].text).toContain(f.value.split("，")[1]);
+          expect(blocks.slice(start + 2, start + 9).map((b) => b.text)).toEqual(
+            [
+              "合同",
+              "验收证明",
+              "满意度评价",
+              "中标公告",
+              "中标通知书",
+              "回款发票",
+              "银行转账回单",
+            ].map((k) => "业绩-" + f.label.replace(/项目$/u, "") + "-" + k),
+          );
+        }
         const roster = blocks.find((b) =>
           b.rows?.[0]?.includes("拟在本项目中分担的任务"),
         );
@@ -513,6 +572,16 @@ test.skipIf(
         quantity: "1",
         unitPrice: "100",
       });
+      const exempt = fill.values.find((f) =>
+        f.naReason?.includes("不允许合同分包"),
+      )!;
+      setBusinessFieldNa(folder, exempt.fieldId, null);
+      withProject(folder, (db) => resolveBusinessAuthorities(folder, db));
+      expect(
+        readBusinessFill(folder).values.some(
+          (f) => f.chapterId === exempt.chapterId && f.status === "na",
+        ),
+      ).toBe(false);
       const reset = readBusinessFill(folder).values.filter((f) =>
         ["单价（元）", "分项报价合计（元）"].includes(f.name),
       );
