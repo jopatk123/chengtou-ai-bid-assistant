@@ -37,7 +37,9 @@ const uuid =
   /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[0-9a-f]{12}$/;
 const revision = /^[a-f0-9]{64}$/;
 
-type Received = Awaited<ReturnType<typeof completeText>>;
+type Received = Awaited<ReturnType<typeof completeText>> & {
+  batchError?: string;
+};
 
 function blockedResult(
   reason: "template_required" | "field_required" | "material_limit",
@@ -310,7 +312,9 @@ function finishResponse(
   )
     return { ...timing, status: "input_changed", responseText: reply.content };
 
-  const checked = checkClassifyReply(reply.content, material.fieldIds);
+  const checked = reply.batchError
+    ? { status: "invalid" as const, reason: reply.batchError }
+    : checkClassifyReply(reply.content, material.fieldIds);
   if (checked.status !== "ready")
     return {
       ...timing,
@@ -340,26 +344,33 @@ async function sendBatches(
   for (const batch of batches) {
     if (signal.aborted)
       return { ok: false, reason: "cancelled", elapsedMs, usage };
+    // 短编号降低复制长 UUID 的错误率。保留探测项前缀，校验后还原持久编号。
+    const aliases = new Map<string, string>();
+    const input = batch.fields.map((field, i) => {
+      const id = (field.id.startsWith("probe:") ? "probe:" : "F") + (i + 1);
+      aliases.set(id, field.id);
+      return { ...field, id };
+    });
     const reply = await send(
-      buildMessages({ materialJson: JSON.stringify(batch) }),
+      buildMessages({
+        materialJson: JSON.stringify({ ...batch, fields: input }),
+      }),
     );
     elapsedMs += reply.elapsedMs;
     usage.inputTokens += reply.usage?.inputTokens ?? 0;
     usage.outputTokens += reply.usage?.outputTokens ?? 0;
     if (!reply.ok || reply.content.includes(apiKey))
       return { ...reply, elapsedMs, usage };
-    const checked = checkClassifyReply(
-      reply.content,
-      new Set(batch.fields.map((f) => f.id)),
-    );
+    const checked = checkClassifyReply(reply.content, new Set(aliases.keys()));
     if (checked.status !== "ready")
       return {
         ...reply,
-        content: JSON.stringify({ fields: [] }),
+        batchError: checked.reason,
         elapsedMs,
         usage,
       };
-    fields.push(...JSON.parse(reply.content).fields);
+    for (const item of JSON.parse(reply.content).fields)
+      fields.push({ ...item, id: aliases.get(item.id) });
   }
   return { ok: true, content: JSON.stringify({ fields }), elapsedMs, usage };
 }

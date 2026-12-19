@@ -14,7 +14,7 @@ export const system = [
   "signature 只在该字段是盖章、签字或手印位置时为 true，同时把 fillBy 设为 manual。",
   "required 表示这个字段空着会导致投标文件不完整；仅是格式性说明时为 false。",
   "instruction 用一句话说明该字段填什么，不超过 40 字；判断不了时省略。",
-  "只返回一个 JSON 对象，含 fields 数组。",
+  '只返回 JSON 对象 {"fields":[{"id":"原字段id","fillBy":"ai","kind":"text","required":true,"signature":false}]}。每项必须显式提供这五个键，即使 signature 或 required 为 false 也不能省略。可选键仅 discoveredName 和 instruction。',
 ].join("\n");
 
 export const outputSchema = {

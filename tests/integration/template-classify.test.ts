@@ -413,9 +413,10 @@ test("模型不能取消已有签章标记", async () => {
   }
 });
 
-test.each([true, false])(
-  "分批识别句中空位，全部成功才发布（末批完整 %s）",
-  async (complete) => {
+test.each(["completed", "missing_field", "invalid_flag"])(
+  "分批识别句中空位，全部成功才发布并保留末批失败原因（%s）",
+  async (outcome) => {
+    const complete = outcome === "completed";
     const project = await makeProject();
     try {
       const path = join(project.root, "长底稿.docx");
@@ -431,6 +432,11 @@ test.each([true, false])(
           const input = JSON.parse(messages[1].content).fields as {
             id: string;
           }[];
+          expect(input[0].id).toBe("F1");
+          if (outcome === "invalid_flag" && input.length === 1) {
+            const field = suggestion(project, { id: input[0].id });
+            return ok([{ ...field, signature: undefined }]);
+          }
           return ok(
             !complete && input.length === 1
               ? []
@@ -449,8 +455,12 @@ test.each([true, false])(
         run: { status: complete ? "completed" : "failed" },
       });
       const fields = readTemplateSummary(project.folder)!.fields;
-      if (!complete) expect(fields).toEqual(before.fields);
-      else {
+      if (!complete) {
+        expect(result).toMatchObject({
+          run: { failure: { phase: "output", reason: outcome } },
+        });
+        expect(fields).toEqual(before.fields);
+      } else {
         expect(fields[0].name).toBe("投标人");
         expect(fields[1].name).toBe("项目0");
         expect(classify.read(project.folder).suggestions).toBe("current");
