@@ -100,6 +100,8 @@ export function defaultChapterAttribute(title: string): ChapterAttribute {
   if (/目录/u.test(value)) return "toc";
   if (/(报价|价格|开标一览|费用明细)/u.test(value)) return "pricing";
   if (/(业绩|案例|类似项目)/u.test(value)) return "performance";
+  if (/(加分证明材料|标的说明一览表|投标人提交的其他资料)/u.test(value))
+    return "business";
   if (/(商务|资格|资信|保证金|承诺|授权|声明|函)/u.test(value))
     return "business";
   if (/(技术|方案|实施|服务|运维|工艺|措施|组织|进度|质量|安全)/u.test(value))

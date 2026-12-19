@@ -37,7 +37,7 @@ export function readDraftChapters(
     ? tree.filter((node) => node.isLeaf && node.id === chapterId)
     : tree;
   const hierarchical = single || tree.some(({ depth }) => depth > 1);
-  return nodes.map(
+  const chapters = nodes.map(
     ({ id, title, isLeaf, needsReview, depth, number }): DraftExportChapter => {
       const heading = { id, title, ...(hierarchical && { depth, number }) };
       if (!isLeaf) return { ...heading, status: "container" };
@@ -75,6 +75,42 @@ export function readDraftChapters(
       };
     },
   );
+  if (
+    single ||
+    !outline.confirmation ||
+    db.prepare("SELECT mode FROM project LIMIT 1").get()?.mode !== "full"
+  )
+    return chapters;
+  // 已确认商务模板承担的同名章节不应再生成一份空技术正文。缺模板或已有正文时仍保留。
+  const titles = new Set(
+    db
+      .prepare(
+        `SELECT title FROM template_chapter
+      WHERE template_id=(SELECT id FROM template ORDER BY version DESC LIMIT 1)
+      AND template_id IN (SELECT id FROM template WHERE status='confirmed')
+      GROUP BY title HAVING count(*)=1`,
+      )
+      .all()
+      .map((row) => String(row.title)),
+  );
+  const covered = new Set(
+    outline.confirmation.snapshot.chapters
+      .filter(
+        (c) =>
+          (c.contentMode === "template" || c.contentMode === "rule") &&
+          titles.has(c.title),
+      )
+      .map((c) => c.id),
+  );
+  if (!covered.size) return chapters;
+  let number = 0;
+  return chapters
+    .filter((c) => c.status !== "missing" || !covered.has(c.id))
+    .map((c) => {
+      if (!c.number) return c;
+      if (c.depth === 1) number++;
+      return { ...c, number: c.number.replace(/^\d+/, String(number)) };
+    });
 }
 
 export function draftFigures(chapters: DraftExportChapter[]) {

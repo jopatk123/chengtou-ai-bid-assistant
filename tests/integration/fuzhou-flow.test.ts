@@ -63,7 +63,11 @@ import {
   verifiedDraftExportPath,
 } from "../../apps/desktop/src/main/draft-export-file";
 import { extractTemplateBlocks } from "../../apps/desktop/src/main/infra/content/docx-blocks";
-import { finalExportBlockers, SINGLE_SCOPE_ID } from "@chengtou/contracts";
+import {
+  chapterDraftFromCandidate,
+  finalExportBlockers,
+  SINGLE_SCOPE_ID,
+} from "@chengtou/contracts";
 import { randomUUID } from "node:crypto";
 import {
   existsSync,
@@ -175,7 +179,17 @@ async function analyze(folder: string) {
     analysisConfirmedAt: confirmedAt!,
     analysisRevision: analysisRevision!,
     expectedVersion: 0,
-    chapters,
+    chapters: [
+      chapterDraftFromCandidate({
+        id: "manual:" + randomUUID(),
+        title: "四、招标文件规定的加分证明材料（若有）",
+      }),
+      chapterDraftFromCandidate({
+        id: "manual:" + randomUUID(),
+        title: "一、开标一览表",
+      }),
+      ...chapters,
+    ],
   });
   const { basisKey } = readOutlineScoreMappings(folder)!;
   scores.forEach((s, i) =>
@@ -297,6 +311,7 @@ test.skipIf(
       copyFileSync(join(folder, draft.path), join(root, "business.docx"));
       const review = previewDraftExport(folder);
       if (review.status !== "ready") throw Error(review.status);
+      expect(review.snapshot.chapters).toHaveLength(9);
       const report = {
         assets,
         pricing: pricing.summary,
