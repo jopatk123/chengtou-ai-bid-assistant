@@ -48,3 +48,11 @@ test("终审比对大小写、分项与人工偏离结论", () => {
   expect(deviationConflict("容量≥8套", "提供7套", "无偏离")).toBe(true);
   expect(deviationConflict("容量≥8套", "提供7套", "负偏离")).toBe(false);
 });
+
+test("采购人有权拒绝验收与投标人拒绝履约应分别处理", () => {
+  const req = "采购人有权拒绝接受不合格服务";
+  expect(
+    deviationDraft(req, "我方接受采购人有权拒绝接受不合格服务", true),
+  ).toContain("拟无偏离");
+  expect(deviationDraft(req, "我方拒绝履约", true)).toContain("疑似负偏离");
+});

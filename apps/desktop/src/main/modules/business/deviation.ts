@@ -21,7 +21,7 @@ export function deviationDraft(
   const text = answer.split("【待")[0].trim();
   if (!text) return pending("缺少响应依据");
   if (
-    /无法满足|不能满足|不符合|不承担|拒绝|不予响应|低于要求|无法提供/u.test(
+    /无法满足|不能满足|不符合|不承担|(?:我方|我司|我公司|本公司|投标人)(?:将)?拒绝|^拒绝|不予响应|低于要求|无法提供/u.test(
       text,
     )
   )
