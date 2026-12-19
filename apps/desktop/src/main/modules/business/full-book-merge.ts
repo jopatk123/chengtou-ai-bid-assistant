@@ -1,3 +1,4 @@
+import { referenceTechnicalResponse } from "./full-book-response";
 import {
   lastDrawingId,
   imageRelationships,
@@ -27,7 +28,7 @@ export async function mergeTechnicalAndBusinessDocx(
   const bizDoc = await bizDocFile.async("string");
 
   const techBody = extractBodyInner(techDoc);
-  const bizBody = extractBodyInner(bizDoc);
+  const bizBody = extractBodyInner(referenceTechnicalResponse(techDoc, bizDoc));
   // 技术稿保留自己的 sectPr；商务正文块插在 sectPr 之前，中间加分页。
   const pageBreak =
     '<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:t xml:space="preserve">（以下为商务底稿）</w:t></w:r></w:p>';

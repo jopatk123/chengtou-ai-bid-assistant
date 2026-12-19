@@ -164,3 +164,48 @@ it("新旧关系编号交叉时仍保持图片顺序、重复引用和绘图编�
     "2",
   );
 });
+
+it("合册只替换唯一的空白响应样表，保留已有答复和多张同名表", async () => {
+  const table = (requirement: string, response: string) => {
+    const row = (values: string[]) =>
+      "<w:tr>" +
+      values
+        .map(
+          (value) =>
+            "<w:tc><w:p><w:r><w:t>" + value + "</w:t></w:r></w:p></w:tc>",
+        )
+        .join("") +
+      "</w:tr>";
+    return (
+      "<w:tbl>" +
+      row([
+        "采购包",
+        "品目号",
+        "技术和服务要求",
+        "投标响应",
+        "是否偏离及说明",
+      ]) +
+      row(["*", "*-1", requirement, response, ""]) +
+      "</w:tbl>"
+    );
+  };
+  const source = table("【评审项1】要求", "答复");
+  const blank = table("", "");
+  async function merge(biz: string) {
+    const doc = await mergeTechnicalAndBusinessDocx(
+      await minimalDocx(source),
+      await minimalDocx(biz),
+    );
+    return (await JSZip.loadAsync(doc))
+      .file("word/document.xml")!
+      .async("string");
+  }
+  expect(await merge(blank)).toContain("详见本册技术部分");
+  for (const biz of [
+    blank + blank,
+    table("", "手填"),
+    table("原有要求", ""),
+    blank.replace("<w:p>", "<w:p><w:drawing/>"),
+  ])
+    expect(await merge(biz)).toContain(biz);
+});
