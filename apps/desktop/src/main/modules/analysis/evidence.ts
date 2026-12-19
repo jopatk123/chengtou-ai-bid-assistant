@@ -115,9 +115,10 @@ export function checkedFinding(
     string,
     unknown
   >;
-  const entry = typeof id === "number" ? seen.get(id) : undefined;
   if (
-    !entry ||
+    typeof id !== "number" ||
+    !Number.isSafeInteger(id) ||
+    id < 1 ||
     typeof group !== "string" ||
     !Object.hasOwn(findingGroups, group) ||
     typeof label !== "string" ||
@@ -125,7 +126,6 @@ export function checkedFinding(
     label.length > 100 ||
     typeof quote !== "string" ||
     !quote.trim() ||
-    !entry.text.includes(quote.trim()) ||
     typeof action !== "string" ||
     !action.trim() ||
     action.length > 400
@@ -134,18 +134,31 @@ export function checkedFinding(
   const kind = group as FindingGroup;
   if (allowedLabels[kind] && !allowedLabels[kind]?.includes(label.trim()))
     return;
+  // 模型偶尔用清单序号代替证据编号。只在本次请求内精确查找唯一长引文。
+  let entry = seen.get(id);
+  const relocated = !entry?.text.includes(quote.trim());
+  if (relocated) {
+    if (quote.trim().length < 12) return;
+    const matches = [...seen.values()].filter((e) =>
+      e.text.includes(quote.trim()),
+    );
+    if (matches.length !== 1) return;
+    entry = matches[0];
+  }
+  if (!entry) return;
   const { location, fileId, generation, ordinal, row } = entry;
   const finding: TenderFinding = {
     group: kind,
     label: label.trim(),
     quote: quote.trim(),
     action: action.trim(),
-    location,
+    location: relocated ? location + " · 按引文重新定位" : location,
     fileId,
     generation,
     ordinal,
     row,
     status: "待核对",
+    ...(relocated ? { keepPending: true } : {}),
   };
   if (
     kind === "否决风险" &&
