@@ -38,12 +38,13 @@ export function buildSystem(
   const planned = figureMethods.length > 0;
   return [
     ...commonWritingRules,
-    "只返回一个 JSON 对象，含 format、body、citationIds、factIds 和 knowledgeIds。format 固定为 markdown。",
+    "只返回一个 JSON 对象，含 format、body、citationIds、factIds 和 knowledgeIds。format 固定为 markdown。body 内换行必须转义为 JSON 的 \\n，不可在字符串中直接换行。",
     planned ? `${bodyFormatRule}${bodyLimitsRule}。` : bodyRule,
     tableRule,
     ...(planned ? [figureRule(figureMethods)] : []),
     citationRule,
     factRule,
+    "材料中列出证书、报告、人员或车辆，不代表证明原件已核验或随标书提交。不得声称证书有效、附件已附、已装订、已验收或满足全部要求，除非事实逐项明确证明。未核实之处标【待核实】，不得把登记名称扩写为实测结果。",
     knowledgeRule,
     neighborRule,
   ].join("\n");
