@@ -8,7 +8,7 @@ import {
   lockedVersion,
   readAnalysisFromDatabase,
 } from "../../analysis-results";
-import type { InfoField } from "@chengtou/contracts";
+import type { InfoField, PurchaserField } from "@chengtou/contracts";
 import { hasTable } from "../../infra/db/table-columns";
 import { currentDependencyVersion } from "../dependencies/dependency";
 import type { CredentialLibrarySnapshot } from "./credential-resolver";
@@ -128,6 +128,47 @@ export function readLibraryAuthorities(
   push(entries, "开户银行", profile.bank_name, "credential");
   push(entries, "银行账号", profile.bank_account, "credential");
   return entries;
+}
+
+/** 只有明确允许致采购人的格式，才能选用已确认的唯一采购人。 */
+export function purchaserSalutation(name: string, context: unknown) {
+  return (
+    name === "致" &&
+    /^致[:：][（(]采购人(?:或采购代理机构)?[）)]$/.test(
+      String(context).replace(/\s/g, ""),
+    )
+  );
+}
+
+export function confirmedPurchaser(
+  db: DatabaseSync,
+): AuthorityEntry | undefined {
+  const scope = lockedVersion(db);
+  if (!scope || !confirmedAnalysis(db, scope)) return;
+  const { result } = readAnalysisFromDatabase<PurchaserField[]>(
+    db,
+    "partAInfo",
+  );
+  if (
+    !result ||
+    result.error ||
+    result.scopeVersion !== scope ||
+    !Array.isArray(result.payload)
+  )
+    return;
+  const names = new Set(
+    result.payload
+      .filter((f) => f.label === "采购人")
+      .map((f) => f.value.trim())
+      .filter(Boolean),
+  );
+  if (names.size !== 1) return;
+  return {
+    label: "采购人",
+    value: [...names][0],
+    source: "tender",
+    dependency: { type: "analysis", id: "partAInfo", version: result.version },
+  };
 }
 
 /** 招标固定信息取已确认解析结果的 projectInfo 字段。 */

@@ -286,6 +286,13 @@ test.skipIf(
       });
       const tables = buildRuleTables(folder);
       const fill = readBusinessFill(folder);
+      const salutations = fill.values.filter((f) => f.name === "致");
+      expect(salutations).toHaveLength(11);
+      for (const field of salutations)
+        expect(field).toMatchObject({
+          value: "中华人民共和国福州海关",
+          source: "tender",
+        });
       const draft = await buildBusinessFilledDraft(folder);
       copyFileSync(join(folder, draft.path), join(root, "business.docx"));
       const review = previewDraftExport(folder);

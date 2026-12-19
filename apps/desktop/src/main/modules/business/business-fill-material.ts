@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { BusinessFillMaterial } from "@chengtou/contracts";
 import {
   authorityMaterial,
+  purchaserSalutation,
   matchKey,
   readAuthorities,
 } from "./business-authorities";
@@ -82,6 +83,7 @@ export function prepareBusinessFillMaterial(
     const targets = rows.filter(
       (row) =>
         !isBidPrice(row) &&
+        !purchaserSalutation(String(row.name), row.context) &&
         !reviewIds.has(String(row.id)) &&
         row.status !== "na" &&
         row.status !== "stale" &&

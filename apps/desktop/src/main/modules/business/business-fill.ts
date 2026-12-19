@@ -15,6 +15,8 @@ import {
 } from "./business-fill-runs";
 import {
   matchKey,
+  confirmedPurchaser,
+  purchaserSalutation,
   readAuthorities,
   type AuthorityEntry,
 } from "./business-authorities";
@@ -261,6 +263,7 @@ export function resolveBusinessAuthorities(
   const snapshot = loadCredentialLibrary(libraryPath());
   const today = localToday();
   const entries = readAuthorities(db, snapshot);
+  const purchaser = confirmedPurchaser(db);
   let resolved = 0;
   for (const row of rows) {
     const id = String(row.id);
@@ -331,7 +334,21 @@ export function resolveBusinessAuthorities(
       replaceDependencies(db, { type: "template_field", id }, []);
       continue;
     }
-    const found = authorityFor(name, entries);
+    const salutation = purchaserSalutation(name, row.context);
+    const found = salutation ? purchaser : authorityFor(name, entries);
+    if (salutation && !found) {
+      setValue(
+        db,
+        id,
+        {
+          status: "unresolved",
+          reason: "请确认唯一的采购人或手动指定收函单位。",
+        },
+        stamp,
+      );
+      replaceDependencies(db, { type: "template_field", id }, []);
+      continue;
+    }
     if (found) {
       setValue(
         db,
