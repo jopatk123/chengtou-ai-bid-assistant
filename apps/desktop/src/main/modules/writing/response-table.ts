@@ -1,3 +1,4 @@
+import { deviationDraft } from "../business/deviation";
 import {
   checks,
   type ResponseCheck,
@@ -188,7 +189,12 @@ export function assembleResponseTable(
         : undefined;
     const answer = [proposal, draft].filter(Boolean).join(" ");
     lines.push(
-      row([...prefix, item.text, answer || "【待填写】", "【待复核】"]),
+      row([
+        ...prefix,
+        item.text,
+        answer || "【待填写】",
+        proposal ? deviationDraft(item.text, proposal) : "【待复核】",
+      ]),
     );
   }
   return {

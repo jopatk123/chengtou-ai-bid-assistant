@@ -508,7 +508,7 @@ test.skipIf(
                 r[0] === "1" &&
                 r[1] === "1-1【待复核】" &&
                 !!r[3] &&
-                r[4] === "【待填写】",
+                r[4].includes("【待复核"),
             ),
         ).toBe(true);
         expect(conditions?.[4]?.[2]).toContain("中标人提交单据");

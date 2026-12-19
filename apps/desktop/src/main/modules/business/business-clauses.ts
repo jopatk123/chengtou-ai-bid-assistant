@@ -1,3 +1,4 @@
+import { draftClauseDeviations } from "./deviation";
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { SourceBlock } from "@chengtou/contracts";
@@ -192,5 +193,8 @@ export function clauseFields(
   );
   if (stars.length === 1)
     add("letter", "运维专项承诺函", stars[0].text, clauses.length);
-  return [...base.filter((r) => !isFormCell(r)), ...extra];
+  return [
+    ...base.filter((r) => !isFormCell(r)),
+    ...draftClauseDeviations(extra),
+  ];
 }
