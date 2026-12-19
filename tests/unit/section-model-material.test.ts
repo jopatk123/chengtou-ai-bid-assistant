@@ -343,6 +343,36 @@ test("逐项响应仅采用有效关联，既不让模型改写要求也不允�
     }),
   ).toBe(16000);
   const pair = { sourceId: "source-2", factId: "fact-1", check: "scope" };
+  const action = {
+    sourceId: "source-3",
+    action: "安排巡检并按设备留存巡检记录",
+  };
+  const planned = check({
+    matches: [pair],
+    plans: [action, { sourceId: pair.sourceId, action: "组织培训" }],
+  });
+  if (planned.status !== "ready") throw Error("缺少响应草案");
+  expect(planned.markdown).toContain(
+    "我方拟组织培训。【待复核：确认实施方案】 依据「培训」",
+  );
+  expect(planned.markdown).toContain(
+    "我方拟安排巡检并按设备留存巡检记录。【待复核：确认实施方案】",
+  );
+  expect(planned.facts).toHaveLength(2);
+  for (const plans of [
+    [action, action],
+    [{ ...action, sourceId: "source-1" }],
+  ]) {
+    expect(check({ matches: [], plans }).status).toBe("invalid_output");
+  }
+  for (const text of ["已提供证明", "无偏离", "配置20台设备", "具备全部资质"]) {
+    const invalid = check({
+      matches: [],
+      plans: [{ ...action, action: text }],
+    });
+    if (invalid.status !== "ready") throw Error("应保留表格");
+    expect(invalid.markdown).not.toContain(text);
+  }
   const result = check({ matches: [pair] });
   if (result.status !== "ready") throw new Error(result.reason);
   expect(result.facts).toEqual([

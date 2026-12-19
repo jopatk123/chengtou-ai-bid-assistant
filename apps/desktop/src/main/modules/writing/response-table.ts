@@ -1,7 +1,7 @@
 import {
   checks,
   type ResponseCheck,
-} from "../../../../../../packages/prompts/src/writing.response/v2";
+} from "../../../../../../packages/prompts/src/writing.response/v3";
 import type { SectionModelMaterialData } from "@chengtou/contracts";
 
 // 原文与事实是字面数据，不能让其中的 Markdown 控制字符改变行列或生成标记。
@@ -27,7 +27,7 @@ export function responseTokenBudget(data: SectionModelMaterialData) {
   const rows = data.excerpts.filter(
     (e) => e.kind === "technical_requirement",
   ).length;
-  return Math.min(16_000, 4096 + 96 * rows + 64 * data.facts.length);
+  return Math.min(16_000, 4096 + 240 * rows + 64 * data.facts.length);
 }
 
 const reviewText: Record<ResponseCheck, string> = {
@@ -103,7 +103,7 @@ export function assembleResponseTable(
     typeof value !== "object" ||
     !("matches" in value) ||
     !Array.isArray(value.matches) ||
-    Object.keys(value).length !== 1
+    Object.keys(value).some((key) => key !== "matches" && key !== "plans")
   )
     return;
   const requirements = data.excerpts.filter(
@@ -112,6 +112,23 @@ export function assembleResponseTable(
   if (!requirements.length || value.matches.length > requirements.length)
     return;
   const ids = new Set(requirements.map((r) => r.id));
+  const plans = new Map<string, string>();
+  if ("plans" in value) {
+    if (!Array.isArray(value.plans) || value.plans.length > requirements.length)
+      return;
+    for (const plan of value.plans) {
+      if (
+        !plan ||
+        Object.keys(plan).length !== 2 ||
+        !ids.has(plan.sourceId) ||
+        plans.has(plan.sourceId) ||
+        typeof plan.action !== "string"
+      )
+        return;
+      const action = plan.action.trim().replace(/^(?:我方)?拟/u, "");
+      plans.set(plan.sourceId, action);
+    }
+  }
   const facts = new Map(
     data.facts
       .filter((f) => !["采购包", "品目号"].includes(f.label))
@@ -152,8 +169,22 @@ export function assembleResponseTable(
     const draft =
       fact && match ? responseDraft(item.text, fact, match.check) : undefined;
     if (fact && draft) used.add(fact.id);
+    const action = plans.get(item.id);
+    const numbers = new Set(
+      item.text.replace(/^【[^】]*】/u, "").match(/\d+(?:\.\d+)?/gu),
+    );
+    const proposal =
+      action &&
+      action.length <= 160 &&
+      !/已(?:经|有|提供|完成|具备|取得|通过|满足|达到|获|提交)|现有|具备|拥有|偏离|满足要求|完全符合|缺少|未提供|暂无|【|】|[\r\n]/u.test(
+        action,
+      ) &&
+      (action.match(/\d+(?:\.\d+)?/gu) ?? []).every((n) => numbers.has(n))
+        ? "我方拟" + action.replace(/。$/u, "") + "。【待复核：确认实施方案】"
+        : undefined;
+    const answer = [proposal, draft].filter(Boolean).join(" ");
     lines.push(
-      row([...prefix, item.text, draft ?? "【待填写】", "【待复核】"]),
+      row([...prefix, item.text, answer || "【待填写】", "【待复核】"]),
     );
   }
   return {

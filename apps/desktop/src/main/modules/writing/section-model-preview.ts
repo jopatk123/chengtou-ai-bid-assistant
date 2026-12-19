@@ -1,4 +1,4 @@
-import * as responsePrompt from "../../../../../../packages/prompts/src/writing.response/v2";
+import * as responsePrompt from "../../../../../../packages/prompts/src/writing.response/v3";
 import { assembleResponseTable } from "./response-table";
 import { createHash } from "node:crypto";
 import { isPlanFigureMethod, type PlanFigureMethod } from "@chengtou/contracts";
