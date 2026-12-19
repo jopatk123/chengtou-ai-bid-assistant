@@ -1,3 +1,7 @@
+import {
+  saveFactSheet,
+  confirmFactSheet,
+} from "../../apps/desktop/src/main/modules/facts/fact-sheet";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { importSource } from "../../apps/desktop/src/main/project-sources";
 import { convertSource } from "../../apps/desktop/src/main/source-conversion";
@@ -274,6 +278,34 @@ test.skipIf(
       const store = new ProjectStore(root);
       const { id } = store.create("福州流程演示", undefined, "full");
       const folder = store.projectFolder(id);
+      const team = rows("公司资料").filter(([role]) =>
+        ["项目经理", "技术负责人", "施工人员", "售后人员"].includes(role),
+      );
+      expect(team).toHaveLength(8);
+      expect(
+        saveFactSheet(folder, {
+          expectedVersion: 0,
+          groups: [{ id: "team", title: "项目服务团队" }],
+          items: team.map(([role, name, gender, major, years, certs], i) => ({
+            id: "staff" + i,
+            groupId: "team",
+            label: role + " · " + name,
+            value: [
+              name,
+              gender,
+              major,
+              years,
+              certs.replace(/（[BC]\d.+$/u, ""),
+            ].join("，"),
+            sourceKind: "user",
+            valueStrategy: "inherit",
+            sourceRef: { note: "虚拟公司资料" },
+          })),
+        }).status,
+      ).toBe("saved");
+      expect(confirmFactSheet(folder, { expectedVersion: 1 }).status).toBe(
+        "confirmed",
+      );
       await analyze(folder);
       const template = await extractTemplateFromTender(folder, {
         automatic: true,
@@ -326,7 +358,13 @@ test.skipIf(
           (b) => b.includes("★评审项1") && b.includes("专项承诺函"),
         ),
       ).toBe(true);
-      expect(draft.filled).toBe(fill.stats.filled);
+      expect(
+        fill.values
+          .filter((v) => v.name === "姓名" && v.source === "fact")
+          .map((v) => v.value),
+      ).toEqual(team.slice(0, 4).map((t) => t[1]));
+      expect(draft.filled).toBe(fill.stats.filled + 4 * 6 + 8);
+      expect(review.snapshot.business?.images).toHaveLength(45);
       await expect(
         publishDraftExport(folder, review.reviewKey, { mode: "final" }),
       ).rejects.toThrow(/待核实/);
@@ -345,6 +383,12 @@ test.skipIf(
       copyFileSync(book, join(root, "full.docx"));
       for (const path of [join(root, "business.docx"), book]) {
         const blocks = await extractTemplateBlocks(readFileSync(path));
+        const roster = blocks.find((b) =>
+          b.rows?.[0]?.includes("拟在本项目中分担的任务"),
+        );
+        expect(roster?.rows?.slice(1).map((r) => [r[0], r[1], r[6]])).toEqual(
+          team.map(([role, name], i) => [String(i + 1), name, role]),
+        );
         const responses = blocks.filter(
           (b) =>
             b.rows?.[0]?.includes("投标响应") &&
@@ -361,6 +405,17 @@ test.skipIf(
       }
       const doc = await JSZip.loadAsync(readFileSync(book));
       const xml = await doc.file("word/document.xml")!.async("string");
+      const captions = [
+        ...xml.matchAll(/<w:t[^>]*>([^<]+（[^<]+?） · [^<]+)<\/w:t>/gu),
+      ].map((m) => m[1]);
+      expect(captions).toHaveLength(45);
+      const teamStart = xml.indexOf("拟在本项目中分担的任务");
+      const signOff = xml.indexOf("投标人名称", teamStart);
+      expect(signOff).toBeGreaterThan(teamStart);
+      expect(xml.indexOf(captions[0])).toBeGreaterThan(signOff);
+      expect(captions.filter((c) => c.endsWith("身份证人像面"))).toEqual(
+        team.map(([role, name]) => name + "（" + role + "） · 身份证人像面"),
+      );
       for (const token of [
         "福建海丝数智科技有限公司",
         "FJJF20250072",

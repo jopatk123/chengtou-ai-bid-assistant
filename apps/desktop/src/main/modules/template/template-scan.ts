@@ -137,7 +137,13 @@ export function scanTemplateFields(
           name: role.name,
           subject: subjectOf(role.name),
           fillBy: role.fillBy,
-          kind: role.kind,
+          // 人员表填写证书名称，证明图片按人附在表后。
+          kind:
+            name === "资质证书" &&
+            context.includes(" | 姓名 | ") &&
+            context.includes("拟在本项目中分担的任务")
+              ? "text"
+              : role.kind,
           signature: role.signature,
           context,
         });

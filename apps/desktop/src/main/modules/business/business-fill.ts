@@ -1,3 +1,4 @@
+import { personnelAuthorities } from "./personnel";
 import { syncPricingFields, isBidPrice } from "./pricing-fields";
 import type { DatabaseSync } from "node:sqlite";
 import type {
@@ -264,6 +265,7 @@ export function resolveBusinessAuthorities(
   const today = localToday();
   const entries = readAuthorities(db, snapshot);
   const purchaser = confirmedPurchaser(db);
+  const team = personnelAuthorities(db, rows, reviewIds);
   let resolved = 0;
   for (const row of rows) {
     const id = String(row.id);
@@ -277,6 +279,24 @@ export function resolveBusinessAuthorities(
     )
       continue;
     const name = String(row.name);
+    const person = team.get(id);
+    if (person) {
+      setValue(
+        db,
+        id,
+        person.value
+          ? { value: person.value, source: "fact", status: "filled" }
+          : { status: "unresolved", reason: "请核对该人员的项目事实" },
+        stamp,
+      );
+      replaceDependencies(
+        db,
+        { type: "template_field", id },
+        person.dependencies,
+      );
+      if (person.value) resolved++;
+      continue;
+    }
     const credential = resolveCredentialField(
       name,
       String(row.kind),

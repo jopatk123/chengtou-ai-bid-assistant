@@ -1,3 +1,4 @@
+import { personnelFields } from "./personnel";
 import { businessImageManifest, frozenImageReader } from "./full-book-images";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -46,8 +47,12 @@ export function fullBookInputs(
     .get();
   if (template?.status !== "confirmed") return result;
   const version = Number(template.version);
-  const fields = readFieldRows(db, String(template.id));
   const stale = new Set(staleOwners(db, "template_field"));
+  const fields = personnelFields(
+    db,
+    readFieldRows(db, String(template.id)),
+    stale,
+  );
   const staleIds = fields
     .map((row) => String(row.id))
     .filter((id) => stale.has(id));

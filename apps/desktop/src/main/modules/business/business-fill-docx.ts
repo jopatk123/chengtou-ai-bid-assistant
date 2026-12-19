@@ -1,3 +1,5 @@
+import { personnelFields, expandPersonnelTable } from "./personnel";
+import { staleOwners } from "../dependencies/dependency";
 import {
   paragraphSlots,
   type ParagraphSlot,
@@ -487,7 +489,11 @@ export async function buildBusinessFilledDraft(
         throw new Error("字段清单尚未确认，请先确认字段清单。");
       blankPath = join(folder, template.blank_docx_path);
       version = Number(template.version);
-      return readFieldRows(db, template.id);
+      return personnelFields(
+        db,
+        readFieldRows(db, template.id),
+        new Set(staleOwners(db, "template_field")),
+      );
     } finally {
       db.close();
     }
@@ -544,16 +550,19 @@ export async function renderBusinessDraft(
   if (!document) throw new Error("空白底稿缺少 word/document.xml。");
   // 先补齐绘图命名空间，再算插入点，避免事后改根标签导致偏移错位。
   // Word 常把空单元格的唯一段落写成 <w:p/>。先展开再计偏移，保留段落属性。
-  const xml = ensureDrawingNamespaces(await document.async("string")).replace(
+  let xml = ensureDrawingNamespaces(await document.async("string")).replace(
     /<w:p(\s[^>]*?)?\/>/g,
     (_, attrs: string | undefined) => `<w:p${attrs ?? ""}></w:p>`,
   );
   // mammoth 不为空段落出块，先按同一口径过滤，序号才与 chapters.json 对得上。
-  const ranges = documentBlockRanges(xml)
-    .filter(
-      (range) => range.kind === "table" || rangeText(xml, range).trim() !== "",
-    )
-    .map((range, ordinal) => ({ ...range, ordinal }));
+  const indexRanges = () =>
+    documentBlockRanges(xml)
+      .filter(
+        (range) =>
+          range.kind === "table" || rangeText(xml, range).trim() !== "",
+      )
+      .map((range, ordinal) => ({ ...range, ordinal }));
+  let ranges = indexRanges();
   const blocks = await extractTemplateBlocks(blank);
   if (ranges.length !== blocks.length)
     throw new Error("底稿块结构与 XML 不一致，拒绝回填以免写错位置。");
@@ -562,6 +571,27 @@ export async function renderBusinessDraft(
     chapters.find(
       (chapter) => ordinal >= chapter.startBlock && ordinal < chapter.endBlock,
     )?.id;
+
+  const proofs = rows.filter((row) => row.person_proofs);
+  let teamTable = -1;
+  if (proofs.length) {
+    for (const [i, block] of blocks.entries()) {
+      if (!block.rows || chapterAt(i) !== proofs[0].chapter_id) continue;
+      const range = ranges[i];
+      const expanded = expandPersonnelTable(
+        xml.slice(range.start, range.end),
+        block.rows,
+        proofs.length,
+      );
+      if (!expanded) continue;
+      teamTable = i;
+      xml = xml.slice(0, range.start) + expanded + xml.slice(range.end);
+      ranges = indexRanges();
+      while (block.rows.length <= proofs.length)
+        block.rows.push([String(block.rows.length), "", "", "", "", "", ""]);
+      break;
+    }
+  }
 
   // 从后往前建索引，按文档顺序取出。留白字段也要占位，否则后面的值会串行。
   const positions = new Map<string, (WriteTarget | null)[]>();
@@ -624,6 +654,13 @@ export async function renderBusinessDraft(
       );
     }
   }
+  if (teamTable >= 0)
+    for (const proof of proofs) {
+      pushTarget(positionKey(String(proof.chapter_id), String(proof.context)), {
+        insertAt: ranges[teamTable].end,
+        verify: "",
+      });
+    }
   const insertions: Insertion[] = [];
   const skipped: BusinessFilledDraftSkip[] = [];
   const media: Array<{
@@ -642,6 +679,7 @@ export async function renderBusinessDraft(
   let filled = 0;
   let na = 0;
   const annotated = new Set<number>();
+  const appendices: string[] = [];
   for (const row of rows) {
     const name = String(row.name ?? "");
     const fieldId = String(row.id);
@@ -758,6 +796,21 @@ export async function renderBusinessDraft(
         });
         continue;
       }
+      if (row.person_proofs) {
+        const labels: string[] = JSON.parse(String(row.person_proofs));
+        appendices.push(
+          ...parts.map(
+            (part, i) =>
+              "<w:p><w:pPr><w:keepNext/></w:pPr>" +
+              run(name + " · " + labels[i]) +
+              "</w:p><w:p>" +
+              part +
+              "</w:p>",
+          ),
+        );
+        filled++;
+        continue;
+      }
       insertions.push({
         at: target.drawingInsertAt ?? target.insertAt,
         xml: parts.join(""),
@@ -797,6 +850,21 @@ export async function renderBusinessDraft(
     else if (!target.inline) na++;
   }
 
+  if (appendices.length) {
+    // 保留承诺函的落款，避免把整组图片插到签章与人员表之间。
+    let anchor = teamTable;
+    for (const next of [teamTable + 1, teamTable + 2]) {
+      if (proofs[0].person_layout !== "after-signature") break;
+      if (
+        chapterAt(next) !== chapterAt(teamTable) ||
+        blocks[next]?.kind === "table" ||
+        !/^(?:投标人名称|日期)[：:]/u.test(compact(blocks[next]?.text ?? ""))
+      )
+        break;
+      anchor = next;
+    }
+    insertions.push({ at: ranges[anchor].end, xml: appendices.join("") });
+  }
   // 从后往前清占位 run 再插入；后段改写不影响前段偏移。
   let next = xml;
   for (const insertion of [...insertions].sort((a, b) => b.at - a.at)) {

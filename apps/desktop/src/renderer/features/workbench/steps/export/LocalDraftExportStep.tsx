@@ -118,6 +118,9 @@ export function LocalDraftExportStep({
   const figures = ready
     ? review.warnings.filter((w) => w.kind === "figure_unavailable")
     : [];
+  const team = ready
+    ? (review.snapshot.business?.fields.filter((f) => f.person_summary) ?? [])
+    : [];
   const canDraft =
     ready &&
     (review.snapshot.workMode !== "full" || !!review.snapshot.business);
@@ -239,6 +242,19 @@ export function LocalDraftExportStep({
             </div>
           }
         >
+          {team.length > 0 && (
+            <details className="mb-3 text-sm">
+              <summary className="cursor-pointer">
+                人员附件 · {team.length} 人，请核对姓名和证明原件
+              </summary>
+              <p>按资信库文件名匹配。请在草稿中核对图片内容、有效期和归属。</p>
+              {team.map((person) => (
+                <p key={String(person.id)}>
+                  {person.name} · {person.person_summary}
+                </p>
+              ))}
+            </details>
+          )}
           <div className="mb-3 space-y-1">
             <div className="flex flex-wrap items-end gap-3">
               <div className="flex max-w-full items-center gap-2">

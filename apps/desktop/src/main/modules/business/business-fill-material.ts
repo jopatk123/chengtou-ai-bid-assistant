@@ -1,3 +1,4 @@
+import { personnelAuthorities } from "./personnel";
 import { isBidPrice } from "./pricing-fields";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
@@ -80,8 +81,10 @@ export function prepareBusinessFillMaterial(
     const rows = readFieldRows(db, summary.id);
     const chapterIds = new Set(summary.chapters.map((chapter) => chapter.id));
     const reviewIds = new Set(staleOwners(db, "template_field"));
+    const team = personnelAuthorities(db, rows, reviewIds);
     const targets = rows.filter(
       (row) =>
+        !team.has(String(row.id)) &&
         !isBidPrice(row) &&
         !purchaserSalutation(String(row.name), row.context) &&
         !reviewIds.has(String(row.id)) &&
