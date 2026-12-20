@@ -327,6 +327,10 @@ export function proofFields(
         missing.length ? "未唯一匹配：" + missing.join("、") : "",
       );
   }
+  if (blocks.some((b) => /机动车登记证书|机动车辆租赁合同/u.test(b.text))) {
+    const registrations = vehicleProofs(facts, library.assets);
+    if (registrations.length) add(other.key, "保障车辆证明", registrations);
+  }
   const scoring = blocks
     .filter((b) => b.rows && b.text.includes("同类业绩"))
     .map((b) => b.text)
@@ -347,4 +351,31 @@ export function proofFields(
       );
   }
   return rows;
+}
+
+export function vehicleProofs(
+  facts: ReturnType<typeof readQuotableFacts>,
+  assets: Asset[],
+) {
+  const vehicles = facts.filter((f) => f.groupTitle === "保障车辆");
+  const plates = vehicles.map((f) => f.label.split(" · ")[1]);
+  return vehicles.flatMap((f, i) => {
+    const plate = plates[i];
+    if (
+      !plate ||
+      !f.value.includes(plate) ||
+      plates.filter((p) => p === plate).length !== 1
+    )
+      return [];
+    const own = /本公司自有|本单位自有|我方自有/u.test(f.value);
+    const lease = /租赁|租用/u.test(f.value);
+    if (own === lease || /非自有|待核|不确定/u.test(f.value)) return [];
+    const title = (own ? "机动车登记证书-" : "机动车辆租赁合同-") + plate;
+    const found = assets.filter(
+      (a) =>
+        a.name.replace(/\.(png|jpe?g|bmp|gif)$/iu, "") === title &&
+        a.name !== title,
+    );
+    return found.length === 1 ? found : [];
+  });
 }

@@ -297,6 +297,14 @@ test.skipIf(
           ].includes(a)
         )
           return [{ groupId: "company", label: a, value: b }];
+        if (b === "工程作业车" && c === "本公司")
+          return [
+            {
+              groupId: "cars",
+              label: b + " · " + a,
+              value: "本公司自有" + b + "，" + a,
+            },
+          ];
         if (/^[123]$/u.test(a))
           return [
             {
@@ -313,6 +321,7 @@ test.skipIf(
         saveFactSheet(folder, {
           expectedVersion: 0,
           groups: [
+            { id: "cars", title: "保障车辆" },
             { id: "team", title: "项目服务团队" },
             { id: "company", title: "企业" },
             { id: "projects", title: "业绩" },
@@ -441,7 +450,7 @@ test.skipIf(
       expect(
         extra.filter((f) => String(f.name).startsWith("同类业绩")),
       ).toHaveLength(3);
-      expect(review.snapshot.business?.images).toHaveLength(84);
+      expect(review.snapshot.business?.images).toHaveLength(87);
       expect(
         review.snapshot.business?.fields.some(
           (f) => f.covered_by_response === 1,
@@ -468,6 +477,9 @@ test.skipIf(
       copyFileSync(book, join(root, "full.docx"));
       for (const path of [join(root, "business.docx"), book]) {
         const blocks = await extractTemplateBlocks(readFileSync(path));
+        expect(
+          blocks.filter((b) => b.text.startsWith("机动车登记证书-")),
+        ).toHaveLength(3);
         expect(
           blocks.filter((b) => b.text.startsWith("本节不适用（")),
         ).toHaveLength(3);
