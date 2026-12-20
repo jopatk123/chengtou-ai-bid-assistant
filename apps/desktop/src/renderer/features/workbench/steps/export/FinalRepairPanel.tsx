@@ -1,6 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { FinalChange, TrialFinding } from "@chengtou/contracts";
+import {
+  compareScores,
+  reassessFinal,
+  type ReviewRound,
+} from "./reassess-final";
+import { SchemeConfirmations } from "./SchemeConfirmations";
+import type {
+  FinalChange,
+  FinalPlan,
+  TrialFinding,
+  ReviewCriterion,
+} from "@chengtou/contracts";
 import { textModelSettingsKey } from "../../../../queries/textModel";
 import { Button } from "../../../../components/Button";
 
@@ -20,7 +31,6 @@ export function FinalRepairPanel({
   projectId: string;
   reviewKey: string;
 }) {
-  const client = useQueryClient();
   const plan = useQuery({
     queryKey: ["workbench", projectId, "finalPlan", reviewKey],
     queryFn: () => window.projects.finalPlan(projectId),
@@ -30,8 +40,40 @@ export function FinalRepairPanel({
     queryFn: () => window.settings.readTextModel(),
   });
   const model = settings.data?.status === "ready" ? settings.data : null;
-  const [results, setResults] = useState<TrialFinding[]>([]);
-  const [errors, setErrors] = useState<string[]>([]);
+  if (plan.isError) return <p role="alert">修复建议读取失败，请刷新预检。</p>;
+  if (!plan.data || settings.isPending) return null;
+  return (
+    <ReviewSession
+      key={plan.data.key + model?.revision}
+      projectId={projectId}
+      basis={plan.data}
+      revision={model?.revision}
+      modelName={model ? model.model.model + " · " + model.model.baseUrl : ""}
+      fetching={settings.isFetching}
+    />
+  );
+}
+
+function ReviewSession({
+  projectId,
+  basis,
+  revision,
+  modelName,
+  fetching,
+}: {
+  projectId: string;
+  basis: FinalPlan;
+  revision?: string;
+  modelName: string;
+  fetching: boolean;
+}) {
+  const client = useQueryClient();
+  const roundKey = (key: string) => ["finalRound", projectId, key, revision];
+  const [last] = useState(() =>
+    client.getQueryData<ReviewRound>(roundKey(basis.key)),
+  );
+  const [results, setResults] = useState<TrialFinding[]>(last?.results ?? []);
+  const [errors, setErrors] = useState<string[]>(last?.errors ?? []);
   const [running, setRunning] = useState(false);
   const [disabled, setDisabled] = useState<string[]>([]);
   const stop = useRef(false);
@@ -41,15 +83,40 @@ export function FinalRepairPanel({
     },
     [],
   );
-  const basis = plan.data;
+  const comparison = compareScores(last?.previous ?? [], results);
+  const [automatic, setAutomatic] = useState(true);
+  function review(plan: FinalPlan, c: ReviewCriterion, previousGap?: string) {
+    if (!revision) throw Error("模型配置不可用");
+    return client.fetchQuery({
+      queryKey: ["trialReview", projectId, c.id, c.inputKey, revision],
+      staleTime: Infinity,
+      retry: false,
+      queryFn: () =>
+        window.projects.trialReview(
+          projectId,
+          plan.key,
+          c.id,
+          revision,
+          previousGap,
+        ),
+    });
+  }
   const apply = useMutation({
     mutationFn: async (changes: FinalChange[]) => {
-      if (!basis) throw Error("请重新预检");
       return window.projects.applyFinalChanges(projectId, basis.key, changes);
     },
     onSuccess: async () => {
-      setResults([]);
-      setDisabled([]);
+      if (automatic && results.length && revision) {
+        try {
+          const next = await window.projects.finalPlan(projectId);
+          const round = await reassessFinal(basis, next, results, (c, gap) =>
+            review(next, c, gap),
+          );
+          client.setQueryData(roundKey(next.key), round);
+        } catch {
+          setErrors(["正文已保存，未能重新读取评审依据，请刷新预检。"]);
+        }
+      }
       await Promise.all(
         [
           "workbench",
@@ -66,7 +133,7 @@ export function FinalRepairPanel({
     },
   });
   async function run() {
-    if (!basis || !model || running) return;
+    if (!revision || running) return;
     setRunning(true);
     stop.current = false;
     setResults([]);
@@ -75,18 +142,11 @@ export function FinalRepairPanel({
     for (const c of basis.criteria) {
       if (stop.current) break;
       try {
-        const r = await client.fetchQuery({
-          queryKey: ["trialReview", projectId, basis.key, c.id, model.revision],
-          staleTime: Infinity,
-          retry: false,
-          queryFn: () =>
-            window.projects.trialReview(
-              projectId,
-              basis.key,
-              c.id,
-              model.revision,
-            ),
-        });
+        const r = await review(
+          basis,
+          c,
+          last?.previous.find((p) => p.id === c.id)?.gap,
+        );
         setResults((old) => [...old, r]);
       } catch (e) {
         setErrors((old) => [
@@ -97,8 +157,12 @@ export function FinalRepairPanel({
     }
     setRunning(false);
   }
-  if (plan.isError) return <p role="alert">修复建议读取失败，请刷新预检。</p>;
-  if (!basis || (!basis.criteria.length && !basis.changes.length)) return null;
+  if (
+    !basis.criteria.length &&
+    !basis.changes.length &&
+    !basis.confirmations.length
+  )
+    return null;
   const changes = new Map<string, FinalChange>();
   for (const c of [...basis.changes, ...results.flatMap((r) => r.changes)])
     if (!changes.has(position(c))) changes.set(position(c), c);
@@ -116,12 +180,10 @@ export function FinalRepairPanel({
       <h3 className="font-medium">终审修复与逐项模拟评审</h3>
       <p className="text-xs text-fg-muted">
         已确认的事实在本地匹配。
-        {model
+        {revision
           ? "评审会向 " +
-            model.model.model +
-            " · " +
-            model.model.baseUrl +
-            " 发送评分标准和相关已采用正文，每项一次，引文不符时再试一次。"
+            modelName +
+            " 发送评分标准、相关已采用正文及匹配的证明材料名称，不发送图片，每项一次，引文不符时再试一次。"
           : "配置文本模型后可逐项评审。"}{" "}
         证书原件、技术偏离和签章仍需核实。
       </p>
@@ -137,7 +199,7 @@ export function FinalRepairPanel({
             </Button>
           ) : (
             <Button
-              disabled={!model || apply.isPending || settings.isFetching}
+              disabled={!revision || apply.isPending || fetching}
               onClick={() => void run()}
             >
               逐项评审并起草修复建议（{basis.criteria.length} 项）
@@ -154,6 +216,45 @@ export function FinalRepairPanel({
           )}
         </div>
       )}
+      {!!results.length && (
+        <label className="block">
+          <input
+            type="checkbox"
+            disabled={running || apply.isPending}
+            checked={automatic}
+            onChange={() => setAutomatic(!automatic)}
+          />{" "}
+          保存或批量确认后自动复评有变化的已评项（会向模型发送上轮意见）
+        </label>
+      )}
+      {apply.isPending && <p role="status">正在保存并复检，请稍候…</p>}
+      {last && !running && (
+        <p role="status">
+          已保存 · 复评成功{" "}
+          {
+            last.previous.filter((p) => results.some((r) => r.id === p.id))
+              .length
+          }{" "}
+          项，沿用 {last.results.length - last.changed + last.errors.length}{" "}
+          项原评审。
+          {comparison.count > 0 && (
+            <span className="block">
+              本轮复评中可比较的 {comparison.count} 项合计 {comparison.before} →{" "}
+              {comparison.after} 分。
+            </span>
+          )}
+          {comparison.excluded > 0 && (
+            <span className="block">
+              {comparison.excluded} 项缺少可比结果，未按零分处理。
+            </span>
+          )}
+        </p>
+      )}
+      <SchemeConfirmations
+        items={basis.confirmations}
+        busy={running || apply.isPending}
+        submit={(items) => apply.mutate(items)}
+      />
       {errors.map((t) => (
         <p key={t} role="alert">
           {t}
@@ -161,7 +262,18 @@ export function FinalRepairPanel({
       ))}
       {basis.criteria.map((c) => {
         const r = results.find((v) => v.id === c.id);
-        if (!r) return null;
+        const old = last?.previous.find((x) => x.id === c.id);
+        if (!r)
+          return c.evidence.length ? (
+            <details key={c.id}>
+              <summary>
+                {c.name} · 关联材料 {c.evidence.length} 份
+              </summary>
+              {c.evidence.map((e, i) => (
+                <p key={i}>{e}</p>
+              ))}
+            </details>
+          ) : null;
         return (
           <details key={c.id}>
             <summary className="cursor-pointer">
@@ -173,8 +285,25 @@ export function FinalRepairPanel({
             <p className="text-fg-muted">
               {c.titles.join("、")} · {c.criterion}
             </p>
+            {old && (
+              <p>
+                修复前 {old.score ?? "未估分"} → 复评 {r.score ?? "未估分"} ·
+                原意见 {old.gap}
+              </p>
+            )}
+            {c.evidence.map((e, i) => (
+              <p key={i}>{e}</p>
+            ))}
+            {r.impact && <p className="font-medium">复评结论 {r.impact}</p>}
             {r.quote && <blockquote>正文依据「{r.quote}」</blockquote>}
             <p>{r.gap}</p>
+            {r.impact &&
+              r.score !== null &&
+              old?.score !== null &&
+              old &&
+              r.score < old.score && (
+                <p role="alert">本项模拟分下降，请对照原版本复核。</p>
+              )}
           </details>
         );
       })}

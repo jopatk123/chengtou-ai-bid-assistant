@@ -5,7 +5,7 @@ export type FinalChange = {
   before: string;
   after: string;
   reason: string;
-  origin: "fact" | "ai";
+  origin: "fact" | "ai" | "expand" | "confirm";
 };
 export type ReviewCriterion = {
   id: string;
@@ -13,10 +13,13 @@ export type ReviewCriterion = {
   criterion: string;
   points: number;
   titles: string[];
+  evidence: string[];
+  inputKey: string;
 };
 export type FinalPlan = {
   key: string;
   criteria: ReviewCriterion[];
+  confirmations: FinalChange[];
   changes: FinalChange[];
 };
 export type TrialFinding = {
@@ -25,6 +28,7 @@ export type TrialFinding = {
   score: number | null;
   quote: string;
   gap: string;
+  impact?: string;
   changes: FinalChange[];
 };
 export type WordQuality = {

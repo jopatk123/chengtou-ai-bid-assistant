@@ -1,3 +1,4 @@
+import { expandProposal, canExpand } from "./scheme-review";
 import type { FinalChange, TrialFinding } from "@chengtou/contracts";
 import { withProject } from "../../infra/db/project-transaction";
 import { finalBasis } from "./final-repairs";
@@ -14,6 +15,7 @@ export async function trialReview(
   revision: string,
   settings: Pick<TextModelSettingsStore, "select">,
   send: typeof completeText,
+  previousGap?: string,
 ): Promise<TrialFinding> {
   const { plan, bodies } = withProject(folder, finalBasis);
   const item = plan.criteria.find((i) => i.id === id);
@@ -30,15 +32,31 @@ export async function trialReview(
     };
   const config = settings.select(revision);
   if (config.status !== "ready") throw Error("请核对模型设置。");
+  const rows = sources
+    .flatMap((b) => b.lines)
+    .filter((l) => /^\s*\|[^|]*\|[^|]*\|\s*【[★▲]?评审项\d+】/u.test(l));
   const content = JSON.stringify({
+    ...(rows.length && {
+      responseCounts: {
+        总行数: rows.length,
+        关键项: rows.filter((l) => l.includes("【★评审项")).length,
+        重要项: rows.filter((l) => l.includes("【▲评审项")).length,
+        普通项: rows.filter((l) => l.includes("【评审项")).length,
+        说明: "请使用此统计，不要自行推算条数。",
+      },
+    }),
+    previousGap: previousGap?.slice(0, 1800),
     name: item.name,
     criterion: item.criterion,
     points: item.points,
+    evidence: item.evidence,
     sections: sources.map((b, section) => ({
       section,
       title: b.title,
       lines: b.lines.flatMap((text, line) =>
-        text.trim() ? [{ line, text }] : [],
+        text.trim()
+          ? [{ line, text, ...(canExpand(text) && { allowAppend: true }) }]
+          : [],
       ),
     })),
   });
@@ -56,6 +74,9 @@ export async function trialReview(
           role: "system",
           content:
             finalReviewPrompt +
+            (previousGap
+              ? "本次为修复后复评。previousGap 是上轮意见，仅供对照。独立复评后增加 impact 字符串，说明上轮缺口已改善和仍未解决的具体部分。quote 请从改进后的正文摘录。不得为补写本身加分，不要对同一缺口重复扩写。若缺少决策、证明或事实，请在 gap 明确列出，不要代拟。"
+              : "") +
             (retry
               ? "上次引文与正文不符。请从 sections 的某一个 text 字段逐字复制连续原文，严禁引用 criterion。"
               : ""),
@@ -106,10 +127,24 @@ export async function trialReview(
       ? r.score
       : null;
   const changes: FinalChange[] = [];
+  const waiting = sources.some((b) =>
+    b.lines.some((l) => l.includes("【待复核：确认评分补强】")),
+  );
   for (const fix of r.fixes) {
+    if (evidence || !valid) continue;
     const b = sources[fix?.section];
     if (!b || !Number.isInteger(fix.section)) continue;
-    const c = fillProposal(b, fix.line, fix.fill);
+    const c =
+      fix.append !== undefined
+        ? !waiting &&
+          score !== null &&
+          status === "partial" &&
+          score !== item.points &&
+          !changes.some((c) => c.origin === "expand")
+          ? expandProposal(b, fix.line, fix.append)
+          : undefined
+        : fillProposal(b, fix.line, fix.fill);
+    if (c?.origin === "expand") c.reason = item.name + " · " + r.gap;
     if (
       c &&
       !changes.some((x) => x.chapterId === c.chapterId && x.line === c.line)
@@ -123,6 +158,9 @@ export async function trialReview(
     status,
     score,
     quote: valid ? quote : "",
+    ...(previousGap &&
+      valid &&
+      typeof r.impact === "string" && { impact: r.impact }),
     gap: r.gap || (!valid ? "引文未核实" : "请核对评分依据"),
     changes,
   };

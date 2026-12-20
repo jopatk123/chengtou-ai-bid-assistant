@@ -6031,6 +6031,7 @@ test("全文生成自动准备计划、集中采用并逐项审稿", async () =>
           score: null,
           quote: "巡检记录按日整理",
           gap: "建议补充巡检流程",
+          impact: data.previousGap ? "已补充巡检安排" : undefined,
           fixes: [{ section: 0, line: 0, fill: "按计划登记" }],
         }
       : data.plan
@@ -6154,6 +6155,14 @@ test("全文生成自动准备计划、集中采用并逐项审稿", async () =>
     ).toBeVisible();
     await apply.click();
     await expect(apply).toHaveCount(0);
+    await expect(page.getByText(/已保存 · 复评成功 1 项/)).toBeVisible();
+    await page.getByText(/批量复核补写方案/).click();
+    const confirm = page.getByRole("button", { name: /确认已核对的/ });
+    await expect(confirm).toBeDisabled();
+    await page.getByRole("checkbox", { name: /巡检安排按计划登记/ }).check();
+    await confirm.click();
+    await expect(page.getByText(/批量复核补写方案/)).toHaveCount(0);
+    await expect(page.getByText(/复评结论.*已补充巡检安排/)).toHaveCount(1);
     await expect(
       page.getByRole("button", { name: /逐项评审并起草修复建议/ }),
     ).toBeVisible();

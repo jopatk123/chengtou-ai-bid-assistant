@@ -344,6 +344,7 @@ export interface ProjectBridge {
     key: string,
     scoreId: string,
     revision: string,
+    previousGap?: string,
   ): Promise<TrialFinding>;
   applyFinalChanges(
     id: string,

@@ -610,15 +610,18 @@ app.whenReady().then(async () => {
   ipcMain.handle("export.finalPlan", (_, id) =>
     finalPlan(projects.projectFolder(id)),
   );
-  ipcMain.handle("export.trialReview", (_, id, key, scoreId, revision) =>
-    trialReview(
-      projects.projectFolder(id),
-      key,
-      scoreId,
-      revision,
-      textModelSettings,
-      liveText("模拟评审"),
-    ),
+  ipcMain.handle(
+    "export.trialReview",
+    (_, id, key, scoreId, revision, previousGap) =>
+      trialReview(
+        projects.projectFolder(id),
+        key,
+        scoreId,
+        revision,
+        textModelSettings,
+        liveText("模拟评审"),
+        previousGap,
+      ),
   );
   ipcMain.handle("export.applyFinalChanges", (_, id, key, changes) =>
     applyFinalChanges(projects.projectFolder(id), key, changes),

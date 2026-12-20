@@ -1,3 +1,5 @@
+import { scoreEvidence, linkProofs } from "./score-evidence";
+import { expandProposal, confirmationChanges } from "./scheme-review";
 import {
   fillProposal,
   labelledChanges,
@@ -58,7 +60,15 @@ export function finalBasis(db: DatabaseSync) {
     );
     for (const { id, name, points, criterion } of ctx.scores) {
       if (!groups.has(id))
-        groups.set(id, { id, name, points, criterion, titles: [] });
+        groups.set(id, {
+          id,
+          name,
+          points,
+          criterion,
+          titles: [],
+          evidence: [],
+          inputKey: "",
+        });
       if (draft.adopted && !draft.adoptedNeedsReview)
         groups.get(id)!.titles.push(node.title);
     }
@@ -86,6 +96,26 @@ export function finalBasis(db: DatabaseSync) {
       f.value.includes(f.label.split(" · ")[1]),
   );
   const criteria = [...groups.values()];
+  const attachments = scoreEvidence(db);
+  for (const item of criteria) {
+    const sections = bodies.filter((b) => b.scores.includes(item.id));
+    const evidence = linkProofs(
+      item,
+      sections.flatMap((b) => b.lines).join("\n"),
+      attachments,
+    );
+    item.evidence = evidence.map(
+      (e) =>
+        e.name +
+        " · " +
+        e.label +
+        (e.hash ? "（已匹配，原件待核）" : "（图片缺失）"),
+    );
+    item.inputKey = createHash("sha256")
+      .update(JSON.stringify([item, sections, evidence]))
+      .digest("hex");
+  }
+  const confirmations = bodies.flatMap(confirmationChanges);
   const changes = bodies.flatMap((b) => [
     ...vehicleChanges(b, vehicles),
     ...labelledChanges(b, facts),
@@ -93,7 +123,7 @@ export function finalBasis(db: DatabaseSync) {
   const key = createHash("sha256")
     .update(JSON.stringify([criteria, bodies, facts]))
     .digest("hex");
-  const plan: FinalPlan = { key, criteria, changes };
+  const plan: FinalPlan = { key, criteria, changes, confirmations };
   return { plan, bodies, facts };
 }
 export const finalPlan = (folder: string) =>
@@ -121,9 +151,9 @@ export function applyFinalChanges(
         c.before.trim().startsWith("|")
       )
         throw Error("修复位置冲突，请重新检查。");
-      if (c.origin === "fact") {
+      if (c.origin === "fact" || c.origin === "confirm") {
         if (
-          !plan.changes.some(
+          !(c.origin === "confirm" ? plan.confirmations : plan.changes).some(
             (x) =>
               x.chapterId === c.chapterId &&
               x.line === c.line &&
@@ -131,6 +161,12 @@ export function applyFinalChanges(
           )
         )
           throw Error("事实已变化。");
+      } else if (c.origin === "expand") {
+        const extra = c.after
+          .slice(c.before.length)
+          .split("【待复核：确认评分补强】")[0];
+        if (expandProposal(b, c.line, extra)?.after !== c.after)
+          throw Error("补强内容不符合原文或复核要求。");
       } else {
         const [start] = c.before.split("【待填写】");
         const fill = c.after
