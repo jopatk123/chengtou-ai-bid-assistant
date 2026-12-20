@@ -1,3 +1,4 @@
+import type { WordQuality } from "./final-assist";
 import type { FinalChange, FinalPlan, TrialFinding } from "./final-assist";
 import type {
   SectionAssistRequest,
@@ -365,6 +366,11 @@ export interface ProjectBridge {
     snapshotId: string,
     mode?: DraftExportMode,
   ): Promise<void>;
+  checkWordQuality(
+    id: string,
+    snapshotId: string,
+    mode?: DraftExportMode,
+  ): Promise<WordQuality>;
   /** 导出件缺失或已被改动时拒绝；系统默认程序打不开时返回 `open_failed`。 */
   openDraftExport(
     id: string,

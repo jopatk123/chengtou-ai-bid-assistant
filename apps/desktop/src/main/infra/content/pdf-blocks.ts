@@ -21,7 +21,7 @@ type PdfjsModule = typeof import("pdfjs-dist/legacy/build/pdf.mjs");
 
 let cached: Promise<PdfjsModule> | undefined;
 
-async function loadPdfjs(): Promise<PdfjsModule> {
+export async function loadPdfjs(): Promise<PdfjsModule> {
   cached ??= (async () => {
     const module = await import("pdfjs-dist/legacy/build/pdf.mjs");
     // Node 下没有浏览器 Worker，指向包内的 worker 文件跑假 worker。

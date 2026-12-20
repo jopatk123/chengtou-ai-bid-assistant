@@ -1,3 +1,4 @@
+import { checkWordQuality } from "./word-quality";
 import { finalPlan, applyFinalChanges } from "./modules/writing/final-repairs";
 import { trialReview } from "./modules/writing/trial-review";
 import { readFile as readWorkbook } from "node:fs/promises";
@@ -173,6 +174,7 @@ import {
   readDraftExportPage,
   resolveDraftExportStyle,
   draftDeliveryPath,
+  verifiedDraftExportPath,
 } from "./draft-export-file";
 import { readOutlineDraft, saveOutlineDraft } from "./outline-draft";
 import { extractTemplateFromTender } from "./modules/template/template-extract";
@@ -593,6 +595,17 @@ app.whenReady().then(async () => {
     "outline.saveScoreMapping",
     (_, id: string, request: SaveOutlineScoreMappingRequest) =>
       saveOutlineScoreMapping(projects.projectFolder(id), request),
+  );
+  ipcMain.handle(
+    "export.wordQuality",
+    async (_, id: string, snapshotId: string, mode?: DraftExportMode) =>
+      checkWordQuality(
+        await verifiedDraftExportPath(
+          projects.projectFolder(id),
+          snapshotId,
+          mode,
+        ),
+      ),
   );
   ipcMain.handle("export.finalPlan", (_, id) =>
     finalPlan(projects.projectFolder(id)),

@@ -85,6 +85,7 @@ export function fullBookInputs(
   return {
     ...result,
     business: {
+      layout: "merged-styles-v2",
       version,
       blankSha256,
       ...(conflicts.length && { conflicts }),
@@ -268,6 +269,7 @@ export async function renderFullBook(
       technical,
       output,
       final && fields.some((f) => f.covered_by_response),
+      business.layout === "merged-styles-v2",
     );
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : "合册合并失败。";

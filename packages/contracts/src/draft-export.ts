@@ -68,6 +68,7 @@ export interface DraftExportStyle {
 }
 
 export interface BusinessDraftSnapshot {
+  layout?: "merged-styles-v2";
   version: number;
   blankSha256: string;
   /** 按内容摘要归档的商务附件，旧快照无此项。 */

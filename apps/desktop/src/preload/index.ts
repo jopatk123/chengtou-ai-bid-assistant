@@ -79,6 +79,8 @@ const projects: ProjectBridge = {
     ipcRenderer.invoke("export.publishDraft", id, reviewKey, styleId, mode),
   revealDraftExport: (id, snapshotId, mode) =>
     ipcRenderer.invoke("export.revealDraft", id, snapshotId, mode),
+  checkWordQuality: (id, snapshotId, mode) =>
+    ipcRenderer.invoke("export.wordQuality", id, snapshotId, mode),
   openDraftExport: (id, snapshotId, mode) =>
     ipcRenderer.invoke("export.openDraft", id, snapshotId, mode),
   readSectionContext: (id, chapterId) =>

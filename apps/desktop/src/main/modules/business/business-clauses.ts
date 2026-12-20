@@ -173,6 +173,7 @@ export function clauseFields(
       form_lot: lot.lot,
       form_item: lot.item,
       form_index: index,
+      form_layout: "repeat-header-v1",
     });
   };
   clauses.forEach(({ heading, text }, i) => {

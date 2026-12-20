@@ -126,6 +126,11 @@ export function LocalExportHistory({
           </div>
           {latest.fileStatus === "verified" ? (
             <div className="flex flex-wrap gap-2">
+              <WordCheck
+                key={"check" + latest.fileName}
+                projectId={projectId}
+                record={latest}
+              />
               <OpenExport
                 key={latest.fileName}
                 record={latest}
@@ -237,6 +242,44 @@ export function LocalExportHistory({
           </ul>
         </Section>
       </details>
+    </>
+  );
+}
+
+function WordCheck({
+  projectId,
+  record,
+}: {
+  projectId: string;
+  record: DraftExportFileSummary;
+}) {
+  const check = useMutation({
+    mutationFn: () =>
+      window.projects.checkWordQuality(projectId, record.id, record.mode),
+  });
+  const r = check.data;
+  return (
+    <>
+      <Button disabled={check.isPending} onClick={() => check.mutate()}>
+        {check.isPending ? "正在检查归档件…" : "检查 Word 成品"}
+      </Button>
+      {check.isError && (
+        <p role="alert">归档件读取或解析失败，请刷新预检并核对文件。</p>
+      )}
+      {r && (
+        <div className="order-last w-full space-y-1 text-sm" role="status">
+          <p>
+            归档件 · {r.tables} 张表 · {r.images} 处插图
+            {r.pages !== null && " · LibreOffice 试排 " + r.pages + " 页"}
+          </p>
+          {r.issues.map((t) => (
+            <p key={t}>{t}</p>
+          ))}
+          <p className="text-fg-muted">
+            不含另存或手动修改内容。最终分页请在目标办公软件中核对。
+          </p>
+        </div>
+      )}
     </>
   );
 }

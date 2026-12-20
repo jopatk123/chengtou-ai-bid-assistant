@@ -154,7 +154,10 @@ function frontMatter(
       : undefined;
   if (mode === "final") {
     return (
-      paragraph("技术标", "DraftTitle") +
+      paragraph(
+        snapshot.business?.layout ? "投标文件" : "技术标",
+        "DraftTitle",
+      ) +
       paragraph(snapshot.projectName) +
       (snapshot.toc ? tocParagraphs(anchors, startPage) : "")
     );
@@ -167,7 +170,10 @@ function frontMatter(
         : legacyChapterNeedsAttention,
   ).length;
   const blocks = [
-    paragraph("技术标草稿", "DraftTitle"),
+    paragraph(
+      snapshot.business?.layout ? "投标文件合册草稿" : "技术标草稿",
+      "DraftTitle",
+    ),
     paragraph(snapshot.projectName),
     paragraph(
       `投标范围 V${snapshot.scopeVersion}。内部核对用，不可作为定稿。`,

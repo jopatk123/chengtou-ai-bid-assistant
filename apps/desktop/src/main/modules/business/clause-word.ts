@@ -66,10 +66,20 @@ export function businessResponseXml(
       return "<w:tr>" + tds.join("") + "</w:tr>";
     })
     .join("");
+  // 旧归档沿用原生成方式，避免重建时改变已核验的字节。
+  const repeat = answers[0].form_layout === "repeat-header-v1";
+  let header = trs[0][0];
+  if (repeat && !header.includes("<w:tblHeader")) {
+    const prop = "<w:tblHeader/>";
+    header = header.replace(/<w:trPr\s*\/>/u, "<w:trPr></w:trPr>");
+    header = header.includes("</w:trPr>")
+      ? header.replace("</w:trPr>", prop + "</w:trPr>")
+      : header.replace(/<w:tc\b/u, "<w:trPr>" + prop + "</w:trPr><w:tc");
+  }
   return {
-    offset: trs[1].index,
+    offset: trs[repeat ? 0 : 1].index,
     end: trs.at(-1)!.index + trs.at(-1)![0].length,
-    body,
+    body: repeat ? header + body : body,
   };
 }
 

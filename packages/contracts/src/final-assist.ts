@@ -27,3 +27,9 @@ export type TrialFinding = {
   gap: string;
   changes: FinalChange[];
 };
+export type WordQuality = {
+  tables: number;
+  images: number;
+  pages: number | null;
+  issues: string[];
+};

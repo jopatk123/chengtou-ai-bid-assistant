@@ -1,3 +1,4 @@
+import { attachPageBreaks } from "./business-page-breaks";
 import { referenceTechnicalResponse } from "./full-book-response";
 import {
   lastDrawingId,
@@ -18,6 +19,7 @@ export async function mergeTechnicalAndBusinessDocx(
   technical: Buffer,
   business: Buffer,
   requireReference = false,
+  includeStyles = false,
 ): Promise<Buffer> {
   const techZip = await JSZip.loadAsync(technical);
   const bizZip = await JSZip.loadAsync(business);
@@ -51,6 +53,12 @@ export async function mergeTechnicalAndBusinessDocx(
     techDoc,
   );
   businessBlocks = remapped.body;
+  if (includeStyles)
+    businessBlocks = await mergeBusinessStyles(
+      techZip,
+      bizZip,
+      attachPageBreaks(businessBlocks),
+    );
 
   const mergedInner = beforeSect + pageBreak + businessBlocks + sect;
   let mergedDoc = techDoc.replace(
@@ -228,4 +236,44 @@ export async function saveFullBookFailureScene(
     "utf8",
   );
   return dir;
+}
+
+// 只拷正文会留下悬空段落样式，部分阅读器因此把表格展成单列文本。
+async function mergeBusinessStyles(tech: JSZip, biz: JSZip, body: string) {
+  const path = "word/styles.xml";
+  const target = tech.file(path);
+  const source = await biz.file(path)?.async("string");
+  if (!target || !source) return body;
+  const current = await target.async("string");
+  const styles = source.match(/<w:style\b[^>]*>[\s\S]*?<\/w:style>/gu) ?? [];
+  const ids = new Map<string, string>();
+  for (const style of styles) {
+    const id = style.match(/w:styleId="([^"]+)"/u)?.[1];
+    if (id) ids.set(id, "Business_" + id);
+  }
+  const remap = (s: string) =>
+    s.replace(
+      /(<w:(?:pStyle|rStyle|tblStyle|basedOn|link|next)\b[^>]*?w:val="|<w:style\b[^>]*?w:styleId=")([^"]+)"/gu,
+      (_, prefix: string, id: string) => prefix + (ids.get(id) ?? id) + '"',
+    );
+  const ns =
+    source
+      .match(/<w:styles\b[^>]*>/u)?.[0]
+      .match(/xmlns:[\w.-]+="[^"]+"/gu)
+      ?.filter((x) => !current.includes(x.split("=")[0] + "="))
+      .join(" ") ?? "";
+  const imported = styles
+    .map((s) =>
+      remap(
+        s
+          .replace(/ w:default="[^"]*"/u, "")
+          .replace(/<w:name w:val="/u, '<w:name w:val="商务_'),
+      ),
+    )
+    .join("");
+  const xml = current
+    .replace(/<w:styles\b/u, () => "<w:styles " + ns)
+    .replace("</w:styles>", () => imported + "</w:styles>");
+  tech.file(path, xml, { date: target.date, createFolders: false });
+  return remap(body);
 }
