@@ -442,7 +442,7 @@ export function LocalDraftExportStep({
         )}
         {ready && (
           <FinalRepairPanel
-            key={review.reviewKey}
+            key={"repairs-" + review.reviewKey}
             reviewKey={review.reviewKey}
             projectId={projectId}
           />

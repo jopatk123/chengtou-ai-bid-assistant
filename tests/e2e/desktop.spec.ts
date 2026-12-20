@@ -4207,6 +4207,10 @@ test("Mermaid 配图在本地渲染成 PNG，源码有误时记下原因并保�
       page.getByRole("button", { name: "打开章节", exact: true }).first(),
     ).toBeVisible();
     await page.getByRole("button", { name: "保留缺项并导出草稿" }).click();
+    await page.getByRole("button", { name: "检查 Word 成品" }).click();
+    await expect(page.getByText(/归档件 · .*张表/)).toBeVisible({
+      timeout: 20000,
+    });
     // 文件名在「最近一次」卡片和「导出记录」里各出现一次，取排在前面的那次。
     const name = await page
       .getByText(/^技术标草稿-.*[.]docx$/)
@@ -6021,26 +6025,34 @@ test("全文生成自动准备计划、集中采用并逐项审稿", async () =>
     for await (const part of request) parts.push(Buffer.from(part));
     const payload = JSON.parse(Buffer.concat(parts).toString());
     const data = JSON.parse(payload.messages[1].content);
-    const result = data.plan
+    const result = data.sections
       ? {
-          format: "markdown",
-          body: Array.from(
-            { length: Math.ceil(data.plan.targetWords / 80) },
-            () => "巡检记录按日整理。".repeat(10),
-          ).join("\n\n"),
-          citationIds: data.excerpts.map((e: { id: string }) => e.id),
-          factIds: [],
-          knowledgeIds: [],
+          status: "partial",
+          score: null,
+          quote: "巡检记录按日整理",
+          gap: "建议补充巡检流程",
+          fixes: [{ section: 0, line: 0, fill: "按计划登记" }],
         }
-      : {
-          items: data.criteria.map((_: unknown, index: number) => ({
-            index,
-            status: "partial",
-            quote: "巡检记录按日整理",
-            gap: "缺少检查周期",
-            supplement: "每次巡检后整理问题清单。",
-          })),
-        };
+      : data.plan
+        ? {
+            format: "markdown",
+            body: Array.from(
+              { length: Math.ceil(data.plan.targetWords / 80) },
+              () => "巡检记录按日整理。".repeat(10),
+            ).join("\n\n"),
+            citationIds: data.excerpts.map((e: { id: string }) => e.id),
+            factIds: [],
+            knowledgeIds: [],
+          }
+        : {
+            items: data.criteria.map((_: unknown, index: number) => ({
+              index,
+              status: "partial",
+              quote: "巡检记录按日整理",
+              gap: "缺少检查周期",
+              supplement: "每次巡检后整理问题清单。",
+            })),
+          };
     response.writeHead(200, { "content-type": "application/json" });
     response.end(
       JSON.stringify({
@@ -6105,6 +6117,8 @@ test("全文生成自动准备计划、集中采用并逐项审稿", async () =>
     await expect(editor.getByRole("textbox", { name: /章节正文/ })).toHaveValue(
       /每次巡检后整理问题清单/,
     );
+    const draft = editor.getByRole("textbox", { name: /章节正文/ });
+    await draft.fill("巡检安排【待填写】。\n\n" + (await draft.inputValue()));
     await editor.getByRole("button", { name: "保存正文" }).click();
     await expect(editor).toHaveCount(0);
     await page
@@ -6132,6 +6146,17 @@ test("全文生成自动准备计划、集中采用并逐项审稿", async () =>
     await editor.getByRole("button", { name: "保存正文" }).click();
     await expect(editor).toHaveCount(0);
     await expect(page.getByText("缺少检查周期")).toHaveCount(0);
+    await page.getByRole("button", { name: /逐项评审并起草修复建议/ }).click();
+    const apply = page.getByRole("button", { name: /一键修复所选/ });
+    await expect(apply).toBeEnabled();
+    await expect(
+      page.getByText(/改为 巡检安排按计划登记/).first(),
+    ).toBeVisible();
+    await apply.click();
+    await expect(apply).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: /逐项评审并起草修复建议/ }),
+    ).toBeVisible();
   } finally {
     provider.closeAllConnections();
     provider.close();
