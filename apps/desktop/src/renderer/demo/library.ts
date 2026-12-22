@@ -7,13 +7,13 @@ import type { Library } from "../queries/library";
 
 export const library: Library = {
   company: {
-    name: "福建省二建建设集团有限公司",
+    name: "福州城投集团有限公司",
     creditCode: { masked: "9135 **** **** 0129" },
     legalRepresentative: "陈建国",
     address: "福建省福州市鼓楼区五四路 158 号",
     contactPerson: "林晓峰",
     phone: { masked: "0591-****-6688" },
-    email: { masked: "bidd****@fj2j.cn" },
+    email: { masked: "bidd****@fzctg.cn" },
     bank: { masked: "中国建设银行福州**支行" },
     bankAccount: null,
     updatedAt: "2026-11-20T10:00:00+08:00",
@@ -363,7 +363,7 @@ export const library: Library = {
     },
     {
       id: "st-3",
-      name: "二建集团 · 带页眉",
+      name: "城投集团 · 带页眉",
       builtin: false,
       config: {
         page: pageSetup(25.4, 31.7),
@@ -376,7 +376,7 @@ export const library: Library = {
           textFormat("黑体", 14, { bold: true }),
           textFormat("黑体", 12, { bold: true }),
         ],
-        header: { text: "福建省二建建设集团有限公司", align: "center" },
+        header: { text: "福州城投集团有限公司", align: "center" },
         footer: { text: null, align: "center" },
         pageNumber: pageNumbers(),
       },

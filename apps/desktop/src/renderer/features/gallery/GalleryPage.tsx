@@ -75,7 +75,7 @@ export function GalleryPage() {
               <div className="flex items-center gap-2">
                 <span className="size-10 rounded-md bg-brand" />
                 <span className="font-mono text-xs text-fg-muted">
-                  品牌青 #00A8B1
+                  品牌蓝 #3099D5
                 </span>
               </div>
             </div>

@@ -21,7 +21,7 @@ export const facts: DemoFactSheet = {
       id: "fa-1",
       group: "company",
       name: "投标人名称",
-      value: "福建省二建建设集团有限公司",
+      value: "福州城投集团有限公司",
       source: "credential",
       sourceNote: "资信库 · 企业基本信息",
       referencedBy: ["n-1-1", "n-2-1", "n-6-1"],

@@ -8,34 +8,36 @@
 :root {
   color-scheme: light dark;
 
-  --brand: #00a8b1;
+  /* 品牌蓝取自福州城投集团标识；accent 为其深色变体，保证白字对比度。 */
+  --brand: #3099d5;
 
-  --bg-app: light-dark(#f2f4f5, #0f1417);
-  --bg-surface: light-dark(#ffffff, #161c20);
-  --bg-subtle: light-dark(#f7f9fa, #1a2126);
-  --bg-muted: light-dark(#edf0f2, #212a30);
-  --bg-emphasis: light-dark(#e2e7ea, #2a343b);
+  --bg-app: light-dark(#f2f5f8, #0e1318);
+  --bg-surface: light-dark(#ffffff, #151c22);
+  --bg-subtle: light-dark(#f6f9fc, #19222a);
+  --bg-muted: light-dark(#ebf1f6, #1f2932);
+  --bg-emphasis: light-dark(#dfe7ee, #28343e);
   --overlay: light-dark(rgb(16 28 36 / 0.3), rgb(0 0 0 / 0.55));
 
-  --line: light-dark(#dde3e7, #283238);
-  --line-strong: light-dark(#c5ced4, #37434b);
+  --line: light-dark(#dbe3ea, #26323b);
+  --line-strong: light-dark(#c2cdd7, #35434e);
 
-  --fg: light-dark(#1a2329, #e2e8eb);
-  --fg-muted: light-dark(#4f5d66, #a0acb4);
-  --fg-subtle: light-dark(#596771, #909da7);
+  --fg: light-dark(#18232c, #e2e8ee);
+  --fg-muted: light-dark(#4c5b68, #a0adb8);
+  --fg-subtle: light-dark(#566573, #8f9ca8);
   --fg-on-accent: #ffffff;
   --fg-on-status: light-dark(#ffffff, #10171a);
 
-  --accent: light-dark(#0e5a6b, #1f7b8c);
-  --accent-hover: light-dark(#0a4a58, #20818f);
-  --accent-text: light-dark(#0e5a6b, #5ec3cf);
-  --accent-soft: light-dark(#e4f0f2, rgb(46 160 178 / 0.16));
-  --accent-ring: light-dark(rgb(14 90 107 / 0.28), rgb(94 195 207 / 0.35));
+  --accent: light-dark(#1b6fa8, #3a9bd9);
+  --accent-hover: light-dark(#145c8c, #4aa8e3);
+  --accent-text: light-dark(#176297, #7cc2ee);
+  --accent-soft: light-dark(#e3eef7, rgb(58 155 217 / 0.16));
+  --accent-ring: light-dark(rgb(27 111 168 / 0.28), rgb(124 194 238 / 0.35));
 
-  --neutral-fg: light-dark(#5b6770, #9aa6ae);
-  --neutral-soft: light-dark(#edf0f2, rgb(154 166 174 / 0.14));
-  --running-fg: light-dark(#2563c9, #6fa4f5);
-  --running-soft: light-dark(#e8f0fc, rgb(111 164 245 / 0.15));
+  --neutral-fg: light-dark(#576672, #9aa6b0);
+  --neutral-soft: light-dark(#ebf1f6, rgb(154 166 176 / 0.14));
+  /* running 用靛蓝，与品牌蓝 accent 区分。 */
+  --running-fg: light-dark(#2f5fc4, #7aa3f2);
+  --running-soft: light-dark(#e7edfc, rgb(122 163 242 / 0.15));
   --pending-fg: light-dark(#6a4fc4, #a993f0);
   --pending-soft: light-dark(#f0ecfb, rgb(169 147 240 / 0.15));
   --done-fg: light-dark(#3f7d2a, #86c46b);
