@@ -2,8 +2,8 @@ import type { TechnicalDraftSnapshot } from "@chengtou/contracts";
 import { expect, test } from "vitest";
 import JSZip from "jszip";
 import mammoth from "mammoth";
-import { buildTechnicalDraftDocx } from "../../apps/desktop/src/main/draft-docx";
-import { buildStylePreviewDocx } from "../../apps/desktop/src/main/style-preview-docx";
+import { buildTechnicalDraftDocx } from "../../apps/desktop/src/main/modules/export/draft-docx";
+import { buildStylePreviewDocx } from "../../apps/desktop/src/main/modules/template/style-preview-docx";
 import { BUILTIN_STYLE_TEMPLATES } from "../../apps/desktop/src/main/modules/library/builtin-style-templates";
 
 const fixture: TechnicalDraftSnapshot = {

@@ -3,7 +3,7 @@ import {
   freezeDraftExport,
   previewDraftExport,
   renderFrozenDraftExport,
-} from "../../apps/desktop/src/main/draft-export";
+} from "../../apps/desktop/src/main/modules/export/draft-export";
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { expect, test, vi } from "vitest";
@@ -13,7 +13,7 @@ import type {
   SaveSectionPlanRequest,
   StartSectionBatchRequest,
 } from "@chengtou/contracts";
-import { confirmAnalysis } from "../../apps/desktop/src/main/analysis-results";
+import { confirmAnalysis } from "../../apps/desktop/src/main/modules/analysis/analysis-results";
 import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
 import { TextModelSettingsStore } from "../../apps/desktop/src/main/infra/config/text-model-settings";
 import { TenderAgent } from "../../apps/desktop/src/main/modules/analysis/report";
@@ -28,22 +28,22 @@ import { delivery } from "../../apps/desktop/src/main/delivery";
 import {
   readOutlineDraft,
   saveOutlineDraft,
-} from "../../apps/desktop/src/main/outline-draft";
+} from "../../apps/desktop/src/main/modules/outline/outline-draft";
 import {
   confirmOutlineSelection,
   readOutlineSelection,
-} from "../../apps/desktop/src/main/outline-confirmation";
-import { projectInfo } from "../../apps/desktop/src/main/project-info";
-import { projectOverview } from "../../apps/desktop/src/main/project-overview";
+} from "../../apps/desktop/src/main/modules/outline/outline-confirmation";
+import { projectInfo } from "../../apps/desktop/src/main/modules/project/project-info";
+import { projectOverview } from "../../apps/desktop/src/main/modules/project/project-overview";
 import {
   confirmServicePeriod,
   readServicePeriod,
-} from "../../apps/desktop/src/main/project-facts";
+} from "../../apps/desktop/src/main/modules/facts/project-facts";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
-import { purchaser } from "../../apps/desktop/src/main/purchaser";
+import { purchaser } from "../../apps/desktop/src/main/modules/analysis/purchaser";
 import { responseRequirements } from "../../apps/desktop/src/main/response-requirements";
-import { adoptModelSectionCandidate } from "../../apps/desktop/src/main/section-draft";
-import { technicalScores } from "../../apps/desktop/src/main/technical-scores";
+import { adoptModelSectionCandidate } from "../../apps/desktop/src/main/modules/writing/section-draft";
+import { technicalScores } from "../../apps/desktop/src/main/modules/outline/technical-scores";
 import {
   executeTechnicalDraft,
   type TechnicalDraftHost,

@@ -13,7 +13,7 @@ import { promptId } from "../../../../../../packages/prompts/src/facts.draft/v2"
 import {
   lockedVersion,
   readAnalysisFromDatabase,
-} from "../../analysis-results";
+} from "../analysis/analysis-results";
 import { containsLabeledSensitiveText } from "../../infra/privacy/labeled-sensitive";
 import { hasTable } from "../../infra/db/table-columns";
 import { libraryPath } from "../library/library-location";
@@ -22,7 +22,7 @@ import {
   type KnowledgePassage,
 } from "../library/knowledge-material";
 import { planReferences } from "../writing/plan-knowledge";
-import { readOutlineSelectionFromDatabase } from "../../outline-confirmation";
+import { readOutlineSelectionFromDatabase } from "../outline/outline-confirmation";
 import { readWritingOutlineFromDatabase } from "../outline/writing-outline";
 import {
   readFactDraftLibrary,

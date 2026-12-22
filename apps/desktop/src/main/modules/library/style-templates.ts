@@ -19,7 +19,7 @@ import type {
   StyleTemplate,
   StyleTemplateConfig,
 } from "@chengtou/contracts";
-import { buildStylePreviewDocx } from "../../style-preview-docx";
+import { buildStylePreviewDocx } from "../template/style-preview-docx";
 import { BUILTIN_STYLE_TEMPLATES } from "./builtin-style-templates";
 import { entryId, MAX_NAME_LENGTH } from "./field-rules";
 import { withLibrary } from "./library-db";

@@ -6,7 +6,7 @@ import {
   type TechnicalDraftSnapshot,
 } from "@chengtou/contracts";
 import type { DatabaseSync } from "node:sqlite";
-import { draftEmbeddableImage } from "../../draft-docx";
+import { draftEmbeddableImage } from "../export/draft-docx";
 import { readProjectAssetFromDatabase, storedAssetFile } from "./assets";
 
 /**

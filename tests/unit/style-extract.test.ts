@@ -5,7 +5,7 @@ import {
   type StyleSourceParts,
 } from "../../apps/desktop/src/main/infra/openxml/style-extract";
 import { BUILTIN_STYLE_TEMPLATES } from "../../apps/desktop/src/main/modules/library/builtin-style-templates";
-import { buildStylePreviewDocx } from "../../apps/desktop/src/main/style-preview-docx";
+import { buildStylePreviewDocx } from "../../apps/desktop/src/main/modules/template/style-preview-docx";
 import type { StyleTemplateConfig } from "@chengtou/contracts";
 
 const base = structuredClone(BUILTIN_STYLE_TEMPLATES[0].config);

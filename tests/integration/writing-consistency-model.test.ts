@@ -14,7 +14,7 @@ import {
   generateSectionCandidate,
   readSectionDraft,
   saveSectionBodyEdit,
-} from "../../apps/desktop/src/main/section-draft";
+} from "../../apps/desktop/src/main/modules/writing/section-draft";
 import {
   deferred,
   prepareWritingProject,

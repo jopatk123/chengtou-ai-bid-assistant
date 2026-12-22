@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "vitest";
-import { readSectionDraft } from "../../apps/desktop/src/main/section-draft";
+import { readSectionDraft } from "../../apps/desktop/src/main/modules/writing/section-draft";
 import { validateSectionHtml } from "../../apps/desktop/src/main/infra/content/section-html";
 import {
   readSectionWritingPlan,

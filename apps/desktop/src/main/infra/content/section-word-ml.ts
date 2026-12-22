@@ -1,7 +1,11 @@
 import type { TechnicalDraftSnapshot } from "@chengtou/contracts";
 import type { DefaultTreeAdapterTypes } from "parse5";
-import { assertDocumentText } from "../../document-text";
-import { wordNamespaces, wordParagraph, wordRun } from "../../draft-word-ml";
+import { assertDocumentText } from "../../modules/analysis/document-text";
+import {
+  wordNamespaces,
+  wordParagraph,
+  wordRun,
+} from "../../modules/export/draft-word-ml";
 import {
   attributeText,
   childElements,

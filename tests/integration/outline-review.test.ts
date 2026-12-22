@@ -6,11 +6,11 @@ import {
   saveOutlineReviewDisposition,
 } from "../../apps/desktop/src/main/modules/outline/outline-review";
 import { confirmSuboutline } from "../../apps/desktop/src/main/modules/outline/suboutline";
-import { readOutlineSelection } from "../../apps/desktop/src/main/outline-confirmation";
+import { readOutlineSelection } from "../../apps/desktop/src/main/modules/outline/outline-confirmation";
 import {
   readOutlineScoreMappings,
   saveOutlineScoreMapping,
-} from "../../apps/desktop/src/main/outline-score-mapping";
+} from "../../apps/desktop/src/main/modules/outline/outline-score-mapping";
 import { prepareWritingProject } from "./support/writing-project";
 
 function dispositionRows(folder: string) {

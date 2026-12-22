@@ -28,12 +28,12 @@ import {
 import {
   previewDraftExport,
   renderFrozenDraftExport,
-} from "../../apps/desktop/src/main/draft-export";
+} from "../../apps/desktop/src/main/modules/export/draft-export";
 import {
   publishDraftExport,
   readDraftExportPage,
   verifiedDraftExportPath,
-} from "../../apps/desktop/src/main/draft-export-file";
+} from "../../apps/desktop/src/main/modules/export/draft-export-file";
 
 function current(folder: string) {
   const review = previewDraftExport(folder);

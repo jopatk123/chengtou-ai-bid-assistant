@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import JSZip from "jszip";
-import { buildTechnicalDraftDocx } from "../apps/desktop/src/main/draft-docx";
+import { buildTechnicalDraftDocx } from "../apps/desktop/src/main/modules/export/draft-docx";
 
 const model = "doubao-seedream-5-0-flash-260915";
 const prompt =

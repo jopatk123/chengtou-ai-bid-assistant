@@ -19,7 +19,7 @@ import {
   type StyleTemplateConfig,
   type StyleTextFormat,
 } from "@chengtou/contracts";
-import { isDocumentCharacter } from "../../document-text";
+import { isDocumentCharacter } from "../analysis/document-text";
 import { entryId, isRecord, nameText, plainText } from "./field-rules";
 
 type Invalid = Extract<SaveStyleTemplateResult, { status: "invalid" }>;

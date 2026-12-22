@@ -3,30 +3,30 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
-import { importSource } from "../../apps/desktop/src/main/project-sources";
-import { convertSource } from "../../apps/desktop/src/main/source-conversion";
+import { importSource } from "../../apps/desktop/src/main/modules/ingest/project-sources";
+import { convertSource } from "../../apps/desktop/src/main/modules/ingest/source-conversion";
 import {
   confirmScope,
   projectScopes,
-} from "../../apps/desktop/src/main/bid-scopes";
+} from "../../apps/desktop/src/main/modules/project/bid-scopes";
 import {
   confirmRange,
   previewRange,
-} from "../../apps/desktop/src/main/working-range";
+} from "../../apps/desktop/src/main/modules/project/working-range";
 import { TenderAgent } from "../../apps/desktop/src/main/modules/analysis/report";
 import { analyze } from "../../apps/desktop/src/main/modules/analysis/agent";
 import {
   runTechnicalScores,
   technicalScores,
-} from "../../apps/desktop/src/main/technical-scores";
+} from "../../apps/desktop/src/main/modules/outline/technical-scores";
 import {
   projectOverview,
   runProjectOverview,
-} from "../../apps/desktop/src/main/project-overview";
+} from "../../apps/desktop/src/main/modules/project/project-overview";
 import {
   editAnalysisFields,
   saveManualConclusion,
-} from "../../apps/desktop/src/main/analysis-results";
+} from "../../apps/desktop/src/main/modules/analysis/analysis-results";
 import { withProject } from "../../apps/desktop/src/main/infra/db/project-transaction";
 import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
 const model = {

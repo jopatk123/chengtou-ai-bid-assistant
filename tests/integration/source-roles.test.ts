@@ -7,18 +7,18 @@ import { expect, test } from "vitest";
 import {
   confirmScope,
   projectScopes,
-} from "../../apps/desktop/src/main/bid-scopes";
+} from "../../apps/desktop/src/main/modules/project/bid-scopes";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import {
   importSource,
   inferSourceRole,
   setSourceRole,
-} from "../../apps/desktop/src/main/project-sources";
-import { convertSource } from "../../apps/desktop/src/main/source-conversion";
+} from "../../apps/desktop/src/main/modules/ingest/project-sources";
+import { convertSource } from "../../apps/desktop/src/main/modules/ingest/source-conversion";
 import {
   confirmRange,
   previewRange,
-} from "../../apps/desktop/src/main/working-range";
+} from "../../apps/desktop/src/main/modules/project/working-range";
 
 test("角色改动使已锁定范围待复核，无效角色和未知文件被拒绝", async () => {
   const root = mkdtempSync(join(tmpdir(), "bid-role-"));

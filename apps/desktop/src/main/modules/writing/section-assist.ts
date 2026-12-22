@@ -3,7 +3,7 @@ import {
   assistPrompt,
   checkAssistReply,
 } from "../../../../../../packages/prompts/src/writing.assist/v1";
-import { readSectionDraft } from "../../section-draft";
+import { readSectionDraft } from "./section-draft";
 import {
   readSectionModelMaterial,
   maxSectionMaterialBytes,

@@ -8,7 +8,7 @@ import {
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import JSZip from "jszip";
-import { wordNamespaces } from "../../draft-word-ml";
+import { wordNamespaces } from "../export/draft-word-ml";
 
 /**
  * 把商务底稿的正文块接到技术草稿末尾（合册最小合并）。

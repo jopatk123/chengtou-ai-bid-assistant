@@ -3,26 +3,26 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
-import { editAnalysisFields } from "../../apps/desktop/src/main/analysis-results";
+import { editAnalysisFields } from "../../apps/desktop/src/main/modules/analysis/analysis-results";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
-import { importSource } from "../../apps/desktop/src/main/project-sources";
-import { convertSource } from "../../apps/desktop/src/main/source-conversion";
+import { importSource } from "../../apps/desktop/src/main/modules/ingest/project-sources";
+import { convertSource } from "../../apps/desktop/src/main/modules/ingest/source-conversion";
 import {
   projectScopes,
   confirmScope,
-} from "../../apps/desktop/src/main/bid-scopes";
+} from "../../apps/desktop/src/main/modules/project/bid-scopes";
 import {
   confirmRange,
   previewRange,
-} from "../../apps/desktop/src/main/working-range";
+} from "../../apps/desktop/src/main/modules/project/working-range";
 import {
   runProjectInfo,
   projectInfo,
-} from "../../apps/desktop/src/main/project-info";
+} from "../../apps/desktop/src/main/modules/project/project-info";
 import {
   runTechnicalScores,
   technicalScores,
-} from "../../apps/desktop/src/main/technical-scores";
+} from "../../apps/desktop/src/main/modules/outline/technical-scores";
 
 test("两项解析独立发布，换标段后保留旧评分并拒绝旧版本执行", async () => {
   const root = mkdtempSync(join(tmpdir(), "bid-scores-"));

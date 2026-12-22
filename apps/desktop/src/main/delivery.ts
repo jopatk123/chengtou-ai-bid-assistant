@@ -5,8 +5,8 @@ import {
   type DeliveryState,
   type WorkingCopy,
 } from "@chengtou/contracts";
-import { readAnalysis, runAnalysis } from "./analysis-results";
-import { labeledFields } from "./labeled-fields";
+import { readAnalysis, runAnalysis } from "./modules/analysis/analysis-results";
+import { labeledFields } from "./modules/facts/labeled-fields";
 
 export function extractDelivery(copy: WorkingCopy): DeliveryField[] {
   const fields: DeliveryField[] = [];

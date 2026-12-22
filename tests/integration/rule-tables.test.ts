@@ -11,15 +11,15 @@ import {
 } from "../../apps/desktop/src/main/modules/business/business-rule-tables";
 import { withProject } from "../../apps/desktop/src/main/infra/db/project-transaction";
 import { currentDependencyVersion } from "../../apps/desktop/src/main/modules/dependencies/dependency";
-import { saveOutlineDraft } from "../../apps/desktop/src/main/outline-draft";
+import { saveOutlineDraft } from "../../apps/desktop/src/main/modules/outline/outline-draft";
 import {
   confirmOutlineSelection,
   readOutlineSelection,
-} from "../../apps/desktop/src/main/outline-confirmation";
+} from "../../apps/desktop/src/main/modules/outline/outline-confirmation";
 import {
   readOutlineScoreMappings,
   saveOutlineScoreMapping,
-} from "../../apps/desktop/src/main/outline-score-mapping";
+} from "../../apps/desktop/src/main/modules/outline/outline-score-mapping";
 import { draftChapters, prepareOutlineBasis } from "./support/outline";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { mkdtempSync, rmSync } from "node:fs";

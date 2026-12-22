@@ -4,13 +4,13 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test } from "vitest";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
-import { importSource } from "../../apps/desktop/src/main/project-sources";
-import { convertSource } from "../../apps/desktop/src/main/source-conversion";
+import { importSource } from "../../apps/desktop/src/main/modules/ingest/project-sources";
+import { convertSource } from "../../apps/desktop/src/main/modules/ingest/source-conversion";
 import {
   confirmScope,
   projectScopes,
   recordScopeCandidates,
-} from "../../apps/desktop/src/main/bid-scopes";
+} from "../../apps/desktop/src/main/modules/project/bid-scopes";
 
 test("固定识别响应只能引用当前原文；用户选择独立保存，来源变化要求重核", async () => {
   const root = mkdtempSync(join(tmpdir(), "bid-lots-"));

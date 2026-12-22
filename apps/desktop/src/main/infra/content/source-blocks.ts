@@ -1,5 +1,5 @@
 import type { SourceBlock } from "@chengtou/contracts";
-import type { SourceKind } from "../../source-format";
+import type { SourceKind } from "../../modules/ingest/source-format";
 import { extractBlocks as extractDocxBlocks } from "./docx-blocks";
 import { extractPdfBlocks } from "./pdf-blocks";
 import { extractXlsxBlocks } from "./xlsx-blocks";

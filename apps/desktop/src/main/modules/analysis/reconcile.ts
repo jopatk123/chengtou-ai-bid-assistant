@@ -10,10 +10,7 @@ import {
   type ReviewFinding,
   type InfoField,
 } from "@chengtou/contracts";
-import {
-  readAnalysisFromDatabase,
-  appendFinding,
-} from "../../analysis-results";
+import { readAnalysisFromDatabase, appendFinding } from "./analysis-results";
 import { findingIdentity } from "./evidence";
 
 type Entry = {

@@ -15,15 +15,15 @@ import { SINGLE_SCOPE_ID } from "@chengtou/contracts";
 import {
   confirmScope,
   projectScopes,
-} from "../../apps/desktop/src/main/bid-scopes";
+} from "../../apps/desktop/src/main/modules/project/bid-scopes";
 import {
   confirmRange,
   previewRange,
-} from "../../apps/desktop/src/main/working-range";
-import { convertSource } from "../../apps/desktop/src/main/source-conversion";
-import { removeSource } from "../../apps/desktop/src/main/source-removal";
-import { importSource } from "../../apps/desktop/src/main/project-sources";
-import { SOURCE_STAGING_NAME } from "../../apps/desktop/src/main/source-format";
+} from "../../apps/desktop/src/main/modules/project/working-range";
+import { convertSource } from "../../apps/desktop/src/main/modules/ingest/source-conversion";
+import { removeSource } from "../../apps/desktop/src/main/modules/ingest/source-removal";
+import { importSource } from "../../apps/desktop/src/main/modules/ingest/project-sources";
+import { SOURCE_STAGING_NAME } from "../../apps/desktop/src/main/modules/ingest/source-format";
 
 test("导入保留原始字节，同内容改名去重，重开清理未登记原件", async () => {
   const root = mkdtempSync(join(tmpdir(), "bid-source-"));

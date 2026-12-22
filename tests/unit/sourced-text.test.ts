@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { SourceBlock, WorkingCopy } from "@chengtou/contracts";
-import { extractSourcedText } from "../../apps/desktop/src/main/sourced-text";
+import { extractSourcedText } from "../../apps/desktop/src/main/modules/analysis/sourced-text";
 
 function scope(blocks: SourceBlock[]): WorkingCopy {
   return {

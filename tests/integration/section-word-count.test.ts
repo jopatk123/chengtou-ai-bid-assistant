@@ -8,14 +8,14 @@ import { readSectionWritingPlan } from "../../apps/desktop/src/main/modules/writ
 import {
   readOutlineScoreMappings,
   saveOutlineScoreMapping,
-} from "../../apps/desktop/src/main/outline-score-mapping";
+} from "../../apps/desktop/src/main/modules/outline/outline-score-mapping";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import {
   adoptSectionCandidate,
   generateSectionCandidate,
   readSectionDraft,
   saveSectionBodyEdit,
-} from "../../apps/desktop/src/main/section-draft";
+} from "../../apps/desktop/src/main/modules/writing/section-draft";
 import { prepareWritingProject } from "./support/writing-project";
 
 function basisKey(folder: string, chapterId: string) {

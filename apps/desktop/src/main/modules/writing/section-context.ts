@@ -9,10 +9,10 @@ import type {
   TechnicalScores,
   WritingOutlineNode,
 } from "@chengtou/contracts";
-import { readAnalysisFromDatabase } from "../../analysis-results";
-import { readOutlineSelectionFromDatabase } from "../../outline-confirmation";
+import { readAnalysisFromDatabase } from "../analysis/analysis-results";
+import { readOutlineSelectionFromDatabase } from "../outline/outline-confirmation";
 import { readWritingOutlineFromDatabase } from "../outline/writing-outline";
-import { readServicePeriodFromDatabase } from "../../project-facts";
+import { readServicePeriodFromDatabase } from "../facts/project-facts";
 
 type Source = ServicePeriodFact["source"];
 function citation({ fileId, generation, ordinal, row, label }: Source): Source {

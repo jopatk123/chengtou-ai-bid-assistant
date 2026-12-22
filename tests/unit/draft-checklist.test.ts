@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { draftChecklist } from "../../apps/desktop/src/main/draft-checklist";
+import { draftChecklist } from "../../apps/desktop/src/main/modules/export/draft-checklist";
 import { convertModelSectionMarkdown } from "../../apps/desktop/src/main/modules/writing/model-section-markdown";
 test("清单分列、按连续行压缩，保留核对原因，不读过期正文", () => {
   const body = convertModelSectionMarkdown(

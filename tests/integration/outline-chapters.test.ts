@@ -3,22 +3,22 @@ import { join } from "node:path";
 import {
   readOutlineSelection,
   confirmOutlineSelection,
-} from "../../apps/desktop/src/main/outline-confirmation";
+} from "../../apps/desktop/src/main/modules/outline/outline-confirmation";
 import {
   confirmServicePeriod,
   readServicePeriod,
-} from "../../apps/desktop/src/main/project-facts";
+} from "../../apps/desktop/src/main/modules/facts/project-facts";
 import { readSectionWritingPlan } from "../../apps/desktop/src/main/modules/writing/section-plan";
 import { readSectionGenerationInput } from "../../apps/desktop/src/main/modules/writing/section-generation-input";
 import { expect, test } from "vitest";
 import {
   readOutlineDraft,
   saveOutlineDraft,
-} from "../../apps/desktop/src/main/outline-draft";
+} from "../../apps/desktop/src/main/modules/outline/outline-draft";
 import {
   readOutlineScoreMappings,
   saveOutlineScoreMapping,
-} from "../../apps/desktop/src/main/outline-score-mapping";
+} from "../../apps/desktop/src/main/modules/outline/outline-score-mapping";
 import { prepareOutlineBasis } from "./support/outline";
 
 test("改名、手工新增和调序都按提交落库，ID 与出处按章节区分", async () => {

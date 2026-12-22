@@ -1,4 +1,4 @@
-import { isDocumentCharacter } from "../../document-text";
+import { isDocumentCharacter } from "../../modules/analysis/document-text";
 
 /**
  * 受限正文的扫描原语：段落、列表、表格和配图共用同一套标签、属性与字符引用规则。

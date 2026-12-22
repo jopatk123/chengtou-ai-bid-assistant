@@ -8,9 +8,9 @@ import {
 import {
   readOutlineDraft,
   saveOutlineDraft,
-} from "../../apps/desktop/src/main/outline-draft";
-import { technicalScores } from "../../apps/desktop/src/main/technical-scores";
-import { readOutlineScoreMappings } from "../../apps/desktop/src/main/outline-score-mapping";
+} from "../../apps/desktop/src/main/modules/outline/outline-draft";
+import { technicalScores } from "../../apps/desktop/src/main/modules/outline/technical-scores";
+import { readOutlineScoreMappings } from "../../apps/desktop/src/main/modules/outline/outline-score-mapping";
 
 test("AI 预览不写入，采纳原子保存，拒绝重复、遗漏和已变化的草稿", async () => {
   const basis = await prepareOutlineBasis();
@@ -81,7 +81,7 @@ test("AI 预览不写入，采纳原子保存，拒绝重复、遗漏和已变�
 import {
   readOutlineSelection,
   confirmOutlineSelection,
-} from "../../apps/desktop/src/main/outline-confirmation";
+} from "../../apps/desktop/src/main/modules/outline/outline-confirmation";
 import { readWritingOutline } from "../../apps/desktop/src/main/modules/outline/writing-outline";
 import {
   readSuboutline,
@@ -91,7 +91,7 @@ import { suggestChapter } from "../../apps/desktop/src/main/modules/outline/sugg
 import {
   readServicePeriod,
   confirmServicePeriod,
-} from "../../apps/desktop/src/main/project-facts";
+} from "../../apps/desktop/src/main/modules/facts/project-facts";
 import { readSectionWritingPlan } from "../../apps/desktop/src/main/modules/writing/section-plan";
 
 test("分节方案随确认生效，写作计划继承要点、评分和字数，重新确认保留人工目录", async () => {

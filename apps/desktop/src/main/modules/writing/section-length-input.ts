@@ -5,7 +5,7 @@ import {
   type SectionLengthBlocker,
   type SectionPlanInput,
 } from "@chengtou/contracts";
-import { readSectionDraftFromDatabase } from "../../section-draft";
+import { readSectionDraftFromDatabase } from "./section-draft";
 import { sectionFigureSignatures } from "../../infra/content/section-html-blocks";
 import {
   readSectionGenerationInputFromDatabase,

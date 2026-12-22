@@ -2,18 +2,18 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
-import { editAnalysisFields } from "../../apps/desktop/src/main/analysis-results";
+import { editAnalysisFields } from "../../apps/desktop/src/main/modules/analysis/analysis-results";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
-import { importSource } from "../../apps/desktop/src/main/project-sources";
-import { convertSource } from "../../apps/desktop/src/main/source-conversion";
+import { importSource } from "../../apps/desktop/src/main/modules/ingest/project-sources";
+import { convertSource } from "../../apps/desktop/src/main/modules/ingest/source-conversion";
 import {
   projectScopes,
   confirmScope,
-} from "../../apps/desktop/src/main/bid-scopes";
+} from "../../apps/desktop/src/main/modules/project/bid-scopes";
 import {
   confirmRange,
   previewRange,
-} from "../../apps/desktop/src/main/working-range";
+} from "../../apps/desktop/src/main/modules/project/working-range";
 import { delivery, runDelivery } from "../../apps/desktop/src/main/delivery";
 
 test("交付要求只读取当前锁定标段，保留期限起算条件与表格行出处", async () => {

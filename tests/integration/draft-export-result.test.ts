@@ -6,9 +6,9 @@ import {
   publishDraftExport,
   readDraftExportPage,
   verifiedDraftExportPath,
-} from "../../apps/desktop/src/main/draft-export-file";
-import { measureDraftExport } from "../../apps/desktop/src/main/draft-export-stats";
-import { previewDraftExport } from "../../apps/desktop/src/main/draft-export";
+} from "../../apps/desktop/src/main/modules/export/draft-export-file";
+import { measureDraftExport } from "../../apps/desktop/src/main/modules/export/draft-export-stats";
+import { previewDraftExport } from "../../apps/desktop/src/main/modules/export/draft-export";
 import {
   migrateProject,
   PROJECT_SCHEMA_VERSION,
@@ -190,7 +190,7 @@ test("交付件可直接保存，重复打开保留修改，移走后从原件�
   const project = await exportedProject();
   try {
     const { draftDeliveryPath } =
-      await import("../../apps/desktop/src/main/draft-export-file");
+      await import("../../apps/desktop/src/main/modules/export/draft-export-file");
     const { latest } = await readDraftExportPage(project.folder);
     const id = latest!.id;
     const path = await draftDeliveryPath(project.folder, id);

@@ -1,7 +1,7 @@
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { libraryPath } from "../library/library-location";
 import { withKnowledgeVersions } from "../library/knowledge-versions";
-import { lockedVersion } from "../../analysis-results";
+import { lockedVersion } from "../analysis/analysis-results";
 import { hasTable } from "../../infra/db/table-columns";
 
 type Row = Record<string, SQLOutputValue>;

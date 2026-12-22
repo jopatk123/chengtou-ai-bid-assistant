@@ -26,13 +26,13 @@ import {
   inferRuleTableKey,
   pendingMarker,
 } from "@chengtou/contracts";
-import { readAnalysisFromDatabase } from "../../analysis-results";
+import { readAnalysisFromDatabase } from "../analysis/analysis-results";
 import { withProject } from "../../infra/db/project-transaction";
 import { hasTable } from "../../infra/db/table-columns";
-import { readOutlineSelectionFromDatabase } from "../../outline-confirmation";
+import { readOutlineSelectionFromDatabase } from "../outline/outline-confirmation";
 import { sectionPreviewBlocks } from "../../infra/content/section-html-blocks";
-import { readDraftChapters } from "../../draft-snapshot";
-import { readServicePeriodFromDatabase } from "../../project-facts";
+import { readDraftChapters } from "../export/draft-snapshot";
+import { readServicePeriodFromDatabase } from "../facts/project-facts";
 import { missingRulePageTargets } from "./rule-table-word-ml";
 import {
   dropDependencies,

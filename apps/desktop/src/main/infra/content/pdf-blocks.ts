@@ -2,7 +2,7 @@ import { gridEdges, crossPageScores, scoreGridHeader } from "./pdf-score-grid";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import type { SourceBlock } from "@chengtou/contracts";
-import { SourceReadError } from "../../source-format";
+import { SourceReadError } from "../../modules/ingest/source-format";
 import {
   canonicalIdeographs,
   groupLines,

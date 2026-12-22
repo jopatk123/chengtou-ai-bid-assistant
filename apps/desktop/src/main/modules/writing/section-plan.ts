@@ -14,7 +14,7 @@ import {
   type SectionWritingContext,
   type SectionWritingPlanState,
 } from "@chengtou/contracts";
-import { assertDocumentText } from "../../document-text";
+import { assertDocumentText } from "../analysis/document-text";
 import {
   planKnowledgeIsCurrent,
   snapshotPlanKnowledge,

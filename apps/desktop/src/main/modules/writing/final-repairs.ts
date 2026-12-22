@@ -13,12 +13,12 @@ import type {
   FinalPlan,
   ReviewCriterion,
 } from "@chengtou/contracts";
-import { readOutlineSelectionFromDatabase } from "../../outline-confirmation";
-import { readServicePeriodFromDatabase } from "../../project-facts";
+import { readOutlineSelectionFromDatabase } from "../outline/outline-confirmation";
+import { readServicePeriodFromDatabase } from "../facts/project-facts";
 import {
   readSectionDraftFromDatabase,
   saveSectionEditInTransaction,
-} from "../../section-draft";
+} from "./section-draft";
 import { withProject } from "../../infra/db/project-transaction";
 import { readWritingOutlineFromDatabase } from "../outline/writing-outline";
 import { readSectionWritingContextFromDatabase } from "./section-context";

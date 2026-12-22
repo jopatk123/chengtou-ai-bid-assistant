@@ -4,7 +4,7 @@ import type {
   SectionBodyBlock,
   SectionLayoutReport,
 } from "@chengtou/contracts";
-import { readSectionDraftFromDatabase } from "../../section-draft";
+import { readSectionDraftFromDatabase } from "./section-draft";
 import { inspectSectionLayout } from "./section-layout-checks";
 import { readLatestSectionPlanFromDatabase } from "./section-plan";
 

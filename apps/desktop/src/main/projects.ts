@@ -1,24 +1,27 @@
 import { factPendingReview } from "@chengtou/contracts";
 import { readKnowledgeUsage } from "./modules/library/knowledge-usage";
-import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
+import { readOutlineSelectionFromDatabase } from "./modules/outline/outline-confirmation";
 import { readFactSheetFromDatabase } from "./modules/facts/fact-sheet";
-import { readServicePeriodFromDatabase } from "./project-facts";
+import { readServicePeriodFromDatabase } from "./modules/facts/project-facts";
 import {
   readBusinessExportProgress,
   readBusinessWritingProgress,
 } from "./modules/business/business-progress";
-import { readExportProgress } from "./draft-export";
-import { readWritingProgress } from "./section-draft";
-import { recoverWorkingCopies } from "./working-range";
+import { readExportProgress } from "./modules/export/draft-export";
+import { readWritingProgress } from "./modules/writing/section-draft";
+import { recoverWorkingCopies } from "./modules/project/working-range";
 import {
   copyProjectFiles,
   reassignProjectIdentity,
   snapshotDatabase,
 } from "./project-copy";
-import { writeManifest } from "./project-manifest";
+import { writeManifest } from "./modules/project/project-manifest";
 import { migrateProject, PROJECT_SCHEMA_VERSION } from "./project-schema";
-import { cleanUnpublishedSources, listSources } from "./project-sources";
-import { resumeSampleTasks } from "./project-tasks";
+import {
+  cleanUnpublishedSources,
+  listSources,
+} from "./modules/ingest/project-sources";
+import { resumeSampleTasks } from "./modules/project/project-tasks";
 import { randomUUID } from "node:crypto";
 import {
   existsSync,

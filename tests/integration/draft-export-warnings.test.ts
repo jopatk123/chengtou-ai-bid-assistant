@@ -4,8 +4,8 @@ import { expect, test, vi } from "vitest";
 import {
   freezeDraftExport,
   previewDraftExport,
-} from "../../apps/desktop/src/main/draft-export";
-import { publishDraftExport } from "../../apps/desktop/src/main/draft-export-file";
+} from "../../apps/desktop/src/main/modules/export/draft-export";
+import { publishDraftExport } from "../../apps/desktop/src/main/modules/export/draft-export-file";
 import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
 import {
   confirmFactSheet,
@@ -22,7 +22,7 @@ import {
   generateSectionCandidate,
   readSectionDraft,
   saveSectionBodyEdit,
-} from "../../apps/desktop/src/main/section-draft";
+} from "../../apps/desktop/src/main/modules/writing/section-draft";
 import { BUSINESS_RULE_TABLE_UNAVAILABLE } from "../../apps/desktop/src/main/modules/business/business-rule-tables";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { prepareWritingProject, reply } from "./support/writing-project";

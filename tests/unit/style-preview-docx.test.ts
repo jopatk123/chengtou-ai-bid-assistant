@@ -1,7 +1,7 @@
 import JSZip from "jszip";
 import { expect, test } from "vitest";
 import { BUILTIN_STYLE_TEMPLATES } from "../../apps/desktop/src/main/modules/library/builtin-style-templates";
-import { buildStylePreviewDocx } from "../../apps/desktop/src/main/style-preview-docx";
+import { buildStylePreviewDocx } from "../../apps/desktop/src/main/modules/template/style-preview-docx";
 
 const base = structuredClone(BUILTIN_STYLE_TEMPLATES[0].config);
 

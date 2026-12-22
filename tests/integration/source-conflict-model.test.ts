@@ -8,11 +8,11 @@ import type { SourceBlock } from "@chengtou/contracts";
 import {
   decideAddendumConflict,
   listAddendumConflicts,
-} from "../../apps/desktop/src/main/addendum-conflicts";
+} from "../../apps/desktop/src/main/modules/analysis/addendum-conflicts";
 import {
   confirmScope,
   projectScopes,
-} from "../../apps/desktop/src/main/bid-scopes";
+} from "../../apps/desktop/src/main/modules/project/bid-scopes";
 import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
 import { TextModelSettingsStore } from "../../apps/desktop/src/main/infra/config/text-model-settings";
 import { ConflictModelRunner } from "../../apps/desktop/src/main/modules/ingest/conflict-model-runner";
@@ -20,13 +20,13 @@ import { dismissFinishedTasks } from "../../apps/desktop/src/main/modules/writin
 import {
   importSource,
   setSourceRole,
-} from "../../apps/desktop/src/main/project-sources";
+} from "../../apps/desktop/src/main/modules/ingest/project-sources";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
-import { convertSource } from "../../apps/desktop/src/main/source-conversion";
+import { convertSource } from "../../apps/desktop/src/main/modules/ingest/source-conversion";
 import {
   confirmRange,
   previewRange,
-} from "../../apps/desktop/src/main/working-range";
+} from "../../apps/desktop/src/main/modules/project/working-range";
 import { deferred, type Completion } from "./support/writing-project";
 
 /**

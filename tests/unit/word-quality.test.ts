@@ -1,6 +1,6 @@
 import { test, expect } from "vitest";
 import JSZip from "jszip";
-import { inspectWord } from "../../apps/desktop/src/main/word-quality";
+import { inspectWord } from "../../apps/desktop/src/main/modules/export/word-quality";
 import { attachPageBreaks } from "../../apps/desktop/src/main/modules/business/business-page-breaks";
 import { mergeTechnicalAndBusinessDocx } from "../../apps/desktop/src/main/modules/business/full-book-merge";
 async function word(body: string, styles = "") {

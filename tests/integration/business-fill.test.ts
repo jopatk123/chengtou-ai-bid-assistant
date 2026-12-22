@@ -9,7 +9,7 @@ import {
 import {
   confirmAnalysis,
   editProjectInfo,
-} from "../../apps/desktop/src/main/analysis-results";
+} from "../../apps/desktop/src/main/modules/analysis/analysis-results";
 import { randomUUID } from "node:crypto";
 import {
   copyFileSync,

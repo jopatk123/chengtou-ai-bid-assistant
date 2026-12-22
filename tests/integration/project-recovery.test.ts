@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test } from "vitest";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
-import { enqueueSampleTask } from "../../apps/desktop/src/main/project-tasks";
+import { enqueueSampleTask } from "../../apps/desktop/src/main/modules/project/project-tasks";
 
 test("改名后进程退出：旧版本与检查点一致，重开只发布一次新版本", () => {
   const root = mkdtempSync(join(tmpdir(), "bid-recovery-"));
@@ -56,7 +56,9 @@ test("改名后进程退出：旧版本与检查点一致，重开只发布一�
           "-e",
           worker,
           folder,
-          pathToFileURL(resolve("apps/desktop/src/main/project-tasks.ts")).href,
+          pathToFileURL(
+            resolve("apps/desktop/src/main/modules/project/project-tasks.ts"),
+          ).href,
         ],
         { encoding: "utf8", timeout: 10000 },
       );

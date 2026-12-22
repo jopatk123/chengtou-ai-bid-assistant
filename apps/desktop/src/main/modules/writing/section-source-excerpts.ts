@@ -6,8 +6,8 @@ import type {
 } from "@chengtou/contracts";
 import { servicePeriodLabels } from "@chengtou/contracts";
 import { collectResponseRequirements } from "./response-requirements";
-import { scoreHeader } from "../../score-header";
-import { labeledFields } from "../../labeled-fields";
+import { scoreHeader } from "../outline/score-header";
+import { labeledFields } from "../facts/labeled-fields";
 
 type Evidence = Extract<SectionWritingContext, { status: "ready" }>;
 type Source = ServicePeriodFact["source"];

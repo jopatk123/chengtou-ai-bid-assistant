@@ -13,7 +13,7 @@ import {
   confirmAnalysis,
   editProjectInfo,
   readAnalysis,
-} from "../../apps/desktop/src/main/analysis-results";
+} from "../../apps/desktop/src/main/modules/analysis/analysis-results";
 import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
 import { adoptFactDraft } from "../../apps/desktop/src/main/modules/facts/fact-draft-adopt";
 import { readFactDraftBasis } from "../../apps/desktop/src/main/modules/facts/fact-draft-basis";

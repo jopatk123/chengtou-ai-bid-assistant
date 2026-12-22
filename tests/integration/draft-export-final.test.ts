@@ -8,7 +8,7 @@ import {
   publishDraftExport,
   readDraftExportPage,
   verifiedDraftExportPath,
-} from "../../apps/desktop/src/main/draft-export-file";
+} from "../../apps/desktop/src/main/modules/export/draft-export-file";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import { prepareWritingProject, runModelBody } from "./support/writing-project";
 

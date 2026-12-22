@@ -15,7 +15,7 @@ import {
   adoptSectionCandidate,
   generateSectionCandidate,
   readSectionDraft,
-} from "../../apps/desktop/src/main/section-draft";
+} from "../../apps/desktop/src/main/modules/writing/section-draft";
 import {
   prepareWritingProject,
   runModelBody,

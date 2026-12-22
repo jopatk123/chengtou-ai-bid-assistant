@@ -1,6 +1,6 @@
 import type { SourceBlock, WorkingCopy } from "@chengtou/contracts";
 import { expect, test } from "vitest";
-import { extractOutlineCandidates } from "../../apps/desktop/src/main/outline-candidates";
+import { extractOutlineCandidates } from "../../apps/desktop/src/main/modules/outline/outline-candidates";
 
 test("一级候选依原文排序，同名章节保留独立出处，子标题和断点后的章节不串入", () => {
   const h = (ordinal: number, level: number, text: string): SourceBlock => ({

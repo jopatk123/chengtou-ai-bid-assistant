@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { scoreEditFields, type TechnicalScores } from "@chengtou/contracts";
-import { updateScoreValues } from "../../apps/desktop/src/main/score-edits";
+import { updateScoreValues } from "../../apps/desktop/src/main/modules/outline/score-edits";
 
 test("同名评分项分别编辑并保留行归属，通用说明独立保存", () => {
   const source = {

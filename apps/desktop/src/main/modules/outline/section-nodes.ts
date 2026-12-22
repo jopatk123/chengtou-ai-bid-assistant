@@ -4,7 +4,7 @@ import type {
   SuboutlineNode,
   SuboutlineEditNode,
 } from "@chengtou/contracts";
-import { isDocumentCharacter } from "../../document-text";
+import { isDocumentCharacter } from "../analysis/document-text";
 const maxNodes = 60;
 export class InvalidNodes extends Error {}
 

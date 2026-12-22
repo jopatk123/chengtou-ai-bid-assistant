@@ -29,8 +29,8 @@ import type {
   BusinessFilledDraftResult,
   BusinessFilledDraftSkip,
 } from "@chengtou/contracts";
-import { draftEmbeddableImage } from "../../draft-docx";
-import { wordNamespaces } from "../../draft-word-ml";
+import { draftEmbeddableImage } from "../export/draft-docx";
+import { wordNamespaces } from "../export/draft-word-ml";
 import { extractTemplateBlocks } from "../../infra/content/docx-blocks";
 import { libraryAssetPath } from "../library/assets";
 import { libraryPath } from "../library/library-location";

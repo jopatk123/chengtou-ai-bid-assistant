@@ -9,9 +9,9 @@ import { interruptRunningConflictRuns } from "./modules/ingest/conflict-model-ru
 import { recoverBatches } from "./modules/writing/section-batch-store";
 import { interruptRunningModelRuns } from "./modules/writing/section-model-runs";
 import { interruptRunningLengthRuns } from "./modules/writing/section-length-runs";
-import { writeManifest } from "./project-manifest";
+import { writeManifest } from "./modules/project/project-manifest";
 import { migrateProject } from "./project-schema";
-import { SOURCE_STAGING_NAME } from "./source-format";
+import { SOURCE_STAGING_NAME } from "./modules/ingest/source-format";
 
 /** 数据库走一致性快照，助手任务目录属于原进程，都不带进副本。 */
 const SKIPPED_ENTRIES = new Set([

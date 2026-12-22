@@ -1,7 +1,7 @@
 import { buildMessages } from "../../../../../../packages/prompts/src/outline.initial/v1";
 import { completeText, type TextModel } from "../../infra/ai/chat-completions";
-import { readOutlineSelection } from "../../outline-confirmation";
-import { technicalScores } from "../../technical-scores";
+import { readOutlineSelection } from "./outline-confirmation";
+import { technicalScores } from "./technical-scores";
 import { readSuboutline } from "./suboutline";
 import { requestOutline, resolveProposal } from "./initial-outline";
 

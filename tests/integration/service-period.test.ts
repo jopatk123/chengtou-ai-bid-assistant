@@ -9,45 +9,45 @@ import { servicePeriodLabels } from "@chengtou/contracts";
 import {
   confirmAnalysis,
   runAnalysis,
-} from "../../apps/desktop/src/main/analysis-results";
+} from "../../apps/desktop/src/main/modules/analysis/analysis-results";
 import {
   confirmScope,
   projectScopes,
-} from "../../apps/desktop/src/main/bid-scopes";
+} from "../../apps/desktop/src/main/modules/project/bid-scopes";
 import { delivery, runDelivery } from "../../apps/desktop/src/main/delivery";
-import { outlineCandidates } from "../../apps/desktop/src/main/outline-candidates";
+import { outlineCandidates } from "../../apps/desktop/src/main/modules/outline/outline-candidates";
 import {
   confirmOutlineSelection,
   readOutlineSelection,
-} from "../../apps/desktop/src/main/outline-confirmation";
-import { saveOutlineDraft } from "../../apps/desktop/src/main/outline-draft";
+} from "../../apps/desktop/src/main/modules/outline/outline-confirmation";
+import { saveOutlineDraft } from "../../apps/desktop/src/main/modules/outline/outline-draft";
 import {
   readOutlineScoreMappings,
   saveOutlineScoreMapping,
-} from "../../apps/desktop/src/main/outline-score-mapping";
-import { runProjectInfo } from "../../apps/desktop/src/main/project-info";
-import { runProjectOverview } from "../../apps/desktop/src/main/project-overview";
+} from "../../apps/desktop/src/main/modules/outline/outline-score-mapping";
+import { runProjectInfo } from "../../apps/desktop/src/main/modules/project/project-info";
+import { runProjectOverview } from "../../apps/desktop/src/main/modules/project/project-overview";
 import {
   confirmServicePeriod,
   readServicePeriod,
-} from "../../apps/desktop/src/main/project-facts";
+} from "../../apps/desktop/src/main/modules/facts/project-facts";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import {
   PROJECT_SCHEMA_VERSION,
   SERVICE_PERIOD_DECOUPLE_SCHEMA_VERSION,
 } from "../../apps/desktop/src/main/project-schema";
-import { importSource } from "../../apps/desktop/src/main/project-sources";
-import { runPurchaser } from "../../apps/desktop/src/main/purchaser";
+import { importSource } from "../../apps/desktop/src/main/modules/ingest/project-sources";
+import { runPurchaser } from "../../apps/desktop/src/main/modules/analysis/purchaser";
 import { runResponseRequirements } from "../../apps/desktop/src/main/response-requirements";
-import { convertSource } from "../../apps/desktop/src/main/source-conversion";
+import { convertSource } from "../../apps/desktop/src/main/modules/ingest/source-conversion";
 import {
   runTechnicalScores,
   technicalScores,
-} from "../../apps/desktop/src/main/technical-scores";
+} from "../../apps/desktop/src/main/modules/outline/technical-scores";
 import {
   confirmRange,
   previewRange,
-} from "../../apps/desktop/src/main/working-range";
+} from "../../apps/desktop/src/main/modules/project/working-range";
 import { draftChapters } from "./support/outline";
 
 async function prepareAnalyzedProject(name: string) {

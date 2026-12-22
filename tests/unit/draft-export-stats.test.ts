@@ -1,6 +1,6 @@
 import JSZip from "jszip";
 import { expect, test } from "vitest";
-import { measureDraftExport } from "../../apps/desktop/src/main/draft-export-stats";
+import { measureDraftExport } from "../../apps/desktop/src/main/modules/export/draft-export-stats";
 
 async function docx(document: string): Promise<Buffer> {
   const zip = new JSZip();

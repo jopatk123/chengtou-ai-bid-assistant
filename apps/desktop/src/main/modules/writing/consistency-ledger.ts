@@ -10,10 +10,10 @@ import {
   confirmedAnalysis,
   lockedVersion,
   readAnalysisFromDatabase,
-} from "../../analysis-results";
-import { readOutlineSelectionFromDatabase } from "../../outline-confirmation";
-import { readServicePeriodFromDatabase } from "../../project-facts";
-import { readSectionDraftFromDatabase } from "../../section-draft";
+} from "../analysis/analysis-results";
+import { readOutlineSelectionFromDatabase } from "../outline/outline-confirmation";
+import { readServicePeriodFromDatabase } from "../facts/project-facts";
+import { readSectionDraftFromDatabase } from "./section-draft";
 import { readWritingOutlineFromDatabase } from "../outline/writing-outline";
 import {
   collectConsistencyIssues,

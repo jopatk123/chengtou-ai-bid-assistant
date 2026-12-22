@@ -4,11 +4,11 @@ import {
   crossPageScores,
   gridEdges,
 } from "../../apps/desktop/src/main/infra/content/pdf-score-grid";
-import { extractTechnicalScores } from "../../apps/desktop/src/main/technical-scores";
-import { extractPurchaser } from "../../apps/desktop/src/main/purchaser";
+import { extractTechnicalScores } from "../../apps/desktop/src/main/modules/outline/technical-scores";
+import { extractPurchaser } from "../../apps/desktop/src/main/modules/analysis/purchaser";
 import { extractDelivery } from "../../apps/desktop/src/main/delivery";
-import { extractProjectOverview } from "../../apps/desktop/src/main/project-overview";
-import { extractOutlineCandidates } from "../../apps/desktop/src/main/outline-candidates";
+import { extractProjectOverview } from "../../apps/desktop/src/main/modules/project/project-overview";
+import { extractOutlineCandidates } from "../../apps/desktop/src/main/modules/outline/outline-candidates";
 import { layoutBlocks } from "../../apps/desktop/src/main/infra/content/pdf-text-layout";
 
 const x = [10, 80, 150, 350, 390];

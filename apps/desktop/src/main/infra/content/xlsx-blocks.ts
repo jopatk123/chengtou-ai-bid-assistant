@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import type { SourceBlock } from "@chengtou/contracts";
-import { SourceReadError } from "../../source-format";
+import { SourceReadError } from "../../modules/ingest/source-format";
 
 /**
  * XLSX → 块。每个工作表先出一个标题块（工作表名），再出一张表格块。

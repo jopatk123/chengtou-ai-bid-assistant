@@ -14,10 +14,10 @@ import { buildMessages } from "../../../../../../packages/prompts/src/outline.in
 import { completeText, type TextModel } from "../../infra/ai/chat-completions";
 import { textOutputLimit, withTextGeneration } from "../../infra/ai/glm-models";
 import { containsLabeledSensitiveText } from "../../infra/privacy/labeled-sensitive";
-import { outlineCandidates } from "../../outline-candidates";
-import { readOutlineSelection } from "../../outline-confirmation";
-import { newManualChapterId } from "../../outline-draft";
-import { technicalScores } from "../../technical-scores";
+import { outlineCandidates } from "./outline-candidates";
+import { readOutlineSelection } from "./outline-confirmation";
+import { newManualChapterId } from "./outline-draft";
+import { technicalScores } from "./technical-scores";
 
 function invalid(): never {
   throw new Error("AI 建议缺少评分、重复分配或章节无效，请重新生成。");

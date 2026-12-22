@@ -3,12 +3,12 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import JSZip from "jszip";
 import { expect, test } from "vitest";
-import { renderFrozenDraftExport } from "../../apps/desktop/src/main/draft-export";
+import { renderFrozenDraftExport } from "../../apps/desktop/src/main/modules/export/draft-export";
 import {
   publishDraftExport,
   readDraftExportPage,
   verifiedDraftExportPath,
-} from "../../apps/desktop/src/main/draft-export-file";
+} from "../../apps/desktop/src/main/modules/export/draft-export-file";
 import { prepareWritingProject, runModelBody } from "./support/writing-project";
 
 /** 已采用一节正文并导出草稿的项目，连同导出时锁定的快照。 */

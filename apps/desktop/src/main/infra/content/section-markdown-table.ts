@@ -1,4 +1,4 @@
-import { isDocumentCharacter } from "../../document-text";
+import { isDocumentCharacter } from "../../modules/analysis/document-text";
 import { maxTableColumns, maxTableRows } from "./section-html-table";
 
 type Table =

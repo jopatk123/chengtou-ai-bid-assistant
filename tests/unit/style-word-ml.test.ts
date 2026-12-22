@@ -6,7 +6,7 @@ import {
   stylePageTwips,
   styleSectionProperties,
   styleStylesXml,
-} from "../../apps/desktop/src/main/style-word-ml";
+} from "../../apps/desktop/src/main/modules/template/style-word-ml";
 
 const base = structuredClone(BUILTIN_STYLE_TEMPLATES[0].config);
 const official = structuredClone(BUILTIN_STYLE_TEMPLATES[1].config);

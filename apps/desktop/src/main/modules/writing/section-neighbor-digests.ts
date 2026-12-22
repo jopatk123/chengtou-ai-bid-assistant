@@ -5,7 +5,7 @@ import type {
   WritingOutlineNode,
 } from "@chengtou/contracts";
 import { containsLabeledSensitiveText } from "../../infra/privacy/labeled-sensitive";
-import { readSectionDraftFromDatabase } from "../../section-draft";
+import { readSectionDraftFromDatabase } from "./section-draft";
 
 /** 单条相邻提要最多带多少字的正文首段：够模型衔接，不至于挤占本节的原文额度。 */
 export const maxNeighborExcerptChars = 200;

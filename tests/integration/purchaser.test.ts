@@ -2,19 +2,22 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
-import { editAnalysisFields } from "../../apps/desktop/src/main/analysis-results";
+import { editAnalysisFields } from "../../apps/desktop/src/main/modules/analysis/analysis-results";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
-import { importSource } from "../../apps/desktop/src/main/project-sources";
-import { convertSource } from "../../apps/desktop/src/main/source-conversion";
+import { importSource } from "../../apps/desktop/src/main/modules/ingest/project-sources";
+import { convertSource } from "../../apps/desktop/src/main/modules/ingest/source-conversion";
 import {
   projectScopes,
   confirmScope,
-} from "../../apps/desktop/src/main/bid-scopes";
+} from "../../apps/desktop/src/main/modules/project/bid-scopes";
 import {
   confirmRange,
   previewRange,
-} from "../../apps/desktop/src/main/working-range";
-import { purchaser, runPurchaser } from "../../apps/desktop/src/main/purchaser";
+} from "../../apps/desktop/src/main/modules/project/working-range";
+import {
+  purchaser,
+  runPurchaser,
+} from "../../apps/desktop/src/main/modules/analysis/purchaser";
 
 test("甲方结果随锁定标段独立发布，重跑幂等，过期版本不能执行", async () => {
   const root = mkdtempSync(join(tmpdir(), "bid-purchaser-"));

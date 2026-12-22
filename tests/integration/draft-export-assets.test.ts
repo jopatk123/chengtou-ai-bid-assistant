@@ -14,7 +14,7 @@ import {
   freezeDraftExport,
   previewDraftExport,
   renderFrozenDraftExport,
-} from "../../apps/desktop/src/main/draft-export";
+} from "../../apps/desktop/src/main/modules/export/draft-export";
 import {
   deleteProjectAsset,
   listProjectAssets,
@@ -25,9 +25,9 @@ import {
   publishDraftExport,
   readDraftExportPage,
   verifiedDraftExportPath,
-} from "../../apps/desktop/src/main/draft-export-file";
+} from "../../apps/desktop/src/main/modules/export/draft-export-file";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
-import { saveSectionBodyEdit } from "../../apps/desktop/src/main/section-draft";
+import { saveSectionBodyEdit } from "../../apps/desktop/src/main/modules/writing/section-draft";
 import {
   prepareWritingProject,
   runModelBody,

@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { buildTechnicalDraftDocx } from "../apps/desktop/src/main/draft-docx";
+import { buildTechnicalDraftDocx } from "../apps/desktop/src/main/modules/export/draft-docx";
 import {
   completeText,
   textOutputLimit,

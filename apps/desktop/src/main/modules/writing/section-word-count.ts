@@ -6,9 +6,9 @@ import {
   type SectionWordCount,
   type WritingWordCountState,
 } from "@chengtou/contracts";
-import { readOutlineSelectionFromDatabase } from "../../outline-confirmation";
-import { readServicePeriodFromDatabase } from "../../project-facts";
-import { readSectionDraftFromDatabase } from "../../section-draft";
+import { readOutlineSelectionFromDatabase } from "../outline/outline-confirmation";
+import { readServicePeriodFromDatabase } from "../facts/project-facts";
+import { readSectionDraftFromDatabase } from "./section-draft";
 import { readWritingOutlineFromDatabase } from "../outline/writing-outline";
 import { readSectionWritingContextFromDatabase } from "./section-context";
 import { readLatestSectionPlanFromDatabase } from "./section-plan";

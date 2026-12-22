@@ -3,7 +3,7 @@ import type {
   AdoptedSectionDraft,
   AdoptModelSectionRequest,
 } from "@chengtou/contracts";
-import { adoptStoredModelBody } from "../../section-draft";
+import { adoptStoredModelBody } from "./section-draft";
 import { factRefsAreCurrent } from "./section-fact-refs";
 import { knowledgeRefsAreCurrent } from "./section-knowledge-refs";
 import { readSectionGenerationInputFromDatabase } from "./section-generation-input";

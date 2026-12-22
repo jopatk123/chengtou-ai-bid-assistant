@@ -6,7 +6,7 @@ import type {
   WritingOutlineNode,
   SectionGuidance,
 } from "@chengtou/contracts";
-import { readOutlineSelectionFromDatabase } from "../../outline-confirmation";
+import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
 import { latestSuboutlines } from "./suboutline";
 
 function nodeKey(

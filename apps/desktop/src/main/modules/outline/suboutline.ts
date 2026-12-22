@@ -7,9 +7,9 @@ import type {
   SuboutlineState,
   TechnicalScores,
 } from "@chengtou/contracts";
-import { readAnalysisFromDatabase } from "../../analysis-results";
+import { readAnalysisFromDatabase } from "../analysis/analysis-results";
 import { buildNodes, InvalidNodes } from "./section-nodes";
-import { readOutlineSelectionFromDatabase } from "../../outline-confirmation";
+import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
 
 import { snapshot } from "./section-snapshots";
 export { latestSuboutlines } from "./section-snapshots";

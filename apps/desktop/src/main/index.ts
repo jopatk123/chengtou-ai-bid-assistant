@@ -1,4 +1,4 @@
-import { checkWordQuality } from "./word-quality";
+import { checkWordQuality } from "./modules/export/word-quality";
 import { finalPlan, applyFinalChanges } from "./modules/writing/final-repairs";
 import { trialReview } from "./modules/writing/trial-review";
 import { readFile as readWorkbook } from "node:fs/promises";
@@ -32,7 +32,10 @@ import {
 } from "./modules/facts/person-selection";
 import { SectionBatchRunner } from "./modules/writing/section-batch-runner";
 import { dismissFinishedTasks } from "./modules/writing/dismiss-finished-tasks";
-import { taskLogFileName, writeTaskLogFile } from "./task-log-file";
+import {
+  taskLogFileName,
+  writeTaskLogFile,
+} from "./modules/writing/task-log-file";
 import { SectionModelRunner } from "./modules/writing/section-model-runner";
 import { SectionLengthRunner } from "./modules/writing/section-length-runner";
 import { adoptSectionLength } from "./modules/writing/section-length-adopt";
@@ -135,8 +138,11 @@ import {
   confirmOutlineSelection,
   confirmSavedOutline,
   readOutlineSelection,
-} from "./outline-confirmation";
-import { confirmServicePeriod, readServicePeriod } from "./project-facts";
+} from "./modules/outline/outline-confirmation";
+import {
+  confirmServicePeriod,
+  readServicePeriod,
+} from "./modules/facts/project-facts";
 import {
   confirmFactSheet,
   readFactSheet,
@@ -156,7 +162,7 @@ import { readSectionLayoutReport } from "./modules/writing/section-layout-report
 import {
   buildSectionWordPreview,
   writeSectionWordPreview,
-} from "./section-word-preview";
+} from "./modules/writing/section-word-preview";
 import { readSectionModelMaterialReview } from "./modules/writing/section-model-material";
 import { readSectionWritingContext } from "./modules/writing/section-context";
 import { readWritingWordCount } from "./modules/writing/section-word-count";
@@ -168,15 +174,18 @@ import {
   generateSectionCandidate,
   readSectionDraft,
   saveSectionBodyEdit,
-} from "./section-draft";
+} from "./modules/writing/section-draft";
 import {
   publishDraftExport,
   readDraftExportPage,
   resolveDraftExportStyle,
   draftDeliveryPath,
   verifiedDraftExportPath,
-} from "./draft-export-file";
-import { readOutlineDraft, saveOutlineDraft } from "./outline-draft";
+} from "./modules/export/draft-export-file";
+import {
+  readOutlineDraft,
+  saveOutlineDraft,
+} from "./modules/outline/outline-draft";
 import { extractTemplateFromTender } from "./modules/template/template-extract";
 import { importTemplateDraft } from "./modules/template/template-import";
 import {
@@ -220,19 +229,22 @@ import { readTemplateSummary } from "./modules/template/template-read";
 import {
   readOutlineScoreMappings,
   saveOutlineScoreMapping,
-} from "./outline-score-mapping";
+} from "./modules/outline/outline-score-mapping";
 import {
   responseRequirements,
   runResponseRequirements,
 } from "./response-requirements";
-import { outlineCandidates } from "./outline-candidates";
-import { projectOverview, runProjectOverview } from "./project-overview";
+import { outlineCandidates } from "./modules/outline/outline-candidates";
+import {
+  projectOverview,
+  runProjectOverview,
+} from "./modules/project/project-overview";
 import {
   editProjectInfo,
   editAnalysisFields,
   confirmAnalysis,
   saveManualConclusion,
-} from "./analysis-results";
+} from "./modules/analysis/analysis-results";
 import type {
   ProjectInfoEdit,
   SectionBodyEditRequest,
@@ -248,13 +260,16 @@ import type {
   RunBusinessFillRequest,
   TemplateFieldPatch,
 } from "@chengtou/contracts";
-import { purchaser, runPurchaser } from "./purchaser";
+import { purchaser, runPurchaser } from "./modules/analysis/purchaser";
 import { delivery, runDelivery } from "./delivery";
-import { technicalScores, runTechnicalScores } from "./technical-scores";
-import { projectInfo, runProjectInfo } from "./project-info";
-import { previewRange, confirmRange } from "./working-range";
-import { projectScopes, confirmScope } from "./bid-scopes";
-import createSourceWorker from "./source-worker?nodeWorker";
+import {
+  technicalScores,
+  runTechnicalScores,
+} from "./modules/outline/technical-scores";
+import { projectInfo, runProjectInfo } from "./modules/project/project-info";
+import { previewRange, confirmRange } from "./modules/project/working-range";
+import { projectScopes, confirmScope } from "./modules/project/bid-scopes";
+import createSourceWorker from "./modules/ingest/source-worker?nodeWorker";
 import type {
   ImportResult,
   SourceImportItem,
@@ -262,9 +277,9 @@ import type {
   SaveOutlineScoreMappingRequest,
 } from "@chengtou/contracts";
 import { ProjectStore } from "./projects";
-import { removeSource } from "./source-removal";
-import { setSourceRole } from "./project-sources";
-import { SOURCE_EXTENSIONS } from "./source-format";
+import { removeSource } from "./modules/ingest/source-removal";
+import { setSourceRole } from "./modules/ingest/project-sources";
+import { SOURCE_EXTENSIONS } from "./modules/ingest/source-format";
 import {
   activateOpenXmlProject,
   closeOpenXml,
@@ -273,7 +288,7 @@ import {
 import {
   decideAddendumConflict,
   listAddendumConflicts,
-} from "./addendum-conflicts";
+} from "./modules/analysis/addendum-conflicts";
 import { ConflictModelRunner } from "./modules/ingest/conflict-model-runner";
 import {
   app,
@@ -284,8 +299,8 @@ import {
   shell,
 } from "electron";
 import { basename, join, relative } from "node:path";
-import { businessDeliveryPath } from "./draft-delivery";
-import { installApplicationMenu } from "./app-menu";
+import { businessDeliveryPath } from "./modules/export/draft-delivery";
+import { installApplicationMenu } from "./modules/settings/app-menu";
 
 const WINDOW_BACKGROUND = { light: "#f2f4f5", dark: "#0f1417" } as const;
 

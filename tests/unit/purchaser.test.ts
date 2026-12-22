@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { extractPurchaser } from "../../apps/desktop/src/main/purchaser";
+import { extractPurchaser } from "../../apps/desktop/src/main/modules/analysis/purchaser";
 import type { SourceBlock, WorkingCopy } from "@chengtou/contracts";
 
 function scope(blocks: SourceBlock[]): WorkingCopy {

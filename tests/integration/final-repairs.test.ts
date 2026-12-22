@@ -5,7 +5,7 @@ import {
   applyFinalChanges,
 } from "../../apps/desktop/src/main/modules/writing/final-repairs";
 import { trialReview } from "../../apps/desktop/src/main/modules/writing/trial-review";
-import { readSectionDraft } from "../../apps/desktop/src/main/section-draft";
+import { readSectionDraft } from "../../apps/desktop/src/main/modules/writing/section-draft";
 import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
 test("逐项评审重试错误引文，批量修复校验整批位置、复核标记和版本", async () => {
   const project = await prepareWritingProject();

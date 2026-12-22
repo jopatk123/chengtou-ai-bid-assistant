@@ -6,14 +6,14 @@ import { SINGLE_SCOPE_ID } from "@chengtou/contracts";
 import {
   projectScopes,
   confirmScope,
-} from "../../apps/desktop/src/main/bid-scopes";
-import { previewRange } from "../../apps/desktop/src/main/working-range";
-import { extractTechnicalScores } from "../../apps/desktop/src/main/technical-scores";
+} from "../../apps/desktop/src/main/modules/project/bid-scopes";
+import { previewRange } from "../../apps/desktop/src/main/modules/project/working-range";
+import { extractTechnicalScores } from "../../apps/desktop/src/main/modules/outline/technical-scores";
 import { expect, test } from "vitest";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
-import { importSource } from "../../apps/desktop/src/main/project-sources";
-import { MAX_SOURCE_BYTES } from "../../apps/desktop/src/main/source-format";
-import { convertSource } from "../../apps/desktop/src/main/source-conversion";
+import { importSource } from "../../apps/desktop/src/main/modules/ingest/project-sources";
+import { MAX_SOURCE_BYTES } from "../../apps/desktop/src/main/modules/ingest/source-format";
+import { convertSource } from "../../apps/desktop/src/main/modules/ingest/source-conversion";
 
 function fixture(name: string) {
   return resolve("resources/fixtures", name);

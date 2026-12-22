@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { SourceBlock, WorkingCopy } from "@chengtou/contracts";
-import { lockedVersion } from "../../analysis-results";
+import { lockedVersion } from "../analysis/analysis-results";
 import { readQuotableFacts } from "../facts/quotable-facts";
 
 export function tenderBlocks(

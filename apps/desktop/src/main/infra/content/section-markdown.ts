@@ -1,4 +1,4 @@
-import { isDocumentCharacter } from "../../document-text";
+import { isDocumentCharacter } from "../../modules/analysis/document-text";
 import { validateSectionHtml } from "./section-html";
 import { readMarkdownFigure } from "./section-markdown-figure";
 import { readMarkdownTable } from "./section-markdown-table";

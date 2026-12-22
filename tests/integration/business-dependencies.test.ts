@@ -3,7 +3,7 @@ import {
   type AnalysisConfirmation,
 } from "@chengtou/contracts";
 import { readFactAuthorities } from "../../apps/desktop/src/main/modules/business/business-authorities";
-import { confirmAnalysis } from "../../apps/desktop/src/main/analysis-results";
+import { confirmAnalysis } from "../../apps/desktop/src/main/modules/analysis/analysis-results";
 import { withProject } from "../../apps/desktop/src/main/infra/db/project-transaction";
 import { configureLibraryPath } from "../../apps/desktop/src/main/modules/library/library-location";
 import { saveLibraryProfile } from "../../apps/desktop/src/main/modules/library/company-profile";

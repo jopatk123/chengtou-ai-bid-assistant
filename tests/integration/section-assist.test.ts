@@ -1,7 +1,7 @@
 import { test, expect, vi } from "vitest";
 import { assistSection } from "../../apps/desktop/src/main/modules/writing/section-assist";
 import { readSectionModelMaterial } from "../../apps/desktop/src/main/modules/writing/section-model-material";
-import { readSectionDraft } from "../../apps/desktop/src/main/section-draft";
+import { readSectionDraft } from "../../apps/desktop/src/main/modules/writing/section-draft";
 import { prepareWritingProject, runModelBody } from "./support/writing-project";
 import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
 test("审稿引用须来自本文，改写仅发送所选内容，结果不会直接落稿", async () => {

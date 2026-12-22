@@ -7,14 +7,14 @@ import { SINGLE_SCOPE_ID } from "@chengtou/contracts";
 import {
   confirmScope,
   projectScopes,
-} from "../../apps/desktop/src/main/bid-scopes";
-import { importSource } from "../../apps/desktop/src/main/project-sources";
+} from "../../apps/desktop/src/main/modules/project/bid-scopes";
+import { importSource } from "../../apps/desktop/src/main/modules/ingest/project-sources";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
-import { convertSource } from "../../apps/desktop/src/main/source-conversion";
+import { convertSource } from "../../apps/desktop/src/main/modules/ingest/source-conversion";
 import {
   confirmRange,
   previewRange,
-} from "../../apps/desktop/src/main/working-range";
+} from "../../apps/desktop/src/main/modules/project/working-range";
 
 test("原文没有编号标段时整份文件即范围，可锁定并能取到全部块", async () => {
   const root = mkdtempSync(join(tmpdir(), "bid-single-"));

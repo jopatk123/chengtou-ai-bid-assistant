@@ -8,11 +8,11 @@ import { vi } from "vitest";
 import {
   confirmAnalysis,
   runAnalysis,
-} from "../../../apps/desktop/src/main/analysis-results";
+} from "../../../apps/desktop/src/main/modules/analysis/analysis-results";
 import {
   confirmScope,
   projectScopes,
-} from "../../../apps/desktop/src/main/bid-scopes";
+} from "../../../apps/desktop/src/main/modules/project/bid-scopes";
 import { runDelivery } from "../../../apps/desktop/src/main/delivery";
 import type { completeText } from "../../../apps/desktop/src/main/infra/ai/chat-completions";
 import { TextModelSettingsStore } from "../../../apps/desktop/src/main/infra/config/text-model-settings";
@@ -22,37 +22,37 @@ import {
 } from "../../../apps/desktop/src/main/modules/writing/section-plan";
 import { readSectionModelMaterial } from "../../../apps/desktop/src/main/modules/writing/section-model-material";
 import { SectionModelRunner } from "../../../apps/desktop/src/main/modules/writing/section-model-runner";
-import { outlineCandidates } from "../../../apps/desktop/src/main/outline-candidates";
+import { outlineCandidates } from "../../../apps/desktop/src/main/modules/outline/outline-candidates";
 import {
   confirmOutlineSelection,
   readOutlineSelection,
-} from "../../../apps/desktop/src/main/outline-confirmation";
-import { saveOutlineDraft } from "../../../apps/desktop/src/main/outline-draft";
+} from "../../../apps/desktop/src/main/modules/outline/outline-confirmation";
+import { saveOutlineDraft } from "../../../apps/desktop/src/main/modules/outline/outline-draft";
 import {
   readOutlineScoreMappings,
   saveOutlineScoreMapping,
-} from "../../../apps/desktop/src/main/outline-score-mapping";
-import { adoptModelSectionCandidate } from "../../../apps/desktop/src/main/section-draft";
+} from "../../../apps/desktop/src/main/modules/outline/outline-score-mapping";
+import { adoptModelSectionCandidate } from "../../../apps/desktop/src/main/modules/writing/section-draft";
 import {
   confirmServicePeriod,
   readServicePeriod,
-} from "../../../apps/desktop/src/main/project-facts";
-import { runProjectInfo } from "../../../apps/desktop/src/main/project-info";
-import { runProjectOverview } from "../../../apps/desktop/src/main/project-overview";
-import { importSource } from "../../../apps/desktop/src/main/project-sources";
+} from "../../../apps/desktop/src/main/modules/facts/project-facts";
+import { runProjectInfo } from "../../../apps/desktop/src/main/modules/project/project-info";
+import { runProjectOverview } from "../../../apps/desktop/src/main/modules/project/project-overview";
+import { importSource } from "../../../apps/desktop/src/main/modules/ingest/project-sources";
 import { ProjectStore } from "../../../apps/desktop/src/main/projects";
-import { runPurchaser } from "../../../apps/desktop/src/main/purchaser";
+import { runPurchaser } from "../../../apps/desktop/src/main/modules/analysis/purchaser";
 import { runResponseRequirements } from "../../../apps/desktop/src/main/response-requirements";
-import { convertSource } from "../../../apps/desktop/src/main/source-conversion";
+import { convertSource } from "../../../apps/desktop/src/main/modules/ingest/source-conversion";
 import { draftChapters } from "./outline";
 import {
   extractTechnicalScores,
   technicalScores,
-} from "../../../apps/desktop/src/main/technical-scores";
+} from "../../../apps/desktop/src/main/modules/outline/technical-scores";
 import {
   confirmRange,
   previewRange,
-} from "../../../apps/desktop/src/main/working-range";
+} from "../../../apps/desktop/src/main/modules/project/working-range";
 
 export type Completion = Awaited<ReturnType<typeof completeText>>;
 

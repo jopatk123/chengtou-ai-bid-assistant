@@ -1,5 +1,5 @@
 import type { SourceBlock } from "@chengtou/contracts";
-import { scoreHeader } from "../../score-header";
+import { scoreHeader } from "../../modules/outline/score-header";
 import { equivalentIdeographs } from "./ideograph-equivalents";
 
 /**

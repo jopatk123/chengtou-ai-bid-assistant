@@ -7,7 +7,7 @@ import {
   confirmedAnalysis,
   lockedVersion,
   readAnalysisFromDatabase,
-} from "../../analysis-results";
+} from "../analysis/analysis-results";
 import type { InfoField, PurchaserField } from "@chengtou/contracts";
 import { hasTable } from "../../infra/db/table-columns";
 import { currentDependencyVersion } from "../dependencies/dependency";

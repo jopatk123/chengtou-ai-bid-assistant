@@ -6,8 +6,8 @@ import type {
   WritingOutlineNode,
 } from "@chengtou/contracts";
 import { promptId } from "../../../../../../packages/prompts/src/outline.review/v1";
-import { readAnalysisFromDatabase } from "../../analysis-results";
-import { readOutlineSelectionFromDatabase } from "../../outline-confirmation";
+import { readAnalysisFromDatabase } from "../analysis/analysis-results";
+import { readOutlineSelectionFromDatabase } from "./outline-confirmation";
 import { findOutlineReviewIssues } from "./outline-review-checks";
 import { readWritingOutlineFromDatabase } from "./writing-outline";
 

@@ -1,5 +1,5 @@
 import type { TechnicalScores } from "@chengtou/contracts";
-import { scoreHeader } from "../../score-header";
+import { scoreHeader } from "../outline/score-header";
 
 // 按原表比较，不能把商务分、价格分或其他表的分值一起算入技术合计。
 export function scoreChecks(scores: TechnicalScores) {

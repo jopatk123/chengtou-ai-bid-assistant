@@ -14,7 +14,7 @@ import type {
 } from "@chengtou/contracts";
 import type { TextModelSettingsStore } from "../../infra/config/text-model-settings";
 import { withProject } from "../../infra/db/project-transaction";
-import { readOutlineSelectionFromDatabase } from "../../outline-confirmation";
+import { readOutlineSelectionFromDatabase } from "../outline/outline-confirmation";
 import {
   PROJECT_SCHEMA_VERSION,
   SECTION_BATCH_SCHEMA_VERSION,

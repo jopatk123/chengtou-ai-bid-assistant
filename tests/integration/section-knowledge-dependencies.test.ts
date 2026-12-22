@@ -3,7 +3,7 @@ import {
   freezeDraftExport,
   previewDraftExport,
   renderFrozenDraftExport,
-} from "../../apps/desktop/src/main/draft-export";
+} from "../../apps/desktop/src/main/modules/export/draft-export";
 import { adoptSectionLength } from "../../apps/desktop/src/main/modules/writing/section-length-adopt";
 import { readSectionLengthMaterialReview } from "../../apps/desktop/src/main/modules/writing/section-length-material";
 import { SectionLengthRunner } from "../../apps/desktop/src/main/modules/writing/section-length-runner";
@@ -27,7 +27,7 @@ import { SectionModelRunner } from "../../apps/desktop/src/main/modules/writing/
 import {
   adoptModelSectionCandidate,
   readSectionDraft,
-} from "../../apps/desktop/src/main/section-draft";
+} from "../../apps/desktop/src/main/modules/writing/section-draft";
 import {
   prepareWritingProject,
   runModelBody,

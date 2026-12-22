@@ -18,7 +18,7 @@ import {
   adoptModelSectionCandidate,
   readSectionDraft,
   saveSectionBodyEdit,
-} from "../../apps/desktop/src/main/section-draft";
+} from "../../apps/desktop/src/main/modules/writing/section-draft";
 import { prepareWritingProject, reply } from "./support/writing-project";
 
 const GROUP_ID = "g-service";

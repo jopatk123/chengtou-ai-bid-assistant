@@ -1,5 +1,5 @@
 import type { RuleTable } from "@chengtou/contracts";
-import { wordField, wordParagraph, wordRun } from "../../draft-word-ml";
+import { wordField, wordParagraph, wordRun } from "../export/draft-word-ml";
 
 const PAGE_REF_CACHED = "待按 F9 更新";
 

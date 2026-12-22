@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { BUILTIN_STYLE_TEMPLATES } from "../../apps/desktop/src/main/modules/library/builtin-style-templates";
 import { importStyleTemplateFromFile } from "../../apps/desktop/src/main/modules/library/style-template-import";
 import { saveLibraryStyleTemplate } from "../../apps/desktop/src/main/modules/library/style-templates";
-import { buildStylePreviewDocx } from "../../apps/desktop/src/main/style-preview-docx";
+import { buildStylePreviewDocx } from "../../apps/desktop/src/main/modules/template/style-preview-docx";
 
 const NS =
   'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';

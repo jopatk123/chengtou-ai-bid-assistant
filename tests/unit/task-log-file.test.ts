@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   taskLogFileName,
   writeTaskLogFile,
-} from "../../apps/desktop/src/main/task-log-file";
+} from "../../apps/desktop/src/main/modules/writing/task-log-file";
 
 let folder: string;
 

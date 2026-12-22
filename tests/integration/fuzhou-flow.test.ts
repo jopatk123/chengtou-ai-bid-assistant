@@ -3,40 +3,43 @@ import {
   confirmFactSheet,
 } from "../../apps/desktop/src/main/modules/facts/fact-sheet";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
-import { importSource } from "../../apps/desktop/src/main/project-sources";
-import { convertSource } from "../../apps/desktop/src/main/source-conversion";
+import { importSource } from "../../apps/desktop/src/main/modules/ingest/project-sources";
+import { convertSource } from "../../apps/desktop/src/main/modules/ingest/source-conversion";
 import {
   projectScopes,
   confirmScope,
-} from "../../apps/desktop/src/main/bid-scopes";
+} from "../../apps/desktop/src/main/modules/project/bid-scopes";
 import {
   confirmRange,
   previewRange,
-} from "../../apps/desktop/src/main/working-range";
-import { confirmAnalysis } from "../../apps/desktop/src/main/analysis-results";
-import { runProjectInfo } from "../../apps/desktop/src/main/project-info";
-import { runProjectOverview } from "../../apps/desktop/src/main/project-overview";
-import { runPurchaser, purchaser } from "../../apps/desktop/src/main/purchaser";
+} from "../../apps/desktop/src/main/modules/project/working-range";
+import { confirmAnalysis } from "../../apps/desktop/src/main/modules/analysis/analysis-results";
+import { runProjectInfo } from "../../apps/desktop/src/main/modules/project/project-info";
+import { runProjectOverview } from "../../apps/desktop/src/main/modules/project/project-overview";
+import {
+  runPurchaser,
+  purchaser,
+} from "../../apps/desktop/src/main/modules/analysis/purchaser";
 import { runDelivery } from "../../apps/desktop/src/main/delivery";
 import {
   runTechnicalScores,
   technicalScores,
-} from "../../apps/desktop/src/main/technical-scores";
+} from "../../apps/desktop/src/main/modules/outline/technical-scores";
 import { runResponseRequirements } from "../../apps/desktop/src/main/response-requirements";
-import { saveOutlineDraft } from "../../apps/desktop/src/main/outline-draft";
+import { saveOutlineDraft } from "../../apps/desktop/src/main/modules/outline/outline-draft";
 import {
   readOutlineScoreMappings,
   saveOutlineScoreMapping,
-} from "../../apps/desktop/src/main/outline-score-mapping";
+} from "../../apps/desktop/src/main/modules/outline/outline-score-mapping";
 import {
   confirmOutlineSelection,
   readOutlineSelection,
-} from "../../apps/desktop/src/main/outline-confirmation";
+} from "../../apps/desktop/src/main/modules/outline/outline-confirmation";
 import {
   readServicePeriod,
   confirmServicePeriod,
-} from "../../apps/desktop/src/main/project-facts";
-import { adoptModelSectionCandidate } from "../../apps/desktop/src/main/section-draft";
+} from "../../apps/desktop/src/main/modules/facts/project-facts";
+import { adoptModelSectionCandidate } from "../../apps/desktop/src/main/modules/writing/section-draft";
 import { SectionModelRunner } from "../../apps/desktop/src/main/modules/writing/section-model-runner";
 import { readSectionModelMaterial } from "../../apps/desktop/src/main/modules/writing/section-model-material";
 import {
@@ -62,12 +65,12 @@ import {
 } from "../../apps/desktop/src/main/modules/business/business-pricing";
 import { buildRuleTables } from "../../apps/desktop/src/main/modules/business/business-rule-tables";
 import { withProject } from "../../apps/desktop/src/main/infra/db/project-transaction";
-import { previewDraftExport } from "../../apps/desktop/src/main/draft-export";
+import { previewDraftExport } from "../../apps/desktop/src/main/modules/export/draft-export";
 import {
   publishDraftExport,
   readDraftExportPage,
   verifiedDraftExportPath,
-} from "../../apps/desktop/src/main/draft-export-file";
+} from "../../apps/desktop/src/main/modules/export/draft-export-file";
 import { extractTemplateBlocks } from "../../apps/desktop/src/main/infra/content/docx-blocks";
 import {
   chapterDraftFromCandidate,

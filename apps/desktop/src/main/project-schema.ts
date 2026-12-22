@@ -1,5 +1,8 @@
 import type { SourceBlock } from "@chengtou/contracts";
-import { headingCandidates, recordScopeCandidates } from "./bid-scopes";
+import {
+  headingCandidates,
+  recordScopeCandidates,
+} from "./modules/project/bid-scopes";
 import { hasColumn, hasTable } from "./infra/db/table-columns";
 import type { DatabaseSync } from "node:sqlite";
 

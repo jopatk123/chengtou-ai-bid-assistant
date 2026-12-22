@@ -13,7 +13,7 @@ import { withTextGeneration } from "../../infra/ai/glm-models";
 import type { TextModelSettingsStore } from "../../infra/config/text-model-settings";
 import { withProject } from "../../infra/db/project-transaction";
 import { containsLabeledSensitiveText } from "../../infra/privacy/labeled-sensitive";
-import { addendumConflicts } from "../../addendum-conflicts";
+import { addendumConflicts } from "../analysis/addendum-conflicts";
 import {
   PROJECT_SCHEMA_VERSION,
   SOURCE_CONFLICT_MODEL_SCHEMA_VERSION,

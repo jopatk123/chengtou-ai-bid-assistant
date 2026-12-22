@@ -8,7 +8,7 @@ import {
 } from "../../apps/desktop/src/main/modules/outline/outline-review";
 import { confirmSuboutline } from "../../apps/desktop/src/main/modules/outline/suboutline";
 import { dismissFinishedTasks } from "../../apps/desktop/src/main/modules/writing/dismiss-finished-tasks";
-import { readOutlineSelection } from "../../apps/desktop/src/main/outline-confirmation";
+import { readOutlineSelection } from "../../apps/desktop/src/main/modules/outline/outline-confirmation";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
 import {
   deferred,

@@ -1,7 +1,10 @@
 import type { AnalysisRunVersion } from "@chengtou/contracts";
 import type { WorkingCopy } from "@chengtou/contracts";
-import { runAnalysis } from "./analysis-results";
-import { extractSourcedText, readSourcedText } from "./sourced-text";
+import { runAnalysis } from "./modules/analysis/analysis-results";
+import {
+  extractSourcedText,
+  readSourcedText,
+} from "./modules/analysis/sourced-text";
 // 真实标书多用「投标文件」而不是「响应文件」，且分成组成、编制、格式、份数几节。
 const labels = [
   "响应文件要求",

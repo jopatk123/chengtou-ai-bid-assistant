@@ -5,12 +5,12 @@ import { expect, test } from "vitest";
 import {
   buildSectionWordPreview,
   writeSectionWordPreview,
-} from "../../apps/desktop/src/main/section-word-preview";
-import { readSectionDraft } from "../../apps/desktop/src/main/section-draft";
+} from "../../apps/desktop/src/main/modules/writing/section-word-preview";
+import { readSectionDraft } from "../../apps/desktop/src/main/modules/writing/section-draft";
 import {
   adoptSectionCandidate,
   generateSectionCandidate,
-} from "../../apps/desktop/src/main/section-draft";
+} from "../../apps/desktop/src/main/modules/writing/section-draft";
 import {
   runModelBody,
   saveFigurePlan,

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { blockFields } from "../../apps/desktop/src/main/project-info";
+import { blockFields } from "../../apps/desktop/src/main/modules/project/project-info";
 
 test("明示字段支持正文、键值表和表头，保留不同取值", () => {
   const base = { ordinal: 0, text: "" };

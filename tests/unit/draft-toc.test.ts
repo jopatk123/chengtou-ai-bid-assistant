@@ -3,7 +3,7 @@ import {
   draftTocAnchors,
   tocParagraphs,
   verifyDraftToc,
-} from "../../apps/desktop/src/main/draft-toc";
+} from "../../apps/desktop/src/main/modules/export/draft-toc";
 
 test("书签名清洗成 Word 允许的字符，截断到 40 个字符且互不重复", () => {
   const anchors = draftTocAnchors([

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { WorkingCopy } from "@chengtou/contracts";
-import { extractTechnicalScores } from "../../apps/desktop/src/main/technical-scores";
+import { extractTechnicalScores } from "../../apps/desktop/src/main/modules/outline/technical-scores";
 function sample(rows: string[][], title: string): WorkingCopy {
   return {
     revision: "r",

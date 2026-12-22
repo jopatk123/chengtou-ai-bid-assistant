@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test, vi } from "vitest";
-import { runAnalysis } from "../../apps/desktop/src/main/analysis-results";
+import { runAnalysis } from "../../apps/desktop/src/main/modules/analysis/analysis-results";
 import type { completeText } from "../../apps/desktop/src/main/infra/ai/chat-completions";
 import { adoptFactDraft } from "../../apps/desktop/src/main/modules/facts/fact-draft-adopt";
 import { FactDraftRunner } from "../../apps/desktop/src/main/modules/facts/fact-draft-runner";
@@ -11,8 +11,8 @@ import {
   readFactSheet,
   saveFactSheet,
 } from "../../apps/desktop/src/main/modules/facts/fact-sheet";
-import { extractTechnicalScores } from "../../apps/desktop/src/main/technical-scores";
-import { previewRange } from "../../apps/desktop/src/main/working-range";
+import { extractTechnicalScores } from "../../apps/desktop/src/main/modules/outline/technical-scores";
+import { previewRange } from "../../apps/desktop/src/main/modules/project/working-range";
 import { prepareWritingProject } from "./support/writing-project";
 
 const MANUAL_ID = "f-manual";

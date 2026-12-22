@@ -1,7 +1,10 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import JSZip from "jszip";
-import { buildTechnicalDraftDocx } from "../apps/desktop/src/main/draft-docx";
-import { wordParagraph, wordRun } from "../apps/desktop/src/main/draft-word-ml";
+import { buildTechnicalDraftDocx } from "../apps/desktop/src/main/modules/export/draft-docx";
+import {
+  wordParagraph,
+  wordRun,
+} from "../apps/desktop/src/main/modules/export/draft-word-ml";
 import { sectionWordXml } from "../apps/desktop/src/main/infra/content/section-word-ml";
 
 const xmlHeader = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';

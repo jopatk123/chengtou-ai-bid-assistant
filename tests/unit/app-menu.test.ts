@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MenuItemConstructorOptions } from "electron";
-import { applicationMenuTemplate } from "../../apps/desktop/src/main/app-menu-template";
+import { applicationMenuTemplate } from "../../apps/desktop/src/main/modules/settings/app-menu-template";
 
 const APP_NAME = "城投 AI 投标助理";
 
@@ -16,7 +16,7 @@ vi.mock("electron", () => ({
   Menu: menuMock,
 }));
 
-import { installApplicationMenu } from "../../apps/desktop/src/main/app-menu";
+import { installApplicationMenu } from "../../apps/desktop/src/main/modules/settings/app-menu";
 
 function labelsOf(items: MenuItemConstructorOptions[]): string[] {
   return items.flatMap((item) => [

@@ -10,7 +10,7 @@ import {
   type TechnicalScores,
   type WorkingCopy,
 } from "@chengtou/contracts";
-import { appendFinding, lockedVersion } from "../../analysis-results";
+import { appendFinding, lockedVersion } from "./analysis-results";
 import { withProject } from "../../infra/db/project-transaction";
 import type { TextModelSettingsStore } from "../../infra/config/text-model-settings";
 import { completeText } from "../../infra/ai/chat-completions";

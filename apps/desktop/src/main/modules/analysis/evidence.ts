@@ -1,4 +1,4 @@
-import { scoreHeader } from "../../score-header";
+import { scoreHeader } from "../outline/score-header";
 import {
   containsLabeledSensitiveText,
   deliveryLabels,

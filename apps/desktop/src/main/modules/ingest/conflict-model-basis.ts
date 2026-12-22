@@ -11,9 +11,9 @@ import {
   addendumBlockKey,
   classifyAddendumBlock,
   sourceRef,
-} from "../../addendum-rules";
+} from "../analysis/addendum-rules";
 import { containsLabeledSensitiveText } from "../../infra/privacy/labeled-sensitive";
-import { listSources } from "../../project-sources";
+import { listSources } from "./project-sources";
 
 /** 需要模型补充识别的补遗块：规则没识别，或规则识别了但没定位到原文。 */
 export type ConflictReviewBlock = {
