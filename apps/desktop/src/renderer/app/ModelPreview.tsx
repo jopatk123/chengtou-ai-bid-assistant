@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, LoaderCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, IconButton } from "../components/Button";
+import { isDemoMode } from "../queries/dataSource";
 
 // 仅用于阅读尚未闭合的 JSON。最终清单仍由主进程对完整响应逐条核实。
 function readable(text: string) {
@@ -21,7 +22,12 @@ function readable(text: string) {
 
 export function ModelPreview() {
   const [tasks, setTasks] = useState<ModelActivity[]>([]);
-  useEffect(() => window.projects.watchModelActivity(setTasks), []);
+  // 演示模式没有 preload bridge，没有模型活动可监听。
+  useEffect(
+    () =>
+      isDemoMode ? undefined : window.projects.watchModelActivity(setTasks),
+    [],
+  );
   return tasks.length ? <LivePanel tasks={tasks} /> : null;
 }
 
