@@ -17,6 +17,26 @@ test("已标价清单按措施、规费、税金和分部分项分类", () => {
   expect(classifyBoqItem("暂列金额")).toBe("其他");
   expect(classifyBoqItem("社会保险费")).toBe("规费");
   expect(classifyBoqItem("增值税")).toBe("税金");
+  expect(classifyBoqItem("模板工程")).toBe("分部分项");
+  expect(classifyBoqItem("脚手架搭拆")).toBe("分部分项");
+  expect(classifyBoqItem("脚手架搭拆", "011701001001")).toBe("措施");
+  expect(classifyBoqItem("挖一般土方", "010101001001")).toBe("分部分项");
+});
+
+test("缺综合单价时单价列留空，不用合价冒充", () => {
+  const [line] = constructionBoqLines([
+    {
+      name: "挖一般土方",
+      spec: "010101001001",
+      unit: "m3",
+      quantity: "100",
+      unitPrice: "",
+      amountFen: 500000,
+    },
+  ]);
+  expect(line.unitPrice).toBe("—");
+  expect(line.amount).toBe("5000.00");
+  expect(line.category).toBe("分部分项");
 });
 
 test("明细行合计与投标总价不一致时给出核对说明", () => {

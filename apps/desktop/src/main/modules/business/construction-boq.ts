@@ -55,13 +55,23 @@ export function isConstructionSummaryName(name: string) {
   );
 }
 
-export function classifyBoqItem(name: string): BoqCategory {
+/** 各专业工程量计算规范中的措施项目章编码前四位。 */
+const MEASURE_CODE = /^(0117|0215|0313|0414|0415|0504|0603|0703|0803|0902)/u;
+
+const MEASURE_NAMES =
+  /措施项目|安全文明施工|夜间施工|二次搬运|冬雨季施工|已完工程及设备保护|垂直运输|大型机械设备进出场及安拆/;
+
+export function classifyBoqItem(
+  name: string,
+  spec?: string | null,
+): BoqCategory {
   const text = compact(name);
   if (/税金|增值税/.test(text) && !/不含税/.test(text)) return "税金";
   if (/规费|社会保险费|住房公积金|工程排污/.test(text)) return "规费";
   if (/其他项目|暂列金额|总承包服务费|计日工/.test(text)) return "其他";
-  if (/措施项目|安全文明施工|夜间施工|二次搬运|脚手架|模板/.test(text))
-    return "措施";
+  const code = itemCode(spec);
+  if (code) return MEASURE_CODE.test(code) ? "措施" : "分部分项";
+  if (MEASURE_NAMES.test(text)) return "措施";
   return "分部分项";
 }
 
@@ -101,7 +111,7 @@ export function constructionBoqLines(items: readonly BoqItem[]): BoqLine[] {
     if (isConstructionSummaryName(item.name)) continue;
     if (!Number.isSafeInteger(item.amountFen) || item.amountFen === null)
       continue;
-    const category = classifyBoqItem(item.name);
+    const category = classifyBoqItem(item.name, item.spec);
     counts[category] += 1;
     const name = item.name.trim();
     const feature = featureText(item.spec);
@@ -112,7 +122,7 @@ export function constructionBoqLines(items: readonly BoqItem[]): BoqLine[] {
       name: feature ? `${name}（${feature.slice(0, 80)}）` : name,
       unit: item.unit?.trim() || "—",
       quantity: item.quantity?.trim() || "—",
-      unitPrice: item.unitPrice?.trim() || formatFen(item.amountFen),
+      unitPrice: item.unitPrice?.trim() || "—",
       amount: formatFen(item.amountFen),
       amountFen: item.amountFen,
     });
