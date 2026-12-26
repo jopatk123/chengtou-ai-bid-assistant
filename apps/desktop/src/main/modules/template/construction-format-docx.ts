@@ -80,7 +80,11 @@ function tocLine(title: string, bookmark: string) {
   );
 }
 
-function table(headers: string[], rows: string[][], colWidths?: number[]) {
+export function constructionTableXml(
+  headers: string[],
+  rows: string[][],
+  colWidths?: number[],
+) {
   const columns = headers.length;
   const widths =
     colWidths?.length === columns ? colWidths : equalWidths(columns);
@@ -122,7 +126,7 @@ function equalWidths(columns: number) {
   );
 }
 
-function rest(parts: number[]) {
+export function constructionTableRest(parts: number[]) {
   return [...parts, TEXT_WIDTH - parts.reduce((sum, n) => sum + n, 0)];
 }
 
@@ -222,7 +226,7 @@ function bodyXml() {
     ) +
     section(
       1,
-      table(
+      constructionTableXml(
         ["序号", "项目内容", "合同条款号", "约定内容"],
         [
           ["1", "缺陷责任期", "15.2", ""],
@@ -236,7 +240,7 @@ function bodyXml() {
             "除专用合同条款约定允许分包外，其余工程均不得分包。",
           ],
         ],
-        rest([700, 2400, 1600]),
+        constructionTableRest([700, 2400, 1600]),
       ),
     ) +
     section(
@@ -283,7 +287,7 @@ function bodyXml() {
       p("投标总价", "Heading2") +
         p("投标总价（小写）：" + BLANK) +
         p("投标总价（大写）：" + BLANK) +
-        table(
+        constructionTableXml(
           ["序号", "汇总内容", "金额（元）"],
           [
             ["1", "分部分项工程", BLANK],
@@ -293,12 +297,12 @@ function bodyXml() {
             ["5", "税金", BLANK],
             ["—", "合计", BLANK],
           ],
-          rest([900, 4513]),
+          constructionTableRest([900, 4513]),
         ) +
         p("分部分项工程量清单计价表", "Heading2") +
         p("项目名称：" + BLANK) +
         p("招标编号：" + BLANK) +
-        table(
+        constructionTableXml(
           [
             "序号",
             "项目编码",
@@ -319,47 +323,47 @@ function bodyXml() {
               "—",
             ],
           ],
-          rest([700, 1400, 2200, 900, 1000, 1400]),
+          constructionTableRest([700, 1800, 2000, 800, 900, 1300]),
         ) +
         p("措施项目清单计价表", "Heading2") +
-        table(
+        constructionTableXml(
           ["序号", "项目名称", "金额（元）"],
           [["—", "（明细见已标价工程量清单）", "—"]],
-          rest([900, 4513]),
+          constructionTableRest([900, 4513]),
         ) +
         p("其他项目清单计价表", "Heading2") +
-        table(
+        constructionTableXml(
           ["序号", "项目名称", "金额（元）"],
           [["—", "（明细见已标价工程量清单）", "—"]],
-          rest([900, 4513]),
+          constructionTableRest([900, 4513]),
         ) +
         p("规费、税金项目清单计价表", "Heading2") +
-        table(
+        constructionTableXml(
           ["序号", "项目名称", "金额（元）"],
           [
             ["1", "规费", "—"],
             ["2", "税金", "—"],
             ["—", "合计", "—"],
           ],
-          rest([900, 4513]),
+          constructionTableRest([900, 4513]),
         ) +
         p(
-          "注：分部分项、措施、其他项目明细以招标平台导出的已标价工程量清单为准；上表仅列汇总及套打格式，无明细时只回填合计。",
+          "注：已导入已标价清单时按分部分项、措施、其他项目回填明细；无明细时只回填合计，不把总价拆成套价。",
           "DraftNote",
         ),
     ) +
     section(
       6,
-      table(
+      constructionTableXml(
         ["序号", "姓名", "职务", "职称", "专业", "执业资格", "承担工作"],
         [["…", "", "", "", "", "", ""]],
-        rest([700, 1200, 1100, 1000, 1600, 2000]),
+        constructionTableRest([700, 1200, 1100, 1000, 1600, 2000]),
       ),
     ) +
     section(
       7,
       p("（一）投标人基本情况表", "Heading2") +
-        table(
+        constructionTableXml(
           ["项目", "内容"],
           [
             ["投标人名称", ""],
@@ -368,7 +372,7 @@ function bodyXml() {
             ["安全生产许可证", ""],
             ["注册地址", ""],
           ],
-          rest([2800]),
+          constructionTableRest([2800]),
         ) +
         p("（二）近年完成的类似项目情况", "Heading2") +
         p("类似项目情况：" + BLANK) +

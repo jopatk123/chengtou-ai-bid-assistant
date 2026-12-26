@@ -40,7 +40,8 @@ export function PricingImport({
         if (!blocks) return;
         found = priceTables(blocks, "Excel", false);
       }
-      if (!found.length) throw new Error("没有找到含分项名称和数量的表格。");
+      if (!found.length)
+        throw new Error("没有找到含项目名称和工程量或合价的表格。");
       setTables(found);
       setIndex(0);
       setText("");
@@ -98,7 +99,7 @@ export function PricingImport({
         <textarea
           aria-label="粘贴报价表"
           disabled={busy}
-          placeholder="从表格粘贴，表头示例：分项名称、规格、单位、数量、单价"
+          placeholder="从表格粘贴。服务标：分项名称、数量、单价。施工已标价清单：项目编码、项目名称、项目特征、计量单位、工程量、综合单价、合价。"
           className="w-full rounded border border-line p-2"
           value={text}
           onChange={(e) => {

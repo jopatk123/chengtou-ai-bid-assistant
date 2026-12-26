@@ -43,7 +43,8 @@ export type PricingIssueKind =
   | "invalid_unit_price"
   | "missing_amount"
   | "declared_total_mismatch"
-  | "declared_cn_mismatch";
+  | "declared_cn_mismatch"
+  | "construction_boq_mismatch";
 
 export interface PricingIssue {
   kind: PricingIssueKind;

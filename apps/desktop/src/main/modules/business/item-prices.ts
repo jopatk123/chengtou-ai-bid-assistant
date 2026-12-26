@@ -1,6 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
 import { formatFen } from "@chengtou/contracts";
 import { tableCellContext } from "../template/template-scan";
+import {
+  constructionBoqLines,
+  constructionCategoryTotals,
+  isConstructionSummaryName,
+  type BoqCategory,
+} from "./construction-boq";
 import { tenderBlocks } from "./tender-forms";
 
 const header = [
@@ -100,20 +106,42 @@ function summaryKey(name: string) {
     .replace(/费$/u, "");
 }
 
-/** 施工第八章汇总表：按分部分项/措施/其他/规费/税金对位已确认报价。 */
+const summaryCategory: Record<string, BoqCategory> = {
+  分部分项工程: "分部分项",
+  措施项目: "措施",
+  其他项目: "其他",
+  规费: "规费",
+  税金: "税金",
+};
+
+/** 施工第八章汇总表：先对同名汇总行，否则按已标价清单分类合计。 */
 export function constructionSummaryCells(db: DatabaseSync, total: number) {
   const items = db
-    .prepare("SELECT name,amount_fen AS amount FROM pricing_item")
-    .all() as { name: string; amount: number }[];
+    .prepare("SELECT name,amount_fen AS amountFen FROM pricing_item")
+    .all() as {
+    name: string;
+    amountFen: number | null;
+  }[];
+  const named = new Map<string, number>();
+  const conflict = new Set<string>();
+  for (const item of items) {
+    if (!isConstructionSummaryName(item.name)) continue;
+    const key = summaryKey(item.name);
+    if (!Number.isSafeInteger(item.amountFen) || item.amountFen === null) {
+      conflict.add(key);
+      continue;
+    }
+    if (named.has(key) && named.get(key) !== item.amountFen) conflict.add(key);
+    else named.set(key, item.amountFen);
+  }
+  for (const key of conflict) named.delete(key);
+  const totals = constructionCategoryTotals(constructionBoqLines(items));
   const body = constructionSummaryRows.slice(0, -1).map((label) => {
     const key = summaryKey(label);
-    const hits = items.filter((item) => summaryKey(item.name) === key);
-    const amount = hits[0]?.amount;
-    return hits.length >= 1 &&
-      hits.every((item) => item.amount === amount) &&
-      Number.isSafeInteger(amount)
-      ? amount
-      : undefined;
+    if (named.has(key)) return named.get(key);
+    const category = summaryCategory[label];
+    const amount = category ? totals[category] : 0;
+    return amount > 0 ? amount : undefined;
   });
   return constructionSummaryRows.map((name, index) => ({
     name,

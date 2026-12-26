@@ -2,6 +2,11 @@ import { smeHeading, declarationEdits } from "./sme-declaration";
 import { businessExportFields } from "./business-proofs";
 import { businessResponseXml, letterXml } from "./clause-word";
 import { isClause, businessHeader } from "./business-clauses";
+import {
+  constructionBoqLinesFromDb,
+  replaceConstructionBoqTables,
+  type BoqLine,
+} from "./construction-boq";
 import { expandPersonnelTable } from "./personnel";
 import { staleOwners } from "../dependencies/dependency";
 import {
@@ -545,6 +550,7 @@ export async function buildBusinessFilledDraft(
   const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
   let blankPath: string;
   let version: number;
+  let boqLines: BoqLine[] = [];
   const rows = (() => {
     try {
       db.exec("BEGIN");
@@ -566,6 +572,7 @@ export async function buildBusinessFilledDraft(
         throw new Error("字段清单尚未确认，请先确认字段清单。");
       blankPath = join(folder, template.blank_docx_path);
       version = Number(template.version);
+      boqLines = constructionBoqLinesFromDb(db);
       return businessExportFields(
         db,
         template.id,
@@ -579,7 +586,7 @@ export async function buildBusinessFilledDraft(
     throw new Error("空白底稿不存在，请重新导入商务底稿。");
 
   const blank = readFileSync(blankPath);
-  return await buildFromBlank(folder, version, blank, rows);
+  return await buildFromBlank(folder, version, blank, rows, boqLines);
 }
 
 /** 拆出纯函数入口，便于用合成 DOCX 直接验证幂等与插入位置。 */
@@ -588,6 +595,7 @@ export async function buildFromBlank(
   version: number,
   blank: Buffer,
   rows: ReturnType<typeof readFieldRows>,
+  boqLines: readonly BoqLine[] = [],
 ): Promise<BusinessFilledDraftResult> {
   const chapters = readBusinessChapters(folder, version);
   const { output, filled, na, skipped } = await renderBusinessDraft(
@@ -596,6 +604,7 @@ export async function buildFromBlank(
     chapters,
     resolveLibraryImages,
     true,
+    boqLines,
   );
   const relative = join("template", `v${version}`, "filled.docx");
   const path = join(folder, relative);
@@ -623,6 +632,7 @@ export async function renderBusinessDraft(
   chapters: BusinessDraftSnapshot["chapters"],
   resolveImages: (ids: string[]) => BusinessFillImage[] = resolveLibraryImages,
   standalone = false,
+  boqLines: readonly BoqLine[] = [],
 ) {
   const zip = await JSZip.loadAsync(blank);
   const document = zip.file("word/document.xml");
@@ -670,6 +680,10 @@ export async function renderBusinessDraft(
         block.rows.push([String(block.rows.length), "", "", "", "", "", ""]);
       break;
     }
+  }
+  if (boqLines.length) {
+    xml = replaceConstructionBoqTables(xml, boqLines);
+    ranges = indexRanges();
   }
 
   // 从后往前建索引，按文档顺序取出。留白字段也要占位，否则后面的值会串行。

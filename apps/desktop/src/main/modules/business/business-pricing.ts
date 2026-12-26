@@ -1,3 +1,7 @@
+import {
+  constructionBoqBalance,
+  constructionBoqLines,
+} from "./construction-boq";
 import { syncPricingFields } from "./pricing-fields";
 import type {
   PricingDeclaredInput,
@@ -165,6 +169,15 @@ function validate(
       kind: "declared_cn_mismatch",
       message: `大写金额与小写合计不一致，应为「${summary.totalCn}」。`,
     });
+  const boq = constructionBoqBalance(
+    constructionBoqLines(items),
+    summary.totalFen,
+  );
+  if (boq)
+    issues.push({
+      kind: "construction_boq_mismatch",
+      message: boq,
+    });
   return issues;
 }
 
@@ -236,7 +249,7 @@ function writePricingRows(folder: string, inputs: PricingItemInput[]) {
     for (const input of inputs) {
       const name = input.name.trim();
       if (!name) throw new Error("分项名称不能为空。");
-      if (name.length > 120) throw new Error("分项名称过长。");
+      if (name.length > 200) throw new Error("分项名称过长。");
       const quantity = clean(input.quantity);
       const unitPrice = clean(input.unitPrice);
       const existing = input.id
