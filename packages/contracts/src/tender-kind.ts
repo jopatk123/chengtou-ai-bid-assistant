@@ -21,9 +21,13 @@ const SERVICE_SIGNALS: [RegExp, number][] = [
   [/中小企业声明函（工程、服务）/, 1],
 ];
 
-/** 根据招标原文判断标种。信号不足时沿用服务标，兼容既有福州样本。 */
+/**
+ * 根据招标原文判断标种。
+ * 两侧都无信号时沿用服务标，兼容既有福州样本；
+ * 施工信号不低于服务信号时走施工标，避免施工 PDF 后部条款被截掉或平局误判。
+ */
 export function detectTenderKind(texts: readonly string[]): TenderKind {
-  const compact = texts.join("\n").slice(0, 200_000).replace(/\s/g, "");
+  const compact = texts.join("\n").replace(/\s/g, "");
   const score = (signals: [RegExp, number][]) =>
     signals.reduce(
       (sum, [pattern, weight]) => sum + (pattern.test(compact) ? weight : 0),
@@ -32,7 +36,7 @@ export function detectTenderKind(texts: readonly string[]): TenderKind {
   const construction = score(CONSTRUCTION_SIGNALS);
   const service = score(SERVICE_SIGNALS);
   if (construction === 0 && service === 0) return "service";
-  return construction > service ? "construction" : "service";
+  return construction >= service ? "construction" : "service";
 }
 
 export function periodNoun(kind: TenderKind): string {

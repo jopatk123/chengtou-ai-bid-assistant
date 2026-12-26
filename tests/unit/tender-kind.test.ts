@@ -62,6 +62,18 @@ test("没有标种信号时沿用服务标", () => {
   expect(detectTenderKind(["项目概述"])).toBe("service");
 });
 
+test("施工与服务得分相同时走施工标", () => {
+  expect(detectTenderKind(["采购包1：某服务\n标准施工招标文件"])).toBe(
+    "construction",
+  );
+});
+
+test("施工信号在长文本后部仍能识别", () => {
+  expect(detectTenderKind(["x".repeat(250_000) + "标准施工招标文件"])).toBe(
+    "construction",
+  );
+});
+
 test("工期门闩文案按标种切换", () => {
   expect(periodNoun("construction")).toBe("工期");
   expect(periodStatement("construction", "768日历天")).toBe(
