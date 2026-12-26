@@ -13,7 +13,9 @@ import JSZip from "jszip";
 import {
   documentBlockRanges,
   escapeWordText,
+  filledHeaderValue,
   renderBusinessDraft,
+  resolveProjectFile,
   tableCellTargets,
 } from "../../apps/desktop/src/main/modules/business/business-fill-docx";
 
@@ -104,6 +106,54 @@ test("值按纯文本转义，不解释 WordML 标记", () => {
   expect(escapeWordText("A & <B> \"C\" 'D'")).toBe(
     "A &amp; &lt;B&gt; &quot;C&quot; &apos;D&apos;",
   );
+});
+
+test("页眉取值只认精确字段名，不拿投标人地址或分包编号", () => {
+  const rows = [
+    {
+      name: "分包项目编号",
+      status: "filled",
+      kind: "text",
+      value_json: '"SUB-1"',
+    },
+    {
+      name: "投标人地址",
+      status: "filled",
+      kind: "text",
+      value_json: '"晋江市某处"',
+    },
+    {
+      name: "投标人名称",
+      status: "filled",
+      kind: "text",
+      value_json: '"闽南宏屹建设集团有限公司"',
+    },
+    {
+      name: "招标编号",
+      status: "filled",
+      kind: "text",
+      value_json: '"晋建施招20260922030"',
+    },
+  ];
+  expect(filledHeaderValue(rows, ["招标编号", "项目编号"])).toBe(
+    "晋建施招20260922030",
+  );
+  expect(filledHeaderValue(rows, ["项目编号"])).toBe("");
+  expect(filledHeaderValue(rows, ["投标人名称", "投标人"])).toBe(
+    "闽南宏屹建设集团有限公司",
+  );
+  expect(filledHeaderValue(rows, ["投标人"])).toBe("");
+});
+
+test("底稿路径必须落在项目目录内", () => {
+  const folder = resolve(".");
+  expect(resolveProjectFile(folder, "template/v1/blank.docx")).toBe(
+    resolve(folder, "template/v1/blank.docx"),
+  );
+  expect(() => resolveProjectFile(folder, "../secret.docx")).toThrow(
+    /超出项目目录/,
+  );
+  expect(() => resolveProjectFile(folder, "/tmp/x.docx")).toThrow(/无效/);
 });
 
 test.each(["<w:p></w:p>", "<w:p/>", '<w:p w:rsidR="12345678" />'])(

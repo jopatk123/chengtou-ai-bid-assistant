@@ -26,7 +26,7 @@ import {
  * 空白底稿重新生成，因此重复回填结果一致（FR-BIZ-08）。
  */
 import { existsSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import JSZip from "jszip";
 import type {
@@ -35,7 +35,7 @@ import type {
   BusinessFilledDraftSkip,
 } from "@chengtou/contracts";
 import { draftEmbeddableImage } from "../export/draft-docx";
-import { wordNamespaces } from "../export/draft-word-ml";
+import { escapeWordText, wordNamespaces } from "../export/draft-word-ml";
 import { extractTemplateBlocks } from "../../infra/content/docx-blocks";
 import { libraryAssetPath } from "../library/assets";
 import { libraryPath } from "../library/library-location";
@@ -133,14 +133,18 @@ export function documentBlockRanges(xml: string): DocumentBlockRange[] {
   return ranges;
 }
 
-/** WordML 文本节点只需转义这五个字符；值一律作为纯文本，不解释标记。 */
-export function escapeWordText(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
+export { escapeWordText };
+
+/** 空白底稿必须落在当前项目目录内，防止库路径被改后读到项目外文件。 */
+export function resolveProjectFile(folder: string, relativePath: string) {
+  const trimmed = relativePath.trim();
+  if (!trimmed || isAbsolute(trimmed)) throw new Error("底稿路径无效。");
+  const root = resolve(folder);
+  const target = resolve(folder, trimmed);
+  const rest = relative(root, target);
+  if (!rest || rest.startsWith("..") || isAbsolute(rest))
+    throw new Error("底稿路径超出项目目录。");
+  return target;
 }
 
 function unescapeWordText(value: string): string {
@@ -382,7 +386,8 @@ function attachmentSlotTarget(
   };
 }
 
-function filledHeaderValue(
+/** 页眉只按字段名精确取值，避免「投标人」命中「投标人地址」。 */
+export function filledHeaderValue(
   rows: Record<string, string | number | null>[],
   names: string[],
 ) {
@@ -398,12 +403,6 @@ function filledHeaderValue(
   for (const name of names) {
     const exact = rows.find((row) => String(row.name) === name && read(row));
     if (exact) return read(exact);
-  }
-  for (const name of names) {
-    const hit = rows.find(
-      (row) => String(row.name).includes(name) && read(row),
-    );
-    if (hit) return read(hit);
   }
   return "";
 }
@@ -570,7 +569,7 @@ export async function buildBusinessFilledDraft(
       if (!template) throw new Error("还没有投标模板，请先导入商务底稿。");
       if (template.status !== "confirmed")
         throw new Error("字段清单尚未确认，请先确认字段清单。");
-      blankPath = join(folder, template.blank_docx_path);
+      blankPath = resolveProjectFile(folder, template.blank_docx_path);
       version = Number(template.version);
       boqLines = constructionBoqLinesFromDb(db);
       return businessExportFields(

@@ -4,6 +4,7 @@
  */
 import JSZip from "jszip";
 import {
+  escapeWordText,
   wordBookmark,
   wordField,
   wordNamespaces,
@@ -455,9 +456,9 @@ export function applyConstructionHeaderValues(
   values: { bidNo?: string; project?: string; bidder?: string },
 ) {
   const filled = [
-    values.bidNo?.trim() || BLANK,
-    values.project?.trim() || BLANK,
-    values.bidder?.trim() || BLANK,
+    escapeWordText(values.bidNo?.trim() || BLANK),
+    escapeWordText(values.project?.trim() || BLANK),
+    escapeWordText(values.bidder?.trim() || BLANK),
   ];
   let index = 0;
   return headerXmlText.replaceAll(BLANK, () => filled[index++] ?? BLANK);

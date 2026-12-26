@@ -20,12 +20,19 @@ type Style =
   | "DraftNote"
   | "FigureCaption";
 
-export function wordRun(value: string, properties = ""): string {
-  assertDocumentText(value);
-  const text = value
+/** WordML 文本节点与属性值只需转义这五个字符；不解释标记。 */
+export function escapeWordText(value: string): string {
+  return value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;");
+}
+
+export function wordRun(value: string, properties = ""): string {
+  assertDocumentText(value);
+  const text = escapeWordText(value);
   const parts = text
     .split(/\r\n|\r|\n/)
     .map((line) => `<w:t xml:space="preserve">${line}</w:t>`)
