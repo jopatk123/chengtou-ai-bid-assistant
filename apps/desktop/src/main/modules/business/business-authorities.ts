@@ -167,7 +167,6 @@ export function readLibraryAuthorities(
   );
   push(entries, "地址", displayValue(profile.address), "credential");
   push(entries, "联系人", displayValue(profile.contact_person), "credential");
-  push(entries, "授权代表", displayValue(profile.contact_person), "credential");
   push(entries, "电话", profile.contact_phone, "credential");
   push(entries, "邮箱", profile.email, "credential");
   push(entries, "开户银行", profile.bank_name, "credential");
@@ -175,28 +174,19 @@ export function readLibraryAuthorities(
   const extra = extraFields(profile.extra_json);
   push(
     entries,
+    "授权代表",
+    displayValue(extra.授权代表 ?? extra.委托代理人),
+    "credential",
+  );
+  push(
+    entries,
     "单位性质",
     extra.单位性质 ?? extra.companyNature,
     "credential",
   );
-  push(
-    entries,
-    "性别",
-    extra.法定代表人性别 ?? extra.性别 ?? extra.gender,
-    "credential",
-  );
-  push(
-    entries,
-    "职务",
-    extra.法定代表人职务 ?? extra.职务 ?? extra.title,
-    "credential",
-  );
-  push(
-    entries,
-    "投标日期",
-    extra.投标日期 ?? extra.date ?? extra.bidDate,
-    "credential",
-  );
+  push(entries, "性别", extra.法定代表人性别 ?? extra.性别, "credential");
+  push(entries, "职务", extra.法定代表人职务 ?? extra.职务, "credential");
+  push(entries, "投标日期", extra.投标日期 ?? extra.bidDate, "credential");
   return entries;
 }
 
@@ -329,7 +319,10 @@ function uniqueMatch(texts: readonly string[], pattern: RegExp) {
 /** 施工招标原文里的编号、保证金、缺陷责任期、质量要求；多值冲突时不取。 */
 export function matchLockedConstructionFields(texts: readonly string[]) {
   return {
-    bidNo: uniqueMatch(texts, /招标(?:项目)?编号[：:]?(晋建施招\d+)/u),
+    bidNo: uniqueMatch(
+      texts,
+      /招标(?:项目)?编号[：:]((?:[\u4e00-\u9fff]{1,16})?[A-Za-z0-9[\]〔〕【】-]{4,32}号?)/u,
+    ),
     defect: uniqueMatch(texts, /缺陷责任期(?:的具体期限)?[：:](\d+个月)/u),
     bond:
       uniqueMatch(texts, /投标保证金提交的金额[：:]?(\d+万元)/u) ??
@@ -368,7 +361,7 @@ export function readFactAuthorities(db: DatabaseSync): AuthorityEntry[] {
   ) {
     const reg = uniqueMatch(
       rows.map((row) => String(row.value_text ?? "")),
-      /注册编号[：:]?(闽\d+)/u,
+      /注册(?:证书)?(?:编号|号)[：:]?([京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼]\d{8,18})/u,
     );
     if (reg) push(entries, "注册编号", reg, "fact");
   }

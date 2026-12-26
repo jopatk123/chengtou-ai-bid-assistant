@@ -12,6 +12,7 @@ import {
   matchKey,
   matchLockedConstructionFields,
   purchaserSalutation,
+  readFactAuthorities,
   readLibraryAuthorities,
   similarProjectsSummary,
 } from "../../apps/desktop/src/main/modules/business/business-authorities";
@@ -169,6 +170,32 @@ test("施工招标原文抽出项目编号、保证金和缺陷责任期，不�
   });
 });
 
+test("招标编号按通用模式抽取，不限闽南字头", () => {
+  expect(
+    matchLockedConstructionFields(["招标编号：粤建招20240012"]).bidNo,
+  ).toBe("粤建招20240012");
+  expect(
+    matchLockedConstructionFields(["招标项目编号：GC-2024-001"]).bidNo,
+  ).toBe("GC-2024-001");
+});
+
+test("项目经理注册号按省份字头抽取，不限闽", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec(
+    `CREATE TABLE fact_item (
+      id TEXT, label TEXT, value_text TEXT, source_kind TEXT,
+      status TEXT, value_strategy TEXT, verified_version INTEGER, version INTEGER
+    );`,
+  );
+  db.exec(
+    `INSERT INTO fact_item (id,label,value_text,source_kind,status,value_strategy,verified_version,version)
+     VALUES ('1','证书','一级建造师（建筑工程）注册编号：粤13500000001','user','confirmed','inherit',1,1);`,
+  );
+  expect(
+    readFactAuthorities(db).find((entry) => entry.label === "注册编号")?.value,
+  ).toBe("粤13500000001");
+});
+
 test("资信库业绩汇总成类似项目情况", () => {
   expect(
     similarProjectsSummary([
@@ -231,6 +258,7 @@ test("资信库 extra_json 回填单位性质、性别、职务和投标日期",
       法定代表人性别: "男",
       法定代表人职务: "董事长",
       投标日期: "2026年3月1日",
+      授权代表: "林晓芳（虚构人物）",
     }),
   });
   expect(entries.find((entry) => entry.label === "单位性质")?.value).toBe(
@@ -241,6 +269,28 @@ test("资信库 extra_json 回填单位性质、性别、职务和投标日期",
   expect(entries.find((entry) => entry.label === "投标日期")?.value).toBe(
     "2026年3月1日",
   );
+  expect(entries.find((entry) => entry.label === "授权代表")?.value).toBe(
+    "林晓芳",
+  );
+});
+
+test("资信 extra_json 不把 title/date 写进职务和投标日期，联系人不复用为授权代表", () => {
+  const entries = readLibraryAuthorities({
+    company_name: "闽南宏屹建设集团有限公司",
+    contact_person: "林晓芳（虚构人物）",
+    extra_json: JSON.stringify({
+      title: "关于某某的函",
+      date: "2012-01-01",
+      gender: "女",
+    }),
+  });
+  expect(entries.find((entry) => entry.label === "联系人")?.value).toBe(
+    "林晓芳",
+  );
+  expect(entries.find((entry) => entry.label === "授权代表")).toBeUndefined();
+  expect(entries.find((entry) => entry.label === "职务")).toBeUndefined();
+  expect(entries.find((entry) => entry.label === "性别")).toBeUndefined();
+  expect(entries.find((entry) => entry.label === "投标日期")).toBeUndefined();
 });
 
 test("资信库身份去掉虚构人物标注", () => {
@@ -252,9 +302,10 @@ test("资信库身份去掉虚构人物标注", () => {
   expect(entries.find((entry) => entry.label === "法定代表人")?.value).toBe(
     "陈志远",
   );
-  expect(entries.find((entry) => entry.label === "授权代表")?.value).toBe(
+  expect(entries.find((entry) => entry.label === "联系人")?.value).toBe(
     "林晓芳",
   );
+  expect(entries.find((entry) => entry.label === "授权代表")).toBeUndefined();
 });
 
 test("类似项目情况只本地回填，不进模型材料", () => {
