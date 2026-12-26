@@ -5,7 +5,10 @@ import JSZip from "jszip";
 import { mergeTechnicalAndBusinessDocx } from "../../apps/desktop/src/main/modules/business/full-book-merge";
 import { CONSTRUCTION_TECHNICAL_PLACEHOLDER } from "../../apps/desktop/src/main/modules/template/construction-format-docx";
 
-async function minimalDocx(bodyInner: string): Promise<Buffer> {
+async function minimalDocx(
+  bodyInner: string,
+  stylesXml?: string,
+): Promise<Buffer> {
   const zip = new JSZip();
   zip.file(
     "[Content_Types].xml",
@@ -14,6 +17,7 @@ async function minimalDocx(bodyInner: string): Promise<Buffer> {
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
   <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+  ${stylesXml ? `<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>` : ""}
 </Types>`,
   );
   zip.folder("_rels")?.file(
@@ -30,6 +34,13 @@ async function minimalDocx(bodyInner: string): Promise<Buffer> {
   <w:body>${bodyInner}</w:body>
 </w:document>`,
   );
+  if (stylesXml)
+    zip
+      .folder("word")
+      ?.file(
+        "styles.xml",
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${stylesXml}</w:styles>`,
+      );
   return Buffer.from(await zip.generateAsync({ type: "nodebuffer" }));
 }
 
@@ -217,6 +228,7 @@ it("施工合册把技术正文写入施工组织设计而不是接到商务底�
   const technical = await minimalDocx(
     `<w:p><w:r><w:t>投标文件</w:t></w:r></w:p>` +
       p("1. 基坑专项方案") +
+      `<w:p><w:r><w:t>一、编制说明</w:t></w:r></w:p>` +
       `<w:p><w:r><w:t>针对晋江五里园基坑 9.25 米编制。</w:t></w:r></w:p><w:sectPr/>`,
   );
   const business = await minimalDocx(
@@ -247,6 +259,45 @@ it("施工合册把技术正文写入施工组织设计而不是接到商务底�
     doc.indexOf("八、资格审查资料"),
   );
   expect(doc).not.toContain("投标文件");
+  expect(doc).toMatch(/<w:pStyle w:val="Heading1"\/>[\s\S]{0,80}一、投标函/);
+  expect(doc).toMatch(/<w:pStyle w:val="Heading2"\/>[\s\S]{0,80}基坑专项方案/);
+  expect(doc).toMatch(/<w:pStyle w:val="Heading3"\/>[\s\S]{0,80}一、编制说明/);
+});
+
+it("施工合册合入样式时不把第八章骨架标题改成技术稿样式名", async () => {
+  const p = (style: string, text: string) =>
+    `<w:p><w:pPr><w:pStyle w:val="${style}"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const style = (id: string) =>
+    `<w:style w:styleId="${id}"><w:name w:val="${id}"/></w:style>`;
+  const technical = await minimalDocx(
+    p("Heading1", "1. 基坑专项方案") + "<w:sectPr/>",
+    style("Heading1") + style("Heading2"),
+  );
+  const business = await minimalDocx(
+    p("Heading1", "九、施工组织设计") +
+      `<w:p><w:r><w:t>${CONSTRUCTION_TECHNICAL_PLACEHOLDER}</w:t></w:r></w:p>` +
+      "<w:sectPr/>",
+    style("Heading1") + style("Heading2"),
+  );
+  const doc = await (
+    await JSZip.loadAsync(
+      await mergeTechnicalAndBusinessDocx(
+        technical,
+        business,
+        false,
+        true,
+        "construction",
+      ),
+    )
+  )
+    .file("word/document.xml")!
+    .async("string");
+  expect(doc).toMatch(
+    /<w:pStyle w:val="Heading1"\/>[\s\S]{0,80}九、施工组织设计/,
+  );
+  expect(doc).toMatch(
+    /<w:pStyle w:val="Business_Heading2"\/>[\s\S]{0,80}基坑专项方案/,
+  );
 });
 
 it("施工合册不把待填写资格审查章和规则表注入施工组织设计", async () => {
@@ -283,6 +334,38 @@ it("施工合册不把待填写资格审查章和规则表注入施工组织设�
   expect(doc).not.toContain("【待填写】");
   expect(doc).not.toContain("偏离表");
   expect(doc).not.toContain("评分索引表");
+});
+
+it("施工合册保留带待填写标记的评分章，只丢掉资格审查空章", async () => {
+  const p = (text: string) =>
+    `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const technical = await minimalDocx(
+    p("1. 基坑专项方案") +
+      `<w:p><w:r><w:t>针对晋江五里园基坑编制，作业人数【待填写】后落实。</w:t></w:r></w:p>` +
+      p("14. 近年完成的房屋建筑工程") +
+      `<w:p><w:r><w:t>【待填写】本章尚无采用的正文。</w:t></w:r></w:p><w:sectPr/>`,
+  );
+  const business = await minimalDocx(
+    p("九、施工组织设计") +
+      `<w:p><w:r><w:t>${CONSTRUCTION_TECHNICAL_PLACEHOLDER}</w:t></w:r></w:p><w:sectPr/>`,
+  );
+  const doc = await (
+    await JSZip.loadAsync(
+      await mergeTechnicalAndBusinessDocx(
+        technical,
+        business,
+        false,
+        false,
+        "construction",
+      ),
+    )
+  )
+    .file("word/document.xml")!
+    .async("string");
+  expect(doc).toContain("基坑专项方案");
+  expect(doc).toContain("作业人数【待填写】后落实");
+  expect(doc).not.toContain("近年完成");
+  expect(doc).not.toContain("本章尚无采用的正文");
 });
 
 it("施工合册只重映射技术配图，保留商务原图关系", async () => {

@@ -129,9 +129,12 @@ async function mergeConstructionBook(
     technicalChapters,
     bizDoc,
   );
-  let injected = injectTechnicalIntoConstruction(beforeSect, remapped.body);
-  if (includeStyles)
-    injected = await mergeBusinessStyles(bizZip, techZip, injected);
+  const technicalBody = promoteConstructionOrgHeadings(
+    includeStyles
+      ? await mergeBusinessStyles(bizZip, techZip, remapped.body)
+      : remapped.body,
+  );
+  const injected = injectTechnicalIntoConstruction(beforeSect, technicalBody);
   let mergedDoc = bizDoc.replace(
     /<w:body\b[^>]*>[\s\S]*<\/w:body>/,
     () => `<w:body>${injected}${sect}</w:body>`,
@@ -200,17 +203,43 @@ function technicalChapterBlocks(beforeSect: string): string {
           )
           .filter((section) => {
             const text = paragraphPlainText(section);
-            if (CONSTRUCTION_CREDENTIAL_HEADING.test(text.slice(0, 40)))
-              return false;
-            return !/【待填写】|【待复核】/.test(text);
+            return !CONSTRUCTION_CREDENTIAL_HEADING.test(text.slice(0, 40));
           })
           .join("");
   return body
+    .replace(/\bw:val="Heading1"/g, 'w:val="Heading2"')
     .replace(/<w:tbl\b[\s\S]*?<\/w:tbl>/g, "")
     .replace(/<w:p\b[\s\S]*?<\/w:p>/g, (paragraph) => {
       const text = paragraphPlainText(paragraph).replace(/\s/g, "");
-      return /^(?:偏离表|评分索引表)$/.test(text) ? "" : paragraph;
+      if (/^(?:偏离表|评分索引表)$/.test(text)) return "";
+      if (/^【待(?:填写|复核)】/.test(text) && text.length < 40) return "";
+      return paragraph;
     });
+}
+
+function promoteConstructionOrgHeadings(body: string) {
+  return body.replace(/<w:p\b[\s\S]*?<\/w:p>/g, (paragraph) => {
+    const text = paragraphPlainText(paragraph).replace(/\s/g, "");
+    if (
+      !/^[一二三四五六七八九十]+、.{1,40}$/.test(text) ||
+      /w:val="Heading[123]"/.test(paragraph)
+    )
+      return paragraph;
+    if (/w:pStyle w:val="[^"]+"/.test(paragraph))
+      return paragraph.replace(
+        /w:pStyle w:val="[^"]+"/,
+        'w:pStyle w:val="Heading3"',
+      );
+    if (paragraph.includes("</w:pPr>"))
+      return paragraph.replace(
+        "</w:pPr>",
+        '<w:pStyle w:val="Heading3"/></w:pPr>',
+      );
+    return paragraph.replace(
+      "<w:p>",
+      '<w:p><w:pPr><w:pStyle w:val="Heading3"/></w:pPr>',
+    );
+  });
 }
 
 function injectTechnicalIntoConstruction(

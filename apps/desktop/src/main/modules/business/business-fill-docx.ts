@@ -36,6 +36,7 @@ import { libraryAssetPath } from "../library/assets";
 import { libraryPath } from "../library/library-location";
 import { readFieldRows } from "../template/template-field-sidecar";
 import { isBlankValue, tableFieldSlots } from "../template/template-scan";
+import { applyConstructionHeaderValues } from "../template/construction-format-docx";
 
 /** 回填时可嵌入的资信库图片。 */
 export type BusinessFillImage = {
@@ -44,8 +45,10 @@ export type BusinessFillImage = {
 };
 
 const EMU_PER_PIXEL = 9525;
-/** 附件图默认不超过约 3 英寸宽，避免撑破版心。 */
+/** 段内附件图默认不超过约 3 英寸宽；证件槽可放到约 5.4 英寸。 */
 const ATTACHMENT_MAX_CX = 2_743_200;
+const SLOT_MAX_CX = 5_200_000;
+const SLOT_MAX_CY = 4_572_000;
 
 /** 与 extractTemplateBlocks 的 ordinal 对齐的顶层块范围。 */
 export interface DocumentBlockRange {
@@ -329,14 +332,75 @@ function run(text: string): string {
   return `<w:r><w:t xml:space="preserve">${escapeWordText(text)}</w:t></w:r>`;
 }
 
-function fitAttachment(widthPx: number, heightPx: number) {
+function fitAttachment(
+  widthPx: number,
+  heightPx: number,
+  maxCx = ATTACHMENT_MAX_CX,
+  maxCy = SLOT_MAX_CY,
+) {
   const width = widthPx * EMU_PER_PIXEL;
   const height = heightPx * EMU_PER_PIXEL;
-  const scale = Math.min(1, ATTACHMENT_MAX_CX / width);
+  const scale = Math.min(1, maxCx / width, maxCy / height);
   return {
     width: Math.round(width * scale),
     height: Math.round(height * scale),
   };
+}
+
+function isAttachmentSlotBlock(
+  block: { kind?: string; rows?: string[][] } | undefined,
+) {
+  const rows = block?.rows;
+  if (block?.kind !== "table" || rows?.length !== 1 || rows[0]?.length !== 1)
+    return false;
+  const text = rows[0][0]?.replace(/\s/g, "") ?? "";
+  return text === "" || text === "（粘贴复印件）";
+}
+
+function attachmentSlotTarget(
+  xml: string,
+  range: DocumentBlockRange | undefined,
+  block: { kind?: string; rows?: string[][] } | undefined,
+): (TableCellTarget & { maxCy: number }) | null {
+  if (!range || range.kind !== "table" || !isAttachmentSlotBlock(block))
+    return null;
+  const cells = tableCellTargets(xml, range);
+  if (cells.length !== 1) return null;
+  const twips = Number(
+    /<w:trHeight\b[^>]*w:val="(\d+)"/.exec(
+      xml.slice(range.start, range.end),
+    )?.[1] ?? 0,
+  );
+  return {
+    ...cells[0],
+    maxCy: twips > 0 ? Math.round(twips * 635 * 0.9) : SLOT_MAX_CY,
+  };
+}
+
+function filledHeaderValue(
+  rows: Record<string, string | number | null>[],
+  names: string[],
+) {
+  const read = (row: Record<string, string | number | null>) => {
+    if (row.status !== "filled" || row.kind === "attachment") return "";
+    try {
+      const parsed: unknown = JSON.parse(String(row.value_json ?? '""'));
+      return typeof parsed === "string" ? parsed.trim() : "";
+    } catch {
+      return "";
+    }
+  };
+  for (const name of names) {
+    const exact = rows.find((row) => String(row.name) === name && read(row));
+    if (exact) return read(exact);
+  }
+  for (const name of names) {
+    const hit = rows.find(
+      (row) => String(row.name).includes(name) && read(row),
+    );
+    if (hit) return read(hit);
+  }
+  return "";
 }
 
 function drawingXml(
@@ -457,6 +521,12 @@ type WriteTarget = {
   clearRuns?: Array<{ start: number; end: number }>;
   /** 段内附件图的合法 w:p 子层写入点；多槽无法归属时不设，保持跳过。 */
   drawingInsertAt?: number;
+  /** 无证件槽时，把图写成题注后的居中段，避免与题注并排绕排。 */
+  drawingAsParagraph?: boolean;
+  /** 证件槽单元格里要清掉的「（粘贴复印件）」。 */
+  slotClearRuns?: Array<{ start: number; end: number }>;
+  /** 证件槽行高对应的图片高度上限（EMU）。 */
+  slotMaxCy?: number;
 };
 
 interface Insertion {
@@ -634,9 +704,18 @@ export async function renderBusinessDraft(
         }
         continue;
       }
+      const paste = attachmentSlotTarget(
+        xml,
+        ranges[index + 1],
+        blocks[index + 1],
+      );
       pushTarget(positionKey(chapter, block.text), {
         insertAt: range.insertAt,
         verify: compact(block.text),
+        drawingInsertAt: paste?.insertAt ?? range.end,
+        drawingAsParagraph: !paste,
+        slotClearRuns: paste?.clearRuns,
+        slotMaxCy: paste?.maxCy,
       });
       continue;
     }
@@ -930,7 +1009,14 @@ export async function renderBusinessDraft(
         drawingId += 1;
         const relationshipId = `rIdFill${mediaIndex}`;
         const part = `media/fill-${mediaIndex}.${extension}`;
-        const size = fitAttachment(info.width, info.height);
+        const size = fitAttachment(
+          info.width,
+          info.height,
+          target.drawingAsParagraph || target.slotClearRuns
+            ? SLOT_MAX_CX
+            : ATTACHMENT_MAX_CX,
+          target.slotMaxCy ?? SLOT_MAX_CY,
+        );
         media.push({
           relationshipId,
           part,
@@ -980,8 +1066,10 @@ export async function renderBusinessDraft(
       }
       insertions.push({
         at: target.drawingInsertAt ?? target.insertAt,
-        xml: parts.join(""),
-        clearRuns: target.clearRuns,
+        xml: target.drawingAsParagraph
+          ? `<w:p><w:pPr><w:jc w:val="center"/><w:keepNext/></w:pPr>${parts.join("")}</w:p>`
+          : parts.join(""),
+        clearRuns: target.slotClearRuns ?? target.clearRuns,
       });
       filled++;
       continue;
@@ -1064,6 +1152,21 @@ export async function renderBusinessDraft(
     date: document.date,
     createFolders: false,
   });
+  const headerFile = zip.file("word/header1.xml");
+  if (headerFile) {
+    const headerXml = await headerFile.async("string");
+    if (headerXml.includes("＿＿＿＿＿＿")) {
+      zip.file(
+        "word/header1.xml",
+        applyConstructionHeaderValues(headerXml, {
+          bidNo: filledHeaderValue(rows, ["招标编号", "项目编号"]),
+          project: filledHeaderValue(rows, ["项目名称"]),
+          bidder: filledHeaderValue(rows, ["投标人名称", "投标人"]),
+        }),
+        { date: headerFile.date, createFolders: false },
+      );
+    }
+  }
 
   if (media.length) {
     const typesPath = "[Content_Types].xml";

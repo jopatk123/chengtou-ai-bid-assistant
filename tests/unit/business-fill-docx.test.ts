@@ -162,6 +162,51 @@ test.each(["<w:p></w:p>", "<w:p/>", '<w:p w:rsidR="12345678" />'])(
   },
 );
 
+test("证件槽把附件图写入题注后的单元格而不是挤在题注旁", async () => {
+  const png = readFileSync(resolve("resources/brand/logo-mark.png"));
+  const slot =
+    "<w:tbl><w:tr><w:tc><w:p><w:r><w:t> </w:t></w:r></w:p></w:tc></w:tr></w:tbl>";
+  const blank = await blankWithRels(
+    "<w:p><w:r><w:t>营业执照（复印件）：</w:t></w:r></w:p>" + slot,
+  );
+  const chapters = [{ id: "c1", startBlock: 0, endBlock: 2 }];
+  const result = await renderBusinessDraft(
+    blank,
+    [
+      {
+        id: "a1",
+        chapter_id: "c1",
+        name: "营业执照",
+        context: "营业执照（复印件）：",
+        status: "filled",
+        value_json: JSON.stringify("已附"),
+        image_ids_json: JSON.stringify(["img-1"]),
+        signature: 0,
+        kind: "attachment",
+      },
+    ],
+    chapters,
+    () => [{ id: "img-1", bytes: png }],
+  );
+  expect(result.filled).toBe(1);
+  expect(result.skipped).toEqual([]);
+  const xml = await (
+    await JSZip.loadAsync(result.output)
+  )
+    .file("word/document.xml")!
+    .async("string");
+  const caption = descendants(parseXml(xml), "w:p").find((paragraph) =>
+    wordParagraphText(paragraph).text.includes("营业执照"),
+  );
+  expect(caption).toBeTruthy();
+  expect(
+    children(caption!, "w:r").some((run) =>
+      run.children.some((node) => node.name === "w:drawing"),
+    ),
+  ).toBe(false);
+  expect(xml).toMatch(/营业执照[\s\S]*<w:tbl>[\s\S]*<w:drawing>/);
+});
+
 test("附件字段按 image_ids 嵌入行内图并登记关系", async () => {
   const blank = await blankWithRels(
     "<w:p><w:r><w:t>营业执照复印件：</w:t></w:r></w:p>",

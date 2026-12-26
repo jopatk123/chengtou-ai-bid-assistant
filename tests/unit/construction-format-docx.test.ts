@@ -3,8 +3,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import JSZip from "jszip";
 import { extractTemplateBlocks } from "../../apps/desktop/src/main/infra/content/docx-blocks";
-import { buildConstructionFormatDocx } from "../../apps/desktop/src/main/modules/template/construction-format-docx";
+import {
+  applyConstructionHeaderValues,
+  buildConstructionFormatDocx,
+} from "../../apps/desktop/src/main/modules/template/construction-format-docx";
 import { chaptersFromBlocks } from "../../apps/desktop/src/main/modules/template/template-chapters";
 import { extractTemplateFromTender } from "../../apps/desktop/src/main/modules/template/template-extract";
 import { scanTemplateFields } from "../../apps/desktop/src/main/modules/template/template-scan";
@@ -41,6 +45,7 @@ test("施工第八章空白底稿可切章并扫到投标函与清单空位", as
       "投标总价（大写）",
       "金额（元）",
       "计划工期",
+      "缺陷责任期",
       "姓名",
       "职务",
       "法定代表人身份证人像面",
@@ -53,6 +58,7 @@ test("施工第八章空白底稿可切章并扫到投标函与清单空位", as
   );
   expect(names.filter((name) => name === "姓名")).toHaveLength(1);
   expect(names).not.toContain("采购包");
+  expect(names.some((name) => name.includes("如中标"))).toBe(false);
   const attachments = scanTemplateFields(blocks, chapters)
     .filter((field) =>
       [
@@ -63,6 +69,48 @@ test("施工第八章空白底稿可切章并扫到投标函与清单空位", as
     )
     .map((field) => field.kind);
   expect(attachments).toEqual(["attachment", "attachment", "attachment"]);
+});
+
+test("施工第八章底稿有页眉页脚、页码，一至九各自另起一页", async () => {
+  const zip = await JSZip.loadAsync(await buildConstructionFormatDocx());
+  const names = Object.keys(zip.files);
+  expect(names).toEqual(
+    expect.arrayContaining([
+      "word/header1.xml",
+      "word/footer1.xml",
+      "word/document.xml",
+    ]),
+  );
+  const header = await zip.file("word/header1.xml")!.async("string");
+  const footer = await zip.file("word/footer1.xml")!.async("string");
+  const doc = await zip.file("word/document.xml")!.async("string");
+  const styles = await zip.file("word/styles.xml")!.async("string");
+  const rels = await zip.file("word/_rels/document.xml.rels")!.async("string");
+  expect(header).toContain("招标编号");
+  expect(header).toContain("投标文件");
+  expect(footer).toContain("PAGE");
+  expect(footer).toContain("第 ");
+  expect(rels).toContain('Target="header1.xml"');
+  expect(rels).toContain('Target="footer1.xml"');
+  expect(rels).toContain('Target="headerFirst.xml"');
+  expect(doc).toContain('<w:headerReference w:type="default" r:id="rId2"/>');
+  expect(doc).toContain('<w:footerReference w:type="default" r:id="rId3"/>');
+  expect(doc).toContain('<w:headerReference w:type="first" r:id="rId4"/>');
+  expect(doc).toContain("<w:titlePg/>");
+  expect(doc).toContain('<w:pgNumType w:fmt="decimal" w:start="1"/>');
+  expect(styles).toContain('w:styleId="Heading2"');
+  expect(styles).toContain('w:styleId="Heading3"');
+  expect(doc).toMatch(/<w:pStyle w:val="DraftTitle"\/>[\s\S]*投 标 文 件/);
+  expect(doc).toContain("第八章 投标文件格式");
+  expect(doc).toContain("目录");
+  expect(doc).toContain("PAGEREF Ch1_Letter");
+  expect(doc).toContain('w:val="dashed"');
+  expect(doc).toContain("w:trHeight");
+  expect(doc).toContain("我方承诺在投标有效期内不修改、撤销投标文件");
+  expect(doc.match(/<w:pageBreakBefore\/>/g)?.length).toBe(10);
+  expect(doc).toMatch(
+    /<w:pageBreakBefore\/>[\s\S]{0,160}<w:t xml:space="preserve">一、投标函/,
+  );
 });
 
 test("施工招标只有 PDF 时按第八章重建底稿", async () => {
@@ -124,4 +172,16 @@ test("施工招标只有 PDF 时按第八章重建底稿", async () => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("施工页眉三个空位按顺序写入招标编号、项目和投标人", () => {
+  const xml =
+    "招标编号：＿＿＿＿＿＿    ＿＿＿＿＿＿投标文件    投标人：＿＿＿＿＿＿";
+  expect(
+    applyConstructionHeaderValues(xml, {
+      bidNo: "晋建施招1",
+      project: "五里高新园",
+      bidder: "闽鑫恒泰",
+    }),
+  ).toBe("招标编号：晋建施招1    五里高新园投标文件    投标人：闽鑫恒泰");
 });

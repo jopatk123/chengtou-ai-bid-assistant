@@ -62,6 +62,25 @@ export function tableCellContext(
   return `${header.join(" | ")} · ${columnName}（第 ${dataRow} 行）`;
 }
 
+/**
+ * 套打表「项目 / 内容」「项目内容 / 约定内容」按行名取字段，
+ * 避免整列都叫「内容」而填不进计划工期、投标人名称。
+ */
+function tableSlotName(
+  header: string[],
+  cells: string[],
+  column: number,
+  columnName: string,
+) {
+  const value = /^(?:内容|约定内容|填写内容)$/u.test(columnName);
+  if (!value) return columnName;
+  const label = header.findIndex((name) =>
+    /^(?:项目|项目内容|条款名称)$/u.test(name.trim()),
+  );
+  const rowName = label >= 0 ? cells[label]?.trim() : "";
+  return rowName && !isBlankValue(rowName) ? rowName : columnName;
+}
+
 /** 扫描与回填共用相同顺序，包括 XML 里受保护、无法写入的候选格。 */
 export function tableFieldSlots(rows: string[][]) {
   const slots: {
@@ -101,8 +120,12 @@ export function tableFieldSlots(rows: string[][]) {
       slots.push({
         row,
         column,
-        name,
-        context: tableCellContext(header, name, row - headerIndex),
+        name: tableSlotName(header, cells, column, name),
+        context: tableCellContext(
+          header,
+          tableSlotName(header, cells, column, name),
+          row - headerIndex,
+        ),
       });
     });
   });
@@ -215,7 +238,7 @@ export function scanTemplateFields(
     const value = labeled[2];
     if (
       !isBlankValue(value) ||
-      /^(?:[※★*]?注意(?:事项)?|说明|编制说明|附|提示|要求)$|^[一二三四五六七八九十]+、|^\d+[.、]|^.{0,6}涉及|如下$/.test(
+      /^(?:[※★*]?注意(?:事项)?|说明|编制说明|附|提示|要求)$|^[一二三四五六七八九十]+、|^\d+[.．、]|^.{0,6}涉及|如下$/.test(
         label,
       )
     )

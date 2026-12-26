@@ -67,6 +67,36 @@ test("签章位标成人工，附件位标成附件", () => {
   expect(found[1]).toMatchObject({ kind: "attachment", fillBy: "ai" });
 });
 
+test("带全角句点的条款标题不算字段", () => {
+  const found = scanTemplateFields(
+    [block("paragraph", "4．如中标，我方承诺：")],
+    chapters,
+  );
+  expect(found).toEqual([]);
+});
+
+test("套打表按行名识别约定内容和基本情况", () => {
+  const found = scanTemplateFields(
+    [
+      block("table", "附录", [
+        ["序号", "项目内容", "合同条款号", "约定内容"],
+        ["1", "计划工期", "1.1.4.3", ""],
+        ["2", "缺陷责任期", "15.2", ""],
+      ]),
+      block("table", "基本情况", [
+        ["项目", "内容"],
+        ["投标人名称", ""],
+      ]),
+    ],
+    chapters,
+  );
+  expect(found.map((item) => item.name)).toEqual([
+    "计划工期",
+    "缺陷责任期",
+    "投标人名称",
+  ]);
+});
+
 test("表格表头下的空单元格按列生成字段", () => {
   const found = scanTemplateFields(
     [
