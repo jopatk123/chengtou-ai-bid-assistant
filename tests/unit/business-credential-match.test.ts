@@ -116,6 +116,47 @@ test("证书复印件值为空，只返回关联图片", () => {
   });
 });
 
+test("证书名带虚构证照标注仍按真名匹配复印件", () => {
+  const snapshot = {
+    profile: null,
+    certificates: [certificate({ name: "安全生产许可证（虚构证照）" })],
+    performances: [],
+    assets: [{ id: "im-1", name: "x.png" }],
+    existingAssetIds: new Set(["im-1"]),
+  };
+  expect(
+    resolveCredentialField("安全生产许可证", "attachment", snapshot, today),
+  ).toEqual({
+    kind: "fill",
+    value: "【已附 1 张图片】",
+    imageIds: ["im-1"],
+  });
+  expect(
+    match("安全生产许可证复印件", {
+      certificates: [certificate({ name: "安全生产许可证（虚构证照）" })],
+    }),
+  ).toEqual({
+    kind: "matched",
+    value: null,
+    imageIds: ["im-1"],
+  });
+  expect(
+    match("建筑工程施工总承包壹级复印件", {
+      certificates: [
+        certificate({
+          id: "ce-qual",
+          name: "建筑工程施工总承包壹级（虚构资质）",
+          imageAssetIds: ["im-qual"],
+        }),
+      ],
+    }),
+  ).toEqual({
+    kind: "matched",
+    value: null,
+    imageIds: ["im-qual"],
+  });
+});
+
 test("证书过期或尚未生效时明确拦截，不填错值", () => {
   expect(match("安全生产许可证编号", { today: "2026-12-01" })).toEqual({
     kind: "blocked",

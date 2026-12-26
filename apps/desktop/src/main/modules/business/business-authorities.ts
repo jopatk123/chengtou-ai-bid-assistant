@@ -101,8 +101,24 @@ export function matchKey(label: string): string {
   return normalizeLabel(canonical(label));
 }
 
+/** 附件文件名匹配：去掉复印件等后缀，让「营业执照.png」对上「营业执照（复印件）」。 */
+export function attachmentFileKey(name: string): string {
+  return matchKey(name).replace(/(?:复印件|扫描件|附件|证明材料)$/u, "");
+}
+
 function text(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+/** 资信库演示标注不进投标正文。 */
+function displayValue(value: unknown): string | null {
+  const found = text(value);
+  if (!found) return null;
+  const cleaned = found
+    .replace(/（虚构[^）]*）/gu, "")
+    .replace(/\(虚构[^)]*\)/gu, "")
+    .trim();
+  return cleaned || null;
 }
 
 function push(
@@ -130,12 +146,17 @@ export function readLibraryAuthorities(
 ): AuthorityEntry[] {
   const entries: AuthorityEntry[] = [];
   if (!profile) return entries;
-  push(entries, "公司名称", profile.company_name, "credential");
+  push(entries, "公司名称", displayValue(profile.company_name), "credential");
   push(entries, "统一社会信用代码", profile.credit_code, "credential");
-  push(entries, "法定代表人", profile.legal_representative, "credential");
-  push(entries, "地址", profile.address, "credential");
-  push(entries, "联系人", profile.contact_person, "credential");
-  push(entries, "授权代表", profile.contact_person, "credential");
+  push(
+    entries,
+    "法定代表人",
+    displayValue(profile.legal_representative),
+    "credential",
+  );
+  push(entries, "地址", displayValue(profile.address), "credential");
+  push(entries, "联系人", displayValue(profile.contact_person), "credential");
+  push(entries, "授权代表", displayValue(profile.contact_person), "credential");
   push(entries, "电话", profile.contact_phone, "credential");
   push(entries, "邮箱", profile.email, "credential");
   push(entries, "开户银行", profile.bank_name, "credential");

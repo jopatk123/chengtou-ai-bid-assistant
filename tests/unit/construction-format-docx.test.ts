@@ -45,6 +45,7 @@ test("施工第八章空白底稿可切章并扫到投标函与清单空位", as
       "职务",
     ]),
   );
+  expect(names.filter((name) => name === "姓名")).toHaveLength(1);
   expect(names).not.toContain("采购包");
 });
 

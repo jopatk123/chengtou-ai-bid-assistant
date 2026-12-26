@@ -19,8 +19,9 @@ import {
   latestCompletedBusinessFillRun,
 } from "./business-fill-runs";
 import {
-  matchKey,
+  attachmentFileKey,
   confirmedPurchaser,
+  matchKey,
   purchaserSalutation,
   readAuthorities,
   type AuthorityEntry,
@@ -209,11 +210,11 @@ function fallbackAttachmentImages(
   fieldName: string,
   snapshot: CredentialLibrarySnapshot,
 ): string[] {
-  const key = matchKey(fieldName);
+  const key = attachmentFileKey(fieldName);
   if (!key) return [];
   return snapshot.assets
     .filter((asset) => {
-      const candidate = matchKey(asset.name);
+      const candidate = attachmentFileKey(asset.name);
       return (
         candidate.length > 0 &&
         (candidate.includes(key) || key.includes(candidate))

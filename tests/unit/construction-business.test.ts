@@ -7,9 +7,11 @@ import {
 } from "@chengtou/contracts";
 import { businessWarnings } from "../../apps/desktop/src/main/modules/business/full-book-snapshot";
 import {
+  attachmentFileKey,
   authorityMaterial,
   matchLockedConstructionFields,
   purchaserSalutation,
+  readLibraryAuthorities,
   similarProjectsSummary,
 } from "../../apps/desktop/src/main/modules/business/business-authorities";
 import { totalField } from "../../apps/desktop/src/main/modules/business/pricing-fields";
@@ -145,6 +147,30 @@ test("资信库业绩汇总成类似项目情况", () => {
     ]),
   ).toBe(
     "晋江虚构湾商办综合体项目，福建虚构湾置业发展有限公司，23600万元，2024-11",
+  );
+});
+
+test("营业执照复印件按文件名对上营业执照图片", () => {
+  expect(attachmentFileKey("营业执照（复印件）")).toBe("营业执照");
+  expect(attachmentFileKey("营业执照.png")).toBe("营业执照png");
+  expect(
+    attachmentFileKey("营业执照.png").includes(
+      attachmentFileKey("营业执照（复印件）"),
+    ),
+  ).toBe(true);
+});
+
+test("资信库身份去掉虚构人物标注", () => {
+  const entries = readLibraryAuthorities({
+    company_name: "闽南宏屹建设集团有限公司",
+    legal_representative: "陈志远（虚构人物）",
+    contact_person: "林晓芳（虚构人物）",
+  });
+  expect(entries.find((entry) => entry.label === "法定代表人")?.value).toBe(
+    "陈志远",
+  );
+  expect(entries.find((entry) => entry.label === "授权代表")?.value).toBe(
+    "林晓芳",
   );
 });
 

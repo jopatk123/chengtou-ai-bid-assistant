@@ -176,10 +176,12 @@ function certificateValidity(
   return null;
 }
 
-/** 去掉空白与常见标点，全半角统一后再比；后缀本身要保留。 */
+/** 去掉空白、常见标点和演示用虚构标注，全半角统一后再比；后缀本身要保留。 */
 function flatten(value: string): string {
   return value
     .normalize("NFKC")
+    .replace(/（虚构[^）]*）/gu, "")
+    .replace(/\(虚构[^)]*\)/gu, "")
     .replace(
       /[\s\u3000:：()（）【】[\]{}｛｝「」『』《》〈〉·•._、,，;；/／\-–—]/g,
       "",
