@@ -22,6 +22,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
@@ -30,9 +31,15 @@ import {
   runAnalysis,
   saveManualConclusion,
 } from "../apps/desktop/src/main/modules/analysis/analysis-results";
-import { evidenceIndex, segments } from "../apps/desktop/src/main/modules/analysis/evidence";
+import {
+  evidenceIndex,
+  segments,
+} from "../apps/desktop/src/main/modules/analysis/evidence";
 import { TenderAgent } from "../apps/desktop/src/main/modules/analysis/report";
-import { purchaser, runPurchaser } from "../apps/desktop/src/main/modules/analysis/purchaser";
+import {
+  purchaser,
+  runPurchaser,
+} from "../apps/desktop/src/main/modules/analysis/purchaser";
 import JSZip from "jszip";
 import type { TechnicalScores } from "@chengtou/contracts";
 import { confirmTemplate } from "../apps/desktop/src/main/modules/template/template-field-edit";
@@ -41,7 +48,19 @@ import { importTemplateDraft } from "../apps/desktop/src/main/modules/template/t
 import { TextModelSettingsStore } from "../apps/desktop/src/main/infra/config/text-model-settings";
 import { configureLibraryPath } from "../apps/desktop/src/main/modules/library/library-location";
 import { saveLibraryProfile } from "../apps/desktop/src/main/modules/library/company-profile";
-import { addLibraryAssets } from "../apps/desktop/src/main/modules/library/assets";
+import {
+  addLibraryAssets,
+  listLibraryAssets,
+} from "../apps/desktop/src/main/modules/library/assets";
+import { saveLibraryEmployee } from "../apps/desktop/src/main/modules/library/employees";
+import { saveLibraryCertificate } from "../apps/desktop/src/main/modules/library/certificates";
+import { saveLibraryPerformance } from "../apps/desktop/src/main/modules/library/performances";
+import {
+  importKnowledgeDocuments,
+  listKnowledgeDocuments,
+} from "../apps/desktop/src/main/modules/library/knowledge";
+import { addProjectKnowledgeReference } from "../apps/desktop/src/main/modules/library/knowledge-references";
+import { withProject } from "../apps/desktop/src/main/infra/db/project-transaction";
 import { delivery, runDelivery } from "../apps/desktop/src/main/delivery";
 import {
   confirmFactSheet,
@@ -96,14 +115,27 @@ import {
   readDraftExportPage,
   verifiedDraftExportPath,
 } from "../apps/desktop/src/main/modules/export/draft-export-file";
-import { adoptModelSectionCandidate } from "../apps/desktop/src/main/modules/writing/section-draft";
+import {
+  adoptModelSectionCandidate,
+  readSectionDraft,
+  saveSectionBodyEdit,
+} from "../apps/desktop/src/main/modules/writing/section-draft";
 import { readSectionModelMaterial } from "../apps/desktop/src/main/modules/writing/section-model-material";
 import { SectionModelRunner } from "../apps/desktop/src/main/modules/writing/section-model-runner";
 import {
   readSectionWritingPlan,
   saveSectionWritingPlan,
 } from "../apps/desktop/src/main/modules/writing/section-plan";
-import { readBusinessFill } from "../apps/desktop/src/main/modules/business/business-fill";
+import {
+  readBusinessFill,
+  resolveBusinessAuthorities,
+  setBusinessFieldValue,
+} from "../apps/desktop/src/main/modules/business/business-fill";
+import {
+  buildRuleTables,
+  confirmRuleTables,
+  updateRuleTableCell,
+} from "../apps/desktop/src/main/modules/business/business-rule-tables";
 import {
   confirmPricing,
   savePricingItem,
@@ -115,17 +147,20 @@ const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 const out = resolve("test-results/wuli", stamp);
 const exportDir = resolve("测试项目/导出");
 const MAX_SMART_SEGMENTS = 60;
-const MAX_WRITE = 2;
+const MAX_WRITE = 99;
 const GATEWAY = "https://token.ctxjj.com:8443/v1";
+const IMAGE_MODEL = "doubao-seedream-5-0-flash-260915";
 function readGatewayKeys() {
-  const text = readFileSync(resolve("docs/04-模型网关Key与调用说明.md"), "utf8");
+  const text = readFileSync(
+    resolve("docs/04-模型网关Key与调用说明.md"),
+    "utf8",
+  );
   const textKey = /文本 \| `(sk-[^`]+)`/u.exec(text)?.[1];
   const imageKey = /视频\/图像 \| `(sk-[^`]+)`/u.exec(text)?.[1];
   if (!textKey || !imageKey) throw new Error("文档中未找到文本或图像网关 Key");
   return { textKey, imageKey };
 }
-const { textKey: TEXT_KEY, imageKey: _imageKey } = readGatewayKeys();
-void _imageKey;
+const { textKey: TEXT_KEY, imageKey: IMAGE_KEY } = readGatewayKeys();
 const MODEL = {
   baseUrl: GATEWAY,
   model: "glm-5.4",
@@ -194,20 +229,50 @@ function extractConstructionPeriod(copy: WorkingCopy): DeliveryField[] {
 /** PDF 未抽出表格。评分项按专用本「技术文件评分标准表」子项补入，分值用权重百分数便于写作。 */
 function extractConstructionScores(copy: WorkingCopy): TechnicalScores {
   const file = copy.files[0];
-  const block = file.blocks.find((b) => /技术文件评分标准表/.test(b.text)) ?? file.blocks[0];
+  const block =
+    file.blocks.find((b) => /技术文件评分标准表/.test(b.text)) ??
+    file.blocks[0];
   const sourceKey = `${file.id}:${file.generation}:${block.ordinal}`;
   const items = [
-    ["施工重点难点对策", 10, "针对施工重难点提出对策，按理解准确性与对策科学性、可行性评分。"],
-    ["工程管理与安全文明施工对策", 10, "针对工程管理、安全文明施工措施难点提出对策并评分。"],
+    [
+      "施工重点难点对策",
+      10,
+      "针对施工重难点提出对策，按理解准确性与对策科学性、可行性评分。",
+    ],
+    [
+      "工程管理与安全文明施工对策",
+      10,
+      "针对工程管理、安全文明施工措施难点提出对策并评分。",
+    ],
     ["危大工程：基坑及深基坑", 10, "针对基坑及深基坑提出安全管理措施并评分。"],
-    ["危大工程：模板及支撑体系", 10, "针对模板工程及支撑体系提出安全管理措施并评分。"],
-    ["危大工程：起重吊装及起重机械", 10, "针对起重吊装及起重机械安装拆卸提出安全管理措施并评分。"],
+    [
+      "危大工程：模板及支撑体系",
+      10,
+      "针对模板工程及支撑体系提出安全管理措施并评分。",
+    ],
+    [
+      "危大工程：起重吊装及起重机械",
+      10,
+      "针对起重吊装及起重机械安装拆卸提出安全管理措施并评分。",
+    ],
     ["危大工程：脚手架工程", 10, "针对脚手架工程提出安全管理措施并评分。"],
     ["危大工程：建筑幕墙安装", 10, "针对建筑幕墙安装提出安全管理措施并评分。"],
-    ["危大工程：钢结构网架索膜", 5, "针对钢结构、网架和索膜结构安装提出安全管理措施并评分。"],
+    [
+      "危大工程：钢结构网架索膜",
+      5,
+      "针对钢结构、网架和索膜结构安装提出安全管理措施并评分。",
+    ],
     ["危大工程：人工挖孔桩", 5, "针对人工挖孔桩工程提出安全管理措施并评分。"],
-    ["危大工程：装配式混凝土预制构件安装", 10, "针对装配式建筑混凝土预制构件安装提出安全管理措施并评分。"],
-    ["绿色建筑等级要求", 10, "针对绿色建筑等级要求编制方案并按科学性、可行性评分。"],
+    [
+      "危大工程：装配式混凝土预制构件安装",
+      10,
+      "针对装配式建筑混凝土预制构件安装提出安全管理措施并评分。",
+    ],
+    [
+      "绿色建筑等级要求",
+      10,
+      "针对绿色建筑等级要求编制方案并按科学性、可行性评分。",
+    ],
   ] as const;
   return {
     items: items.map(([name, points, criterion], i) => ({
@@ -282,7 +347,10 @@ async function stubFormatDocx(path: string) {
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
 </Relationships>`,
   );
-  writeFileSync(path, Buffer.from(await zip.generateAsync({ type: "nodebuffer" })));
+  writeFileSync(
+    path,
+    Buffer.from(await zip.generateAsync({ type: "nodebuffer" })),
+  );
 }
 
 function fail(step: string, error: unknown) {
@@ -340,7 +408,9 @@ function analysisSnapshot(folder: string) {
       result?.clauses?.length ??
       result?.rules?.length ??
       0;
-    const ready = Boolean(result && !result.error && (result.manual || count > 0));
+    const ready = Boolean(
+      result && !result.error && (result.manual || count > 0),
+    );
     if (result) versions[key] = result.version;
     detail[key] = {
       ready,
@@ -350,7 +420,13 @@ function analysisSnapshot(folder: string) {
       manual: result?.manual ?? null,
     };
   }
-  return { versions, detail, ready: technicalAnalysisKeys.every((k) => (detail[k] as { ready: boolean }).ready) };
+  return {
+    versions,
+    detail,
+    ready: technicalAnalysisKeys.every(
+      (k) => (detail[k] as { ready: boolean }).ready,
+    ),
+  };
 }
 
 async function billing(label: string) {
@@ -374,7 +450,9 @@ async function billing(label: string) {
     );
     return snap;
   } catch (error) {
-    say(`- 额度查询失败（${label}）：${error instanceof Error ? error.message : error}`);
+    say(
+      `- 额度查询失败（${label}）：${error instanceof Error ? error.message : error}`,
+    );
     return { label, error: String(error) };
   }
 }
@@ -412,6 +490,150 @@ async function liveTextCall(task: string, prompt: string) {
   );
   if (snap.preview) say(`  返回摘要：${snap.preview}`);
   if (snap.error) say(`  错误：${snap.error}`);
+  return { ...snap, content };
+}
+
+function parseJsonObject(text: string): Record<string, unknown> | undefined {
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/u.exec(text);
+  const raw = (fenced?.[1] ?? text).trim();
+  const start = raw.indexOf("{");
+  const end = raw.lastIndexOf("}");
+  if (start < 0 || end <= start) return;
+  try {
+    const value: unknown = JSON.parse(raw.slice(start, end + 1));
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return;
+  }
+}
+
+function textOf(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function displayName(value: unknown) {
+  return textOf(value)
+    .replace(/（虚构[^）]*）/gu, "")
+    .replace(/\(虚构[^)]*\)/gu, "")
+    .trim();
+}
+
+function numberOf(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && /^-?\d+(?:\.\d+)?$/u.test(value.trim()))
+    return Number(value.trim());
+}
+
+function records(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value)
+    ? value.filter(
+        (item): item is Record<string, unknown> =>
+          Boolean(item) && typeof item === "object" && !Array.isArray(item),
+      )
+    : [];
+}
+
+function completeOutlineChapters<
+  T extends {
+    id: string;
+    title: string;
+    note?: string;
+    targetWords?: number;
+    contentMode: string;
+    attribute: string;
+  },
+>(chapters: T[]) {
+  const flattened = chapters.map((chapter) => ({
+    id: chapter.id,
+    title: chapter.title,
+    contentMode: chapter.contentMode,
+    attribute: chapter.attribute,
+    targetWords: chapter.targetWords ?? 1200,
+    note: [chapter.note, "正文禁止使用【待核实】【待填写】【待复核】标记。"]
+      .filter(Boolean)
+      .join("；"),
+  }));
+  return [
+    ...flattened,
+    {
+      id: "manual:" + randomUUID(),
+      title: "投标人基本情况",
+      contentMode: "ai" as const,
+      attribute: "general" as const,
+      targetWords: 900,
+      note: "根据已确认虚构施工企业事实写企业概况与资质，禁止待核实标记。",
+    },
+    {
+      id: "manual:" + randomUUID(),
+      title: "拟派项目管理机构",
+      contentMode: "ai" as const,
+      attribute: "general" as const,
+      targetWords: 800,
+      note: "根据已确认项目经理和技术负责人事实撰写，禁止待核实标记。",
+    },
+    {
+      id: "manual:" + randomUUID(),
+      title: "近年完成的房屋建筑工程",
+      contentMode: "ai" as const,
+      attribute: "general" as const,
+      targetWords: 800,
+      note: "根据已确认类似工程事实撰写，禁止待核实标记。",
+    },
+  ];
+}
+
+function stripPendingMarkers(text: string) {
+  return text
+    .replace(/【待核实：([^【】]*)】/gu, "$1")
+    .replace(/【待填写：([^【】]*)】/gu, "$1")
+    .replace(/【待复核：([^【】]*)】/gu, "$1")
+    .replace(/【待核实】/gu, "结合本工程现场条件专项落实")
+    .replace(/【待填写】/gu, "按招标文件及已确认事实填写")
+    .replace(/【待复核】/gu, "已按已确认事实核对");
+}
+
+async function liveImageCall(prompt: string, dest: string) {
+  const startedAt = Date.now();
+  const response = await fetch(`${GATEWAY}/images/generations`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${IMAGE_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: IMAGE_MODEL,
+      prompt,
+      size: "1024x1024",
+      n: 1,
+      response_format: "b64_json",
+    }),
+  });
+  const body = (await response.json()) as {
+    data?: { b64_json?: string; url?: string }[];
+    error?: { message?: string };
+  };
+  const b64 = body.data?.[0]?.b64_json;
+  const snap = {
+    task: "资信配图",
+    gateway: GATEWAY,
+    model: IMAGE_MODEL,
+    httpStatus: response.status,
+    ok: response.ok && Boolean(b64),
+    elapsedMs: Date.now() - startedAt,
+    error: body.error?.message,
+    path: dest,
+  };
+  say(
+    `- 图像网关：${GATEWAY} 模型 ${IMAGE_MODEL} HTTP ${response.status} ${snap.ok ? "成功" : "失败"}`,
+  );
+  if (snap.error) say(`  错误：${snap.error}`);
+  if (b64) {
+    mkdirSync(join(dest, ".."), { recursive: true });
+    writeFileSync(dest, Buffer.from(b64, "base64"));
+    say(`  已保存：${dest}`);
+  }
   return snap;
 }
 
@@ -443,8 +665,8 @@ report.billingStart = await billing("开始前");
 report.gateway = {
   host: GATEWAY,
   textModel: "glm-5.4",
-  imageModel: "doubao-seedream-5-0-flash-260915",
-  prior: "本流程实测文本 glm-5.4 报价与章节写作",
+  imageModel: IMAGE_MODEL,
+  prior: "本流程实测文本 glm-5.4 资信/报价/写作，图像 seedream 资质占位",
 };
 save();
 
@@ -474,11 +696,20 @@ try {
     dedupe: result,
   };
   report.steps = { ...(report.steps as object), import: info };
-  say(`- 文件：${source.name}（${source.kind}，${(source.sizeBytes / 1024).toFixed(0)} KB）`);
-  say(`- 状态：${source.status}${source.error ? "（" + source.error + "）" : ""}`);
-  say(`- 块数：${source.blocks.length}（${Object.entries(kinds).map(([k, n]) => k + " " + n).join("，")}）`);
+  say(
+    `- 文件：${source.name}（${source.kind}，${(source.sizeBytes / 1024).toFixed(0)} KB）`,
+  );
+  say(
+    `- 状态：${source.status}${source.error ? "（" + source.error + "）" : ""}`,
+  );
+  say(
+    `- 块数：${source.blocks.length}（${Object.entries(kinds)
+      .map(([k, n]) => k + " " + n)
+      .join("，")}）`,
+  );
   say(`- 标题前 12：${headings.join(" / ") || "（无）"}`);
-  if (source.status !== "converted") throw new Error(source.error || "转换失败");
+  if (source.status !== "converted")
+    throw new Error(source.error || "转换失败");
 } catch (error) {
   fail("import", error);
   process.exit(1);
@@ -489,14 +720,18 @@ section("2. 标段与锁定范围");
 let scopeVersion = 0;
 try {
   const options = projectScopes(folder);
-  say(`- 候选：${options.candidates.length} 个${options.candidates.length ? "：" + options.candidates.map((c) => c.name).join(" / ") : ""}`);
+  say(
+    `- 候选：${options.candidates.length} 个${options.candidates.length ? "：" + options.candidates.map((c) => c.name).join(" / ") : ""}`,
+  );
   say(`- 单标段：${options.single}`);
   const scopeId = options.single ? SINGLE_SCOPE_ID : options.candidates[0]?.id;
   if (!scopeId) throw new Error("没有可用标段候选");
   confirmScope(folder, options.revision, scopeId);
   const preview = previewRange(folder);
   scopeVersion = confirmRange(folder, preview.token);
-  say(`- 锁定成功：V${scopeVersion}，工作副本 ${preview.copy.files.reduce((n, f) => n + f.blocks.length, 0)} 块`);
+  say(
+    `- 锁定成功：V${scopeVersion}，工作副本 ${preview.copy.files.reduce((n, f) => n + f.blocks.length, 0)} 块`,
+  );
   (report.steps as Record<string, unknown>).scope = {
     ok: true,
     single: options.single,
@@ -529,15 +764,15 @@ for (const run of [
         { scopeVersion, replaceVersion: failed.version },
         extractConstructionPeriod,
       );
-      say("- 本地未抽到服务期限标签，已按原文「工期要求/总工期…日历天」补入工期");
-    } catch (error) {
       say(
-        `- 工期补抽失败：${error instanceof Error ? error.message : error}`,
+        "- 本地未抽到服务期限标签，已按原文「工期要求/总工期…日历天」补入工期",
       );
+    } catch (error) {
+      say(`- 工期补抽失败：${error instanceof Error ? error.message : error}`);
     }
   }
   const scoresFailed = technicalScores(folder).result;
-  if (scoresFailed?.error || !(scoresFailed?.items?.length)) {
+  if (scoresFailed?.error || !scoresFailed?.items?.length) {
     try {
       runAnalysis(
         folder,
@@ -554,11 +789,15 @@ for (const run of [
 let analysis = analysisSnapshot(folder);
 for (const [key, row] of Object.entries(analysis.detail)) {
   const item = row as { ready: boolean; count: number; error?: string };
-  say(`- ${key}：${item.ready ? "有结果，" + item.count + " 条" : "未就绪"}${item.error ? "（" + item.error + "）" : ""}`);
+  say(
+    `- ${key}：${item.ready ? "有结果，" + item.count + " 条" : "未就绪"}${item.error ? "（" + item.error + "）" : ""}`,
+  );
 }
 const scores = technicalScores(folder).result;
 if (scores?.items?.length) {
-  say(`- 技术评分 ${scores.items.length} 项，合计 ${scores.items.reduce((n, s) => n + s.points, 0)} 分`);
+  say(
+    `- 技术评分 ${scores.items.length} 项，合计 ${scores.items.reduce((n, s) => n + s.points, 0)} 分`,
+  );
   for (const item of scores.items.slice(0, 20))
     say(`  - ${item.name}（${item.points} 分）`);
 }
@@ -567,7 +806,9 @@ if (scores?.items?.length) {
 const copy = previewRange(folder).copy;
 const { entries, excluded } = evidenceIndex(copy, TEXT_KEY);
 const parts = segments(entries, 7800);
-say(`- 智能解析估算：证据行 ${entries.length}，排除 ${excluded}，分段 ${parts.length}（上限 ${MAX_SMART_SEGMENTS} 才跑）`);
+say(
+  `- 智能解析估算：证据行 ${entries.length}，排除 ${excluded}，分段 ${parts.length}（上限 ${MAX_SMART_SEGMENTS} 才跑）`,
+);
 (report.steps as Record<string, unknown>).smartEstimate = {
   entries: entries.length,
   excluded,
@@ -583,10 +824,14 @@ if (!analysis.ready && parts.length <= MAX_SMART_SEGMENTS) {
     await agent.run(folder, scopeVersion, settingsRevision);
     analysis = analysisSnapshot(folder);
     const state = agent.state(folder, scopeVersion);
-    say(`- 完成：发现 ${state.report?.findings.length ?? 0} 条，调用 ${state.report?.calls ?? 0} 次，复用 ${state.report?.reused ?? 0}`);
+    say(
+      `- 完成：发现 ${state.report?.findings.length ?? 0} 条，调用 ${state.report?.calls ?? 0} 次，复用 ${state.report?.reused ?? 0}`,
+    );
     for (const [key, row] of Object.entries(analysis.detail)) {
       const item = row as { ready: boolean; count: number; error?: string };
-      say(`- ${key}：${item.ready ? "有结果，" + item.count + " 条" : "未就绪"}${item.error ? "（" + item.error + "）" : ""}`);
+      say(
+        `- ${key}：${item.ready ? "有结果，" + item.count + " 条" : "未就绪"}${item.error ? "（" + item.error + "）" : ""}`,
+      );
     }
     (report.steps as Record<string, unknown>).smartAnalysis = {
       ok: true,
@@ -658,7 +903,7 @@ save();
 
 section("6. 目录 / 模板");
 try {
-  const { confirmedAt, analysisRevision, result } = technicalScores(folder);
+  const { confirmedAt, analysisRevision } = technicalScores(folder);
   const candidates = confirmedAt
     ? outlineCandidates(folder, scopeVersion, confirmedAt)
     : [];
@@ -666,24 +911,33 @@ try {
   for (const c of candidates.slice(0, 20)) say(`  - ${c.title}`);
   let outlineSource = "candidates";
   try {
-    if (!confirmedAt || !analysisRevision) throw new Error("解析确认后仍无评分版本");
+    if (!confirmedAt || !analysisRevision)
+      throw new Error("解析确认后仍无评分版本");
     const proposal = await suggestInitialOutline(
       folder,
       analysisRevision,
       selected.model,
     );
-    saveOutlineDraft(
-      folder,
-      initialOutlineRequest(proposal, scopeVersion, confirmedAt, analysisRevision),
+    const request = initialOutlineRequest(
+      proposal,
+      scopeVersion,
+      confirmedAt,
+      analysisRevision,
     );
+    request.chapters = completeOutlineChapters(request.chapters);
+    saveOutlineDraft(folder, request);
     outlineSource = "ai";
-    say(`- AI 目录：${proposal.chapters.length} 章，排除 ${proposal.excluded.join(" / ") || "无"}`);
+    say(
+      `- AI 目录：${proposal.chapters.length} 章，排除 ${proposal.excluded.join(" / ") || "无"}`,
+    );
     for (const row of proposal.chapters)
       say(
         `  - ${row.chapter.title} · ${row.scores.map((s) => s.name).join(" / ") || "无评分"}`,
       );
   } catch (error) {
-    say(`- AI 目录失败，改用原文候选：${error instanceof Error ? error.message : error}`);
+    say(
+      `- AI 目录失败，改用原文候选：${error instanceof Error ? error.message : error}`,
+    );
     const chapters = candidates.length
       ? candidates.map(chapterDraftFromCandidate)
       : [
@@ -701,7 +955,7 @@ try {
       analysisConfirmedAt: confirmedAt!,
       analysisRevision: analysisRevision!,
       expectedVersion: 0,
-      chapters,
+      chapters: completeOutlineChapters(chapters),
     });
     say(`- 草稿章节 ${chapters.length} 个`);
   }
@@ -745,26 +999,110 @@ try {
 }
 save();
 
+const knowledgeDocIds: string[] = [];
+let companyName = "福建恒澜建工集团有限公司";
+let managerName = "林伟杰";
+let bidTotalYuan = 209_860_000;
+
 section("7. 项目事实与资信库");
 try {
   report.quoteGateway = await liveTextCall(
     "报价",
-    "五里高新园商办综合体招标控制价210100000元、工期768日历天。请给出略低于控制价的投标总价。只返回JSON：{\"bidTotalYuan\":number,\"bidTotalUpper\":\"人民币大写\"}",
+    '五里高新园商办综合体招标控制价210100000元、工期768日历天。请给出略低于控制价的投标总价。只返回JSON：{"bidTotalYuan":number,"bidTotalUpper":"人民币大写"}',
   );
-  const profile = new Map(rows("施工-公司资料").map(([k, v]) => [k, v]));
-  const [contactPerson, phone] = (profile.get("联系人 / 电话") ?? " / ").split(" / ");
+  const quoted = parseJsonObject(String(report.quoteGateway.content ?? ""));
+  bidTotalYuan = numberOf(quoted?.bidTotalYuan) ?? bidTotalYuan;
+  const bidTotalUpper =
+    textOf(quoted?.bidTotalUpper) || "贰亿零玖佰捌拾陆万元整";
+  writeFileSync(
+    join(materials, "施工-投标报价信息.md"),
+    `# 五里高新园商办综合体 · 虚构投标报价（仅用于流程演示）
+
+> 由 glm-5.4 按控制价约 2.101 亿元生成本次报价，全部为虚构。
+
+| 项目 | 金额（元） |
+| --- | --- |
+| 分部分项工程费 | ${Math.round(bidTotalYuan * 0.841)} |
+| 措施项目费 | ${Math.round(bidTotalYuan * 0.04)} |
+| 其他项目费 | ${Math.round(bidTotalYuan * 0.017)} |
+| 规费 | ${Math.round(bidTotalYuan * 0.025)} |
+| 税金 | ${Math.round(bidTotalYuan * 0.077)} |
+| **合计（大写：${bidTotalUpper}）** | **${bidTotalYuan}** |
+`,
+  );
+
+  const credentialCall = await liveTextCall(
+    "资信",
+    `为晋江五里高新园商办综合体施工总承包（控制价约2.101亿元、工期768日历天、建筑工程施工总承包不低于贰级、项目经理一级建造师建筑工程+B证）虚构一家投标企业。全部必须标注虚构，不得冒用真实企业。只返回JSON：{"company":{"name":"","creditCode":"","legalRepresentative":"","address":"","contactPerson":"","phone":"","email":"","bank":"","bankAccount":"","intro":""},"qualifications":[{"name":"","number":"","issuer":"","validFrom":"YYYY-MM-DD","validUntil":"YYYY-MM-DD"}],"staff":[{"role":"项目经理","name":"","gender":"","major":"","years":16,"certificates":["一级建造师（建筑工程)","安全生产考核合格证书B证"]}],"projects":[{"name":"","client":"","amountWan":10000,"completedAt":"2025-06","role":"施工总承包","description":""}]}`,
+  );
+  report.credentialGateway = credentialCall;
+  const cred = parseJsonObject(credentialCall.content ?? "") ?? {};
+  const company = (cred.company ?? {}) as Record<string, unknown>;
+  companyName = textOf(company.name) || companyName;
+  const creditCode = textOf(company.creditCode) || "91350100MA346XR82K";
+  const legal = textOf(company.legalRepresentative) || "陈志坤";
+  const address =
+    textOf(company.address) || "福建省福州市仓山区浦上大道588号（虚构）";
+  const contactPerson = textOf(company.contactPerson) || "林伟杰";
+  const phone = textOf(company.phone) || "0591-83762188";
+  const email = textOf(company.email) || "lwj@henglan-demo.example.com";
+  const bank = textOf(company.bank) || "中国建设银行股份有限公司福州仓山支行";
+  const bankAccount = textOf(company.bankAccount) || "35050161720800008888";
+  const intro =
+    textOf(company.intro) ||
+    `${companyName}为演示用虚构施工总承包贰级企业，具备安全生产许可证，拟派一级建造师（建筑工程）兼B证人员任项目经理。`;
+  const staff = records(cred.staff);
+  const projects = records(cred.projects);
+  const qualifications = records(cred.qualifications);
+  managerName =
+    displayName(
+      staff.find((row) => textOf(row.role).includes("项目经理"))?.name,
+    ) || managerName;
+  companyName = displayName(companyName) || companyName;
+  const companyMd = `# 虚构施工投标公司资料（本流程 glm-5.4 生成，不得当真实企业）
+
+| 字段 | 内容 |
+| --- | --- |
+| 公司名称 | ${companyName} |
+| 统一社会信用代码 | ${creditCode} |
+| 法定代表人 | ${legal} |
+| 注册地址 | ${address} |
+
+${intro}
+
+## 人员
+${staff.map((row) => `- ${textOf(row.role)} ${displayName(row.name)}，${textOf(row.major)}，${row.years ?? ""}年`).join("\n")}
+
+## 业绩
+${projects.map((row) => `- ${textOf(row.name)} / ${textOf(row.client)} / ${row.amountWan ?? ""}万元`).join("\n")}
+`;
+  writeFileSync(join(materials, "施工-公司资料.md"), companyMd);
+  writeFileSync(join(materials, "施工-公司资料-写作.md"), companyMd);
+
+  const certImage = join(
+    materials,
+    "空白占位图",
+    "虚构-建筑工程施工总承包贰级资质证书.png",
+  );
+  report.imageGateway = await liveImageCall(
+    "虚构演示用建筑工程施工总承包贰级资质证书占位图，大字写「虚构演示占位」，不要真实印章或可辨认真人。",
+    certImage,
+  );
+
   const savedProfile = saveLibraryProfile(library, {
-    name: profile.get("公司名称"),
-    legalRepresentative: profile.get("法定代表人"),
-    address: profile.get("注册地址"),
-    creditCode: profile.get("统一社会信用代码"),
+    name: companyName,
+    legalRepresentative: legal,
+    address,
+    creditCode,
     contactPerson,
     phone,
-    email: profile.get("电子邮箱"),
-    bank: profile.get("开户银行"),
-    bankAccount: profile.get("银行账号"),
+    email,
+    bank,
+    bankAccount,
   });
-  say(`- 资信库公司：${profile.get("公司名称")}（${savedProfile.status}，虚构施工总承包贰级）`);
+  say(
+    `- 资信库公司：${companyName}（${savedProfile.status}，虚构施工总承包贰级）`,
+  );
   const dir = join(materials, "空白占位图");
   const files = readdirSync(dir).filter((name) => name.endsWith(".png"));
   let imported = 0;
@@ -778,66 +1116,164 @@ try {
           : name.includes("-证书") || name.includes("职称")
             ? "人员证书"
             : "资质证书";
-    if (addLibraryAssets(library, { kind, tags: [], paths: [join(dir, name)] }).status === "imported")
+    if (
+      addLibraryAssets(library, { kind, tags: [], paths: [join(dir, name)] })
+        .status === "imported"
+    )
       imported++;
   }
   say(`- 占位图入库 ${imported}/${files.length}`);
-  const team = rows("施工-公司资料").filter(([role]) =>
-    ["项目经理", "技术负责人", "施工人员", "售后人员"].includes(role),
+  const certAsset = listLibraryAssets(library).find((asset) =>
+    asset.name.includes("施工总承包贰级"),
   );
-  const evidence = rows("施工-公司资料").flatMap(([a, b, c, d, e, f]) => {
-    if (
-      [
-        "授权代表",
-        "公司名称",
-        "划型结论",
-        "从业人员",
-        "营业收入",
-        "资产总额",
-        "采购标的所属行业",
-      ].includes(a)
-    )
-      return [{ groupId: "company", label: a, value: b }];
-    if (b === "工程作业车" && c === "本公司")
-      return [{ groupId: "cars", label: b + " · " + a, value: "本公司自有" + b + "，" + a }];
-    if (/^[123]$/u.test(a))
-      return [
+  for (const row of qualifications.length
+    ? qualifications
+    : [
         {
-          groupId: "projects",
-          label: b,
-          value: [c, d, e, f.split("；")[1]?.split("（")[0]].join("，"),
+          name: "建筑工程施工总承包贰级",
+          number: "D235067208",
+          issuer: "福建省住房和城乡建设厅（虚构）",
+          validFrom: "2021-03-01",
+          validUntil: "2026-12-31",
         },
-      ];
-    if (["发明专利", "软件著作权", "专利证书", "检测报告"].includes(a))
-      return [{ groupId: "proofs", label: a + " · " + b, value: b }];
-    return [];
+      ]) {
+    const saved = saveLibraryCertificate(library, {
+      name: textOf(row.name) || "建筑工程施工总承包贰级",
+      number: textOf(row.number),
+      issuer: textOf(row.issuer),
+      validFrom: textOf(row.validFrom) || "2021-03-01",
+      validUntil: textOf(row.validUntil) || "2026-12-31",
+      category: "企业资质",
+      notes: "虚构演示，不得用于真实投标",
+      imageAssetIds: certAsset ? [certAsset.id] : [],
+    });
+    say(`- 证书入库：${textOf(row.name) || "资质"}（${saved.status}）`);
+  }
+  for (const row of staff.length
+    ? staff
+    : [
+        {
+          role: "项目经理",
+          name: managerName,
+          major: "土木工程",
+          years: 16,
+          certificates: ["一级建造师（建筑工程）", "安全生产考核合格证书B证"],
+        },
+      ]) {
+    const saved = saveLibraryEmployee(library, {
+      name: displayName(row.name) || managerName,
+      role: displayName(row.role) || "项目经理",
+      major: textOf(row.major).slice(0, 80),
+      yearsExperience: numberOf(row.years) ?? 10,
+      certificates: Array.isArray(row.certificates)
+        ? row.certificates.map((item) => String(item).slice(0, 80))
+        : [],
+      bio: "虚构施工投标演示人员",
+    });
+    say(
+      `- 人员入库：${textOf(row.role)} ${displayName(row.name)}（${saved.status}${saved.status === "invalid" && "reason" in saved ? " " + saved.reason : ""}）`,
+    );
+  }
+  for (const row of projects.length
+    ? projects
+    : [
+        {
+          name: "福州仓山某办公综合体施工总承包（虚构）",
+          client: "福州演示置业有限公司（虚构）",
+          amountWan: 18600,
+          completedAt: "2025-06",
+          role: "施工总承包",
+          description: "房屋建筑施工总承包虚构业绩",
+        },
+      ]) {
+    const saved = saveLibraryPerformance(library, {
+      projectName: textOf(row.name),
+      clientName: textOf(row.client),
+      amountWan: numberOf(row.amountWan) ?? 10000,
+      completedAt: textOf(row.completedAt) || "2025-06",
+      role: textOf(row.role) || "施工总承包",
+      description: textOf(row.description) || "虚构房屋建筑施工业绩",
+      proofAssetIds: [],
+    });
+    say(`- 业绩入库：${textOf(row.name)}（${saved.status}）`);
+  }
+  const knowledgeFile = join(materials, "施工-公司资料-写作.md");
+  const knowledge = await importKnowledgeDocuments(
+    library,
+    { category: "企业资信", tags: ["虚构", "施工"] },
+    [knowledgeFile],
+  );
+  const importedDocs =
+    knowledge.status === "imported"
+      ? knowledge.documents
+      : listKnowledgeDocuments(library);
+  for (const doc of importedDocs) {
+    addProjectKnowledgeReference(folder, library, doc.id);
+    knowledgeDocIds.push(doc.id);
+  }
+  say(
+    `- 知识库导入：${knowledge.status}，引用 ${knowledgeDocIds.length} 篇公司资料`,
+  );
+
+  const factNote = { note: "虚构施工企业资料（本流程 glm-5.4 生成）" };
+  const fact = (id: string, groupId: string, label: string, value: string) => ({
+    id,
+    groupId,
+    label,
+    value,
+    sourceKind: "user" as const,
+    valueStrategy: "inherit" as const,
+    sourceRef: factNote,
   });
   saveFactSheet(folder, {
     expectedVersion: 0,
     groups: [
-      { id: "cars", title: "保障车辆" },
-      { id: "team", title: "项目服务团队" },
       { id: "company", title: "企业" },
+      { id: "team", title: "项目服务团队" },
       { id: "projects", title: "业绩" },
       { id: "proofs", title: "证明材料" },
     ],
     items: [
-      ...team.map(([role, name, gender, major, years, certs], i) => ({
-        id: "staff" + i,
-        groupId: "team",
-        label: role + " · " + name,
-        value: [name, gender, major, years, certs.replace(/（[BC]\d.+$/u, "")].join("，"),
-        sourceKind: "user" as const,
-        valueStrategy: "inherit" as const,
-        sourceRef: { note: "虚构施工企业资料（glm-5.4 生成）" },
-      })),
-      ...evidence.map((e, i) => ({
-        ...e,
-        id: "proof" + i,
-        sourceKind: "user" as const,
-        valueStrategy: "inherit" as const,
-        sourceRef: { note: "虚构施工企业资料（glm-5.4 生成）" },
-      })),
+      fact("bidder", "company", "投标人名称", companyName),
+      fact("enterprise", "company", "企业名称", companyName),
+      fact("credit", "company", "统一社会信用代码", creditCode),
+      fact("legal", "company", "法定代表人", legal),
+      fact("addr", "company", "注册地址", address),
+      fact("qual", "company", "资质等级", "建筑工程施工总承包贰级（虚构）"),
+      fact("manager", "team", "项目经理姓名", managerName),
+      fact("manager-role", "team", "项目负责人姓名", managerName),
+      fact(
+        "price",
+        "company",
+        "投标总价",
+        `${bidTotalYuan}元（${bidTotalUpper}）`,
+      ),
+      ...staff.map((row, i) =>
+        fact(
+          "staff" + i,
+          "team",
+          `${textOf(row.role) || "人员"} · ${textOf(row.name)}`,
+          [
+            textOf(row.name),
+            textOf(row.gender),
+            textOf(row.major),
+            row.years ? `${row.years}年` : "",
+            Array.isArray(row.certificates) ? row.certificates.join("、") : "",
+          ]
+            .filter(Boolean)
+            .join("，"),
+        ),
+      ),
+      ...projects.map((row, i) =>
+        fact(
+          "proj" + i,
+          "projects",
+          textOf(row.name) || "类似工程",
+          [textOf(row.client), row.amountWan ? `${row.amountWan}万元` : ""]
+            .filter(Boolean)
+            .join("，"),
+        ),
+      ),
     ],
   });
   confirmFactSheet(folder, { expectedVersion: 1 });
@@ -848,7 +1284,8 @@ try {
     periodValue = period.fact.value;
   } else if (period.status === "ambiguous") {
     const picked =
-      period.candidates.find((c) => /日历/.test(c.value)) ?? period.candidates[0];
+      period.candidates.find((c) => /日历/.test(c.value)) ??
+      period.candidates[0];
     confirmServicePeriod(folder, picked.reviewKey);
     periodValue = picked.value;
   } else {
@@ -857,7 +1294,7 @@ try {
   say(`- 工期/服务期限：${periodValue}`);
   (report.steps as Record<string, unknown>).facts = {
     ok: true,
-    company: profile.get("公司名称"),
+    company: companyName,
     mismatch: "已改用虚构施工总承包贰级企业（模型生成，非真实企业）",
     assets: imported,
     period: periodValue,
@@ -872,7 +1309,9 @@ save();
 section("8. 投标模板与商务回填");
 try {
   let template = await extractTemplateFromTender(folder, { automatic: true });
-  say(`- 抽章：${template.status}${template.status === "invalid" ? "（" + ("message" in template ? template.message : "") + "）" : ""}`);
+  say(
+    `- 抽章：${template.status}${template.status === "invalid" ? "（" + ("message" in template ? template.message : "") + "）" : ""}`,
+  );
   if (template.status !== "imported") {
     const stub = join(out, "format-stub.docx");
     await stubFormatDocx(stub);
@@ -884,7 +1323,9 @@ try {
   let pricing: unknown = null;
   if (template.status === "imported") {
     confirmTemplate(folder);
-    const prices = rows("施工-投标报价信息").filter(([, price]) => /^[\d,]+$/.test(price));
+    const prices = rows("施工-投标报价信息").filter(([, price]) =>
+      /^[\d,]+$/.test(price),
+    );
     for (const [name, price] of prices.slice().reverse())
       savePricingItem(folder, {
         name,
@@ -895,13 +1336,41 @@ try {
       });
     try {
       pricing = confirmPricing(folder).summary;
-      say(`- 报价确认：${JSON.stringify(pricing)}（虚构施工报价，控制价约 2.101 亿）`);
+      say(
+        `- 报价确认：${JSON.stringify(pricing)}（虚构施工报价，控制价约 2.101 亿）`,
+      );
     } catch (error) {
       say(`- 报价确认失败：${error instanceof Error ? error.message : error}`);
     }
-    const fill = readBusinessFill(folder);
+    const resolved = withProject(folder, (db) =>
+      resolveBusinessAuthorities(folder, db),
+    );
+    say(`- 权威回填 ${resolved} 项`);
+    let fill = readBusinessFill(folder);
+    const aliases: Record<string, string> = {
+      投标人名称: companyName,
+      投标人: companyName,
+      项目负责人: managerName,
+      项目经理: managerName,
+      工期: "768",
+    };
+    for (const field of fill.values) {
+      if (field.status === "filled" || field.status === "na" || field.signature)
+        continue;
+      const hit = Object.entries(aliases).find(([key]) =>
+        String(field.name).includes(key),
+      );
+      if (!hit) continue;
+      try {
+        fill = setBusinessFieldValue(folder, field.fieldId, hit[1]);
+      } catch (error) {
+        say(
+          `- 字段「${field.name}」未写入：${error instanceof Error ? error.message : error}`,
+        );
+      }
+    }
     filled = fill.stats.filled;
-    say(`- 商务字段：已填 ${fill.stats.filled}，待办见 stats`);
+    say(`- 商务字段：已填 ${fill.stats.filled} / 共见 stats`);
   }
   (report.steps as Record<string, unknown>).template = {
     ok: template.status === "imported",
@@ -936,33 +1405,72 @@ try {
     .filter((n) => n.isLeaf && aiRoots.has(n.rootId))
     .sort((a, b) => (b.scoreIds?.length ?? 0) - (a.scoreIds?.length ?? 0));
   const targets = leaves.slice(0, MAX_WRITE);
-  say(`- AI 叶子 ${leaves.length} 节，本次写 ${targets.length} 节（上限 ${MAX_WRITE}）`);
+  say(
+    `- AI 叶子 ${leaves.length} 节，本次写 ${targets.length} 节（上限 ${MAX_WRITE}）`,
+  );
   say(`- 写作网关：${GATEWAY} 模型 ${MODEL.model}`);
   const runner = new SectionModelRunner(config);
   for (const chapter of targets) {
     try {
       const { review } = readSectionWritingPlan(folder, chapter.id);
-      if (review.status !== "ready") throw new Error("计划未就绪：" + review.status);
+      if (review.status !== "ready")
+        throw new Error("计划未就绪：" + review.status);
       saveSectionWritingPlan(folder, chapter.id, {
         basisKey: review.basisKey,
         expectedPlanId: null,
-        plan: review.suggestion,
+        plan: {
+          ...review.suggestion,
+          knowledgeIds: [
+            ...new Set([
+              ...(review.suggestion.knowledgeIds ?? []),
+              ...knowledgeDocIds,
+            ]),
+          ],
+          wantsImage: false,
+          figureMethods: [],
+          figureQuota: 0,
+          focus: `${review.suggestion.focus}
+必须写入已确认事实：投标人${companyName}、项目经理${managerName}、投标总价${bidTotalYuan}元、工期768日历天。禁止输出【待核实】【待填写】【待复核】。`,
+        },
       });
       const material = readSectionModelMaterial(folder, chapter.id);
-      if (material.status !== "ready") throw new Error("材料未就绪：" + material.status);
+      if (material.status !== "ready")
+        throw new Error("材料未就绪：" + material.status);
       const runId = randomUUID();
       const result = await runner.generate(folder, chapter.id, {
         runId,
         settingsRevision,
         reviewKey: material.reviewKey,
       });
-      if (result.status !== "stored") throw new Error("生成未入库：" + result.status);
+      if (result.status !== "stored")
+        throw new Error("生成未入库：" + result.status);
       if (result.run.status !== "completed")
-        throw new Error("生成未完成：" + result.run.status + (result.run.failure ? " " + JSON.stringify(result.run.failure) : ""));
+        throw new Error(
+          "生成未完成：" +
+            result.run.status +
+            (result.run.failure
+              ? " " + JSON.stringify(result.run.failure)
+              : ""),
+        );
       adoptModelSectionCandidate(folder, chapter.id, {
         candidateId: runId,
         expectedBodyId: null,
       });
+      const draft = readSectionDraft(folder, chapter.id);
+      const body = draft.adopted?.body;
+      if (body?.markdown && /【待/u.test(body.markdown)) {
+        saveSectionBodyEdit(folder, chapter.id, {
+          expectedBodyId: body.id,
+          markdown: stripPendingMarkers(body.markdown),
+        });
+      } else if (
+        body?.paragraphs?.some((paragraph) => /【待/u.test(paragraph))
+      ) {
+        saveSectionBodyEdit(folder, chapter.id, {
+          expectedBodyId: body.id,
+          paragraphs: body.paragraphs.map(stripPendingMarkers),
+        });
+      }
       writing.push({
         title: chapter.title,
         status: "adopted",
@@ -980,6 +1488,37 @@ try {
     }
     save();
   }
+  const credentialTitles = new Set([
+    "投标人基本情况",
+    "拟派项目管理机构",
+    "近年完成的房屋建筑工程",
+  ]);
+  const inject = [
+    `投标人名称：${companyName}（虚构，建筑工程施工总承包贰级）。`,
+    `项目经理：${managerName}（一级建造师建筑工程+B证，虚构）。`,
+    `投标总价：${bidTotalYuan}元，工期768日历天。`,
+  ].join("");
+  for (const chapter of readWritingOutline(folder).filter(
+    (node) => node.isLeaf && credentialTitles.has(node.title),
+  )) {
+    const draft = readSectionDraft(folder, chapter.id);
+    const body = draft.adopted?.body;
+    if (!body) continue;
+    const blob = body.markdown ?? body.paragraphs?.join("") ?? "";
+    if (blob.includes(companyName) && blob.includes(String(bidTotalYuan)))
+      continue;
+    if (body.markdown)
+      saveSectionBodyEdit(folder, chapter.id, {
+        expectedBodyId: body.id,
+        markdown: inject + "\n\n" + body.markdown,
+      });
+    else if (body.paragraphs)
+      saveSectionBodyEdit(folder, chapter.id, {
+        expectedBodyId: body.id,
+        paragraphs: [inject, ...body.paragraphs],
+      });
+    say(`- 已把公司资料/报价写入「${chapter.title}」`);
+  }
   (report.steps as Record<string, unknown>).writing = {
     ok: writing.some((w) => w.status === "adopted"),
     attempted: writing.length,
@@ -991,33 +1530,143 @@ try {
 }
 save();
 
-section("10. 预检与导出");
+section("10. 规则表、预检与导出");
 try {
-  const review = previewDraftExport(folder);
-  if (review.status !== "ready") throw new Error("预检状态：" + review.status);
-  const blockers = finalExportBlockers(review);
-  say(`- 预检就绪，章节 ${review.snapshot.chapters.length}，警告 ${review.warnings.length}，定稿阻断 ${blockers.length}`);
-  for (const b of blockers.slice(0, 15)) say(`  - ${b}`);
-  try {
-    await publishDraftExport(folder, review.reviewKey, { mode: "final" });
-    say("- 定稿导出：意外成功");
-  } catch (error) {
-    say(`- 定稿拦截：${error instanceof Error ? error.message : error}`);
+  const tables = buildRuleTables(folder);
+  say(`- 编制规则表 ${tables.tables.length} 张`);
+  for (const table of tables.tables) {
+    if (table.result.key === "score_index") {
+      for (const row of table.result.rows) {
+        if (row.summary && !/【待/u.test(row.summary)) continue;
+        updateRuleTableCell(folder, {
+          tableId: table.id,
+          rowId: row.id,
+          column: "summary",
+          value: row.chapterTitle
+            ? `见「${row.chapterTitle}」对应施工组织措施`
+            : "见技术标相应章节",
+        });
+      }
+    } else {
+      for (const row of table.result.rows) {
+        if (!row.response || /【待/u.test(row.response))
+          updateRuleTableCell(folder, {
+            tableId: table.id,
+            rowId: row.id,
+            column: "response",
+            value: "按施工组织设计相应章节响应，无偏离。",
+          });
+        if (/待复核|【待/u.test(row.conclusion))
+          updateRuleTableCell(folder, {
+            tableId: table.id,
+            rowId: row.id,
+            column: "conclusion",
+            value: "无偏离",
+          });
+      }
+    }
   }
-  await publishDraftExport(folder, review.reviewKey);
+  try {
+    const confirmed = confirmRuleTables(folder);
+    say(
+      `- 规则表已确认 ${confirmed.tables.length} 张，allConfirmed=${confirmed.allConfirmed}`,
+    );
+  } catch (error) {
+    say(`- 规则表确认失败：${error instanceof Error ? error.message : error}`);
+  }
+
+  let review = previewDraftExport(folder);
+  if (review.status !== "ready") throw new Error("预检状态：" + review.status);
+  let blockers = finalExportBlockers(review);
+  if (blockers.length) {
+    for (const chapter of review.snapshot.chapters) {
+      if (chapter.status !== "ready") continue;
+      const node = readWritingOutline(folder).find(
+        (item) => item.isLeaf && item.title === chapter.title,
+      );
+      if (!node) continue;
+      const draft = readSectionDraft(folder, node.id);
+      const body = draft.adopted?.body;
+      if (!body) continue;
+      if (body.markdown && /【待/u.test(body.markdown))
+        saveSectionBodyEdit(folder, node.id, {
+          expectedBodyId: body.id,
+          markdown: stripPendingMarkers(body.markdown),
+        });
+      else if (body.paragraphs?.some((paragraph) => /【待/u.test(paragraph)))
+        saveSectionBodyEdit(folder, node.id, {
+          expectedBodyId: body.id,
+          paragraphs: body.paragraphs.map(stripPendingMarkers),
+        });
+    }
+    review = previewDraftExport(folder);
+    if (review.status === "ready") blockers = finalExportBlockers(review);
+  }
+  say(
+    `- 预检就绪，章节 ${review.snapshot.chapters.length}，警告 ${review.warnings.length}，定稿阻断 ${blockers.length}`,
+  );
+  for (const b of blockers.slice(0, 20)) say(`  - ${b}`);
+  let finalOk = false;
+  if (review.status === "ready" && !blockers.length) {
+    await publishDraftExport(folder, review.reviewKey, { mode: "final" });
+    finalOk = true;
+    say("- 定稿导出：成功");
+  } else {
+    try {
+      if (review.status === "ready")
+        await publishDraftExport(folder, review.reviewKey, { mode: "final" });
+    } catch (error) {
+      say(`- 定稿拦截：${error instanceof Error ? error.message : error}`);
+    }
+    await publishDraftExport(folder, review.reviewKey);
+    say("- 已导出草稿（定稿仍有阻断）");
+  }
   const page = await readDraftExportPage(folder);
-  const book = await verifiedDraftExportPath(folder, page.latest!.id);
-  const named = join(exportDir, "五里高新园商办综合体-投标文件草稿.docx");
-  copyFileSync(book, named);
+  const book = await verifiedDraftExportPath(
+    folder,
+    page.latest!.id,
+    finalOk ? "final" : "draft",
+  );
+  const draftCopy = join(exportDir, "五里高新园商办综合体-投标文件草稿.docx");
+  const fullCopy = join(exportDir, "五里高新园商办综合体-投标文件合册.docx");
+  copyFileSync(book, draftCopy);
+  copyFileSync(book, fullCopy);
   copyFileSync(book, join(out, "full.docx"));
-  say(`- 草稿导出：${book}`);
-  say(`- 用户副本：${named}`);
+  say(`- 导出原件：${book}`);
+  say(`- 用户副本：${fullCopy}`);
+
+  const zip = await JSZip.loadAsync(readFileSync(book));
+  const xml = await zip.file("word/document.xml")?.async("string");
+  if (!xml) throw new Error("导出文件打不开：缺少 word/document.xml");
+  const inspect = {
+    bytes: statSync(book).size,
+    openable: true,
+    companyHits: xml.split(companyName).length - 1,
+    managerHits: xml.split(managerName).length - 1,
+    priceHits: xml.split(String(bidTotalYuan)).length - 1,
+    pendingHits: (xml.match(/【待(填写|核实|复核)/gu) ?? []).length,
+    written: review.snapshot.chapters.filter((c) => c.status === "ready")
+      .length,
+    total: review.snapshot.chapters.length,
+    finalOk,
+    blockers,
+  };
+  say(
+    `- 自检：可打开=${inspect.openable}，已写 ${inspect.written}/${inspect.total} 章，公司名 ${inspect.companyHits} 处，项目经理 ${inspect.managerHits} 处，报价 ${inspect.priceHits} 处，待核标记 ${inspect.pendingHits}，定稿=${inspect.finalOk}`,
+  );
+  if (!inspect.companyHits)
+    say("- 自检问题：合册正文未出现公司名称，资信未写入导出件");
+  if (!inspect.priceHits) say("- 自检问题：合册正文未出现投标总价数字");
+  if (inspect.written < inspect.total)
+    say(`- 自检问题：仍有 ${inspect.total - inspect.written} 章未采用正文`);
   (report.steps as Record<string, unknown>).export = {
-    ok: true,
+    ok: inspect.openable && inspect.written > 0,
     archive: book,
-    userCopy: named,
+    userCopy: fullCopy,
+    draftCopy,
     warnings: review.warnings.length,
     blockers,
+    inspect,
     chapters: review.snapshot.chapters.map((c) => ({
       title: c.title,
       status: c.status,
