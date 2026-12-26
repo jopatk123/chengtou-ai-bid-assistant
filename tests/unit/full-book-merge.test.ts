@@ -128,6 +128,46 @@ describe("mergeTechnicalAndBusinessDocx", () => {
     expect(rels).toMatch(/fullbook-rId\d+\.png/);
     expect([...out.file(/word\/media\/fullbook-rId\d+\.png/)].length).toBe(1);
   });
+
+  it("合册拷图时关系 Target 扩展名只允许图片类型", async () => {
+    const png = readFileSync(resolve("resources/brand/logo-mark.png"));
+    const evil = "media/x.png&quot;foo";
+    const tech = await minimalDocx(
+      `<w:p><w:r><w:t>技术章</w:t></w:r></w:p><w:sectPr/>`,
+    );
+    const bizZip = await JSZip.loadAsync(
+      await minimalDocx(
+        `<w:p><w:r><w:drawing><wp:inline><a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed="rIdFill1"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p><w:sectPr/>`,
+      ),
+    );
+    bizZip.file("word/" + evil, png);
+    bizZip.folder("word/_rels")?.file(
+      "document.xml.rels",
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rIdFill1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${evil}"/>
+</Relationships>`,
+    );
+    const techZip = await JSZip.loadAsync(tech);
+    techZip.folder("word/_rels")?.file(
+      "document.xml.rels",
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`,
+    );
+    const merged = await mergeTechnicalAndBusinessDocx(
+      Buffer.from(await techZip.generateAsync({ type: "nodebuffer" })),
+      Buffer.from(await bizZip.generateAsync({ type: "nodebuffer" })),
+    );
+    const rels = await (
+      await JSZip.loadAsync(merged)
+    )
+      .file("word/_rels/document.xml.rels")!
+      .async("string");
+    expect(rels).toMatch(/fullbook-rId\d+\.bin/);
+    expect(rels).not.toContain("&quot;foo");
+  });
 });
 
 it("新旧关系编号交叉时仍保持图片顺序、重复引用和绘图编号独立", async () => {

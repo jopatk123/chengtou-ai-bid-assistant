@@ -288,6 +288,25 @@ function injectTechnicalIntoConstruction(
   return businessBlocks + technicalBlocks;
 }
 
+const IMAGE_EXTENSIONS = new Set([
+  "png",
+  "jpg",
+  "jpeg",
+  "gif",
+  "bmp",
+  "wmf",
+  "emf",
+  "tif",
+  "tiff",
+]);
+
+function safeImageExtension(sourcePath: string) {
+  const base = sourcePath.split(/[/\\]/).pop() ?? "";
+  const dot = base.lastIndexOf(".");
+  const raw = (dot >= 0 ? base.slice(dot + 1) : "").toLowerCase();
+  return IMAGE_EXTENSIONS.has(raw) ? raw : "bin";
+}
+
 async function remapBusinessImages(
   techZip: JSZip,
   bizZip: JSZip,
@@ -334,7 +353,7 @@ async function remapBusinessImages(
     const media = bizZip.file(sourcePath);
     if (!media) throw new Error(`合册合并失败：找不到商务图片 ${sourcePath}。`);
     const bytes = await media.async("nodebuffer");
-    const extension = sourcePath.split(".").pop()?.toLowerCase() || "bin";
+    const extension = safeImageExtension(sourcePath);
     while (
       taken.has(`rId${nextId}`) ||
       techZip.file(`word/media/fullbook-rId${nextId}.${extension}`)
