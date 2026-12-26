@@ -208,13 +208,18 @@ function technicalChapterBlocks(beforeSect: string): string {
           .join("");
   return body
     .replace(/\bw:val="Heading1"/g, 'w:val="Heading2"')
-    .replace(/<w:tbl\b[\s\S]*?<\/w:tbl>/g, "")
-    .replace(/<w:p\b[\s\S]*?<\/w:p>/g, (paragraph) => {
-      const text = paragraphPlainText(paragraph).replace(/\s/g, "");
-      if (/^(?:偏离表|评分索引表)$/.test(text)) return "";
-      if (/^【待(?:填写|复核)】/.test(text) && text.length < 40) return "";
-      return paragraph;
-    });
+    .replace(
+      /<w:p\b[\s\S]*?<\/w:p>(?:\s*<w:tbl\b[\s\S]*?<\/w:tbl>)?/g,
+      (chunk) => {
+        const paraEnd = chunk.indexOf("</w:p>") + "</w:p>".length;
+        const paragraph = chunk.slice(0, paraEnd);
+        const text = paragraphPlainText(paragraph).replace(/\s/g, "");
+        if (/^(?:偏离表|评分索引表)$/.test(text)) return "";
+        if (/^【待(?:填写|复核)】/.test(text) && text.length < 40)
+          return chunk.slice(paraEnd);
+        return chunk;
+      },
+    );
 }
 
 function promoteConstructionOrgHeadings(body: string) {

@@ -300,6 +300,40 @@ it("施工合册合入样式时不把第八章骨架标题改成技术稿样式�
   );
 });
 
+it("施工合册保留技术评分表，只丢掉偏离表和评分索引表", async () => {
+  const p = (text: string) =>
+    `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const technical = await minimalDocx(
+    p("1. 进度计划") +
+      `<w:tbl><w:tr><w:tc><w:p><w:r><w:t>作业人数</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>12</w:t></w:r></w:p></w:tc></w:tr></w:tbl>` +
+      `<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t>偏离表</w:t></w:r></w:p>` +
+      `<w:tbl><w:tr><w:tc><w:p><w:r><w:t>偏离表</w:t></w:r></w:p></w:tc></w:tr></w:tbl>` +
+      `<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t>评分索引表</w:t></w:r></w:p>` +
+      `<w:tbl><w:tr><w:tc><w:p><w:r><w:t>评分索引表</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:sectPr/>`,
+  );
+  const business = await minimalDocx(
+    p("九、施工组织设计") +
+      `<w:p><w:r><w:t>${CONSTRUCTION_TECHNICAL_PLACEHOLDER}</w:t></w:r></w:p><w:sectPr/>`,
+  );
+  const doc = await (
+    await JSZip.loadAsync(
+      await mergeTechnicalAndBusinessDocx(
+        technical,
+        business,
+        false,
+        false,
+        "construction",
+      ),
+    )
+  )
+    .file("word/document.xml")!
+    .async("string");
+  expect(doc).toContain("进度计划");
+  expect(doc).toContain("作业人数");
+  expect(doc).not.toContain("偏离表");
+  expect(doc).not.toContain("评分索引表");
+});
+
 it("施工合册不把待填写资格审查章和规则表注入施工组织设计", async () => {
   const p = (text: string) =>
     `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
