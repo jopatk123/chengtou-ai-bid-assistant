@@ -160,6 +160,24 @@ test("营业执照复印件按文件名对上营业执照图片", () => {
   ).toBe(true);
 });
 
+test("身份证人像面和财务审计报告按文件名对上资信库图片", () => {
+  expect(
+    attachmentFileKey("法定代表人身份证人像面.png").includes(
+      attachmentFileKey("法定代表人身份证人像面（复印件）"),
+    ),
+  ).toBe(true);
+  expect(
+    attachmentFileKey("2024年度财务审计报告.png").includes(
+      attachmentFileKey("财务审计报告（复印件）"),
+    ),
+  ).toBe(true);
+  expect(
+    attachmentFileKey("法定代表人授权委托书.png").includes(
+      attachmentFileKey("法定代表人授权委托书（复印件）"),
+    ),
+  ).toBe(true);
+});
+
 test("资信库身份去掉虚构人物标注", () => {
   const entries = readLibraryAuthorities({
     company_name: "闽南宏屹建设集团有限公司",

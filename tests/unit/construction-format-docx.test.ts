@@ -43,10 +43,26 @@ test("施工第八章空白底稿可切章并扫到投标函与清单空位", as
       "计划工期",
       "姓名",
       "职务",
+      "法定代表人身份证人像面",
+      "授权代表身份证人像面",
+      "法定代表人授权委托书",
+      "财务审计报告",
+      "纳税凭证",
+      "社保缴纳凭证",
     ]),
   );
   expect(names.filter((name) => name === "姓名")).toHaveLength(1);
   expect(names).not.toContain("采购包");
+  const attachments = scanTemplateFields(blocks, chapters)
+    .filter((field) =>
+      [
+        "法定代表人身份证人像面",
+        "授权代表身份证人像面",
+        "财务审计报告",
+      ].includes(field.name),
+    )
+    .map((field) => field.kind);
+  expect(attachments).toEqual(["attachment", "attachment", "attachment"]);
 });
 
 test("施工招标只有 PDF 时按第八章重建底稿", async () => {
