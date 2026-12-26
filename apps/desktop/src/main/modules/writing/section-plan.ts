@@ -15,7 +15,10 @@ import {
   type SectionWritingPlanState,
   periodNoun,
 } from "@chengtou/contracts";
-import { tenderKindFromDatabase } from "../analysis/tender-kind";
+import {
+  readLockedCopy,
+  tenderKindFromDatabase,
+} from "../analysis/tender-kind";
 import { assertDocumentText } from "../analysis/document-text";
 import {
   planKnowledgeIsCurrent,
@@ -41,6 +44,30 @@ function suggestion(db: DatabaseSync, context: ReadyContext): SectionPlanInput {
     );
   const image = !table && suggestDiagram(context.chapter.title);
   const count = context.scores.length;
+  const kind = tenderKindFromDatabase(db);
+  let guidance = "";
+  if (kind === "construction") {
+    guidance =
+      "\n施工期限使用工期表述。围绕本节工序、验收依据和异常处置写作，不推测现场数据或证书。";
+    if (titles.some((t) => t.includes("绿色建筑"))) {
+      const levels = new Set(
+        (readLockedCopy(db)?.files ?? []).flatMap((f) =>
+          f.blocks.flatMap((b) =>
+            [
+              ...b.text.matchAll(/绿色建筑等级要求[：:]\s*([一二三123])星级/gu),
+            ].map((m) => m[1]),
+          ),
+        ),
+      );
+      if (levels.size === 1)
+        guidance +=
+          "招标原文绿色建筑等级要求为" +
+          [...levels][0] +
+          "星级，写明对应措施与验收记录。";
+      if (levels.size > 1)
+        guidance += "绿色建筑等级原文存在不同表述，请标记待核实。";
+    }
+  }
   const scoring = count
     ? "逐项回应本章已映射的技术评分：" +
       titles.join("、") +
@@ -50,7 +77,8 @@ function suggestion(db: DatabaseSync, context: ReadyContext): SectionPlanInput {
     focus:
       (context.chapter.note ? `本章写作要求：${context.chapter.note}\n` : "") +
       scoring +
-      `\n直接写投标正文，不复述打分办法或编写过程。只在与本章有关时引用${periodNoun(tenderKindFromDatabase(db))}，避免重复铺陈项目背景。未核实的人员、数量、资质或响应结论用【待填写】标明，不能把招标要求当作已具备的能力。` +
+      guidance +
+      `\n直接写投标正文，不复述打分办法或编写过程。只在与本章有关时引用${periodNoun(kind)}，避免重复铺陈项目背景。未核实的人员、数量、资质或响应结论用【待填写】标明，不能把招标要求当作已具备的能力。` +
       (table
         ? "\n按材料逐条列出，启用表格时直接呈现本章表格。原文条款或佐证不足时明确标出缺项，禁止笼统声称全部满足。"
         : ""),

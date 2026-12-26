@@ -42,6 +42,11 @@ export function buildSystem(
     planned ? `${bodyFormatRule}${bodyLimitsRule}。` : bodyRule,
     tableRule,
     ...(planned ? [figureRule(figureMethods)] : []),
+    ...(figureMethods.includes("ai_image")
+      ? [
+          "AI 配图格式示例（五行连续，使用全角冒号，图注和提示替换为实际内容，不加列表符号或加粗，前后各空一行）：\n图：工序示意图\n生成：ai_image\n尺寸：square\n适应：contain\n提示：主体；视角；环境；光线；风格；细节；禁止文字和标识",
+        ]
+      : []),
     citationRule,
     factRule,
     "材料中列出证书、报告、人员或车辆，不代表证明原件已核验或随标书提交。不得声称证书有效、附件已附、已装订、已验收或满足全部要求，除非事实逐项明确证明。未核实之处标【待核实】，不得把登记名称扩写为实测结果。",

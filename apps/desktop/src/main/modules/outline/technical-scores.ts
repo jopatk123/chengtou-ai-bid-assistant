@@ -36,6 +36,16 @@ export function extractTechnicalScores(copy: WorkingCopy): TechnicalScores {
       continue;
     }
     const sourceKey = `${file.id}:${file.generation}:${block.ordinal}`;
+    if (
+      block.rows[header.index]?.includes("原表权重") &&
+      block.rows[header.index][pointsCol] === "权重分值"
+    ) {
+      result.rules.push({
+        text: "本表各子项满分 100 分，显示分值为原表权重折算的技术部分内部百分制分值。",
+        sourceKey,
+        row: header.index + 1,
+      });
+    }
     for (let index = header.index + 1; index < block.rows.length; index++) {
       const row = block.rows[index];
       const name = row[nameCol]?.trim(),

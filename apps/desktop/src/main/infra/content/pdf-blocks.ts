@@ -1,3 +1,4 @@
+import { weightedScores } from "./pdf-weighted-scores";
 import { gridEdges, crossPageScores, scoreGridHeader } from "./pdf-score-grid";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
@@ -90,6 +91,42 @@ export async function extractPdfBlocks(buffer: Buffer): Promise<SourceBlock[]> {
       const lines = groupLines(items).filter((l) => l.y < below);
       below = Infinity;
       const footerTop = proxy.view[1] + (proxy.view[3] - proxy.view[1]) * 0.1;
+      if (
+        lines.some((l) => l.text.replace(/\s/gu, "") === "技术文件评分标准表")
+      ) {
+        const next =
+          page < document.numPages
+            ? await document.getPage(page + 1)
+            : undefined;
+        const table = weightedScores(
+          items,
+          next ? itemsOfPage(await next.getTextContent()) : [],
+        );
+        if (table) {
+          for (const block of layoutBlocks(
+            lines.filter((l) => l.y >= table.top),
+            footerTop,
+          ))
+            blocks.push({ ...block, ordinal: blocks.length, page });
+          blocks.push({
+            ordinal: blocks.length,
+            page,
+            pageEnd: page + table.pages - 1,
+            kind: "table",
+            rows: table.rows,
+            text: table.rows.map((r) => r.join(" | ")).join("\n"),
+          });
+          if (table.pages === 2) below = table.bottom;
+          else
+            for (const block of layoutBlocks(
+              lines.filter((l) => l.y < table.bottom),
+              footerTop,
+            ))
+              blocks.push({ ...block, ordinal: blocks.length, page });
+          proxy.cleanup();
+          continue;
+        }
+      }
       const header = lines.find(
         (l) => l.text.replace(/\s/gu, "") === scoreGridHeader,
       );

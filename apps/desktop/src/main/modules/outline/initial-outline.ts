@@ -214,6 +214,14 @@ export async function suggestInitialOutline(
     scores,
     scope,
   );
+  const weighted =
+    scores.length > 0 &&
+    scores.every((s) =>
+      result.sources[s.sourceKey]?.block.rows?.[0]?.includes("原表权重"),
+    );
+  if (weighted && !adjustment)
+    messages[0].content +=
+      " 施工技术文件，points 为百分制内部权重。按施工难点、危大工程、绿色建筑等实际主题分章。每个评分项恰好对应一个独立二级小节，危大工程按清单分项，标题写出工序，禁止将多项合在一个小节。";
   if (current.length || adjustment?.instruction) {
     const instruction = adjustment?.instruction ?? "";
     if (typeof instruction !== "string" || instruction.length > 500)
@@ -253,6 +261,7 @@ export async function suggestInitialOutline(
   )
     throw new Error("解析、投标模式或目录已变化，请重新核对。");
   const proposal = resolveProposal(value, candidates, scores, scope);
+  if (weighted && !adjustment) ensureWeightedSections(proposal);
   if (
     root &&
     (proposal.chapters.length !== 1 ||
@@ -316,4 +325,50 @@ export async function requestOutline(
     invalid();
   }
   return value;
+}
+
+// 模型漏拆或合并评分项时仅重建受影响的章节，保留可用的单项写作要点。
+export function ensureWeightedSections(proposal: InitialOutlineProposal) {
+  for (const { chapter, scores } of proposal.chapters) {
+    if (!scores.length || scores.length > 60 || chapter.contentMode !== "ai")
+      continue;
+    const leaves = (chapter.sections ?? []).flatMap((n) =>
+      n.children.length ? n.children : [n],
+    );
+    const single = leaves.filter((n) => n.scoreIds?.length === 1);
+    if (
+      leaves.length === scores.length &&
+      new Set(single.map((n) => n.scoreIds![0])).size === scores.length
+    )
+      continue;
+    const titles = new Set<string>();
+    chapter.sections = plannedSections(
+      scores.map(({ id, name }, index) => {
+        const matches = single.filter((n) => n.scoreIds?.[0] === id);
+        // 同一评分被拆成多节时，不用第一节的局部标题代表整个评分。
+        const topic =
+          name
+            .replace(/^(?:实施难点|危大工程清单)\d+[：:]/u, "")
+            .replace(/[；;]$/u, "")
+            .trim() || name;
+        const base = matches.length === 1 ? matches[0].title : topic;
+        let title = base.slice(0, 120);
+        if (titles.has(title))
+          title = base.slice(0, 106) + "（评分项" + (index + 1) + "）";
+        titles.add(title);
+        const focus = matches
+          .map((n) => n.focus)
+          .filter(Boolean)
+          .join("；");
+        return {
+          title,
+          focus: (
+            focus || "围绕" + topic + "列明施工措施、检查节点及纠偏方法。"
+          ).slice(0, 200),
+          scoreIds: [id],
+          children: [],
+        };
+      }),
+    );
+  }
 }

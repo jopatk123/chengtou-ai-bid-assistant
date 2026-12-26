@@ -1,3 +1,4 @@
+import { extractTechnicalScores } from "../../apps/desktop/src/main/modules/outline/technical-scores";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "vitest";
@@ -7,7 +8,10 @@ import {
   type BusinessDraftSnapshot,
 } from "@chengtou/contracts";
 import { extractDelivery } from "../../apps/desktop/src/main/delivery";
-import { loadPdfjs } from "../../apps/desktop/src/main/infra/content/pdf-blocks";
+import {
+  loadPdfjs,
+  extractPdfBlocks,
+} from "../../apps/desktop/src/main/infra/content/pdf-blocks";
 import { businessWarnings } from "../../apps/desktop/src/main/modules/business/full-book-snapshot";
 
 const pdf = resolve("测试项目/五里高新园商办综合体项目.pdf");
@@ -107,4 +111,33 @@ test.skipIf(!existsSync(pdf))(
     ).toEqual(["请先确认当前工期。"]);
   },
   60_000,
+);
+
+test.skipIf(!existsSync(pdf))(
+  "五里真实 PDF 跨页评分表保留来源、八类危大工程和百分制权重",
+  async () => {
+    const blocks = await extractPdfBlocks(readFileSync(pdf));
+    const result = extractTechnicalScores({
+      scopeId: "scope",
+      revision: "r",
+      name: "施工",
+      addendumDecisions: [],
+      files: [{ id: "file", name: "五里.pdf", generation: 1, blocks }],
+    });
+    expect(result.items).toHaveLength(11);
+    expect(result.items.map((item) => item.points)).toEqual([
+      10, 10, 10, 10, 10, 10, 10, 5, 5, 10, 10,
+    ]);
+    expect(
+      result.items.filter((i) => i.name.startsWith("危大工程清单")),
+    ).toHaveLength(8);
+    expect(result.items[9].name).toContain("装配式建筑混凝土预制构件安装工程");
+    expect(result.items[10].criterion).toContain("绿色建筑等级要求");
+    const source = result.sources[result.items[0].sourceKey];
+    expect([source.block.page, source.block.pageEnd]).toEqual([36, 37]);
+    expect(
+      blocks.some((b) => b.text.includes("技术文件页数原则上不超过")),
+    ).toBe(true);
+  },
+  60000,
 );
