@@ -100,6 +100,17 @@ test("施工人员事实按职务·姓名写入，同名只留一条", () => {
     confirmedAt: "t",
     needsReview: false,
   };
+  for (const [value, years, cert] of [
+    ["黄建国，土木工程，16年", "16年", ""],
+    ["黄建国，土木工程，16年，一建", "16年", "一建"],
+    ["黄建国，土木工程，一建", "", "一建"],
+  ]) {
+    const [person] = personnelRows({
+      ...sheet,
+      items: [item("staff", "项目经理 · 黄建国", value)],
+    });
+    expect(person.cells.slice(3, 5)).toEqual([years, cert]);
+  }
   const rows = personnelRows(sheet);
   expect(rows.map((row) => row.cells[0])).toEqual(["黄建国", "黄建国"]);
   expect(rows[1].cells).toEqual([

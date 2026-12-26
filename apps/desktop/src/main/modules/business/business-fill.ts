@@ -324,10 +324,12 @@ export function resolveBusinessAuthorities(
     }
     const person = team.get(id);
     if (person) {
+      // 人员表缺少证书或职称时留待核对，也不能借用其他人员的同名字段。
+      if (!person.value?.trim()) continue;
       setValue(
         db,
         id,
-        { value: person.value ?? "", source: "fact", status: "filled" },
+        { value: person.value, source: "fact", status: "filled" },
         stamp,
       );
       replaceDependencies(

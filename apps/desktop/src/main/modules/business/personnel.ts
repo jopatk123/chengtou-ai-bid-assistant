@@ -69,10 +69,17 @@ export function personnelRows(sheet: FactSheet) {
           const gendered = /^(男|女)$/u.test(cells[1] ?? "");
           const role = pair[0];
           const major = gendered ? (cells[2] ?? "") : (cells[1] ?? "");
-          const years = gendered ? (cells[3] ?? "") : (cells[2] ?? "");
-          const certs = gendered
-            ? cells.slice(4).join("，")
-            : cells.slice(2).join("、");
+          const details = cells.slice(gendered ? 3 : 2);
+          // 有性别的服务团队记录沿用「经历，证书」列序，施工简写可直接从证书开始。
+          const hasExperience =
+            gendered ||
+            /^(?:工作(?:年限)?[：:]?)?\d+(?:\.\d+)?(?:\s*年(?:以上)?)?$/u.test(
+              details[0] ?? "",
+            );
+          const years = hasExperience ? (details[0] ?? "") : "";
+          const certs = details
+            .slice(hasExperience ? 1 : 0)
+            .join(gendered ? "，" : "、");
           people.push({
             cells:
               group.title === "项目管理机构"

@@ -82,6 +82,8 @@ const ALIASES: Record<string, string> = {
   招标人: "采购人",
   甲方: "采购人",
   项目负责人: "项目经理",
+  项目负责人姓名: "项目经理",
+  项目经理姓名: "项目经理",
   一级建造师注册编号: "注册编号",
   委托代理人: "授权代表",
   计划工期: "工期",
@@ -287,13 +289,13 @@ export function readTenderAuthorities(db: DatabaseSync): AuthorityEntry[] {
   };
   for (const field of result.payload)
     push(entries, field.label, field.value, "tender", false, dependency);
+  const locked = matchLockedConstructionFields(lockedTexts(db));
   if (
     !entries.some((entry) => matchKey(entry.label) === matchKey("项目编号"))
   ) {
-    const bidNo = matchLockedConstructionFields(lockedTexts(db)).bidNo;
+    const bidNo = locked.bidNo;
     if (bidNo) push(entries, "项目编号", bidNo, "tender", false, dependency);
   }
-  const locked = matchLockedConstructionFields(lockedTexts(db));
   if (locked.defect) push(entries, "缺陷责任期", locked.defect, "tender");
   if (locked.quality) push(entries, "质量要求", locked.quality, "tender");
   if (locked.bond) push(entries, "投标保证金", locked.bond, "tender");
@@ -302,9 +304,17 @@ export function readTenderAuthorities(db: DatabaseSync): AuthorityEntry[] {
 
 function lockedTexts(db: DatabaseSync): string[] {
   const copy = readLockedCopy(db);
-  return (copy?.files ?? []).flatMap((file) =>
-    (file.blocks ?? []).map((block) => String(block.text ?? "")),
-  );
+  const texts: string[] = [];
+  for (const file of copy?.files ?? []) {
+    let previous = -1;
+    for (const block of file.blocks) {
+      if (block.ordinal !== previous + 1) texts.push("");
+      texts.push(block.text);
+      previous = block.ordinal;
+    }
+    texts.push("");
+  }
+  return texts;
 }
 
 function uniqueMatch(texts: readonly string[], pattern: RegExp) {
@@ -314,6 +324,29 @@ function uniqueMatch(texts: readonly string[], pattern: RegExp) {
     if (match?.[1]) found.add(match[1]);
   }
   return found.size === 1 ? [...found][0] : undefined;
+}
+
+// 装配式建筑的附加要求常跨多行，缺少句末时不能把半句话作为已确认值。
+function constructionQuality(texts: readonly string[]) {
+  const values = new Set<string>();
+  for (const [index, raw] of texts.entries()) {
+    const match = /质量要求[：:]?(合格|优良|符合工程施工质量验收规范.*)/u.exec(
+      raw.replace(/\s+/gu, ""),
+    );
+    if (!match) continue;
+    let value = match[1];
+    if (value.includes("，装配式建筑")) {
+      for (let i = index + 1; i < index + 10 && !/[。；]/u.test(value); i++) {
+        const next = texts[i]?.replace(/\s+/gu, "");
+        if (!next || /^\d+\.\d+|^[^，。]{1,12}[：:]/u.test(next))
+          return undefined;
+        value += next;
+      }
+      if (!/[。；]/u.test(value)) return undefined;
+    }
+    values.add(value.split(/[。；]/u)[0]);
+  }
+  return values.size === 1 ? [...values][0] : undefined;
 }
 
 /** 施工招标原文里的编号、保证金、缺陷责任期、质量要求；多值冲突时不取。 */
@@ -327,10 +360,7 @@ export function matchLockedConstructionFields(texts: readonly string[]) {
     bond:
       uniqueMatch(texts, /投标保证金提交的金额[：:]?(\d+万元)/u) ??
       uniqueMatch(texts, /投标保证金[：:]?(?:人民币)?(\d+万元)/u),
-    quality: uniqueMatch(
-      texts,
-      /质量要求[：:]?(合格|优良|符合工程施工质量验收规范[^。]{0,20})/u,
-    ),
+    quality: constructionQuality(texts),
   };
 }
 

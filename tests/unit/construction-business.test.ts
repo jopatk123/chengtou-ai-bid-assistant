@@ -163,12 +163,15 @@ test("施工招标原文抽出项目编号、保证金和缺陷责任期，不�
     "缺陷责任期的具体期限：24个月。",
     "1缺陷责任期15.224个月",
     "2.7.质量要求：符合工程施工质量验收规范并达到合格标准，装配式建筑",
+    "须按相关规定并通过建设行政主管部门的装配式",
+    "建筑认定。",
   ]);
   expect(locked).toEqual({
     bidNo: "晋建施招20260922030",
     defect: "24个月",
     bond: "50万元",
-    quality: "符合工程施工质量验收规范并达到合格标准，装配式建筑",
+    quality:
+      "符合工程施工质量验收规范并达到合格标准，装配式建筑须按相关规定并通过建设行政主管部门的装配式建筑认定",
   });
 });
 
@@ -322,4 +325,20 @@ test("类似项目情况只本地回填，不进模型材料", () => {
       },
     ]).some((entry) => entry.value.includes(client)),
   ).toBe(false);
+});
+
+test("跨行质量要求不得跨越范围断点或吞下下一条", () => {
+  const first = "质量要求：符合工程施工质量验收规范并达到合格标准，装配式建筑";
+  for (const rest of [[], ["", "建筑认定。"], ["2.8. 其他要求。"]])
+    expect(
+      matchLockedConstructionFields([first, ...rest]).quality,
+    ).toBeUndefined();
+  expect(
+    matchLockedConstructionFields(["质量要求：合格", "质量要求：优良"]).quality,
+  ).toBeUndefined();
+});
+test("项目负责人字段能读取项目经理姓名，但不混入编号", () => {
+  expect(matchKey("项目负责人")).toBe(matchKey("项目经理姓名"));
+  expect(matchKey("项目负责人")).toBe(matchKey("项目负责人姓名"));
+  expect(matchKey("项目负责人")).not.toBe(matchKey("项目经理注册编号"));
 });
