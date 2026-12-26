@@ -18,11 +18,19 @@ type FieldResponse = {
   ordinal: number;
 };
 
+const projectInfoAliases: Record<string, InfoLabel> = {
+  招标编号: "项目编号",
+  招标项目编号: "项目编号",
+};
+
 export function blockFields(
   block: SourceBlock,
 ): { label: InfoLabel; value: string }[] {
-  return labeledFields(block, projectInfoLabels).map(({ label, value }) => ({
-    label,
+  return labeledFields(block, [
+    ...projectInfoLabels,
+    ...Object.keys(projectInfoAliases),
+  ]).map(({ label, value }) => ({
+    label: projectInfoAliases[label] ?? (label as InfoLabel),
     value,
   }));
 }

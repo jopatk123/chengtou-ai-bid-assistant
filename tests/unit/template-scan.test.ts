@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { SourceBlock } from "@chengtou/contracts";
 import { scanTemplateFields } from "../../apps/desktop/src/main/modules/template/template-scan";
+import { paragraphSlots } from "../../apps/desktop/src/main/modules/template/paragraph-slots";
 
 const chapters = [{ id: "c1", startBlock: 0, endBlock: 99 }];
 
@@ -11,6 +12,13 @@ function block(
 ): SourceBlock {
   return rows ? { ordinal: 0, kind, text, rows } : { ordinal: 0, kind, text };
 }
+
+test("全角下划线空位覆盖冒号后整段，回填时替换而不是追加", () => {
+  const slots = paragraphSlots("投标总价（小写）：＿＿＿＿＿＿");
+  expect(slots).toHaveLength(1);
+  expect(slots[0].start).toBeGreaterThan(0);
+  expect(slots[0].end).toBe("投标总价（小写）：＿＿＿＿＿＿".length);
+});
 
 test("标签后留空或只有占位符时算一个待填字段", () => {
   const found = scanTemplateFields(

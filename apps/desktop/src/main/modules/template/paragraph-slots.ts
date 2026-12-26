@@ -48,7 +48,10 @@ export function paragraphSlots(source: string): ParagraphSlot[] {
   };
   if (/^年月日?$/.test(value) && /日期|时间/.test(name)) return [slot];
   const hint = /^[（(](.+)[）)]$/.exec(value)?.[1];
-  if (!hint) return embeddedPrompts(text, flat);
+  if (!hint) {
+    if (/^(?:[＿_]{2,}|[（(]\s*[)）])$/.test(value)) return [slot];
+    return embeddedPrompts(text, flat);
+  }
   if (isSignatureField(hint) || isSignatureField(rawName)) {
     const sign = {
       ...slot,

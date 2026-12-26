@@ -83,3 +83,52 @@ export function priceCells(
     value: amounts?.[i],
   }));
 }
+
+const constructionSummaryHeader = ["序号", "汇总内容", "金额（元）"];
+const constructionSummaryRows = [
+  "分部分项工程",
+  "措施项目",
+  "其他项目",
+  "规费",
+  "税金",
+  "合计",
+];
+
+function summaryKey(name: string) {
+  return compact(name)
+    .replace(/（[^）]*）/gu, "")
+    .replace(/费$/u, "");
+}
+
+/** 施工第八章汇总表：按分部分项/措施/其他/规费/税金对位已确认报价。 */
+export function constructionSummaryCells(db: DatabaseSync, total: number) {
+  const items = db
+    .prepare("SELECT name,amount_fen AS amount FROM pricing_item")
+    .all() as { name: string; amount: number }[];
+  const body = constructionSummaryRows.slice(0, -1).map((label) => {
+    const key = summaryKey(label);
+    const hits = items.filter((item) => summaryKey(item.name) === key);
+    const amount = hits[0]?.amount;
+    return hits.length >= 1 &&
+      hits.every((item) => item.amount === amount) &&
+      Number.isSafeInteger(amount)
+      ? amount
+      : undefined;
+  });
+  return constructionSummaryRows.map((name, index) => ({
+    name,
+    context: tableCellContext(
+      constructionSummaryHeader,
+      "金额（元）",
+      index + 1,
+    ),
+    value:
+      name === "合计"
+        ? Number.isSafeInteger(total)
+          ? formatFen(total)
+          : undefined
+        : body[index] !== undefined
+          ? formatFen(body[index]!)
+          : undefined,
+  }));
+}

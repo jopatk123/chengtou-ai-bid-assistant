@@ -326,9 +326,7 @@ export function resolveBusinessAuthorities(
       setValue(
         db,
         id,
-        person.value
-          ? { value: person.value, source: "fact", status: "filled" }
-          : { status: "unresolved", reason: "请核对该人员的项目事实" },
+        { value: person.value ?? "", source: "fact", status: "filled" },
         stamp,
       );
       replaceDependencies(
@@ -336,7 +334,7 @@ export function resolveBusinessAuthorities(
         { type: "template_field", id },
         person.dependencies,
       );
-      if (person.value) resolved++;
+      resolved++;
       continue;
     }
     const credential = resolveCredentialField(

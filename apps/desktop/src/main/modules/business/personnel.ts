@@ -58,46 +58,62 @@ export function personnelRows(sheet: FactSheet) {
     );
     for (const item of items) {
       const value = item.value!.trim();
-      const pair = item.label.split(/\s*·\s*/u);
+      const pair = item.label.split(/\s*·\s*/u).map((part) => part.trim());
       if (pair.length === 2 && pair[0]) {
-        const cells = value.split("，").map((v) => v.trim());
-        if (
-          cells.length === 5 &&
-          cells[0] === pair[1] &&
-          /^(男|女)$/u.test(cells[1])
-        )
+        const cells = value
+          .split("，")
+          .map((v) => v.trim())
+          .filter(Boolean);
+        const name = personDisplayName(cells[0] ?? "");
+        if (name && name === personDisplayName(pair[1])) {
+          const gendered = /^(男|女)$/u.test(cells[1] ?? "");
+          const role = pair[0];
+          const major = gendered ? (cells[2] ?? "") : (cells[1] ?? "");
+          const years = gendered ? (cells[3] ?? "") : (cells[2] ?? "");
+          const certs = gendered
+            ? cells.slice(4).join("，")
+            : cells.slice(2).join("、");
           people.push({
             cells:
               group.title === "项目管理机构"
-                ? [
-                    cells[0],
-                    pair[0],
-                    "",
-                    cells[2] ?? "",
-                    cells[4] ?? "",
-                    pair[0],
-                  ]
-                : [...cells, pair[0]],
+                ? [name, role, "", major, stripFictionalNotes(certs), role]
+                : [
+                    name,
+                    gendered ? cells[1] : "",
+                    major,
+                    years,
+                    stripFictionalNotes(certs),
+                    role,
+                  ],
             dependencies: [ref(item)],
           });
+        }
       } else if (item.label.endsWith("姓名")) {
         const role = item.label.slice(0, -2);
         if (!role) continue;
         const get = (label: string) =>
           items.find((i) => i.label === role + label)?.value?.trim() ?? "";
         const years = get("工作年限");
+        const name = personDisplayName(value);
         const serviceCells = [
-          value,
+          name,
           get("性别"),
           get("专业"),
           /^\d+$/u.test(years) ? years + " 年" : years,
-          get("证书"),
+          stripFictionalNotes(get("证书")),
           role,
         ];
         people.push({
           cells:
             group.title === "项目管理机构"
-              ? [value, role, "", get("专业"), get("证书"), role]
+              ? [
+                  name,
+                  role,
+                  "",
+                  get("专业"),
+                  stripFictionalNotes(get("证书")),
+                  role,
+                ]
               : serviceCells,
           dependencies: items
             .filter((i) =>
@@ -111,6 +127,45 @@ export function personnelRows(sheet: FactSheet) {
     }
   }
   return people;
+}
+
+function personDisplayName(value: string) {
+  return value
+    .replace(/（虚构人物）/gu, "")
+    .replace(/\(虚构人物\)/gu, "")
+    .trim();
+}
+
+function stripFictionalNotes(value: string) {
+  return value
+    .replace(/（虚构证书[^）]*）/gu, "")
+    .replace(/（虚构）/gu, "")
+    .replace(/、{2,}/gu, "、")
+    .replace(/^、|、$/gu, "")
+    .trim();
+}
+
+export function uniquePersonnel(
+  people: ReturnType<typeof personnelRows>,
+): ReturnType<typeof personnelRows> {
+  const byName = new Map<string, (typeof people)[number]>();
+  for (const person of people) {
+    const name = person.cells[0];
+    if (!name) continue;
+    const current = byName.get(name);
+    if (
+      !current ||
+      person.cells.filter(Boolean).length > current.cells.filter(Boolean).length
+    )
+      byName.set(name, person);
+  }
+  return [...byName.values()];
+}
+
+function constructionCells(cells: string[]): string[] {
+  if (!/^(男|女)?$/u.test(cells[1] ?? "")) return cells;
+  const role = cells[5] ?? "";
+  return [cells[0], role, "", cells[2] ?? "", cells[4] ?? "", role];
 }
 
 const proofKinds = [
@@ -164,12 +219,14 @@ function personnelPlan(
     )
   )
     return;
-  const people = personnelRows(readFactSheetFromDatabase(db));
-  if (
-    !people.length ||
-    new Set(people.map((p) => p.cells[0])).size !== people.length
-  )
-    return;
+  const people = uniquePersonnel(
+    personnelRows(readFactSheetFromDatabase(db)),
+  ).map((person) =>
+    usedHeader === constructionHeader
+      ? { ...person, cells: constructionCells(person.cells) }
+      : person,
+  );
+  if (!people.length) return;
   const context = (i: number, j: number) =>
     tableCellContext(usedColumns, usedColumns[j + 1], i + 1);
   // 避免多表串位、重排已选人员，或把人工填写的属性转给另一人。
@@ -206,7 +263,10 @@ export function personnelAuthorities(
       const person = plan.people[Math.floor(k / 6)];
       return [
         String(slot.id),
-        { value: person.cells[k % 6], dependencies: person.dependencies },
+        {
+          value: person.cells[k % 6] ?? "",
+          dependencies: person.dependencies,
+        },
       ] as const;
     }),
   );

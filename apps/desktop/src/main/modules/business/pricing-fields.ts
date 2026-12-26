@@ -1,4 +1,4 @@
-import { priceCells } from "./item-prices";
+import { constructionSummaryCells, priceCells } from "./item-prices";
 import type { DatabaseSync } from "node:sqlite";
 import { formatFen } from "@chengtou/contracts";
 import {
@@ -30,7 +30,7 @@ export function totalField(row: FieldRow) {
     .replaceAll("（", "(")
     .replaceAll("）", ")");
   if (
-    !/^(?:投标总价|投标报价总额|投标报价合计|投标总金额|投标报价(?=\((?:大写|小写)\)))(?:\((?:大写|小写|元)\)|大写|小写)?(?:\(元\))?$/.test(
+    !/^(?:投标总价|投标总报价|投标报价总额|投标报价合计|投标总金额|投标报价(?=\((?:大写|小写)\)))(?:\((?:大写|小写|元)\)|大写|小写)?(?:\(元\))?$/.test(
       name,
     )
   )
@@ -54,17 +54,24 @@ export function syncPricingFields(
     summary?.confirmed_by_user === 1 && template.status === "confirmed";
   const changed: string[] = [];
   const fields = readFieldRows(db, template.id);
-  const cells = fields.some((f) =>
+  const serviceTable = fields.some((f) =>
     String(f.context).startsWith("序号 | 技术服务项目 | "),
-  )
+  );
+  const constructionTable = fields.some((f) =>
+    String(f.context).startsWith("序号 | 汇总内容 | 金额（元）"),
+  );
+  const cells = serviceTable
     ? priceCells(db, template.id, Number(summary?.total_amount_fen))
-    : undefined;
+    : constructionTable
+      ? constructionSummaryCells(db, Number(summary?.total_amount_fen))
+      : undefined;
   const unique = cells?.every(
     (c) => fields.filter((f) => f.context === c.context).length === 1,
   );
   for (const row of fields) {
     const line = cells?.find((c) => c.context === row.context);
     if (
+      serviceTable &&
       line &&
       !row.signature &&
       row.kind === "text" &&

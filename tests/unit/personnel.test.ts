@@ -2,7 +2,10 @@ import { test, expect } from "vitest";
 import {
   personnelProofs,
   expandPersonnelTable,
+  personnelRows,
+  uniquePersonnel,
 } from "../../apps/desktop/src/main/modules/business/personnel";
+import type { FactItem, FactSheet } from "@chengtou/contracts";
 
 test("人员图片按完整姓名和材料类型匹配，文件名近似不串人", () => {
   const assets = [
@@ -55,4 +58,103 @@ test("施工项目管理机构表按职务职称列扩展省略号行", () => {
   expect(expandPersonnelTable(xml, rows, 2)).toBe(
     "<w:tbl><w:tr></w:tr><w:tr><w:t>1</w:t></w:tr><w:tr><w:t>2</w:t></w:tr></w:tbl>",
   );
+});
+
+test("施工人员事实按职务·姓名写入，同名只留一条", () => {
+  const item = (id: string, label: string, value: string): FactItem => ({
+    id,
+    groupId: "team",
+    label,
+    value,
+    valueStrategy: "inherit",
+    sourceKind: "user",
+    sourceRef: { note: "测试" },
+    status: "confirmed",
+    sortOrder: 0,
+    version: 1,
+    verifiedVersion: null,
+    verifiedAt: null,
+    updatedAt: "t",
+  });
+  const sheet: FactSheet = {
+    version: 1,
+    defaultStrategy: "omit",
+    groups: [
+      {
+        id: "team",
+        title: "项目服务团队",
+        sortOrder: 0,
+        version: 1,
+        updatedAt: "t",
+      },
+    ],
+    items: [
+      item("manager", "项目经理姓名", "黄建国"),
+      item(
+        "staff",
+        "项目经理 · 黄建国",
+        "黄建国，男，土木工程，16年，一级建造师（建筑工程）、B证",
+      ),
+    ],
+    confirmedVersion: 1,
+    confirmedAt: "t",
+    needsReview: false,
+  };
+  const rows = personnelRows(sheet);
+  expect(rows.map((row) => row.cells[0])).toEqual(["黄建国", "黄建国"]);
+  expect(rows[1].cells).toEqual([
+    "黄建国",
+    "男",
+    "土木工程",
+    "16年",
+    "一级建造师（建筑工程）、B证",
+    "项目经理",
+  ]);
+});
+
+test("施工人员去掉虚构人物标注后同名只留一条，证书编号不随虚构标注丢掉", () => {
+  const item = (id: string, label: string, value: string): FactItem => ({
+    id,
+    groupId: "org",
+    label,
+    value,
+    valueStrategy: "inherit",
+    sourceKind: "user",
+    sourceRef: { note: "测试" },
+    status: "confirmed",
+    sortOrder: 0,
+    version: 1,
+    verifiedVersion: null,
+    verifiedAt: null,
+    updatedAt: "t",
+  });
+  const sheet: FactSheet = {
+    version: 1,
+    defaultStrategy: "omit",
+    groups: [
+      {
+        id: "org",
+        title: "项目管理机构",
+        sortOrder: 0,
+        version: 1,
+        updatedAt: "t",
+      },
+    ],
+    items: [
+      item("name", "项目经理姓名", "黄建国"),
+      item(
+        "staff",
+        "项目经理 · 黄建国（虚构人物）",
+        "黄建国（虚构人物），男，土木工程，16年，一级建造师（建筑工程）（虚构证书，注册编号：闽13500000001）",
+      ),
+    ],
+    confirmedVersion: 1,
+    confirmedAt: "t",
+    needsReview: false,
+  };
+  const people = uniquePersonnel(personnelRows(sheet));
+  expect(people).toHaveLength(1);
+  expect(people[0].cells[0]).toBe("黄建国");
+  expect(people[0].cells[4]).toContain("一级建造师（建筑工程）");
+  expect(people[0].cells[4]).not.toContain("虚构");
 });

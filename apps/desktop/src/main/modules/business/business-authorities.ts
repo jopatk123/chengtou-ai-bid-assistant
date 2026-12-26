@@ -12,7 +12,10 @@ import type { InfoField, PurchaserField } from "@chengtou/contracts";
 import { periodNoun } from "@chengtou/contracts";
 import { hasTable } from "../../infra/db/table-columns";
 import { currentDependencyVersion } from "../dependencies/dependency";
-import { tenderKindFromDatabase } from "../analysis/tender-kind";
+import {
+  readLockedCopy,
+  tenderKindFromDatabase,
+} from "../analysis/tender-kind";
 import { readServicePeriodFromDatabase } from "../facts/project-facts";
 import type { CredentialLibrarySnapshot } from "./credential-resolver";
 
@@ -71,6 +74,7 @@ const ALIASES: Record<string, string> = {
   开户行: "开户银行",
   开户名称: "公司名称",
   招标编号: "项目编号",
+  招标项目编号: "项目编号",
   采购编号: "项目编号",
   招标项目名称: "项目名称",
   采购人名称: "采购人",
@@ -131,6 +135,7 @@ export function readLibraryAuthorities(
   push(entries, "法定代表人", profile.legal_representative, "credential");
   push(entries, "地址", profile.address, "credential");
   push(entries, "联系人", profile.contact_person, "credential");
+  push(entries, "授权代表", profile.contact_person, "credential");
   push(entries, "电话", profile.contact_phone, "credential");
   push(entries, "邮箱", profile.email, "credential");
   push(entries, "开户银行", profile.bank_name, "credential");
@@ -140,11 +145,13 @@ export function readLibraryAuthorities(
 
 /** 只有明确允许致采购人的格式，才能选用已确认的唯一采购人。 */
 export function purchaserSalutation(name: string, context: unknown) {
+  const compact = String(context).replace(/\s/g, "");
   return (
     name === "致" &&
-    /^致[:：][（(](?:采购人(?:或采购代理机构)?|招标人(?:名称)?)[）)]$/.test(
-      String(context).replace(/\s/g, ""),
-    )
+    (/^致[:：][（(](?:采购人(?:或采购代理机构)?|招标人(?:名称)?)[）)]$/.test(
+      compact,
+    ) ||
+      /^致[:：][＿_]{2,}$/.test(compact))
   );
 }
 
@@ -170,13 +177,29 @@ export function confirmedPurchaser(
       .map((f) => f.value.trim())
       .filter(Boolean),
   );
-  if (names.size !== 1) return;
+  const unique = names.size === 1 ? [...names][0] : purchaserFromLockedCopy(db);
+  if (!unique) return;
   return {
     label: "采购人",
-    value: [...names][0],
+    value: unique,
     source: "tender",
     dependency: { type: "analysis", id: "partAInfo", version: result.version },
   };
+}
+
+function purchaserFromLockedCopy(db: DatabaseSync): string | undefined {
+  const copy = readLockedCopy(db);
+  const names = new Set<string>();
+  for (const file of copy?.files ?? []) {
+    for (const block of file.blocks ?? []) {
+      const text = String(block.text ?? "").replace(/\s+/gu, "");
+      const match = /招标人(?:名称)?[：:]\s*([^。；]{4,40}?有限公司)/u.exec(
+        text,
+      );
+      if (match) names.add(match[1]);
+    }
+  }
+  return names.size === 1 ? [...names][0] : undefined;
 }
 
 /** 招标固定信息取已确认解析结果的 projectInfo 字段。 */
@@ -199,7 +222,48 @@ export function readTenderAuthorities(db: DatabaseSync): AuthorityEntry[] {
   };
   for (const field of result.payload)
     push(entries, field.label, field.value, "tender", false, dependency);
+  if (
+    !entries.some((entry) => matchKey(entry.label) === matchKey("项目编号"))
+  ) {
+    const bidNo = matchLockedConstructionFields(lockedTexts(db)).bidNo;
+    if (bidNo) push(entries, "项目编号", bidNo, "tender", false, dependency);
+  }
+  const locked = matchLockedConstructionFields(lockedTexts(db));
+  if (locked.defect) push(entries, "缺陷责任期", locked.defect, "tender");
+  if (locked.quality) push(entries, "质量要求", locked.quality, "tender");
+  if (locked.bond) push(entries, "投标保证金", locked.bond, "tender");
   return entries;
+}
+
+function lockedTexts(db: DatabaseSync): string[] {
+  const copy = readLockedCopy(db);
+  return (copy?.files ?? []).flatMap((file) =>
+    (file.blocks ?? []).map((block) => String(block.text ?? "")),
+  );
+}
+
+function uniqueMatch(texts: readonly string[], pattern: RegExp) {
+  const found = new Set<string>();
+  for (const raw of texts) {
+    const match = pattern.exec(raw.replace(/\s+/gu, ""));
+    if (match?.[1]) found.add(match[1]);
+  }
+  return found.size === 1 ? [...found][0] : undefined;
+}
+
+/** 施工招标原文里的编号、保证金、缺陷责任期、质量要求；多值冲突时不取。 */
+export function matchLockedConstructionFields(texts: readonly string[]) {
+  return {
+    bidNo: uniqueMatch(texts, /招标(?:项目)?编号[：:]?(晋建施招\d+)/u),
+    defect: uniqueMatch(texts, /缺陷责任期(?:的具体期限)?[：:](\d+个月)/u),
+    bond:
+      uniqueMatch(texts, /投标保证金提交的金额[：:]?(\d+万元)/u) ??
+      uniqueMatch(texts, /投标保证金[：:]?(?:人民币)?(\d+万元)/u),
+    quality: uniqueMatch(
+      texts,
+      /质量要求[：:]?(合格|优良|符合工程施工质量验收规范[^。]{0,20})/u,
+    ),
+  };
 }
 
 /** 已确认项目事实；AI 补全且未经核实的值不作为权威。 */
@@ -224,7 +288,34 @@ export function readFactAuthorities(db: DatabaseSync): AuthorityEntry[] {
     if (version === null) continue;
     push(entries, label, value, source, false, { type: "fact", id, version });
   }
+  if (
+    !entries.some((entry) => matchKey(entry.label) === matchKey("注册编号"))
+  ) {
+    const reg = uniqueMatch(
+      rows.map((row) => String(row.value_text ?? "")),
+      /注册编号[：:]?(闽\d+)/u,
+    );
+    if (reg) push(entries, "注册编号", reg, "fact");
+  }
   return entries;
+}
+
+/** 资信库业绩压成「类似项目情况」一行，供施工资格审查空位回填。 */
+export function similarProjectsSummary(
+  performances: CredentialLibrarySnapshot["performances"],
+): string | undefined {
+  if (!performances.length) return;
+  const lines = performances.map((row) =>
+    [
+      row.projectName.replace(/（虚构(?:工程|项目)）/gu, "").trim(),
+      row.clientName?.replace(/（虚构单位）/gu, "").trim(),
+      row.amountWan != null ? `${row.amountWan}万元` : "",
+      row.completedAt ?? "",
+    ]
+      .filter(Boolean)
+      .join("，"),
+  );
+  return lines.some(Boolean) ? lines.join("；") : undefined;
 }
 
 function readPeriodAuthorities(db: DatabaseSync): AuthorityEntry[] {
@@ -232,10 +323,12 @@ function readPeriodAuthorities(db: DatabaseSync): AuthorityEntry[] {
   if (!state.confirmation || state.needsReview) return [];
   const kind = tenderKindFromDatabase(db);
   const label = periodNoun(kind);
+  const raw = state.confirmation.fact.value;
+  const days = /(\d+)\s*个?日历天/u.exec(raw.replace(/\s+/gu, ""));
   return [
     {
       label,
-      value: state.confirmation.fact.value,
+      value: days ? days[1] + "日历天" : raw,
       source: "tender",
     },
   ];
@@ -246,11 +339,23 @@ export function readAuthorities(
   db: DatabaseSync,
   snapshot: CredentialLibrarySnapshot,
 ): AuthorityEntry[] {
+  const purchaser = confirmedPurchaser(db);
+  const similar = similarProjectsSummary(snapshot.performances);
   return [
     ...readLibraryAuthorities(snapshot.profile),
     ...readTenderAuthorities(db),
+    ...(purchaser ? [purchaser] : []),
     ...readPeriodAuthorities(db),
     ...readFactAuthorities(db),
+    ...(similar
+      ? [
+          {
+            label: "类似项目情况",
+            value: similar,
+            source: "credential" as const,
+          },
+        ]
+      : []),
   ].sort(
     (a, b) =>
       SOURCE_PRIORITY.indexOf(a.source) - SOURCE_PRIORITY.indexOf(b.source),

@@ -40,3 +40,29 @@ test("明示字段支持正文、键值表和表头，保留不同取值", () =>
     { label: "预算金额", value: "9 万元" },
   ]);
 });
+
+test("招标编号按项目编号抽出", () => {
+  expect(
+    blockFields({
+      ordinal: 0,
+      kind: "paragraph",
+      text: "招标编号：晋建施招20260922030\n项目名称：五里高新园商办综合体",
+    }),
+  ).toEqual([
+    { label: "项目编号", value: "晋建施招20260922030" },
+    { label: "项目名称", value: "五里高新园商办综合体" },
+  ]);
+});
+
+test("招标项目编号也按项目编号抽出", () => {
+  expect(
+    blockFields({
+      ordinal: 0,
+      kind: "paragraph",
+      text: "招标项目编号：晋建施招20260922030\n项目名称：五里高新园商办综合体",
+    }),
+  ).toEqual([
+    { label: "项目编号", value: "晋建施招20260922030" },
+    { label: "项目名称", value: "五里高新园商办综合体" },
+  ]);
+});

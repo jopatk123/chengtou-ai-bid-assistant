@@ -1,10 +1,18 @@
 import { expect, test } from "vitest";
+import { DatabaseSync } from "node:sqlite";
 import {
   applicabilityEvidence,
   type BusinessDraftSnapshot,
   type DraftExportWarning,
 } from "@chengtou/contracts";
 import { businessWarnings } from "../../apps/desktop/src/main/modules/business/full-book-snapshot";
+import {
+  matchLockedConstructionFields,
+  purchaserSalutation,
+  similarProjectsSummary,
+} from "../../apps/desktop/src/main/modules/business/business-authorities";
+import { totalField } from "../../apps/desktop/src/main/modules/business/pricing-fields";
+import { constructionSummaryCells } from "../../apps/desktop/src/main/modules/business/item-prices";
 
 function warningText(warning: DraftExportWarning) {
   return "message" in warning ? warning.message : "";
@@ -58,4 +66,83 @@ test("施工标定稿预检不把品目号和商务条件表当阻断", () => {
   expect(
     construction.some((message) => message.includes("商务条件响应表")),
   ).toBe(false);
+});
+
+test("施工投标函致和总报价空位可识别", () => {
+  expect(purchaserSalutation("致", "致：＿＿＿＿＿＿")).toBe(true);
+  expect(purchaserSalutation("致", "致：（招标人名称）")).toBe(true);
+  expect(
+    totalField({
+      name: "投标总报价（大写）",
+      kind: "text",
+      signature: 0,
+      context: "投标总报价（大写）：＿＿＿＿＿＿",
+    }),
+  ).toBe("cn");
+  expect(
+    totalField({
+      name: "投标总价（小写）",
+      kind: "text",
+      signature: 0,
+      context: "投标总价（小写）：＿＿＿＿＿＿",
+    }),
+  ).toBe("amount");
+});
+
+test("施工汇总表按分部分项名称回填金额", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE pricing_item (name TEXT, amount_fen INTEGER);");
+  db.exec(
+    `INSERT INTO pricing_item (name, amount_fen) VALUES
+      ('分部分项工程费', 17649226000),
+      ('措施项目费', 839440000),
+      ('其他项目费', 356762000),
+      ('规费', 524650000),
+      ('税金', 1615922000);`,
+  );
+  const cells = constructionSummaryCells(db, 20986000000);
+  expect(cells.map((cell) => [cell.name, cell.value])).toEqual([
+    ["分部分项工程", "176492260.00"],
+    ["措施项目", "8394400.00"],
+    ["其他项目", "3567620.00"],
+    ["规费", "5246500.00"],
+    ["税金", "16159220.00"],
+    ["合计", "209860000.00"],
+  ]);
+});
+
+test("施工招标原文抽出项目编号、保证金和缺陷责任期，不把 15.2 读成 224 个月", () => {
+  const locked = matchLockedConstructionFields([
+    "招标项目编号：晋建施招20260922030",
+    "6.2.投标保证金提交的金额：50万元人民币（下同）。",
+    "缺陷责任期的具体期限：24个月。",
+    "1缺陷责任期15.224个月",
+    "2.7.质量要求：符合工程施工质量验收规范并达到合格标准，装配式建筑",
+  ]);
+  expect(locked).toEqual({
+    bidNo: "晋建施招20260922030",
+    defect: "24个月",
+    bond: "50万元",
+    quality: "符合工程施工质量验收规范并达到合格标准，装配式建筑",
+  });
+});
+
+test("资信库业绩汇总成类似项目情况", () => {
+  expect(
+    similarProjectsSummary([
+      {
+        id: "p1",
+        projectName: "晋江虚构湾商办综合体项目（虚构工程）",
+        clientName: "福建虚构湾置业发展有限公司（虚构单位）",
+        amountWan: 23600,
+        completedAt: "2024-11",
+        role: "施工总承包",
+        proofAssetIds: [],
+        description: null,
+        updatedAt: "t",
+      },
+    ]),
+  ).toBe(
+    "晋江虚构湾商办综合体项目，福建虚构湾置业发展有限公司，23600万元，2024-11",
+  );
 });
