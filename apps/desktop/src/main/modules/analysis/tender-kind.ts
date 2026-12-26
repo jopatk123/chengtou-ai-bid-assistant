@@ -21,13 +21,25 @@ export function readLockedCopy(db: DatabaseSync): WorkingCopy | null {
   }
 }
 
-/** 已锁定范围优先；尚未锁定时用已导入招标原件判断。 */
+function textsOf(
+  files:
+    | readonly { blocks?: readonly { text?: string }[] | undefined }[]
+    | undefined,
+): string[] {
+  return (files ?? []).flatMap((file) =>
+    (file.blocks ?? []).map((block) => block.text ?? ""),
+  );
+}
+
+/** 已锁定范围优先；payload 缺 files 或尚未锁定时，用已导入招标原件判断。 */
 export function tenderKindFromDatabase(db: DatabaseSync): TenderKind {
   const copy = readLockedCopy(db);
-  const texts = copy
-    ? copy.files.flatMap((file) => file.blocks.map((block) => block.text))
-    : listSources(db)
-        .filter((file) => file.role === "tender")
-        .flatMap((file) => file.blocks.map((block) => block.text));
+  const texts = Array.isArray(copy?.files)
+    ? textsOf(copy.files)
+    : textsOf(
+        listSources(db)
+          .filter((file) => file.role === "tender")
+          .map((file) => ({ blocks: file.blocks })),
+      );
   return detectTenderKind(texts);
 }

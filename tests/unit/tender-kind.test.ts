@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { expect, test } from "vitest";
 import {
   detectTenderKind,
@@ -5,6 +9,27 @@ import {
   periodGateMessage,
   periodNoun,
 } from "@chengtou/contracts";
+import { tenderKindFromDatabase } from "../../apps/desktop/src/main/modules/analysis/tender-kind";
+import { ProjectStore } from "../../apps/desktop/src/main/projects";
+
+function withProject(
+  mode: "full" | "business",
+  run: (db: DatabaseSync, store: ProjectStore) => void,
+) {
+  const root = mkdtempSync(join(tmpdir(), "bid-tender-kind-"));
+  try {
+    const store = new ProjectStore(root);
+    const { id } = store.create("空范围", undefined, mode);
+    const db = new DatabaseSync(join(store.projectFolder(id), "project.db"));
+    try {
+      run(db, store);
+    } finally {
+      db.close();
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
 
 test("五里高新园类施工招标识别为施工标", () => {
   expect(
@@ -44,4 +69,70 @@ test("工期门闩文案按标种切换", () => {
   expect(finalExportBlockers({ status: "fact_required" })).toEqual([
     "请先确认当前服务期限。",
   ]);
+});
+
+test("锁定范围缺少 files 时不崩溃，沿用服务标", () => {
+  withProject("business", (db, store) => {
+    const now = new Date().toISOString();
+    db.prepare(
+      "INSERT INTO scope_version(version,token,payload_json,confirmed_at) VALUES(1,?,?,?)",
+    ).run("token", "{}", now);
+    db.exec("UPDATE step_state SET status='completed' WHERE step_key='import'");
+    expect(tenderKindFromDatabase(db)).toBe("service");
+    expect(store.list()[0]?.steps.writing).toBe("not_started");
+  });
+});
+
+test("锁定范围有文件但没有块时不崩溃", () => {
+  withProject("full", (db) => {
+    const now = new Date().toISOString();
+    db.prepare(
+      "INSERT INTO scope_version(version,token,payload_json,confirmed_at) VALUES(1,?,?,?)",
+    ).run(
+      "token",
+      JSON.stringify({
+        files: [{ id: "f", name: "招标.pdf", generation: 1 }],
+      }),
+      now,
+    );
+    db.exec("UPDATE step_state SET status='completed' WHERE step_key='import'");
+    expect(tenderKindFromDatabase(db)).toBe("service");
+  });
+});
+
+test("锁定范围缺 files 时回退到招标原件判断施工标", () => {
+  withProject("full", (db) => {
+    const now = new Date().toISOString();
+    db.prepare(
+      "INSERT INTO scope_version(version,token,payload_json,confirmed_at) VALUES(1,?,?,?)",
+    ).run("token", "{}", now);
+    db.exec("UPDATE step_state SET status='completed' WHERE step_key='import'");
+    db.prepare(
+      `INSERT INTO source_file (id, original_name, stored_path, size_bytes, sha256, imported_at, generation, role)
+       VALUES (?,?,?,?,?,?,?,?)`,
+    ).run(
+      "src-pdf",
+      "五里高新园商办综合体项目.pdf",
+      "sources/originals/src-pdf.pdf",
+      100,
+      "sha-kind-fallback",
+      now,
+      1,
+      "tender",
+    );
+    db.prepare(
+      `INSERT INTO source_block (source_file_id, generation, ordinal, content_json)
+       VALUES (?,?,?,?)`,
+    ).run(
+      "src-pdf",
+      1,
+      0,
+      JSON.stringify({
+        ordinal: 0,
+        kind: "paragraph",
+        text: "福建省房屋建筑和市政基础设施工程标准施工招标文件（2022年版）。已标价工程量清单。",
+      }),
+    );
+    expect(tenderKindFromDatabase(db)).toBe("construction");
+  });
 });
