@@ -109,7 +109,10 @@ async function main() {
     "测试项目/10.10【定稿】福州海关缉私局海水上新型洞察感知技术服务项目招标文件-金丰.docx",
   );
   const png = resolve("resources/brand/logo-mark.png");
-  if (!existsSync(sample)) throw new Error(`缺少 S1 样本：${sample}`);
+  if (!existsSync(sample)) {
+    process.stdout.write("缺少福州海关样本，跳过 product-smoke-s1。\n");
+    return;
+  }
 
   const bytes = readFileSync(sample);
   const blocks = await extractBlocks(bytes);

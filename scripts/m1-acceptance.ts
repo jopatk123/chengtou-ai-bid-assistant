@@ -1,6 +1,6 @@
 import { initialOutlineRequest } from "@chengtou/contracts";
 import { suggestInitialOutline } from "../apps/desktop/src/main/modules/outline/initial-outline";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { delivery, runDelivery } from "../apps/desktop/src/main/delivery";
@@ -48,7 +48,7 @@ import { readFactSheet } from "../apps/desktop/src/main/modules/facts/fact-sheet
 
 /**
  * M1 真实样本走查：用一份真实招标文件从空项目走到「可导出的草稿」前一步，
- * 把每一步的产出、数量和阻塞点写成报告（`docs/validation` 的验收记录据此整理）。
+ * 把每一步的产出、数量和阻塞点写成报告。仓库内没有 `docs/validation/`，报告写在 test-results。
  *
  * 只跑不写死响应的链路：导入、标段、锁定范围、六项规则解析、目录候选、评分覆盖。
  * 默认不调用模型（BID_INITIAL_AI=1 时调用并在临时项目采纳建议）、不导出 DOCX；写作与导出另按验收清单在桌面端核对。
@@ -62,6 +62,10 @@ const sample =
   resolve(
     "测试项目/10.10【定稿】福州海关缉私局海水上新型洞察感知技术服务项目招标文件-金丰.docx",
   );
+if (!existsSync(sample)) {
+  process.stdout.write(`缺少样本，跳过 M1 验收：${sample}\n`);
+  process.exit(0);
+}
 const root = resolve(
   "test-results/m1-acceptance",
   new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19),

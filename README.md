@@ -88,7 +88,23 @@ npm test                   # 单元测试
 npm run test:integration   # 集成测试
 ```
 
-当前真实走样以 `测试项目/` 中的施工招标 PDF 为准，操作说明见 [docs/施工招标真实走样说明.md](docs/施工招标真实走样说明.md)。福州海关服务标仍可作为历史回归，样本不在则自动跳过。
+当前真实走样以 `测试项目/` 中的施工招标 PDF 为准，操作说明见 [docs/施工招标真实走样说明.md](docs/施工招标真实走样说明.md)。合册是回填底稿，未对上电子标平台正式格式前不要当定稿。福州海关服务标仍可作为历史回归，样本不在则自动跳过。
+
+### 施工招标回归
+
+入库夹具不依赖本机 272 页 PDF：
+
+```sh
+npm test -- construction-boq construction-format-docx construction-business full-book-merge service-regression
+```
+
+本机 `测试项目/` 有五里高新园 PDF 时：
+
+```sh
+npm test -- wuli-pdf-construction
+```
+
+施工报价在模板页「导入报价分项」读取已标价清单（xlsx）。服务样本与施工资信必须分开放，见走样说明。
 
 ### 福州海关样本回归（历史服务标）
 
