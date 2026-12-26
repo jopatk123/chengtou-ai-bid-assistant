@@ -7,6 +7,7 @@ import {
 } from "@chengtou/contracts";
 import { businessWarnings } from "../../apps/desktop/src/main/modules/business/full-book-snapshot";
 import {
+  authorityMaterial,
   matchLockedConstructionFields,
   purchaserSalutation,
   similarProjectsSummary,
@@ -145,4 +146,18 @@ test("资信库业绩汇总成类似项目情况", () => {
   ).toBe(
     "晋江虚构湾商办综合体项目，福建虚构湾置业发展有限公司，23600万元，2024-11",
   );
+});
+
+test("类似项目情况只本地回填，不进模型材料", () => {
+  const client = "杭州市滨江区城市建设发展有限公司";
+  expect(
+    authorityMaterial([
+      {
+        label: "类似项目情况",
+        value: `滨江工程，${client}，1860万元`,
+        source: "credential",
+        localOnly: true,
+      },
+    ]).some((entry) => entry.value.includes(client)),
+  ).toBe(false);
 });

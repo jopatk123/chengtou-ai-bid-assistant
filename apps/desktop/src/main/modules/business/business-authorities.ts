@@ -340,22 +340,21 @@ export function readAuthorities(
   snapshot: CredentialLibrarySnapshot,
 ): AuthorityEntry[] {
   const purchaser = confirmedPurchaser(db);
-  const similar = similarProjectsSummary(snapshot.performances);
+  const similar: AuthorityEntry[] = [];
+  push(
+    similar,
+    "类似项目情况",
+    similarProjectsSummary(snapshot.performances),
+    "credential",
+    true,
+  );
   return [
     ...readLibraryAuthorities(snapshot.profile),
     ...readTenderAuthorities(db),
     ...(purchaser ? [purchaser] : []),
     ...readPeriodAuthorities(db),
     ...readFactAuthorities(db),
-    ...(similar
-      ? [
-          {
-            label: "类似项目情况",
-            value: similar,
-            source: "credential" as const,
-          },
-        ]
-      : []),
+    ...similar,
   ].sort(
     (a, b) =>
       SOURCE_PRIORITY.indexOf(a.source) - SOURCE_PRIORITY.indexOf(b.source),
