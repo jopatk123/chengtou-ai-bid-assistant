@@ -95,9 +95,25 @@ export function collectSectionSourceExcerpts(
       return { status: "source_excerpt_limit" };
 
     const block = exactBlock(copy, source);
-    const value =
+    const fromBlock =
       block &&
       (kind === "service_period" ? period(block, row) : criterion(block, row));
+    // PDF 等非表原文没有可定位的评分单元格时，使用已确认解析中的标准或工期原文。
+    const fromConfirmed =
+      block && block.kind !== "table"
+        ? kind === "service_period"
+          ? evidence.servicePeriod.value.trim()
+          : evidence.scores
+              .find(
+                (item) =>
+                  item.source.fileId === fileId &&
+                  item.source.generation === generation &&
+                  item.source.ordinal === ordinal &&
+                  item.source.row === row,
+              )
+              ?.criterion.trim()
+        : undefined;
+    const value = fromBlock || fromConfirmed;
     if (!value) return { status: "source_excerpt_unavailable" };
     let text = "";
     let length = 0;

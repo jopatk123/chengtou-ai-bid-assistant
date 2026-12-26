@@ -130,6 +130,64 @@ test("只取正文中明确标注的服务期限", () => {
     ],
   });
 });
+test("PDF 段落出处没有评分表时，使用已确认的工期和评分标准原文", () => {
+  const periodSource = { ...factRef, row: undefined };
+  const scoreSource = { ...ref, row: 3 };
+  const doc: WorkingCopy = {
+    ...copy(),
+    files: [
+      {
+        id: "doc",
+        name: "招标文件",
+        generation: 2,
+        blocks: [
+          {
+            ordinal: 5,
+            kind: "heading",
+            text: "技术文件评分标准表 施工组织设计",
+          },
+          {
+            ordinal: 6,
+            kind: "paragraph",
+            text: "工期要求：总工期为768个日历天",
+          },
+        ],
+      },
+    ],
+  };
+  expect(
+    collectSectionSourceExcerpts(doc, {
+      ...evidence,
+      servicePeriod: {
+        value: "总工期为768个日历天",
+        source: periodSource,
+      },
+      scores: [
+        {
+          ...score,
+          criterion: "施工方案针对性强，措施可行。",
+          source: scoreSource,
+        },
+      ],
+    }),
+  ).toEqual({
+    status: "ready",
+    excerpts: [
+      {
+        kind: "service_period",
+        source: periodSource,
+        text: "总工期为768个日历天",
+        truncated: false,
+      },
+      {
+        kind: "technical_criterion",
+        source: scoreSource,
+        text: "施工方案针对性强，措施可行。",
+        truncated: false,
+      },
+    ],
+  });
+});
 test("单条在字符边界截断，累计上限不输出部分材料", () => {
   const text = "𠮷".repeat(1201);
   const doc = copy(text);
