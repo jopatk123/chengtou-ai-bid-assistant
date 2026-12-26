@@ -85,6 +85,19 @@ export interface OpenXmlListBlocks {
   blocks: OpenXmlBlock[];
 }
 
+export interface OpenXmlExtractRange {
+  path: string;
+  output: string;
+  start: number;
+  end: number;
+}
+
+export interface OpenXmlWriteText {
+  path: string;
+  index: number;
+  characters: number;
+}
+
 /** 安装包里的助手版本记录。 */
 export interface OpenXmlManifest {
   target: string;

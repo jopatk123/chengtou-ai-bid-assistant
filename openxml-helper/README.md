@@ -1,6 +1,6 @@
 # Open XML 助手
 
-随本仓库维护的 .NET 10 控制台程序，供应用做 Word 级操作：读块结构、抽章、写字段、渲染 DOCX。线协议与动作返回值见 `packages/contracts/src/openxml.ts`，本页写启动、通信和产物约定。
+随本仓库维护的 .NET 10 控制台程序。当前产品抽章、扫描、回填、合册仍在 Node 完成；助手提供只读块结构、按块抽章和按块写段落文本。线协议与动作返回值见 `packages/contracts/src/openxml.ts`，本页写启动、通信和产物约定。
 
 ## 约定
 
@@ -22,6 +22,8 @@
 | --- | --- | --- | --- |
 | `ping` | 健康检查，报版本、运行时、系统与工作区 | `{}` | `version` / `protocol` / `runtime` / `os` / `architecture` / `workspace` |
 | `list-blocks` | 按文档顺序列出 DOCX 的段落与表格，供模版章节定位块区间 | `{ "path": "template/v1/bid.docx" }` | `path` / `count` / `blocks[]`（`index`、`kind`、`style`、`level`、`text`、`rows`、`cells`） |
+| `extract-range` | 按块序号抽出段落和表格，写成新的 DOCX，保留分节 | `{ "path": "…", "start": 0, "end": 4, "output": "…" }` | `path` / `output` / `start` / `end` |
+| `write-text` | 把指定段落块写成纯文本，保留段落属性；表格块拒绝 | `{ "path": "…", "index": 0, "text": "…", "output": "…" }` | `path` / `index` / `characters` |
 
 ## 构建
 
@@ -39,4 +41,4 @@ node scripts/build-helper.mjs
 npm run test:integration -- openxml-helper
 ```
 
-没有助手二进制时，真实助手用例自动跳过；`ping` 与 `list-blocks` 的协议、任务目录清理和失败现场各有用例覆盖。
+没有助手二进制时，真实助手用例自动跳过；`ping`、`list-blocks`、`extract-range`、`write-text` 的协议、任务目录清理和失败现场各有用例覆盖。施工合册输出不依赖本助手。

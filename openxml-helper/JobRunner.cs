@@ -41,6 +41,8 @@ public sealed class JobRunner
             {
                 "ping" => PingAction.Run(_workspace),
                 "list-blocks" => ListBlocksAction.Run(_workspace, payload),
+                "extract-range" => ExtractRangeAction.Run(_workspace, payload),
+                "write-text" => WriteTextAction.Run(_workspace, payload),
                 _ => throw new JobFailure(JobError.JobFailedCode, $"未知动作：{request.Action}"),
             };
             WriteResult(directory, job, request.Action, data, null);

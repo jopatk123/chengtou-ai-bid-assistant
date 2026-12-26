@@ -60,6 +60,54 @@ describeHelper("list-blocks 按文档顺序读出段落与表格", async () => {
   }
 });
 
+describeHelper(
+  "extract-range 抽出指定块，write-text 改段落并保留样式",
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), "bid-openxml-"));
+    const store = new ProjectStore(root);
+    const { id } = store.create("助手抽章");
+    const folder = store.projectFolder(id);
+    mkdirSync(join(folder, "sources/originals"), { recursive: true });
+    copyFileSync(
+      resolve("resources/fixtures/tender.docx"),
+      join(folder, "sources/originals/t.docx"),
+    );
+    const service = new OpenXmlService(folder);
+    try {
+      const listed = await service.listBlocks("sources/originals/t.docx");
+      if (!listed.ok) throw new Error(listed.error.message);
+      const heading = listed.data.blocks.find((block) => block.level === 1);
+      expect(heading).toBeTruthy();
+      const extracted = await service.extractRange(
+        "sources/originals/t.docx",
+        heading!.index,
+        heading!.index + 1,
+        "sources/originals/chapter.docx",
+      );
+      if (!extracted.ok) throw new Error(extracted.error.message);
+      expect(extracted.data.output).toBe("sources/originals/chapter.docx");
+      const chapter = await service.listBlocks(
+        "sources/originals/chapter.docx",
+      );
+      if (!chapter.ok) throw new Error(chapter.error.message);
+      expect(chapter.data.blocks[0]?.text).toContain("巡检要求");
+      const written = await service.writeText(
+        "sources/originals/chapter.docx",
+        0,
+        "抽章后的标题",
+        "sources/originals/written.docx",
+      );
+      if (!written.ok) throw new Error(written.error.message);
+      const after = await service.listBlocks("sources/originals/written.docx");
+      if (!after.ok) throw new Error(after.error.message);
+      expect(after.data.blocks[0]?.text).toBe("抽章后的标题");
+    } finally {
+      await service.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
+
 describeHelper("越界路径被拒绝，失败现场留在 failures 目录", async () => {
   const root = mkdtempSync(join(tmpdir(), "bid-openxml-"));
   const service = new OpenXmlService(root);

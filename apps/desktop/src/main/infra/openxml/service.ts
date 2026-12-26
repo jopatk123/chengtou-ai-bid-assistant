@@ -15,11 +15,13 @@ import {
   OPENXML_PROTOCOL_VERSION,
   type OpenXmlDoneMessage,
   type OpenXmlJobError,
+  type OpenXmlExtractRange,
   type OpenXmlListBlocks,
   type OpenXmlOutcome,
   type OpenXmlPing,
   type OpenXmlReadyMessage,
   type OpenXmlResultFile,
+  type OpenXmlWriteText,
 } from "@chengtou/contracts";
 import { locateHelper, type HelperLocation } from "./helper-binary";
 
@@ -92,6 +94,32 @@ export class OpenXmlService {
     options: OpenXmlRunOptions = {},
   ): Promise<OpenXmlOutcome<OpenXmlListBlocks>> {
     return this.run("list-blocks", { path }, options);
+  }
+
+  /** 按块序号抽出段落和表格，写成新的 DOCX。 */
+  async extractRange(
+    path: string,
+    start: number,
+    end: number,
+    output: string,
+    options: OpenXmlRunOptions = {},
+  ): Promise<OpenXmlOutcome<OpenXmlExtractRange>> {
+    return this.run("extract-range", { path, start, end, output }, options);
+  }
+
+  /** 把指定段落块写成纯文本，保留段落属性。 */
+  async writeText(
+    path: string,
+    index: number,
+    text: string,
+    output?: string,
+    options: OpenXmlRunOptions = {},
+  ): Promise<OpenXmlOutcome<OpenXmlWriteText>> {
+    return this.run(
+      "write-text",
+      output ? { path, index, text, output } : { path, index, text },
+      options,
+    );
   }
 
   /**
