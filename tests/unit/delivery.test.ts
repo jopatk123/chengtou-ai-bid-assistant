@@ -61,6 +61,21 @@ test("混合字段表头和键值表均保留交付要求的原始行号", () =>
   ]);
 });
 
+test("施工招标「工期要求：总工期为 N 个日历天」抽成工期", () => {
+  const result = extractDelivery(
+    scope([
+      {
+        ordinal: 0,
+        kind: "paragraph",
+        text: "工期要求：总工期为 768 个日历天。投标有效期：90 日。",
+      },
+    ]),
+  );
+  expect(result.map((f) => [f.label, f.value])).toEqual([
+    ["工期", "总工期为768个日历天"],
+  ]);
+});
+
 test("带编号的标签与「服务时间」口径也能识别", () => {
   const result = extractDelivery(
     scope([

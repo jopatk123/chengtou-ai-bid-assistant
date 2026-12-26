@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
-import type { ServicePeriodFact } from "@chengtou/contracts";
+import type { ServicePeriodFact, TenderKind } from "@chengtou/contracts";
+import { periodNoun } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpenCheck, CheckCircle2, TriangleAlert } from "lucide-react";
 import { Badge } from "../../../../components/Badge";
@@ -26,7 +27,14 @@ function FactValue({ fact }: { fact: ServicePeriodFact }) {
   );
 }
 
-export function ServicePeriodSection({ projectId }: { projectId: string }) {
+export function ServicePeriodSection({
+  projectId,
+  tenderKind = "service",
+}: {
+  projectId: string;
+  tenderKind?: TenderKind;
+}) {
+  const noun = periodNoun(tenderKind);
   const [choice, setChoice] = useState("");
   const key = ["servicePeriod", projectId] as const;
   const client = useQueryClient();
@@ -94,18 +102,22 @@ export function ServicePeriodSection({ projectId }: { projectId: string }) {
         <Notice
           tone="stale"
           icon={TriangleAlert}
-          title="已确认的服务期限待复核"
+          title={`已确认的${noun}待复核`}
         >
           <p className="mb-2">上游已变化，以下旧口径不用于当前写作。</p>
           <FactValue fact={state.confirmation.fact} />
         </Notice>
       )}
       <Section
-        title="服务期限"
-        description="自动继承已确认的交货和服务要求，期限变更或有冲突时请核对。"
+        title={noun}
+        description={
+          tenderKind === "construction"
+            ? "自动继承已确认的计划工期，多种工期或有效期表述冲突时请核对。"
+            : "自动继承已确认的交货和服务要求，期限变更或有冲突时请核对。"
+        }
         actions={
           current ? (
-            <Badge tone="done">服务期限已确认</Badge>
+            <Badge tone="done">{noun}已确认</Badge>
           ) : review?.status === "ready" || review?.status === "ambiguous" ? (
             <Button
               icon={CheckCircle2}
@@ -113,7 +125,7 @@ export function ServicePeriodSection({ projectId }: { projectId: string }) {
               disabled={!selectedKey || query.isFetching || save.isPending}
               onClick={() => selectedKey && save.mutate(selectedKey)}
             >
-              {save.isPending ? "正在确认…" : "确认服务期限"}
+              {save.isPending ? "正在确认…" : `确认${noun}`}
             </Button>
           ) : undefined
         }
@@ -146,22 +158,25 @@ export function ServicePeriodSection({ projectId }: { projectId: string }) {
           <Notice
             tone="info"
             icon={BookOpenCheck}
-            title="请先完成当前范围的交货和服务要求解析"
+            title={`请先完成当前范围的${tenderKind === "construction" ? "工期" : "交货和服务要求"}解析`}
           >
-            锁定投标范围并完成该项解析后，即可核对本次范围的服务期限，不必先确认目录。
+            锁定投标范围并完成该项解析后，即可核对本次范围的{noun}
+            ，不必先确认目录。
           </Notice>
         ) : review?.status === "not_found" ? (
           <Notice
             tone="neutral"
             icon={TriangleAlert}
-            title="当前解析未列明服务期限"
+            title={`当前解析未列明${noun}`}
           >
-            请回到「招标解析」核对原文与交货和服务要求。本工具不会补写期限。
+            请回到「招标解析」核对原文与
+            {tenderKind === "construction" ? "工期" : "交货和服务要求"}
+            。本工具不会补写期限。
           </Notice>
         ) : review?.status === "ambiguous" ? (
           <div className="space-y-3">
-            <Notice tone="stale" icon={TriangleAlert} title="发现多处服务期限">
-              请逐条核对原文，选择本次写作采用的期限，再点击「确认服务期限」。
+            <Notice tone="stale" icon={TriangleAlert} title={`发现多处${noun}`}>
+              请逐条核对原文，选择本次写作采用的期限，再点击「确认{noun}」。
             </Notice>
             <ul
               className="divide-y divide-line rounded-md border border-line"
@@ -177,7 +192,7 @@ export function ServicePeriodSection({ projectId }: { projectId: string }) {
                       disabled={save.isPending}
                       onChange={() => setChoice(candidate.reviewKey)}
                     />
-                    采用第 {index + 1} 处服务期限
+                    采用第 {index + 1} 处{noun}
                   </label>
                   <FactValue fact={candidate} />
                 </li>
@@ -185,11 +200,11 @@ export function ServicePeriodSection({ projectId }: { projectId: string }) {
             </ul>
           </div>
         ) : (
-          <p role="status">正在读取服务期限…</p>
+          <p role="status">正在读取{noun}…</p>
         )}
         {save.isError && (
           <p role="alert" className="mt-3 text-stale-fg">
-            服务期限未确认。已重新读取，请核对当前范围和期限后重试。
+            {noun}未确认。已重新读取，请核对当前范围和期限后重试。
           </p>
         )}
       </Section>

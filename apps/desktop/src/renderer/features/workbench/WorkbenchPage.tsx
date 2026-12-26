@@ -187,6 +187,7 @@ function StepContent({
           projectId={data.project.id}
           status={status}
           template={data.template}
+          tenderKind={data.tenderKind}
         />
       );
     case "facts":

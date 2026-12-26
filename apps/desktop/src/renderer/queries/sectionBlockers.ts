@@ -1,4 +1,5 @@
-import type { SectionBatchBlocker } from "@chengtou/contracts";
+import type { SectionBatchBlocker, TenderKind } from "@chengtou/contracts";
+import { periodNoun } from "@chengtou/contracts";
 
 /** 同一句阻断说明在拟发送材料面板、批量面板和任务中心共用。 */
 export const sectionBlockerMessages: Record<SectionBatchBlocker, string> = {
@@ -25,3 +26,12 @@ export const sectionBlockerMessages: Record<SectionBatchBlocker, string> = {
   invalid_request: "本次请求无效，请刷新后重试。",
   input_changed: "本章材料已有变化，请重新核对后再发送。",
 };
+
+export function sectionBlockerMessage(
+  code: SectionBatchBlocker,
+  kind: TenderKind = "service",
+) {
+  if (code === "fact_required") return `请先确认${periodNoun(kind)}。`;
+  if (code === "fact_stale") return `请先重新确认${periodNoun(kind)}。`;
+  return sectionBlockerMessages[code];
+}

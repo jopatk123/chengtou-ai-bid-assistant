@@ -9,7 +9,8 @@ import { Badge } from "../../../../components/Badge";
 import { Button } from "../../../../components/Button";
 import { Section } from "../../../../components/Panel";
 import { sectionModelMaterialKey } from "../../../../queries/sectionModelMaterial";
-import { sectionBlockerMessages } from "../../../../queries/sectionBlockers";
+import { useWorkbench } from "../../../../queries/projects";
+import { sectionBlockerMessage } from "../../../../queries/sectionBlockers";
 import { SourceRef } from "../../SourceRef";
 import { GENERATION_META } from "../../../shared/labels";
 import { SectionModelRunPanel } from "./SectionModelRunPanel";
@@ -30,6 +31,7 @@ export function SectionModelMaterialPanel({
   onNext?: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const kind = useWorkbench(projectId).data?.tenderKind ?? "service";
   const region = useId();
   const query = useQuery({
     queryKey: [
@@ -102,7 +104,7 @@ export function SectionModelMaterialPanel({
             </div>
           ) : result?.status === "blocked" ? (
             <p role="status" className="text-sm text-fg-muted">
-              {sectionBlockerMessages[result.reason]}
+              {sectionBlockerMessage(result.reason, kind)}
             </p>
           ) : result ? (
             <MaterialDetails result={result} />
@@ -112,7 +114,7 @@ export function SectionModelMaterialPanel({
         result?.status === "blocked" &&
         result.reason !== "plan_required" && (
           <p className="text-xs text-stale-fg">
-            {sectionBlockerMessages[result.reason]}
+            {sectionBlockerMessage(result.reason, kind)}
           </p>
         )}
       {query.isError && !open && (

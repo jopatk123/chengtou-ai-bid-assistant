@@ -1,7 +1,9 @@
-import type {
-  OfflineRehearsalBlocker,
-  OfflineRehearsalRequest,
-  OfflineRehearsalResult,
+import {
+  periodNoun,
+  type OfflineRehearsalBlocker,
+  type OfflineRehearsalRequest,
+  type OfflineRehearsalResult,
+  type TenderKind,
 } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FlaskConical } from "lucide-react";
@@ -9,6 +11,7 @@ import { Badge } from "../../../../components/Badge";
 import { Button } from "../../../../components/Button";
 import { Section } from "../../../../components/Panel";
 import { formatDateTime } from "../../../../lib/format";
+import { useWorkbench } from "../../../../queries/projects";
 import { offlineRehearsalKey } from "../../../../queries/offlineRehearsal";
 import { SourceRef } from "../../SourceRef";
 
@@ -28,10 +31,20 @@ const blockers: Record<OfflineRehearsalBlocker, string> = {
   source_excerpt_limit: "本章原文摘录超出上限，未运行演练。",
 };
 
-function resultMessage(result: OfflineRehearsalResult | undefined) {
+function rehearsalBlocker(reason: OfflineRehearsalBlocker, kind: TenderKind) {
+  if (reason === "fact_required")
+    return `确认本章采用的${periodNoun(kind)}后可演练。`;
+  if (reason === "fact_stale") return `请先重新确认${periodNoun(kind)}。`;
+  return blockers[reason];
+}
+
+function resultMessage(
+  result: OfflineRehearsalResult | undefined,
+  kind: TenderKind,
+) {
   switch (result?.status) {
     case "blocked":
-      return blockers[result.reason];
+      return rehearsalBlocker(result.reason, kind);
     case "input_changed":
       return "写作依据或计划已变化。请核对后重试，未保存新候选。";
     case "candidate_changed":
@@ -56,6 +69,7 @@ export function OfflineRehearsalPanel({
   refreshingOutline: boolean;
 }) {
   const client = useQueryClient();
+  const kind = useWorkbench(projectId).data?.tenderKind ?? "service";
   const queryKey = [
     ...offlineRehearsalKey(projectId, chapterId),
     outlineConfirmationId,
@@ -81,7 +95,7 @@ export function OfflineRehearsalPanel({
   const ready = input?.status === "ready" && !query.isError;
   const error = mutation.isError
     ? "演练未完成，之前的候选未改动。"
-    : resultMessage(mutation.data);
+    : resultMessage(mutation.data, kind);
 
   return (
     <Section
@@ -138,7 +152,7 @@ export function OfflineRehearsalPanel({
           <>
             {input && input.status !== "ready" && (
               <p role="status" className="text-sm text-fg-muted">
-                {blockers[input.status]}
+                {rehearsalBlocker(input.status, kind)}
               </p>
             )}
             {candidate ? (

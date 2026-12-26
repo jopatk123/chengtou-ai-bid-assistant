@@ -13,6 +13,7 @@ import { assertUniqueBlockIds } from "../../infra/content/section-html-assembly"
 import { validateSectionHtml } from "../../infra/content/section-html";
 import { lockExportAssets } from "../writing/export-assets";
 import { readOutlineSelectionFromDatabase } from "../outline/outline-confirmation";
+import { tenderKindFromDatabase } from "../analysis/tender-kind";
 import { readServicePeriodFromDatabase } from "../facts/project-facts";
 import {
   pendingCriticalResponse,
@@ -167,6 +168,7 @@ export function assembleDraftSnapshot(
     scopeVersion: outline.confirmation.snapshot.scopeVersion,
     outlineConfirmationId: outline.confirmation.id,
     factConfirmationId: period.confirmation.id,
+    tenderKind: tenderKindFromDatabase(db),
     chapters,
     assets: locked.assets,
     // 旧版桌面保存遗漏了媒体部件，带图草稿重新预检时须分配新快照，保留旧文件。

@@ -6,6 +6,7 @@ import type {
   SourceBlock,
   SourceKind,
   StepKey,
+  TenderKind,
 } from "@chengtou/contracts";
 export type {
   AddendumChangeKind,
@@ -170,6 +171,7 @@ export type AiCallItem = {
 export type WorkbenchSnapshot = {
   project: ProjectSummary;
   savedAt: string;
+  tenderKind?: TenderKind;
   outline: OutlineNode[];
   sources: SourceFile[];
   scopeOptions?: import("@chengtou/contracts").ScopeOptions;

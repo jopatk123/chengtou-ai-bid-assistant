@@ -114,7 +114,7 @@ function preflight(
     ...unverifiedFactWarnings(db, chapters),
     ...ruleTableWarnings(db, chapters),
     ...(snapshot.workMode === "full"
-      ? businessWarnings(snapshot.business)
+      ? businessWarnings(snapshot.business, snapshot.tenderKind)
       : []),
   ];
   return {
@@ -233,7 +233,7 @@ export function freezeDraftExport(
       throw new Error("导出依据已变化或尚无可导出的正文，请重新预检。");
     // 警告并不都进入快照指纹，复用草稿快照时也要按本次事务的预检判断。
     if (mode === "final") {
-      const blockers = finalExportBlockers(review);
+      const blockers = finalExportBlockers(review, review.snapshot.tenderKind);
       if (blockers.length)
         throw new Error("定稿不予导出：" + blockers.join("；") + "。");
     }

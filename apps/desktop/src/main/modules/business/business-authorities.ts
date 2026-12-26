@@ -9,8 +9,11 @@ import {
   readAnalysisFromDatabase,
 } from "../analysis/analysis-results";
 import type { InfoField, PurchaserField } from "@chengtou/contracts";
+import { periodNoun } from "@chengtou/contracts";
 import { hasTable } from "../../infra/db/table-columns";
 import { currentDependencyVersion } from "../dependencies/dependency";
+import { tenderKindFromDatabase } from "../analysis/tender-kind";
+import { readServicePeriodFromDatabase } from "../facts/project-facts";
 import type { CredentialLibrarySnapshot } from "./credential-resolver";
 
 /** 权威值引用的项目库上游，供 M2-02-07 依赖失效标记。 */
@@ -74,6 +77,11 @@ const ALIASES: Record<string, string> = {
   招标人名称: "采购人",
   招标人: "采购人",
   甲方: "采购人",
+  项目负责人: "项目经理",
+  一级建造师注册编号: "注册编号",
+  委托代理人: "授权代表",
+  计划工期: "工期",
+  总工期: "工期",
 };
 
 function canonical(label: string): string {
@@ -134,7 +142,7 @@ export function readLibraryAuthorities(
 export function purchaserSalutation(name: string, context: unknown) {
   return (
     name === "致" &&
-    /^致[:：][（(]采购人(?:或采购代理机构)?[）)]$/.test(
+    /^致[:：][（(](?:采购人(?:或采购代理机构)?|招标人(?:名称)?)[）)]$/.test(
       String(context).replace(/\s/g, ""),
     )
   );
@@ -219,6 +227,20 @@ export function readFactAuthorities(db: DatabaseSync): AuthorityEntry[] {
   return entries;
 }
 
+function readPeriodAuthorities(db: DatabaseSync): AuthorityEntry[] {
+  const state = readServicePeriodFromDatabase(db);
+  if (!state.confirmation || state.needsReview) return [];
+  const kind = tenderKindFromDatabase(db);
+  const label = periodNoun(kind);
+  return [
+    {
+      label,
+      value: state.confirmation.fact.value,
+      source: "tender",
+    },
+  ];
+}
+
 /** 汇总并按优先级排序；同名同值时高优先级在前，低优先级的仍留作参考材料。 */
 export function readAuthorities(
   db: DatabaseSync,
@@ -227,6 +249,7 @@ export function readAuthorities(
   return [
     ...readLibraryAuthorities(snapshot.profile),
     ...readTenderAuthorities(db),
+    ...readPeriodAuthorities(db),
     ...readFactAuthorities(db),
   ].sort(
     (a, b) =>

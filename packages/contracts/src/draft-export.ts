@@ -1,7 +1,7 @@
 import type { RuleTable } from "./rule-table";
 import type { SectionDraftCandidate } from "./section-draft";
-
 import type { StyleTemplateConfig } from "./style-template";
+import { periodGateMessage, type TenderKind } from "./tender-kind";
 
 type DraftChapterHeading = {
   id: string;
@@ -119,6 +119,8 @@ export interface TechnicalDraftSnapshot {
   toc?: "front-matter-v1";
   /** 区分早期误用草稿说明的定稿，旧快照仍可原样重导。 */
   finalLayout?: "technical-v1";
+  /** 按标种切换预检口径；加入前的快照按服务标处理。 */
+  tenderKind?: TenderKind;
 }
 
 export interface FigurePlaceholderWarning {
@@ -230,7 +232,10 @@ export interface DraftExportPageState {
  * 定稿的阻止项：任一存在就不出定稿件。草稿遇到同样的项只提示并保留占位，
  * 因此这份清单只用于定稿，界面用它禁用按钮并说明原因。
  */
-export function finalExportBlockers(review: DraftExportReview): string[] {
+export function finalExportBlockers(
+  review: DraftExportReview,
+  kind: TenderKind = "service",
+): string[] {
   if (review.status !== "ready") {
     if (review.status === "style_required")
       return ["所选样式模板已不存在，请重新选择。"];
@@ -239,7 +244,9 @@ export function finalExportBlockers(review: DraftExportReview): string[] {
     return [
       review.status === "outline_required"
         ? "请先确认当前一级目录。"
-        : "请先确认当前服务期限。",
+        : periodGateMessage(
+            review.status === "fact_required" ? kind : "service",
+          ),
     ];
   }
   const blockers: string[] = [];

@@ -8,8 +8,13 @@ import type {
   ServicePeriodReview,
   ServicePeriodState,
 } from "@chengtou/contracts";
-import { servicePeriodLabels } from "@chengtou/contracts";
+import {
+  constructionPeriodLabels,
+  serviceOnlyPeriodLabels,
+  servicePeriodLabels,
+} from "@chengtou/contracts";
 import { readAnalysisFromDatabase } from "../analysis/analysis-results";
+import { tenderKindFromDatabase } from "../analysis/tender-kind";
 
 const factKey = "service_period";
 
@@ -62,18 +67,28 @@ function reviewServicePeriod(db: DatabaseSync): ServicePeriodReview {
   )
     return { status: "scope_required" };
 
-  const candidates: ServicePeriodFact[] = [];
-  for (const { label, value, source } of result.payload ?? []) {
-    if (!servicePeriodLabels.some((name) => name === label) || !value.trim())
-      continue;
-    candidates.push({
-      key: factKey,
-      scopeVersion: scope,
-      analysisResultVersion: result.version,
-      value,
-      source: citation(source),
-    });
-  }
+  const kind = tenderKindFromDatabase(db);
+  const preferred =
+    kind === "construction"
+      ? constructionPeriodLabels
+      : serviceOnlyPeriodLabels;
+  const ranked = (labels: readonly string[]) => {
+    const found: ServicePeriodFact[] = [];
+    for (const { label, value, source } of result.payload ?? []) {
+      if (!labels.some((name) => name === label) || !value.trim()) continue;
+      found.push({
+        key: factKey,
+        scopeVersion: scope,
+        analysisResultVersion: result.version,
+        value,
+        source: citation(source),
+      });
+    }
+    return found;
+  };
+  let candidates = ranked(preferred);
+  if (!candidates.length) candidates = ranked(servicePeriodLabels);
+  if (kind === "construction") candidates = collapseDurations(candidates);
   if (candidates.length === 0) return { status: "not_found" };
   if (candidates.length > 1)
     return {
@@ -85,6 +100,30 @@ function reviewServicePeriod(db: DatabaseSync): ServicePeriodReview {
     };
   const fact = candidates[0];
   return { status: "ready", reviewKey: keyOf(fact), fact };
+}
+
+function durationKey(value: string) {
+  const match = /(\d+)\s*个?日历天/.exec(value.replace(/\s/g, ""));
+  return match ? match[1] + "日历天" : value.trim();
+}
+
+/** 施工标多处「总工期 / 768 日历天」视为同一工期，优先保留带总工期的表述。 */
+function collapseDurations(candidates: ServicePeriodFact[]) {
+  const groups = new Map<string, ServicePeriodFact[]>();
+  for (const fact of candidates) {
+    const key = durationKey(fact.value);
+    const list = groups.get(key) ?? [];
+    list.push(fact);
+    groups.set(key, list);
+  }
+  if (groups.size !== 1) return candidates;
+  const [same] = groups.values();
+  return [
+    same.find((fact) => /总工期/.test(fact.value)) ??
+      same.reduce((best, fact) =>
+        fact.value.length >= best.value.length ? fact : best,
+      ),
+  ];
 }
 
 /** 只接受当前范围和解析来源生成的候选。 */

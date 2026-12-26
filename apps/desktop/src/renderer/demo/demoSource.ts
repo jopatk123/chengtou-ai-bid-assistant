@@ -22,6 +22,7 @@ export const demoSource: UiDataSource = {
     return {
       project,
       savedAt: "2026-12-09T08:31:00+08:00",
+      tenderKind: "service",
       outline: full ? outline : [],
       sources: full ? sources : [],
       bidScopes: full ? bidScopes : [],

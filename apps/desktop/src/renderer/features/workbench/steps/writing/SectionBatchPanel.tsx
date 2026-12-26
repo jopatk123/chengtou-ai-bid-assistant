@@ -2,6 +2,7 @@ import type {
   SectionBatchCandidate,
   SectionBatchState,
   StartSectionBatchRequest,
+  TenderKind,
 } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -25,7 +26,8 @@ import {
   sectionBatchStatusLabel,
   type SectionBatchAction,
 } from "../../../../queries/sectionBatch";
-import { sectionBlockerMessages } from "../../../../queries/sectionBlockers";
+import { useWorkbench } from "../../../../queries/projects";
+import { sectionBlockerMessage } from "../../../../queries/sectionBlockers";
 import { textModelSettingsKey } from "../../../../queries/textModel";
 import { useNavigation } from "../../../../stores/navigation";
 
@@ -39,6 +41,7 @@ export function SectionBatchPanel({
   exportReview?: boolean;
 }) {
   const client = useQueryClient();
+  const kind = useWorkbench(projectId).data?.tenderKind ?? "service";
   const region = useId();
   const navigate = useNavigation((state) => state.navigate);
   const [open, setOpen] = useState(false);
@@ -351,6 +354,7 @@ export function SectionBatchPanel({
               {state && (
                 <BatchProgress
                   state={state}
+                  tenderKind={kind}
                   busy={busy}
                   onAction={(action) => act.mutate(action)}
                   onOpen={(chapterId) =>
@@ -366,6 +370,7 @@ export function SectionBatchPanel({
               {!active && (
                 <CandidateList
                   candidates={candidates}
+                  tenderKind={kind}
                   selected={selected}
                   concurrency={concurrency}
                   canStart={
@@ -481,11 +486,13 @@ export function SectionBatchPanel({
 
 function BatchProgress({
   state,
+  tenderKind,
   busy,
   onAction,
   onOpen,
 }: {
   state: SectionBatchState;
+  tenderKind: TenderKind;
   busy: boolean;
   onAction: (action: SectionBatchAction) => void;
   onOpen: (chapterId: string) => void;
@@ -542,6 +549,7 @@ function BatchProgress({
       )}
       <BatchItemList
         items={state.items}
+        tenderKind={tenderKind}
         busy={busy}
         onRetry={(item) =>
           onAction({
@@ -558,6 +566,7 @@ function BatchProgress({
 
 function CandidateList({
   candidates,
+  tenderKind,
   selected,
   concurrency,
   canStart,
@@ -569,6 +578,7 @@ function CandidateList({
   onStart,
 }: {
   candidates: SectionBatchCandidate[];
+  tenderKind: TenderKind;
   selected: string[];
   concurrency: number;
   canStart: boolean;
@@ -647,7 +657,7 @@ function CandidateList({
               ))}
               {candidate.status === "blocked" && candidate.reason && (
                 <p className="text-xs text-fg-muted">
-                  {sectionBlockerMessages[candidate.reason]}
+                  {sectionBlockerMessage(candidate.reason, tenderKind)}
                 </p>
               )}
             </li>

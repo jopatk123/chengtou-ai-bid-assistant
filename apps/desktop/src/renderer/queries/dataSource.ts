@@ -16,6 +16,7 @@ import {
   toConsistencyAiCall,
   toConsistencyTaskRecord,
 } from "./writingConsistencyModel";
+import { detectTenderKind } from "@chengtou/contracts";
 import type { ProjectSummary, WorkbenchSnapshot } from "./viewModels";
 import type { Chapter, WritingOverview } from "./writing";
 
@@ -157,6 +158,11 @@ const localSource: UiDataSource = {
     return {
       project,
       savedAt: project.updatedAt,
+      tenderKind: detectTenderKind(
+        sources
+          .filter((file) => file.role === "tender")
+          .flatMap((file) => file.blocks.map((block) => block.text)),
+      ),
       outline: [],
       sources,
       scopeOptions: await window.projects.scopes(id),

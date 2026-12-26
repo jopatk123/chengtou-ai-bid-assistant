@@ -1,16 +1,25 @@
 import {
+  constructionPeriodLabels,
   servicePeriodLabels,
   findingGroups,
+  periodNoun,
   type TenderFinding,
 } from "@chengtou/contracts";
 import type { WorkbenchSnapshot } from "../../../../queries/viewModels";
 
-const nameOf = (label: string) =>
-  servicePeriodLabels.some((s) => s === label) ? "服务期限" : label;
+const nameOf = (label: string, kind: WorkbenchSnapshot["tenderKind"]) =>
+  servicePeriodLabels.some((s) => s === label)
+    ? periodNoun(
+        kind === "construction" &&
+          constructionPeriodLabels.some((name) => name === label)
+          ? "construction"
+          : (kind ?? "service"),
+      )
+    : label;
 function fieldChecks(
   data: Pick<
     WorkbenchSnapshot,
-    "technicalScores" | "delivery" | "purchaser" | "projectInfo"
+    "technicalScores" | "delivery" | "purchaser" | "projectInfo" | "tenderKind"
   >,
   scope: number,
   findings: TenderFinding[],
@@ -27,7 +36,7 @@ function fieldChecks(
     if (state?.result?.scopeVersion !== scope || state.result.manual) continue;
     const values = new Map<string, Set<string>>();
     function add(label: string, value: string) {
-      const name = nameOf(label);
+      const name = nameOf(label, data.tenderKind);
       const set = values.get(name) ?? new Set<string>();
       set.add(value.trim());
       values.set(name, set);
@@ -71,6 +80,7 @@ export function findingRows(
     | "projectInfo"
     | "projectOverview"
     | "responseRequirements"
+    | "tenderKind"
   >,
   scope: number,
   findings: TenderFinding[],
@@ -99,7 +109,9 @@ export function findingRows(
     const sameFields =
       current && "fields" in current
         ? current.fields.filter(
-            (field) => nameOf(field.label) === nameOf(f.label),
+            (field) =>
+              nameOf(field.label, data.tenderKind) ===
+              nameOf(f.label, data.tenderKind),
           )
         : [];
     const included =
@@ -112,7 +124,9 @@ export function findingRows(
             score.points === f.points &&
             score.name === f.label &&
             score.criterion === f.quote);
-    const fieldConflict = conflicts.has(target + ":" + nameOf(f.label));
+    const fieldConflict = conflicts.has(
+      target + ":" + nameOf(f.label, data.tenderKind),
+    );
     // 仅候选之间有分歧时，允许采纳其中一条。已有同名字段时只能编辑，避免重复追加。
     const canAdopt =
       !!target &&

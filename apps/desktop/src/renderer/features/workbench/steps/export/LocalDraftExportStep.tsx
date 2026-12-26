@@ -9,6 +9,8 @@ import { DraftChecklist } from "./DraftChecklist";
 import {
   draftChapterNeedsAttention,
   finalExportBlockers,
+  periodGateMessage,
+  periodNoun,
 } from "@chengtou/contracts";
 import type { DraftExportMode, StepStatus } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -84,8 +86,11 @@ export function LocalDraftExportStep({
     mutationFn: () => window.library.previewStyle(styleId),
   });
   const review = query.isError ? undefined : query.data?.review;
+  const kind = data.tenderKind ?? "service";
   const blockers =
-    review?.status === "ready" ? finalExportBlockers(review) : [];
+    review?.status === "ready"
+      ? finalExportBlockers(review, review.snapshot.tenderKind ?? kind)
+      : [];
   // 部分核实状态不改变快照指纹，存在阻断时旧定稿只能作为历史记录。
   const history = (query.data?.history ?? []).map((record) =>
     record.isCurrent &&
@@ -229,7 +234,7 @@ export function LocalDraftExportStep({
               )}
               {review?.status === "fact_required" && (
                 <Button variant="primary" onClick={() => onLocate("facts")}>
-                  前往核实服务期限
+                  前往核实{periodNoun(kind)}
                 </Button>
               )}
               {ready && !canDraft && (
@@ -383,7 +388,7 @@ export function LocalDraftExportStep({
           ) : review.status === "outline_required" ? (
             <p>请先确认当前一级目录。</p>
           ) : review.status === "fact_required" ? (
-            <p>请先确认当前服务期限。</p>
+            <p>{periodGateMessage(kind)}</p>
           ) : review.status === "style_required" ? (
             <p>所选样式模板已不存在，请选择其他模板。</p>
           ) : (

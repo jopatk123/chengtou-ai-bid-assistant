@@ -9,9 +9,11 @@ import {
   sectionBatchPreviewKey,
   sectionBatchKey,
 } from "../../../../queries/sectionBatch";
-import { sectionBlockerMessages } from "../../../../queries/sectionBlockers";
+import { sectionBlockerMessage } from "../../../../queries/sectionBlockers";
+import { useWorkbench } from "../../../../queries/projects";
 
 export function useWritingQueue(projectId: string, enabled = true) {
+  const kind = useWorkbench(projectId).data?.tenderKind ?? "service";
   const counts = useQuery({ ...writingWordCountOptions(projectId), enabled });
   const preview = useQuery({
     queryKey: sectionBatchPreviewKey(projectId),
@@ -35,7 +37,7 @@ export function useWritingQueue(projectId: string, enabled = true) {
     const warning = item?.reviewReasons.join("、");
     const blocked =
       item?.reason && item.reason !== "plan_required"
-        ? sectionBlockerMessages[item.reason]
+        ? sectionBlockerMessage(item.reason, kind)
         : undefined;
     const task = latest.get(section.chapterId);
     const done = section.status === "counted";

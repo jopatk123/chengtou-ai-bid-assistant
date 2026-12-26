@@ -53,7 +53,10 @@ function RealFactsStep({
       description="核对期限、人员和全文统一口径。AI 建议须核实后才能用于写作。"
     >
       <div className="space-y-4 p-5">
-        <ServicePeriodSection projectId={data.project.id} />
+        <ServicePeriodSection
+          projectId={data.project.id}
+          tenderKind={data.tenderKind ?? "service"}
+        />
         <FactDraftPanel projectId={data.project.id} />
         <PersonSelectionSection projectId={data.project.id} />
         <FactSheetPanel projectId={data.project.id} />

@@ -6,8 +6,10 @@ import {
   PLAN_FIGURE_METHODS,
   type PlanFigureMethod,
   type SaveSectionPlanRequest,
+  periodNoun,
   type SectionPlanInput,
   type SectionWritingPlanState,
+  type TenderKind,
 } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
@@ -18,6 +20,7 @@ import { Dialog } from "../../../../components/Dialog";
 import { Section } from "../../../../components/Panel";
 import { formatDateTime } from "../../../../lib/format";
 import { isDemoMode } from "../../../../queries/dataSource";
+import { useWorkbench } from "../../../../queries/projects";
 import { sectionPlanOptions } from "../../../../queries/sectionPlan";
 import { GENERATION_META } from "../../../shared/labels";
 
@@ -41,6 +44,16 @@ const blockers: Record<
   evidence_unavailable: "本章评分或出处不可用，请返回目录核对映射。",
 };
 
+function planBlocker(
+  status: Exclude<SectionWritingPlanState["review"]["status"], "ready">,
+  kind: TenderKind,
+) {
+  if (status === "fact_required") return `请先确认${periodNoun(kind)}。`;
+  if (status === "fact_stale")
+    return `${periodNoun(kind)}已待复核，请重新确认。`;
+  return blockers[status];
+}
+
 export function SectionPlanPanel({
   projectId,
   chapterId,
@@ -53,6 +66,7 @@ export function SectionPlanPanel({
   refreshingOutline: boolean;
 }) {
   const client = useQueryClient();
+  const kind = useWorkbench(projectId).data?.tenderKind ?? "service";
   const [session, setSession] = useState<Session>();
   const options = sectionPlanOptions(
     projectId,
@@ -113,7 +127,7 @@ export function SectionPlanPanel({
         <div className="space-y-3">
           {review && review.status !== "ready" && (
             <p role="status" className="text-sm text-fg-muted">
-              {blockers[review.status]}
+              {planBlocker(review.status, kind)}
             </p>
           )}
           {plan && (

@@ -1,21 +1,23 @@
-import type { SectionBatchItem } from "@chengtou/contracts";
+import type { SectionBatchItem, TenderKind } from "@chengtou/contracts";
 import { Badge } from "../../components/Badge";
 import { Button } from "../../components/Button";
 import {
   retryableBatchItemStatuses,
   sectionBatchItemMeta,
 } from "../../queries/sectionBatch";
-import { sectionBlockerMessages } from "../../queries/sectionBlockers";
+import { sectionBlockerMessage } from "../../queries/sectionBlockers";
 import { modelFailureMessage } from "../../queries/textModel";
 
 /** 批量小节状态列表，写作台批量面板与任务中心共用。 */
 export function BatchItemList({
   items,
+  tenderKind = "service",
   busy,
   onRetry,
   onOpen,
 }: {
   items: SectionBatchItem[];
+  tenderKind?: TenderKind;
   busy: boolean;
   onRetry: (item: SectionBatchItem) => void;
   onOpen: (item: SectionBatchItem) => void;
@@ -56,7 +58,7 @@ export function BatchItemList({
             </div>
             {item.reason && (
               <p className="text-xs text-fg-muted">
-                {sectionBlockerMessages[item.reason]}
+                {sectionBlockerMessage(item.reason, tenderKind)}
               </p>
             )}
             {item.failure && (
