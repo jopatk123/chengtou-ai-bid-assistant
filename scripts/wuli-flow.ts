@@ -496,33 +496,7 @@ function completeOutlineChapters(
       .filter(Boolean)
       .join("；"),
   }));
-  return [
-    ...flattened,
-    {
-      id: "manual:" + randomUUID(),
-      title: "投标人基本情况",
-      contentMode: "ai",
-      attribute: "general",
-      targetWords: 900,
-      note: "根据已确认虚构施工企业事实写企业概况与资质，禁止待核实标记。",
-    },
-    {
-      id: "manual:" + randomUUID(),
-      title: "拟派项目管理机构",
-      contentMode: "ai",
-      attribute: "general",
-      targetWords: 800,
-      note: "根据已确认项目经理和技术负责人事实撰写，禁止待核实标记。",
-    },
-    {
-      id: "manual:" + randomUUID(),
-      title: "近年完成的房屋建筑工程",
-      contentMode: "ai",
-      attribute: "general",
-      targetWords: 800,
-      note: "根据已确认类似工程事实撰写，禁止待核实标记。",
-    },
-  ];
+  return flattened;
 }
 
 function stripPendingMarkers(text: string) {
