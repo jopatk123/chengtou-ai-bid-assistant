@@ -1,9 +1,21 @@
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
+import { renderFullBook } from "../../apps/desktop/src/main/modules/business/full-book-snapshot";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+  readFileSync,
+} from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import JSZip from "jszip";
 import { mergeTechnicalAndBusinessDocx } from "../../apps/desktop/src/main/modules/business/full-book-merge";
-import { CONSTRUCTION_TECHNICAL_PLACEHOLDER } from "../../apps/desktop/src/main/modules/template/construction-format-docx";
+import {
+  buildConstructionFormatDocx,
+  CONSTRUCTION_TECHNICAL_PLACEHOLDER,
+} from "../../apps/desktop/src/main/modules/template/construction-format-docx";
 
 async function minimalDocx(
   bodyInner: string,
@@ -485,4 +497,59 @@ it("施工合册只重映射技术配图，保留商务原图关系", async () =
   expect(doc).not.toContain('r:embed="rIdTech"');
   expect(doc).toMatch(/r:embed="rId\d+"/);
   expect(await out.file("word/media/fill-1.png")!.async("string")).toBe("BIZ");
+});
+
+it("重导施工合册仅使用快照中的报价，项目数据库离线时也能还原清单", async () => {
+  const folder = mkdtempSync(resolve(tmpdir(), "bid-boq-"));
+  try {
+    const blank = await buildConstructionFormatDocx();
+    mkdirSync(resolve(folder, "template/v1"), { recursive: true });
+    writeFileSync(resolve(folder, "template/v1/blank.docx"), blank);
+    const technical = await minimalDocx(
+      '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>1. 基坑专项方案</w:t></w:r></w:p><w:p><w:r><w:t>开挖说明</w:t></w:r></w:p><w:sectPr/>',
+    );
+    const snapshot = {
+      version: 1,
+      blankSha256: createHash("sha256").update(blank).digest("hex"),
+      chapters: [],
+      fields: [],
+      staleIds: [],
+    };
+    const file = await renderFullBook(
+      folder,
+      technical,
+      {
+        ...snapshot,
+        boqItems: [
+          { name: "基坑挖土方", spec: "010101001001", amountFen: 12345 },
+          { name: "税金", amountFen: 1000 },
+        ],
+      },
+      false,
+      "construction",
+    );
+    const xml = await (
+      await JSZip.loadAsync(file)
+    )
+      .file("word/document.xml")!
+      .async("string");
+    expect(xml).toContain("基坑挖土方");
+    expect(xml).toContain("133.45");
+    const legacy = await renderFullBook(
+      folder,
+      technical,
+      snapshot,
+      false,
+      "construction",
+    );
+    expect(
+      await (
+        await JSZip.loadAsync(legacy)
+      )
+        .file("word/document.xml")!
+        .async("string"),
+    ).toContain("明细见招标平台已标价工程量清单");
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });

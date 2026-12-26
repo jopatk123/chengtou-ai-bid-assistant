@@ -3,7 +3,8 @@ import { businessExportFields } from "./business-proofs";
 import { businessResponseXml, letterXml } from "./clause-word";
 import { isClause, businessHeader } from "./business-clauses";
 import {
-  constructionBoqLinesFromDb,
+  confirmedConstructionItems,
+  constructionBoqLines,
   replaceConstructionBoqTables,
   type BoqLine,
 } from "./construction-boq";
@@ -571,7 +572,7 @@ export async function buildBusinessFilledDraft(
         throw new Error("字段清单尚未确认，请先确认字段清单。");
       blankPath = resolveProjectFile(folder, template.blank_docx_path);
       version = Number(template.version);
-      boqLines = constructionBoqLinesFromDb(db);
+      boqLines = constructionBoqLines(confirmedConstructionItems(db));
       return businessExportFields(
         db,
         template.id,

@@ -1,3 +1,4 @@
+import { confirmedConstructionItems } from "../../apps/desktop/src/main/modules/business/construction-boq";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -247,6 +248,44 @@ test("报价追加整批提交，错误行回滚先前分项", () => {
     expect(result.summary.totalFen).toBe(25100);
     expect(result.items.map((row) => row.name)).toEqual(["巡检", "运输"]);
   } finally {
+    project.cleanup();
+  }
+});
+
+test("仅施工标套用确认后的报价，修改报价不影响已经读取的清单", () => {
+  const project = setup();
+  const db = new DatabaseSync(join(project.folder, "project.db"));
+  try {
+    appendPricingItems(project.folder, [
+      { name: "挖土方", quantity: "1", unitPrice: "100" },
+      { name: "税金", quantity: "1", unitPrice: "9" },
+    ]);
+    confirmPricing(project.folder);
+    expect(confirmedConstructionItems(db)).toEqual([]);
+    db.prepare(
+      "INSERT INTO scope_version(version,token,payload_json,confirmed_at) VALUES(1,?,?,?)",
+    ).run(
+      "test",
+      JSON.stringify({
+        files: [{ blocks: [{ text: "标准施工招标文件 已标价工程量清单" }] }],
+      }),
+      new Date().toISOString(),
+    );
+    db.exec("UPDATE step_state SET status='completed' WHERE step_key='import'");
+    const frozen = confirmedConstructionItems(db);
+    expect(frozen.map((item) => item.amountFen)).toEqual([10000, 900]);
+    const changed = savePricingItem(project.folder, {
+      name: "增值税",
+      quantity: "1",
+      unitPrice: "9",
+    });
+    expect(changed.issues.map((i) => i.kind)).toContain(
+      "construction_boq_mismatch",
+    );
+    expect(confirmedConstructionItems(db)).toEqual([]);
+    expect(frozen).toHaveLength(2);
+  } finally {
+    db.close();
     project.cleanup();
   }
 });

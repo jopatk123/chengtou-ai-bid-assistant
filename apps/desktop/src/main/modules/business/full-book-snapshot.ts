@@ -6,8 +6,11 @@ import { businessImageManifest, frozenImageReader } from "./full-book-images";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { constructionBoqLinesFromDb } from "./construction-boq";
+import type { DatabaseSync } from "node:sqlite";
+import {
+  confirmedConstructionItems,
+  constructionBoqLines,
+} from "./construction-boq";
 import { pendingMarker } from "@chengtou/contracts";
 import type {
   BusinessDraftSnapshot,
@@ -78,6 +81,7 @@ export function fullBookInputs(
       return result;
     throw error;
   }
+  const boqItems = confirmedConstructionItems(db);
   const conflicts = crossReview(
     db,
     String(template.id),
@@ -90,6 +94,7 @@ export function fullBookInputs(
       layout: "merged-styles-v2",
       version,
       blankSha256,
+      ...(boqItems.length && { boqItems }),
       ...(conflicts.length && { conflicts }),
       chapters,
       fields,
@@ -259,20 +264,13 @@ export async function renderFullBook(
     const fields = business.fields.map((row) =>
       stale.has(String(row.id)) ? { ...row, status: "unresolved" } : row,
     );
-    const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
-    let boqLines = [];
-    try {
-      boqLines = constructionBoqLinesFromDb(db);
-    } finally {
-      db.close();
-    }
     const { output, skipped } = await renderBusinessDraft(
       blank,
       fields,
       business.chapters,
       frozenImageReader(folder, business),
       false,
-      boqLines,
+      constructionBoqLines(business.boqItems ?? []),
     );
     if (final) {
       const required = new Set(

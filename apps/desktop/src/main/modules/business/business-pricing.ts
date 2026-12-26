@@ -1,3 +1,4 @@
+import { tenderKindFromDatabase } from "../analysis/tender-kind";
 import {
   constructionBoqBalance,
   constructionBoqLines,
@@ -169,15 +170,6 @@ function validate(
       kind: "declared_cn_mismatch",
       message: `大写金额与小写合计不一致，应为「${summary.totalCn}」。`,
     });
-  const boq = constructionBoqBalance(
-    constructionBoqLines(items),
-    summary.totalFen,
-  );
-  if (boq)
-    issues.push({
-      kind: "construction_boq_mismatch",
-      message: boq,
-    });
   return issues;
 }
 
@@ -185,6 +177,17 @@ function state(db: DatabaseSync): PricingState {
   const items = readItems(db);
   const summary = readSummary(db);
   const issues = validate(items, summary);
+  if (items.length && tenderKindFromDatabase(db) === "construction") {
+    const boq = constructionBoqBalance(
+      constructionBoqLines(items),
+      summary.totalFen,
+    );
+    if (boq)
+      issues.push({
+        kind: "construction_boq_mismatch",
+        message: boq,
+      });
+  }
   const canConfirm = issues.length === 0;
   // 旧版曾允许错误的千位分隔和只有前缀的大写金额。
   if (!canConfirm) summary.confirmedByUser = false;

@@ -127,3 +127,33 @@ test("套打底稿有已标价明细时替换占位行，无明细时保留占�
     "明细见招标平台已标价工程量清单",
   );
 });
+
+test("清单编码决定汇总分类，单列规费和税金计入总价，汇总行不重复套打", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec(`CREATE TABLE pricing_item(name TEXT, spec TEXT, amount_fen INTEGER);
+  INSERT INTO pricing_item VALUES ('脚手架搭拆','011701001001',10000), ('规费',NULL,500), ('税金',NULL,900);`);
+  expect(constructionSummaryCells(db, 11400).map((c) => c.value)).toEqual([
+    undefined,
+    "100.00",
+    undefined,
+    "5.00",
+    "9.00",
+    "114.00",
+  ]);
+  const lines = constructionBoqLines([
+    { name: "脚手架搭拆", spec: "011701001001", amountFen: 10000 },
+    { name: "规费", amountFen: 500 },
+    { name: "税金", amountFen: 900 },
+  ]);
+  expect(constructionBoqBalance(lines, 11400)).toBeUndefined();
+  expect(
+    constructionBoqBalance(
+      constructionBoqLines([
+        { name: "增值税", amountFen: 900 },
+        { name: "税金", amountFen: 900 },
+      ]),
+      1800,
+    ),
+  ).toMatch(/不一致/);
+  db.close();
+});

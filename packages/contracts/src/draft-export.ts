@@ -71,10 +71,21 @@ export interface DraftExportStyle {
   config: StyleTemplateConfig;
 }
 
+export type BoqItem = {
+  name: string;
+  spec?: string | null;
+  unit?: string | null;
+  quantity?: string | null;
+  unitPrice?: string | null;
+  amountFen: number | null;
+};
+
 export interface BusinessDraftSnapshot {
   layout?: "merged-styles-v2";
   version: number;
   blankSha256: string;
+  /** 合册重导沿用当时已确认的施工清单。 */
+  boqItems?: BoqItem[];
   /** 按内容摘要归档的商务附件，旧快照无此项。 */
   images?: { id: string; sha256: string }[];
   conflicts?: string[];

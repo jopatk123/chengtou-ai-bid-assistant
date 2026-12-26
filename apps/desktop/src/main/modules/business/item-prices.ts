@@ -4,8 +4,7 @@ import { tableCellContext } from "../template/template-scan";
 import {
   constructionBoqLines,
   constructionCategoryTotals,
-  isConstructionSummaryName,
-  type BoqCategory,
+  BOQ_CATEGORIES,
 } from "./construction-boq";
 import { tenderBlocks } from "./tender-forms";
 
@@ -100,48 +99,17 @@ const constructionSummaryRows = [
   "合计",
 ];
 
-function summaryKey(name: string) {
-  return compact(name)
-    .replace(/（[^）]*）/gu, "")
-    .replace(/费$/u, "");
-}
-
-const summaryCategory: Record<string, BoqCategory> = {
-  分部分项工程: "分部分项",
-  措施项目: "措施",
-  其他项目: "其他",
-  规费: "规费",
-  税金: "税金",
-};
-
-/** 施工第八章汇总表：先对同名汇总行，否则按已标价清单分类合计。 */
+/** 与套打明细共用分类规则，包括项目编码和单列的规费、税金。 */
 export function constructionSummaryCells(db: DatabaseSync, total: number) {
   const items = db
-    .prepare("SELECT name,amount_fen AS amountFen FROM pricing_item")
-    .all() as {
-    name: string;
-    amountFen: number | null;
-  }[];
-  const named = new Map<string, number>();
-  const conflict = new Set<string>();
-  for (const item of items) {
-    if (!isConstructionSummaryName(item.name)) continue;
-    const key = summaryKey(item.name);
-    if (!Number.isSafeInteger(item.amountFen) || item.amountFen === null) {
-      conflict.add(key);
-      continue;
-    }
-    if (named.has(key) && named.get(key) !== item.amountFen) conflict.add(key);
-    else named.set(key, item.amountFen);
-  }
-  for (const key of conflict) named.delete(key);
-  const totals = constructionCategoryTotals(constructionBoqLines(items));
-  const body = constructionSummaryRows.slice(0, -1).map((label) => {
-    const key = summaryKey(label);
-    if (named.has(key)) return named.get(key);
-    const category = summaryCategory[label];
-    const amount = category ? totals[category] : 0;
-    return amount > 0 ? amount : undefined;
+    .prepare("SELECT name,spec,amount_fen AS amountFen FROM pricing_item")
+    .all() as { name: string; spec: string | null; amountFen: number | null }[];
+  const lines = constructionBoqLines(items);
+  const totals = constructionCategoryTotals(lines);
+  const body = BOQ_CATEGORIES.map((category) => {
+    return lines.some((line) => line.category === category)
+      ? totals[category]
+      : undefined;
   });
   return constructionSummaryRows.map((name, index) => ({
     name,

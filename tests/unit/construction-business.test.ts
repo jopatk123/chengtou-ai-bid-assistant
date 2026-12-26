@@ -134,7 +134,9 @@ test("施工投标函致和总报价空位可识别", () => {
 
 test("施工汇总表按分部分项名称回填金额", () => {
   const db = new DatabaseSync(":memory:");
-  db.exec("CREATE TABLE pricing_item (name TEXT, amount_fen INTEGER);");
+  db.exec(
+    "CREATE TABLE pricing_item (name TEXT, spec TEXT, amount_fen INTEGER);",
+  );
   db.exec(
     `INSERT INTO pricing_item (name, amount_fen) VALUES
       ('分部分项工程费', 17649226000),

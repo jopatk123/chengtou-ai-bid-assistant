@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
-import { formatFen } from "@chengtou/contracts";
+import { formatFen, type BoqItem } from "@chengtou/contracts";
+import { tenderKindFromDatabase } from "../analysis/tender-kind";
 import { hasTable } from "../../infra/db/table-columns";
 import {
   constructionTableRest,
@@ -16,17 +17,9 @@ export const BOQ_CATEGORIES = [
 
 export type BoqCategory = (typeof BOQ_CATEGORIES)[number];
 
-export type BoqItem = {
-  name: string;
-  spec?: string | null;
-  unit?: string | null;
-  quantity?: string | null;
-  unitPrice?: string | null;
-  amountFen: number | null;
-};
-
 export type BoqLine = {
   category: BoqCategory;
+  summary?: boolean;
   seq: string;
   code: string;
   name: string;
@@ -39,20 +32,27 @@ export type BoqLine = {
 
 const compact = (value: string) => value.replace(/\s+/gu, "");
 
-/** 与第八章汇总五行同名的行，只进汇总，不进明细。 */
-export function isConstructionSummaryName(name: string) {
-  const text = compact(name)
-    .replace(/（[^）]*）/gu, "")
-    .replace(/费$/u, "");
-  return (
-    text === "分部分项工程" ||
-    text === "措施项目" ||
-    text === "其他项目" ||
-    text === "规费" ||
-    text === "税金" ||
-    text === "合计" ||
-    text === "投标总价"
-  );
+/** “规费”本身是类名，不能像“措施项目费”一样去掉尾字。 */
+function summaryCategory(name: string): BoqCategory | "合计" | undefined {
+  switch (
+    compact(name)
+      .replace(/（[^）]*）/gu, "")
+      .replace(/(工程|项目)费$/u, "$1")
+  ) {
+    case "分部分项工程":
+      return "分部分项";
+    case "措施项目":
+      return "措施";
+    case "其他项目":
+      return "其他";
+    case "规费":
+      return "规费";
+    case "税金":
+      return "税金";
+    case "合计":
+    case "投标总价":
+      return "合计";
+  }
 }
 
 /** 各专业工程量计算规范中的措施项目章编码前四位。 */
@@ -87,15 +87,20 @@ function featureText(spec: string | null | undefined) {
     .trim();
 }
 
-export function constructionBoqLinesFromDb(db: DatabaseSync): BoqLine[] {
-  if (!hasTable(db, "pricing_item")) return [];
-  return constructionBoqLines(
-    db
-      .prepare(
-        "SELECT name,spec,unit,quantity,unit_price AS unitPrice,amount_fen AS amountFen FROM pricing_item",
-      )
-      .all() as BoqItem[],
-  );
+export function confirmedConstructionItems(db: DatabaseSync): BoqItem[] {
+  if (
+    !hasTable(db, "pricing_summary") ||
+    !db
+      .prepare("SELECT 1 FROM pricing_summary WHERE confirmed_by_user=1")
+      .get() ||
+    tenderKindFromDatabase(db) !== "construction"
+  )
+    return [];
+  return db
+    .prepare(
+      "SELECT name,spec,unit,quantity,unit_price AS unitPrice,amount_fen AS amountFen FROM pricing_item ORDER BY sort_order,id",
+    )
+    .all() as BoqItem[];
 }
 
 export function constructionBoqLines(items: readonly BoqItem[]): BoqLine[] {
@@ -107,16 +112,19 @@ export function constructionBoqLines(items: readonly BoqItem[]): BoqLine[] {
     税金: 0,
   };
   const lines: BoqLine[] = [];
+  const summaries = new Map<BoqCategory, BoqLine | null>();
   for (const item of items) {
-    if (isConstructionSummaryName(item.name)) continue;
+    const summary = summaryCategory(item.name);
+    if (summary === "合计") continue;
     if (!Number.isSafeInteger(item.amountFen) || item.amountFen === null)
       continue;
-    const category = classifyBoqItem(item.name, item.spec);
-    counts[category] += 1;
+    const category = summary ?? classifyBoqItem(item.name, item.spec);
+    if (!summary) counts[category] += 1;
     const name = item.name.trim();
     const feature = featureText(item.spec);
-    lines.push({
+    const line = {
       category,
+      ...(summary && { summary: true }),
       seq: String(counts[category]),
       code: itemCode(item.spec) || "—",
       name: feature ? `${name}（${feature.slice(0, 80)}）` : name,
@@ -125,7 +133,13 @@ export function constructionBoqLines(items: readonly BoqItem[]): BoqLine[] {
       unitPrice: item.unitPrice?.trim() || "—",
       amount: formatFen(item.amountFen),
       amountFen: item.amountFen,
-    });
+    };
+    if (summary) summaries.set(category, summaries.has(category) ? null : line);
+    else lines.push(line);
+  }
+  // 仅缺少该类明细时才取唯一汇总值，重复导入会触发总价核对。
+  for (const [category, line] of summaries) {
+    if (line && !counts[category]) lines.push(line);
   }
   return lines;
 }
@@ -147,7 +161,7 @@ export function constructionBoqBalance(
   totalFen: number,
 ) {
   const sum = lines.reduce((n, line) => n + line.amountFen, 0);
-  if (!lines.length || !Number.isSafeInteger(totalFen)) return;
+  if (!Number.isSafeInteger(totalFen)) return;
   if (sum === totalFen) return;
   return `已标价清单分部分项、措施、其他、规费、税金合计 ${formatFen(sum)} 元，与投标总价 ${formatFen(totalFen)} 元不一致。`;
 }
@@ -207,9 +221,15 @@ export function replaceConstructionBoqTables(
   xml: string,
   lines: readonly BoqLine[],
 ) {
-  const fenxiang = lines.filter((line) => line.category === "分部分项");
-  const measures = lines.filter((line) => line.category === "措施");
-  const others = lines.filter((line) => line.category === "其他");
+  const fenxiang = lines.filter(
+    (line) => !line.summary && line.category === "分部分项",
+  );
+  const measures = lines.filter(
+    (line) => !line.summary && line.category === "措施",
+  );
+  const others = lines.filter(
+    (line) => !line.summary && line.category === "其他",
+  );
   const totals = constructionCategoryTotals(lines);
   const sumFen = lines.reduce((n, line) => n + line.amountFen, 0);
   let simpleIndex = 0;
