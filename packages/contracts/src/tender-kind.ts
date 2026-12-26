@@ -42,3 +42,10 @@ export function periodNoun(kind: TenderKind): string {
 export function periodGateMessage(kind: TenderKind): string {
   return `请先确认当前${periodNoun(kind)}。`;
 }
+
+/** 施工第八章已覆盖的资格审查类章节，不拦定稿、也不注入施工组织设计。 */
+export function constructionCredentialChapter(title: string) {
+  return /近年完成|投标人基本情况|拟派项目管理机构|中小企业声明|资格审查资料/.test(
+    title,
+  );
+}

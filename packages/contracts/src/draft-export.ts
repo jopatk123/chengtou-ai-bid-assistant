@@ -1,7 +1,11 @@
 import type { RuleTable } from "./rule-table";
 import type { SectionDraftCandidate } from "./section-draft";
 import type { StyleTemplateConfig } from "./style-template";
-import { periodGateMessage, type TenderKind } from "./tender-kind";
+import {
+  constructionCredentialChapter,
+  periodGateMessage,
+  type TenderKind,
+} from "./tender-kind";
 
 type DraftChapterHeading = {
   id: string;
@@ -259,6 +263,8 @@ export function finalExportBlockers(
   checkText("模板页眉", style?.config.header.text);
   checkText("模板页脚", style?.config.footer.text);
   for (const chapter of chapters) {
+    if (kind === "construction" && constructionCredentialChapter(chapter.title))
+      continue;
     checkText(`「${chapter.title}」标题`, chapter.title);
     if (draftChapterPending(chapter))
       blockers.push(

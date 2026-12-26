@@ -8,6 +8,7 @@ import {
   finalExportBlockers,
   periodGateMessage,
   periodNoun,
+  type DraftExportReview,
 } from "@chengtou/contracts";
 import { tenderKindFromDatabase } from "../../apps/desktop/src/main/modules/analysis/tender-kind";
 import { ProjectStore } from "../../apps/desktop/src/main/projects";
@@ -68,6 +69,39 @@ test("工期门闩文案按标种切换", () => {
   ).toEqual(["请先确认当前工期。"]);
   expect(finalExportBlockers({ status: "fact_required" })).toEqual([
     "请先确认当前服务期限。",
+  ]);
+});
+
+test("施工标定稿不拦近年完成等资格审查空章", () => {
+  const review = {
+    status: "ready" as const,
+    reviewKey: "k",
+    snapshot: {
+      format: "technical-draft-v1" as const,
+      projectName: "五里高新园",
+      scopeVersion: 1,
+      outlineConfirmationId: "o",
+      factConfirmationId: "f",
+      chapters: [
+        {
+          id: "c1",
+          title: "施工重点难点",
+          status: "ready" as const,
+          adoptedId: "a",
+          paragraphs: ["正文"],
+        },
+        {
+          id: "c2",
+          title: "近年完成的房屋建筑工程",
+          status: "missing" as const,
+        },
+      ],
+    },
+    warnings: [],
+  } as DraftExportReview;
+  expect(finalExportBlockers(review, "construction")).toEqual([]);
+  expect(finalExportBlockers(review)).toEqual([
+    "「近年完成的房屋建筑工程」待填写",
   ]);
 });
 
