@@ -12,6 +12,8 @@ import {
   SINGLE_SCOPE_ID,
   technicalAnalysisKeys,
   type DeliveryField,
+  type DraftExportReview,
+  type OutlineDraftChapter,
   type TechnicalAnalysisKey,
   type WorkingCopy,
 } from "@chengtou/contracts";
@@ -377,26 +379,24 @@ function rows(file: string) {
 }
 
 function analysisSnapshot(folder: string) {
-  const readers: Record<
-    TechnicalAnalysisKey,
-    (target: string) => {
-      result?: {
-        version: number;
-        error?: string;
-        manual?: unknown;
-        fields?: unknown[];
-        items?: unknown[];
-        clauses?: unknown[];
-        rules?: unknown[];
-      };
-    }
-  > = {
-    projectInfo,
-    projectOverview,
-    partAInfo: purchaser,
-    techRequirements: technicalScores,
-    deliveryAndServiceRequirements: delivery,
-    responseFileRequirements: responseRequirements,
+  type AnalysisReader = (target: string) => {
+    result: {
+      version: number;
+      error?: string;
+      manual?: unknown;
+      fields?: unknown[];
+      items?: unknown[];
+      clauses?: unknown[];
+      rules?: unknown[];
+    } | null;
+  };
+  const readers: Record<TechnicalAnalysisKey, AnalysisReader> = {
+    projectInfo: projectInfo as AnalysisReader,
+    projectOverview: projectOverview as AnalysisReader,
+    partAInfo: purchaser as AnalysisReader,
+    techRequirements: technicalScores as AnalysisReader,
+    deliveryAndServiceRequirements: delivery as AnalysisReader,
+    responseFileRequirements: responseRequirements as AnalysisReader,
   };
   const versions: Partial<Record<TechnicalAnalysisKey, number>> = {};
   const detail: Record<string, unknown> = {};
@@ -535,17 +535,10 @@ function records(value: unknown): Record<string, unknown>[] {
     : [];
 }
 
-function completeOutlineChapters<
-  T extends {
-    id: string;
-    title: string;
-    note?: string;
-    targetWords?: number;
-    contentMode: string;
-    attribute: string;
-  },
->(chapters: T[]) {
-  const flattened = chapters.map((chapter) => ({
+function completeOutlineChapters(
+  chapters: OutlineDraftChapter[],
+): OutlineDraftChapter[] {
+  const flattened: OutlineDraftChapter[] = chapters.map((chapter) => ({
     id: chapter.id,
     title: chapter.title,
     contentMode: chapter.contentMode,
@@ -560,24 +553,24 @@ function completeOutlineChapters<
     {
       id: "manual:" + randomUUID(),
       title: "投标人基本情况",
-      contentMode: "ai" as const,
-      attribute: "general" as const,
+      contentMode: "ai",
+      attribute: "general",
       targetWords: 900,
       note: "根据已确认虚构施工企业事实写企业概况与资质，禁止待核实标记。",
     },
     {
       id: "manual:" + randomUUID(),
       title: "拟派项目管理机构",
-      contentMode: "ai" as const,
-      attribute: "general" as const,
+      contentMode: "ai",
+      attribute: "general",
       targetWords: 800,
       note: "根据已确认项目经理和技术负责人事实撰写，禁止待核实标记。",
     },
     {
       id: "manual:" + randomUUID(),
       title: "近年完成的房屋建筑工程",
-      contentMode: "ai" as const,
-      attribute: "general" as const,
+      contentMode: "ai",
+      attribute: "general",
       targetWords: 800,
       note: "根据已确认类似工程事实撰写，禁止待核实标记。",
     },
@@ -1006,11 +999,12 @@ let bidTotalYuan = 209_860_000;
 
 section("7. 项目事实与资信库");
 try {
-  report.quoteGateway = await liveTextCall(
+  const quoteGateway = await liveTextCall(
     "报价",
     '五里高新园商办综合体招标控制价210100000元、工期768日历天。请给出略低于控制价的投标总价。只返回JSON：{"bidTotalYuan":number,"bidTotalUpper":"人民币大写"}',
   );
-  const quoted = parseJsonObject(String(report.quoteGateway.content ?? ""));
+  report.quoteGateway = quoteGateway;
+  const quoted = parseJsonObject(String(quoteGateway.content ?? ""));
   bidTotalYuan = numberOf(quoted?.bidTotalYuan) ?? bidTotalYuan;
   const bidTotalUpper =
     textOf(quoted?.bidTotalUpper) || "贰亿零玖佰捌拾陆万元整";
@@ -1575,8 +1569,13 @@ try {
     say(`- 规则表确认失败：${error instanceof Error ? error.message : error}`);
   }
 
-  let review = previewDraftExport(folder);
-  if (review.status !== "ready") throw new Error("预检状态：" + review.status);
+  const readyReview = (
+    next: DraftExportReview,
+  ): Extract<DraftExportReview, { status: "ready" }> => {
+    if (next.status !== "ready") throw new Error("预检状态：" + next.status);
+    return next;
+  };
+  let review = readyReview(previewDraftExport(folder));
   let blockers = finalExportBlockers(review);
   if (blockers.length) {
     for (const chapter of review.snapshot.chapters) {
@@ -1599,22 +1598,24 @@ try {
           paragraphs: body.paragraphs.map(stripPendingMarkers),
         });
     }
-    review = previewDraftExport(folder);
-    if (review.status === "ready") blockers = finalExportBlockers(review);
+    const refreshed = previewDraftExport(folder);
+    if (refreshed.status === "ready") {
+      review = refreshed;
+      blockers = finalExportBlockers(review);
+    }
   }
   say(
     `- 预检就绪，章节 ${review.snapshot.chapters.length}，警告 ${review.warnings.length}，定稿阻断 ${blockers.length}`,
   );
   for (const b of blockers.slice(0, 20)) say(`  - ${b}`);
   let finalOk = false;
-  if (review.status === "ready" && !blockers.length) {
+  if (!blockers.length) {
     await publishDraftExport(folder, review.reviewKey, { mode: "final" });
     finalOk = true;
     say("- 定稿导出：成功");
   } else {
     try {
-      if (review.status === "ready")
-        await publishDraftExport(folder, review.reviewKey, { mode: "final" });
+      await publishDraftExport(folder, review.reviewKey, { mode: "final" });
     } catch (error) {
       say(`- 定稿拦截：${error instanceof Error ? error.message : error}`);
     }
