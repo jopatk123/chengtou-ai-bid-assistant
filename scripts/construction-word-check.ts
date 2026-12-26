@@ -10,7 +10,10 @@ import {
   constructionBoqLines,
   replaceConstructionBoqTables,
 } from "../apps/desktop/src/main/modules/business/construction-boq";
-import { buildConstructionFormatDocx } from "../apps/desktop/src/main/modules/template/construction-format-docx";
+import {
+  applyConstructionHeaderValues,
+  buildConstructionFormatDocx,
+} from "../apps/desktop/src/main/modules/template/construction-format-docx";
 import {
   wordParagraph,
   wordRun,
@@ -75,6 +78,14 @@ const lines = constructionBoqLines([
     unitPrice: "700",
     amountFen: 70000,
   },
+  {
+    name: "模板工程",
+    spec: "010402001001",
+    unit: "m2",
+    quantity: "20",
+    unitPrice: "",
+    amountFen: 400000,
+  },
 ]);
 
 const blank = await buildConstructionFormatDocx();
@@ -91,6 +102,17 @@ zip.file(
     },
   ),
 );
+const headerFile = zip.file("word/header1.xml");
+if (headerFile) {
+  zip.file(
+    "word/header1.xml",
+    applyConstructionHeaderValues(await headerFile.async("string"), {
+      bidNo: "晋建施招20260922030",
+      project: "五里高新园商办综合体",
+      bidder: "闽南宏屹建设集团有限公司 & Co.",
+    }),
+  );
+}
 const business = Buffer.from(await zip.generateAsync({ type: "nodebuffer" }));
 const merged = await mergeTechnicalAndBusinessDocx(
   await technicalDocx(),
