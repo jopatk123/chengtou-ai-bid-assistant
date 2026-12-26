@@ -5,11 +5,14 @@ import { Button } from "../../../../components/Button";
 import { Notice } from "../../../../components/Notice";
 import { Section } from "../../../../components/Panel";
 import { writingConsistencyOptions } from "../../../../queries/writingConsistency";
+import { useWorkbench } from "../../../../queries/projects";
+import { periodSubjectLabel } from "@chengtou/contracts";
 import { useNavigation } from "../../../../stores/navigation";
 import { ConsistencyIssueList, ORIGIN } from "./ConsistencyIssueList";
 
 export function WritingConsistencyPanel({ projectId }: { projectId: string }) {
   const navigate = useNavigation((state) => state.navigate);
+  const tenderKind = useWorkbench(projectId).data?.tenderKind ?? "service";
   const query = useQuery(writingConsistencyOptions(projectId));
   const state = query.data;
 
@@ -56,6 +59,7 @@ export function WritingConsistencyPanel({ projectId }: { projectId: string }) {
           {state.issues.length > 0 && (
             <ConsistencyIssueList
               issues={state.issues}
+              tenderKind={tenderKind}
               onOpen={(issue) =>
                 navigate({
                   name: "workbench",
@@ -89,7 +93,9 @@ export function WritingConsistencyPanel({ projectId }: { projectId: string }) {
                       key={entry.subject}
                       className="border-b border-line last:border-b-0"
                     >
-                      <td className="px-3 py-1.5 align-top">{entry.subject}</td>
+                      <td className="px-3 py-1.5 align-top">
+                        {periodSubjectLabel(tenderKind, entry.subject)}
+                      </td>
                       <td className="selectable px-3 py-1.5 align-top">
                         {entry.expected}
                       </td>

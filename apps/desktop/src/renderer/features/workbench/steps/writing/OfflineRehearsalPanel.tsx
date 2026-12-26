@@ -69,7 +69,7 @@ export function OfflineRehearsalPanel({
   refreshingOutline: boolean;
 }) {
   const client = useQueryClient();
-  const kind = useWorkbench(projectId).data?.tenderKind ?? "service";
+  const tenderKind = useWorkbench(projectId).data?.tenderKind ?? "service";
   const queryKey = [
     ...offlineRehearsalKey(projectId, chapterId),
     outlineConfirmationId,
@@ -95,7 +95,7 @@ export function OfflineRehearsalPanel({
   const ready = input?.status === "ready" && !query.isError;
   const error = mutation.isError
     ? "演练未完成，之前的候选未改动。"
-    : resultMessage(mutation.data, kind);
+    : resultMessage(mutation.data, tenderKind);
 
   return (
     <Section
@@ -152,7 +152,7 @@ export function OfflineRehearsalPanel({
           <>
             {input && input.status !== "ready" && (
               <p role="status" className="text-sm text-fg-muted">
-                {rehearsalBlocker(input.status, kind)}
+                {rehearsalBlocker(input.status, tenderKind)}
               </p>
             )}
             {candidate ? (
@@ -191,7 +191,7 @@ export function OfflineRehearsalPanel({
                           {kind === "technical_requirement"
                             ? "技术要求原文"
                             : kind === "service_period"
-                              ? "服务期限"
+                              ? periodNoun(tenderKind)
                               : "技术评分"}
                         </span>
                         <SourceRef target={source} />

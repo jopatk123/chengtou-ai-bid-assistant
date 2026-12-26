@@ -39,8 +39,17 @@ export function periodNoun(kind: TenderKind): string {
   return kind === "construction" ? "工期" : "服务期限";
 }
 
+export function periodStatement(kind: TenderKind, value: string): string {
+  return `本项目${periodNoun(kind)}：${value}`;
+}
+
 export function periodGateMessage(kind: TenderKind): string {
   return `请先确认当前${periodNoun(kind)}。`;
+}
+
+/** 一致性台账内部仍用「服务期限」作主体名，展示时按标种换成工期。 */
+export function periodSubjectLabel(kind: TenderKind, subject: string): string {
+  return subject === "服务期限" ? periodNoun(kind) : subject;
 }
 
 /** 施工第八章已覆盖的资格审查类章节，不拦定稿、也不注入施工组织设计。 */

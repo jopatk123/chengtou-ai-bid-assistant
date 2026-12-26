@@ -26,7 +26,7 @@ const simulate: Simulator = async (request) => {
     "章节：" + request.chapterTitle,
     "写作重点：" + request.plan.focus,
     "计划篇幅：" + request.plan.targetWords + " 字。",
-    "已确认服务期限：" + request.confirmedServicePeriod,
+    "已确认期限：" + request.confirmedServicePeriod,
     scoreNames.length
       ? "本章评分关注：" +
         scoreNames.join("、") +

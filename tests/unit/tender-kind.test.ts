@@ -8,6 +8,7 @@ import {
   finalExportBlockers,
   periodGateMessage,
   periodNoun,
+  periodStatement,
   type DraftExportReview,
 } from "@chengtou/contracts";
 import { tenderKindFromDatabase } from "../../apps/desktop/src/main/modules/analysis/tender-kind";
@@ -63,6 +64,12 @@ test("没有标种信号时沿用服务标", () => {
 
 test("工期门闩文案按标种切换", () => {
   expect(periodNoun("construction")).toBe("工期");
+  expect(periodStatement("construction", "768日历天")).toBe(
+    "本项目工期：768日历天",
+  );
+  expect(periodStatement("service", "十二个月")).toBe(
+    "本项目服务期限：十二个月",
+  );
   expect(periodGateMessage("construction")).toBe("请先确认当前工期。");
   expect(
     finalExportBlockers({ status: "fact_required" }, "construction"),

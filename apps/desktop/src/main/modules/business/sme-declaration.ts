@@ -10,6 +10,30 @@ import { tenderKindFromDatabase } from "../analysis/tender-kind";
 import { singleLot, tenderBlocks } from "./tender-forms";
 
 export const smeHeading = "中小企业声明函（工程、服务）";
+
+/** 施工无采购包时用项目名称和建筑业，避免声明函落到采购包待复核。 */
+export function smeLotIdentity(input: {
+  construction: boolean;
+  lotName?: string;
+  lotIndustry?: string;
+  factName: string;
+  declaredIndustry: string;
+  projectName: string;
+}): { name: string; industry: string; industryConflict: boolean } {
+  const name =
+    input.lotName?.trim() ||
+    input.factName.trim() ||
+    (input.construction ? input.projectName.trim() : "");
+  const lotIndustry = input.lotIndustry?.trim() ?? "";
+  const declared = input.declaredIndustry.trim();
+  const industryConflict = Boolean(
+    lotIndustry && declared && lotIndustry !== declared,
+  );
+  const industry = industryConflict
+    ? ""
+    : lotIndustry || declared || (input.construction ? "建筑业" : "");
+  return { name, industry, industryConflict };
+}
 export function annualValue(
   raw: string,
   year: number | undefined,
@@ -87,16 +111,21 @@ export function declarationFields(
       .filter((f) => f.label === "项目名称")
       .map((f) => f.value.trim().replace(/。$/u, "")),
   );
-  const industry = lot?.industry;
-  const declared = get("采购标的所属行业").split(/[（(]/u)[0].trim();
+  const ident = smeLotIdentity({
+    construction,
+    lotName: lot?.name,
+    lotIndustry: lot?.industry,
+    factName: get("标的名称"),
+    declaredIndustry: get("采购标的所属行业").split(/[（(]/u)[0].trim(),
+    projectName: tender.size === 1 ? [...tender][0] : "",
+  });
   const values = {
     buyer: confirmedPurchaser(db)?.value || issue("采购人"),
     project: tender.size === 1 ? [...tender][0] : issue("项目名称"),
-    name: lot?.name || get("标的名称") || issue("标的名称"),
-    industry:
-      industry && declared && industry !== declared
-        ? issue("行业与招标文件不一致")
-        : industry || declared || issue("所属行业"),
+    name: ident.name || issue("标的名称"),
+    industry: ident.industryConflict
+      ? issue("行业与招标文件不一致")
+      : ident.industry || issue("所属行业"),
     company: get("公司名称", "企业名称") || issue("承接企业"),
     people: annual("从业人员"),
     income: annual("营业收入"),

@@ -73,6 +73,33 @@ test("正文与台账口径一致时不列冲突", () => {
   ).toEqual([]);
 });
 
+test("施工正文写工期时与服务期限台账比对", () => {
+  expect(
+    collectConsistencyIssues(
+      [section("a", "基坑", ["工期：768日历天"])],
+      [
+        {
+          subject: "服务期限",
+          expected: "768日历天",
+          origin: "fact",
+        },
+      ],
+    ),
+  ).toEqual([]);
+  expect(
+    collectConsistencyIssues(
+      [section("a", "基坑", ["工期：960日历天"])],
+      [
+        {
+          subject: "服务期限",
+          expected: "768日历天",
+          origin: "fact",
+        },
+      ],
+    ),
+  ).toMatchObject([{ subject: "服务期限", found: "960日历天" }]);
+});
+
 test("冲突编号由主体、章节和两个表述决定", () => {
   const ledger = [
     { subject: "采购人", expected: "甲公司", origin: "analysis" },

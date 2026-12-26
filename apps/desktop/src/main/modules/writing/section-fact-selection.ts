@@ -17,6 +17,7 @@ export function selectSectionFacts(
     "项目经理姓名",
     "服务地点",
     "服务期限",
+    "工期",
     "质量标准",
   ]);
   const terms = new Set(

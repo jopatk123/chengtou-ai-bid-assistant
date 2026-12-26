@@ -1,9 +1,11 @@
 import {
   countSectionText,
+  periodNoun,
   type AdoptedSectionDraft,
   type SectionDraftCandidate,
   type StepStatus,
 } from "@chengtou/contracts";
+import { useWorkbench } from "../../../../queries/projects";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, FileText, Pencil, Printer, TriangleAlert } from "lucide-react";
 import { useState } from "react";
@@ -86,6 +88,9 @@ export function LocalSectionStep({
   analysisRevision?: string;
   status: StepStatus;
 }) {
+  const noun = periodNoun(
+    useWorkbench(projectId).data?.tenderKind ?? "service",
+  );
   const outline = useOutlineSelection(projectId, true, analysisRevision);
   const { route, navigate } = useNavigation();
   const selectedId =
@@ -161,7 +166,7 @@ export function LocalSectionStep({
           <p role="status">正在读取已确认的目录…</p>
         ) : !id ? (
           <Notice tone="info" icon={FileText} title="请先确认一级目录">
-            确认目录和服务期限后，才可起草本节正文。
+            {`确认目录和${noun}后，才可起草本节正文。`}
           </Notice>
         ) : (
           <>
@@ -302,6 +307,9 @@ function SectionDraftPanel({
   outlineConfirmationId?: string;
   refreshingOutline: boolean;
 }) {
+  const noun = periodNoun(
+    useWorkbench(projectId).data?.tenderKind ?? "service",
+  );
   const client = useQueryClient();
   const [editing, setEditing] = useState<AdoptedSectionDraft["body"]>();
   const queryKey = ["sectionDraft", projectId, chapterId] as const;
@@ -464,7 +472,7 @@ function SectionDraftPanel({
             : previewWord.data.status === "no_body"
               ? "本节还没有已采用正文，采用后再预览。"
               : previewWord.data.status === "evidence_required"
-                ? "目录或服务期限待复核，请先复核后再预览。"
+                ? `目录或${noun}待复核，请先复核后再预览。`
                 : previewWord.data.status === "chapter_excluded"
                   ? "本节已不在当前写作目录里。"
                   : "导出样式模板不存在，请在「复核与导出」重新选择。"}
@@ -488,7 +496,7 @@ function SectionDraftPanel({
         </summary>{" "}
         <Section
           title="正文候选"
-          description="仅根据已确认的服务期限起草一段正文，不代表完整技术方案。"
+          description={`仅根据已确认的${noun}起草一段正文，不代表完整技术方案。`}
           actions={
             review.status === "ready" && !currentCandidate ? (
               <Button
@@ -524,7 +532,7 @@ function SectionDraftPanel({
           )}
           {review.status === "fact_required" && (
             <p className="mb-2 text-fg-muted">
-              请先在「项目事实」确认当前服务期限。
+              {`请先在「项目事实」确认当前${noun}。`}
             </p>
           )}
           {review.status === "chapter_excluded" && (

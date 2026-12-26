@@ -1,16 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type {
-  AdoptedSectionDraft,
-  AdoptModelSectionRequest,
-  SectionBodyBlock,
-  SectionBodyEditRequest,
-  SectionDraftCandidate,
-  SectionDraftReview,
-  SectionDraftState,
-  WritingOutlineNode,
+import {
+  periodNoun,
+  periodStatement,
+  type AdoptedSectionDraft,
+  type AdoptModelSectionRequest,
+  type SectionBodyBlock,
+  type SectionBodyEditRequest,
+  type SectionDraftCandidate,
+  type SectionDraftReview,
+  type SectionDraftState,
+  type WritingOutlineNode,
 } from "@chengtou/contracts";
+import { tenderKindFromDatabase } from "../analysis/tender-kind";
 import { withProject } from "../../infra/db/project-transaction";
 import { sectionPreviewBlocks } from "../../infra/content/section-html-blocks";
 import {
@@ -291,7 +294,9 @@ export function generateSectionCandidate(
     );
     const current = reviewSection(db, chapterId);
     if (current.status !== "ready" || current.basisKey !== basisKey)
-      throw new Error("章节、目录或服务期限已变化，请重新核对。");
+      throw new Error(
+        `章节、目录或${periodNoun(tenderKindFromDatabase(db))}已变化，请重新核对。`,
+      );
     const existing = latestCandidate(db, chapterId, basisKey);
     if (existing) {
       db.exec("COMMIT");
@@ -306,7 +311,7 @@ export function generateSectionCandidate(
       origin: "local_service_period",
       outlineConfirmationId: current.outlineConfirmationId,
       factConfirmationId: current.period.id,
-      paragraphs: ["本项目服务期限：" + value],
+      paragraphs: [periodStatement(tenderKindFromDatabase(db), value)],
       source,
       createdAt: new Date().toISOString(),
     };

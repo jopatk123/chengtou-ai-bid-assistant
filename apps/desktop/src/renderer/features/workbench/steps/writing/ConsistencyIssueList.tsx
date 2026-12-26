@@ -1,4 +1,9 @@
-import type { ConsistencyIssue, ConsistencyOrigin } from "@chengtou/contracts";
+import type {
+  ConsistencyIssue,
+  ConsistencyOrigin,
+  TenderKind,
+} from "@chengtou/contracts";
+import { periodSubjectLabel } from "@chengtou/contracts";
 import { ArrowRight } from "lucide-react";
 import { Badge } from "../../../../components/Badge";
 import { Button } from "../../../../components/Button";
@@ -13,10 +18,12 @@ export const ORIGIN: Record<ConsistencyOrigin, string> = {
 export function ConsistencyIssueList({
   issues,
   source,
+  tenderKind = "service",
   onOpen,
 }: {
   issues: ConsistencyIssue[];
   source?: string;
+  tenderKind?: TenderKind;
   onOpen: (issue: ConsistencyIssue) => void;
 }) {
   return (
@@ -25,7 +32,7 @@ export function ConsistencyIssueList({
         <li key={issue.id} className="space-y-1 px-3 py-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-semibold text-fg">
-              {issue.subject}
+              {periodSubjectLabel(tenderKind, issue.subject)}
             </span>
             <Badge tone="stale">口径不一致</Badge>
             {source && <Badge tone="accent">{source}</Badge>}

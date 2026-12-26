@@ -30,7 +30,10 @@ export const consistencySubjects = [
   { subject: "联系人", aliases: ["项目联系人", "联系人"] },
   { subject: "联系电话", aliases: ["联系电话"] },
   { subject: "联系方式", aliases: ["联系方式"] },
-  { subject: "服务期限", aliases: ["服务期限", "服务周期", "服务期"] },
+  {
+    subject: "服务期限",
+    aliases: ["服务期限", "服务周期", "服务期", "工期", "计划工期", "总工期"],
+  },
 ] as const;
 
 const VALUE_LIMIT = 80;

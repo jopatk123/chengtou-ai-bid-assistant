@@ -1,6 +1,7 @@
-import type {
-  KnowledgeSkipReason,
-  SectionModelMaterialReview,
+import {
+  periodNoun,
+  type KnowledgeSkipReason,
+  type SectionModelMaterialReview,
 } from "@chengtou/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileSearch } from "lucide-react";
@@ -31,7 +32,8 @@ export function SectionModelMaterialPanel({
   onNext?: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const kind = useWorkbench(projectId).data?.tenderKind ?? "service";
+  const tenderKind = useWorkbench(projectId).data?.tenderKind ?? "service";
+  const noun = periodNoun(tenderKind);
   const region = useId();
   const query = useQuery({
     queryKey: [
@@ -104,17 +106,17 @@ export function SectionModelMaterialPanel({
             </div>
           ) : result?.status === "blocked" ? (
             <p role="status" className="text-sm text-fg-muted">
-              {sectionBlockerMessage(result.reason, kind)}
+              {sectionBlockerMessage(result.reason, tenderKind)}
             </p>
           ) : result ? (
-            <MaterialDetails result={result} />
+            <MaterialDetails result={result} noun={noun} />
           ) : null)}
       </div>
       {!open &&
         result?.status === "blocked" &&
         result.reason !== "plan_required" && (
           <p className="text-xs text-stale-fg">
-            {sectionBlockerMessage(result.reason, kind)}
+            {sectionBlockerMessage(result.reason, tenderKind)}
           </p>
         )}
       {query.isError && !open && (
@@ -158,7 +160,7 @@ const skippedReason: Record<KnowledgeSkipReason, string> = {
   budget: "超出本章材料限额",
 };
 
-function MaterialDetails({ result }: { result: Ready }) {
+function MaterialDetails({ result, noun }: { result: Ready; noun: string }) {
   const { chapterTitle, plan, servicePeriod, criteria, excerpts, knowledge } =
     result.data;
   const neighbors = result.data.neighbors ?? [];
@@ -220,7 +222,7 @@ function MaterialDetails({ result }: { result: Ready }) {
           </dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-xs text-fg-muted">已确认服务期限</dt>
+          <dt className="text-xs text-fg-muted">{`已确认${noun}`}</dt>
           <dd className="selectable mt-1 whitespace-pre-wrap break-words text-sm text-fg">
             {servicePeriod.value}
           </dd>
@@ -355,7 +357,7 @@ function MaterialDetails({ result }: { result: Ready }) {
                   {kind === "technical_requirement"
                     ? "技术要求原文"
                     : kind === "service_period"
-                      ? "服务期限原文"
+                      ? `${noun}原文`
                       : "评分标准原文"}
                   {source && <SourceRef target={source} />}
                   {truncated && <Badge tone="stale">摘录已截断</Badge>}

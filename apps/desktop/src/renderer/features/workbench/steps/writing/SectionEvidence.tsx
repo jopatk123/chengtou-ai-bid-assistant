@@ -1,21 +1,21 @@
-import type { SectionWritingContext } from "@chengtou/contracts";
+import { periodNoun } from "@chengtou/contracts";
+import { useWorkbench } from "../../../../queries/projects";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "../../../../components/Badge";
 import { Button } from "../../../../components/Button";
 import { Section } from "../../../../components/Panel";
 import { SourceRef } from "../../SourceRef";
 
-const messages: Record<
-  Exclude<SectionWritingContext["status"], "ready">,
-  string
-> = {
-  outline_required: "先确认一级目录，再核对本章依据。",
-  outline_stale: "目录或评分映射已变化。重新确认目录后再核对依据。",
-  chapter_excluded: "此章已不在当前确认的目录中。",
-  fact_required: "服务期限尚未确认，暂不显示本章依据。",
-  fact_stale: "服务期限已待复核，暂不显示本章依据。",
-  evidence_unavailable: "本章评分或出处不可用，请返回目录核对映射。",
-};
+function evidenceMessages(noun: string) {
+  return {
+    outline_required: "先确认一级目录，再核对本章依据。",
+    outline_stale: "目录或评分映射已变化。重新确认目录后再核对依据。",
+    chapter_excluded: "此章已不在当前确认的目录中。",
+    fact_required: `${noun}尚未确认，暂不显示本章依据。`,
+    fact_stale: `${noun}已待复核，暂不显示本章依据。`,
+    evidence_unavailable: "本章评分或出处不可用，请返回目录核对映射。",
+  } as const;
+}
 
 export function SectionEvidence({
   projectId,
@@ -28,6 +28,10 @@ export function SectionEvidence({
   outlineConfirmationId?: string;
   refreshingOutline: boolean;
 }) {
+  const noun = periodNoun(
+    useWorkbench(projectId).data?.tenderKind ?? "service",
+  );
+  const messages = evidenceMessages(noun);
   const query = useQuery({
     queryKey: [
       "sectionDraft",
@@ -45,7 +49,7 @@ export function SectionEvidence({
   return (
     <Section
       title="本章写作依据"
-      description="只列出当前章节的评分映射和已确认的服务期限，可点击出处核对。"
+      description={`只列出当前章节的评分映射和已确认的${noun}，可点击出处核对。`}
       actions={
         ready ? (
           <Badge tone="neutral">{data.scores.length} 项评分</Badge>
@@ -69,7 +73,7 @@ export function SectionEvidence({
         <div className="space-y-3">
           <dl className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md border border-line bg-subtle px-3 py-2">
             <dt className="text-xs font-medium text-fg-muted">
-              已确认服务期限
+              {`已确认${noun}`}
             </dt>
             <dd className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-fg">
               <span className="selectable break-words">

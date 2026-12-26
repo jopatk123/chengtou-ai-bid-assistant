@@ -14,6 +14,7 @@ import {
   writingConsistencyModelOptions,
 } from "../../../../queries/writingConsistencyModel";
 import { useNavigation } from "../../../../stores/navigation";
+import { useWorkbench } from "../../../../queries/projects";
 import { ConsistencyIssueList } from "./ConsistencyIssueList";
 
 /**
@@ -27,6 +28,7 @@ export function WritingConsistencyModelPanel({
 }) {
   const client = useQueryClient();
   const navigate = useNavigation((state) => state.navigate);
+  const tenderKind = useWorkbench(projectId).data?.tenderKind ?? "service";
   const options = writingConsistencyModelOptions(projectId);
   const query = useQuery({
     ...options,
@@ -160,6 +162,7 @@ export function WritingConsistencyModelPanel({
               <ConsistencyIssueList
                 issues={issues}
                 source="模型识别"
+                tenderKind={tenderKind}
                 onOpen={(issue) =>
                   navigate({
                     name: "workbench",

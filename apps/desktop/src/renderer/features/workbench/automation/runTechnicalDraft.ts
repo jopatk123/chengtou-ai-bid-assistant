@@ -1,6 +1,10 @@
 import { adoptTechnicalOutline } from "./adopt-technical-outline";
 import { confirmTechnicalAnalysis } from "./confirm-technical-analysis";
-import { confirmTechnicalPeriod } from "./confirm-technical-period";
+import {
+  confirmTechnicalPeriod,
+  periodKindOf,
+} from "./confirm-technical-period";
+import { periodNoun } from "@chengtou/contracts";
 import { runTechnicalWriting } from "./run-technical-writing";
 import type { DraftProgress, TechnicalDraftHost } from "./technical-draft-host";
 import {
@@ -44,7 +48,9 @@ export async function executeTechnicalDraft(
     report(remaining);
     return;
   }
-  report("技术草稿自动制作完成。请抽查目录、服务期限和正文后再导出。");
+  report(
+    `技术草稿自动制作完成。请抽查目录、${periodNoun(await periodKindOf(host.projects, projectId))}和正文后再导出。`,
+  );
 }
 
 export async function runTechnicalDraft(
