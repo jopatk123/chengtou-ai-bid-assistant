@@ -2,6 +2,7 @@ import {
   draftChapterPending,
   draftChapterNeedsAttention,
   legacyChapterNeedsAttention,
+  colonMarkerNeedsAttention,
   type DraftExportMode,
   type RuleTable,
   type StyleTemplateConfig,
@@ -165,9 +166,11 @@ function frontMatter(
   const missing = snapshot.chapters.filter(
     !snapshot.headingLayout
       ? draftChapterPending
-      : snapshot.countUnverified
+      : snapshot.countFreeformMarkers
         ? draftChapterNeedsAttention
-        : legacyChapterNeedsAttention,
+        : snapshot.countUnverified
+          ? colonMarkerNeedsAttention
+          : legacyChapterNeedsAttention,
   ).length;
   const blocks = [
     paragraph(

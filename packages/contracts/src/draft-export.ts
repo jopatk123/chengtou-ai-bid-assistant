@@ -29,7 +29,14 @@ export type DraftExportChapter = DraftChapterHeading &
     | { status: "missing" | "stale" | "container" }
   );
 
-export const pendingMarker = /【(待填写|待复核|待核实)(?:：[^【】]*)?】/u;
+export const pendingMarker = /【(待填写|待复核|待核实)[^【】\r\n]*】/u;
+
+export function colonMarkerNeedsAttention(chapter: DraftExportChapter) {
+  return chapterNeedsAttention(
+    chapter,
+    /【(待填写|待复核|待核实)(?:：[^【】]*)?】/u,
+  );
+}
 
 export function draftChapterNeedsAttention(chapter: DraftExportChapter) {
   return chapterNeedsAttention(chapter, pendingMarker);
@@ -89,6 +96,7 @@ export interface BusinessDraftSnapshot {
   /** 按内容摘要归档的商务附件，旧快照无此项。 */
   images?: { id: string; sha256: string }[];
   conflicts?: string[];
+  requiresPricedXml?: true;
   chapters: {
     id: string;
     title?: string;
@@ -107,6 +115,7 @@ export interface TechnicalDraftSnapshot {
   format: "technical-draft-v1";
   /** 仅在待核实标记影响封面计数时升级指纹。 */
   countUnverified?: true;
+  countFreeformMarkers?: true;
   headingLayout?: "single-number-v1" | "single-number-v2";
   /**
    * 套用的样式模板；样式加入快照之前的快照没有该字段，

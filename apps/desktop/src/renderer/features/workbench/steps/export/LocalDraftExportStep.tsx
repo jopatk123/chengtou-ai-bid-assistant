@@ -257,6 +257,12 @@ export function LocalDraftExportStep({
             </div>
           }
         >
+          {ready && review.snapshot.business?.requiresPricedXml && (
+            <p className="mb-3 text-sm">
+              招标文件要求提交已标价工程量清单 XML 电子文档。Word
+              合册只含报价表，请另行核对并提交 XML 文件。
+            </p>
+          )}
           {declaration && (
             <details className="mb-3 text-sm">
               <summary className="cursor-pointer">

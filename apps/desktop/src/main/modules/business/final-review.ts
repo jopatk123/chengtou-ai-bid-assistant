@@ -1,3 +1,10 @@
+import { constructionCredentials } from "./construction-credentials";
+import { libraryPath } from "../library/library-location";
+import { loadCredentialLibrary } from "./credential-resolver";
+import {
+  readLockedCopy,
+  tenderKindFromDatabase,
+} from "../analysis/tender-kind";
 import type { DatabaseSync } from "node:sqlite";
 import {
   formatFen,
@@ -7,7 +14,7 @@ import {
 } from "@chengtou/contracts";
 import { sectionPreviewBlocks } from "../../infra/content/section-html-blocks";
 import { readTenderAuthorities } from "./business-authorities";
-import { tenderKindFromDatabase } from "../analysis/tender-kind";
+
 import { priceCells } from "./item-prices";
 import { totalField } from "./pricing-fields";
 import { formIdentifiers, formValue, tenderBlocks } from "./tender-forms";
@@ -85,6 +92,18 @@ export function crossReview(
 ) {
   const issues = new Set<string>();
   const construction = tenderKindFromDatabase(db) === "construction";
+  if (construction) {
+    const assets = loadCredentialLibrary(libraryPath()).assets;
+    const files = readLockedCopy(db)?.files ?? [];
+    for (const file of files)
+      for (const issue of constructionCredentials(
+        file.blocks,
+        fields,
+        assets,
+        fieldText,
+      ))
+        issues.add(issue);
+  }
   const authorities = readTenderAuthorities(db);
   const names = construction
     ? ["项目名称", "项目编号", "投标人"]

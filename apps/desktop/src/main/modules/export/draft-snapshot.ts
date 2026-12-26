@@ -1,6 +1,7 @@
 import {
   draftChapterNeedsAttention,
   legacyChapterNeedsAttention,
+  colonMarkerNeedsAttention,
 } from "@chengtou/contracts";
 import type { DatabaseSync } from "node:sqlite";
 import type {
@@ -160,6 +161,9 @@ export function assembleDraftSnapshot(
     ...(chapters.some(
       (c) => draftChapterNeedsAttention(c) && !legacyChapterNeedsAttention(c),
     ) && { countUnverified: true as const }),
+    ...(chapters.some(
+      (c) => draftChapterNeedsAttention(c) && !colonMarkerNeedsAttention(c),
+    ) && { countFreeformMarkers: true as const }),
     // 样式连同配置一起进入快照和预检指纹：换样式或改模板都要求重新确认导出依据。
     ...(style && { style, styleLayout: "template-v4" as const }),
     projectName: String(

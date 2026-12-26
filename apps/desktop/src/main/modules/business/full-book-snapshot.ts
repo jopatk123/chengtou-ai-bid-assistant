@@ -1,3 +1,5 @@
+import { readAnalysisFromDatabase } from "../analysis/analysis-results";
+import type { SourcedPassage } from "@chengtou/contracts";
 import { crossReview } from "./final-review";
 import { businessExportFields } from "./business-proofs";
 import { coveredTemplateFields } from "./full-book-response";
@@ -82,6 +84,18 @@ export function fullBookInputs(
     throw error;
   }
   const boqItems = confirmedConstructionItems(db);
+  const { lockedVersion, result: requirements } = readAnalysisFromDatabase<
+    SourcedPassage[]
+  >(db, "responseFileRequirements");
+  const requiresPricedXml =
+    lockedVersion &&
+    requirements?.scopeVersion === lockedVersion &&
+    Array.isArray(requirements.payload) &&
+    requirements.payload.some((item) =>
+      /^要求提交已标价工程量清单XML电子文档/iu.test(
+        item.text.replace(/\s/gu, ""),
+      ),
+    );
   const conflicts = crossReview(
     db,
     String(template.id),
@@ -95,6 +109,7 @@ export function fullBookInputs(
       version,
       blankSha256,
       ...(boqItems.length && { boqItems }),
+      ...(requiresPricedXml && { requiresPricedXml: true as const }),
       ...(conflicts.length && { conflicts }),
       chapters,
       fields,

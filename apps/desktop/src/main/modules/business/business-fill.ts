@@ -1,3 +1,4 @@
+import { qualificationConflict } from "./construction-credentials";
 import { proofFields } from "./business-proofs";
 import { conditionalFields } from "./conditional-fields";
 import { clauseFields, isClause, clauseDraft } from "./business-clauses";
@@ -374,7 +375,15 @@ export function resolveBusinessAuthorities(
     }
     if (row.kind === "attachment") {
       const ids = fallbackAttachmentImages(name, snapshot);
-      if (ids.length)
+      const conflict =
+        name === "资质证书" &&
+        qualificationConflict(
+          authorityFor("资质等级", entries)?.value ?? "",
+          snapshot.assets.filter((a) => ids.includes(a.id)).map((a) => a.name),
+        );
+      if (conflict)
+        setValue(db, id, { status: "unresolved", reason: conflict }, stamp);
+      else if (ids.length)
         setValue(
           db,
           id,

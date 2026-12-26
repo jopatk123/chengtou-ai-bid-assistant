@@ -51,3 +51,23 @@ test("目录标题和正文分别定位，避免跳错编辑器", () => {
     ["writing", ["补充正文"]],
   ]);
 });
+
+test("模型在待填写后直接写明原因时也收进清单", () => {
+  const groups = draftChecklist({
+    status: "no_current_body",
+    chapters: [
+      {
+        id: "x",
+        title: "安全措施",
+        status: "ready",
+        adoptedId: "a",
+        paragraphs: ["【待填写具体落实安排】及【待核实:证件】"],
+        source: { fileId: "pdf", generation: 1, ordinal: 1, label: "来源" },
+      },
+    ],
+  });
+  expect(groups[0].tasks).toEqual([
+    "正文 · 待填写具体落实安排 · 第 1 块",
+    "正文 · 待核实:证件 · 第 1 块",
+  ]);
+});
