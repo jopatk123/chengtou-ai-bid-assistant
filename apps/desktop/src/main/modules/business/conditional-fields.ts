@@ -1,7 +1,7 @@
 import { applicabilityEvidence, chapterExemption } from "@chengtou/contracts";
 import type { DatabaseSync } from "node:sqlite";
 import type { FieldRow } from "../template/template-field-sidecar";
-import { singleLot, tenderBlocks } from "./tender-forms";
+import { tenderBlocks } from "./tender-forms";
 import { staleOwners } from "../dependencies/dependency";
 
 // 每次重算，不把项目范围变更前的结论固化成用户选择。
@@ -11,7 +11,7 @@ export function conditionalFields(
   rows: FieldRow[],
 ): FieldRow[] {
   const blocks = tenderBlocks(db, id);
-  if (!singleLot(blocks)) return rows;
+  if (!blocks.length) return rows;
   const evidence = applicabilityEvidence([
     { name: "招标文件", role: "tender", blocks },
   ]);

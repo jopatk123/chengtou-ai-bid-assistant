@@ -12,6 +12,7 @@ import type {
   BusinessDraftSnapshot,
   DraftExportWarning,
   TechnicalDraftSnapshot,
+  TenderKind,
 } from "@chengtou/contracts";
 import { staleOwners } from "../dependencies/dependency";
 
@@ -99,6 +100,7 @@ export function fullBookInputs(
 
 export function businessWarnings(
   business?: BusinessDraftSnapshot,
+  kind: TenderKind = "service",
 ): DraftExportWarning[] {
   if (!business)
     return [
@@ -107,6 +109,7 @@ export function businessWarnings(
   const warnings: DraftExportWarning[] = (business.conflicts ?? []).map(
     (message) => ({ kind: "business", message: "重点核对 · " + message }),
   );
+  const construction = kind === "construction";
   const missing = new Map<string, string[]>();
   const locations = new Map(
     business.chapters.map((c, i) => [
@@ -115,6 +118,7 @@ export function businessWarnings(
     ]),
   );
   if (
+    !construction &&
     business.fields.some(
       (f) =>
         f.form_lot && (!f.form_item || pendingMarker.test(String(f.form_item))),
@@ -223,7 +227,7 @@ export function businessWarnings(
         [...counts].map(([t, n]) => t + (n > 1 ? " ×" + n : "")).join("；"),
     });
   }
-  if (pendingRows.size)
+  if (pendingRows.size && !construction)
     warnings.push({
       kind: "business",
       message:

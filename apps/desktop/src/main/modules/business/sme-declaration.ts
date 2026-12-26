@@ -6,6 +6,7 @@ import {
   confirmedPurchaser,
   readTenderAuthorities,
 } from "./business-authorities";
+import { tenderKindFromDatabase } from "../analysis/tender-kind";
 import { singleLot, tenderBlocks } from "./tender-forms";
 
 export const smeHeading = "中小企业声明函（工程、服务）";
@@ -42,9 +43,11 @@ export function declarationFields(
 ) {
   const blocks = tenderBlocks(db, id);
   const lot = singleLot(blocks);
+  const construction = tenderKindFromDatabase(db) === "construction";
   if (
-    !lot?.name?.endsWith("服务") ||
-    !blocks.some((b) => b.text.trim() === smeHeading)
+    !construction &&
+    (!lot?.name?.endsWith("服务") ||
+      !blocks.some((b) => b.text.trim() === smeHeading))
   )
     return rows;
   const sheet = readFactSheetFromDatabase(db);
@@ -84,12 +87,12 @@ export function declarationFields(
       .filter((f) => f.label === "项目名称")
       .map((f) => f.value.trim().replace(/。$/u, "")),
   );
-  const industry = lot.industry;
+  const industry = lot?.industry;
   const declared = get("采购标的所属行业").split(/[（(]/u)[0].trim();
   const values = {
     buyer: confirmedPurchaser(db)?.value || issue("采购人"),
     project: tender.size === 1 ? [...tender][0] : issue("项目名称"),
-    name: lot.name,
+    name: lot?.name || get("标的名称") || issue("标的名称"),
     industry:
       industry && declared && industry !== declared
         ? issue("行业与招标文件不一致")
@@ -123,7 +126,7 @@ export function declarationFields(
     extra.push({
       id: "sme-" + c.chapter_id,
       chapter_id: String(c.chapter_id),
-      name: "服务类中小企业声明函",
+      name: construction ? "中小企业声明函" : "服务类中小企业声明函",
       kind: "text",
       required: 1,
       signature: 0,

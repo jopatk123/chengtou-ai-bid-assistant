@@ -41,7 +41,9 @@ export function applicabilityEvidence(
           evidence.consortium = { file: file.name, quote: line + " " + next };
       }
       if (
-        /^(?:采购包\s*\d+[:：]\s*|本项目)?不接受联合体投标[。；;]?$/.test(line)
+        /^(?:采购包\s*\d+[:：]\s*|本项目|本工程|本招标项目)?不接受联合体投标[。；;]?$/.test(
+          line,
+        )
       )
         evidence.consortium = { file: file.name, quote: line };
       if (/^(?:采购包\s*\d+[:：]\s*|本项目)?接受联合体投标[。；;]?$/.test(line))

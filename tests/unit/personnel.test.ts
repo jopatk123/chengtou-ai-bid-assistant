@@ -44,3 +44,15 @@ test("只扩展人员表末尾的空白省略号行，不复制书签或覆盖�
   rows[1][1] = "王明";
   expect(expandPersonnelTable(xml, rows, 2)).toBeUndefined();
 });
+
+test("施工项目管理机构表按职务职称列扩展省略号行", () => {
+  const rows = [
+    ["序号", "姓名", "职务", "职称", "专业", "执业资格", "承担工作"],
+    ["…", "", "", "", "", "", ""],
+  ];
+  const xml =
+    '<w:tbl><w:tr></w:tr><w:tr w14:paraId="ABC"><w:t>…</w:t></w:tr></w:tbl>';
+  expect(expandPersonnelTable(xml, rows, 2)).toBe(
+    "<w:tbl><w:tr></w:tr><w:tr><w:t>1</w:t></w:tr><w:tr><w:t>2</w:t></w:tr></w:tbl>",
+  );
+});

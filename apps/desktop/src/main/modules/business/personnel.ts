@@ -11,7 +11,7 @@ import type { FieldRow } from "../template/template-field-sidecar";
 import { loadCredentialLibrary } from "./credential-resolver";
 
 type Asset = { id: string; name: string };
-const columns = [
+const serviceColumns = [
   "序号",
   "姓名",
   "性别",
@@ -20,7 +20,18 @@ const columns = [
   "资质证书",
   "拟在本项目中分担的任务",
 ];
+const constructionColumns = [
+  "序号",
+  "姓名",
+  "职务",
+  "职称",
+  "专业",
+  "执业资格",
+  "承担工作",
+];
+const columns = serviceColumns;
 const header = columns.join(" | ");
+const constructionHeader = constructionColumns.join(" | ");
 
 export function personnelRows(sheet: FactSheet) {
   const people: {
@@ -35,7 +46,8 @@ export function personnelRows(sheet: FactSheet) {
   if (sheet.confirmedVersion !== sheet.version || sheet.needsReview)
     return people;
   for (const group of sheet.groups) {
-    if (!["项目服务团队", "人员配置"].includes(group.title)) continue;
+    if (!["项目服务团队", "人员配置", "项目管理机构"].includes(group.title))
+      continue;
     const items = sheet.items.filter(
       (item) =>
         item.groupId === group.id &&
@@ -55,7 +67,17 @@ export function personnelRows(sheet: FactSheet) {
           /^(男|女)$/u.test(cells[1])
         )
           people.push({
-            cells: [...cells, pair[0]],
+            cells:
+              group.title === "项目管理机构"
+                ? [
+                    cells[0],
+                    pair[0],
+                    "",
+                    cells[2] ?? "",
+                    cells[4] ?? "",
+                    pair[0],
+                  ]
+                : [...cells, pair[0]],
             dependencies: [ref(item)],
           });
       } else if (item.label.endsWith("姓名")) {
@@ -64,15 +86,19 @@ export function personnelRows(sheet: FactSheet) {
         const get = (label: string) =>
           items.find((i) => i.label === role + label)?.value?.trim() ?? "";
         const years = get("工作年限");
+        const serviceCells = [
+          value,
+          get("性别"),
+          get("专业"),
+          /^\d+$/u.test(years) ? years + " 年" : years,
+          get("证书"),
+          role,
+        ];
         people.push({
-          cells: [
-            value,
-            get("性别"),
-            get("专业"),
-            /^\d+$/u.test(years) ? years + " 年" : years,
-            get("证书"),
-            role,
-          ],
+          cells:
+            group.title === "项目管理机构"
+              ? [value, role, "", get("专业"), get("证书"), role]
+              : serviceCells,
           dependencies: items
             .filter((i) =>
               ["姓名", "性别", "工作年限", "专业", "证书"].some(
@@ -120,8 +146,15 @@ function personnelPlan(
   fields: FieldRow[],
   stale: Set<string>,
 ) {
+  const usedHeader = fields.some((f) =>
+    String(f.context).startsWith(constructionHeader + " · "),
+  )
+    ? constructionHeader
+    : header;
+  const usedColumns =
+    usedHeader === constructionHeader ? constructionColumns : columns;
   const slots = fields.filter((f) =>
-    String(f.context).startsWith(header + " · "),
+    String(f.context).startsWith(usedHeader + " · "),
   );
   if (
     !slots.length ||
@@ -138,7 +171,7 @@ function personnelPlan(
   )
     return;
   const context = (i: number, j: number) =>
-    tableCellContext(columns, columns[j + 1], i + 1);
+    tableCellContext(usedColumns, usedColumns[j + 1], i + 1);
   // 避免多表串位、重排已选人员，或把人工填写的属性转给另一人。
   for (const [k, slot] of slots.entries()) {
     const i = Math.floor(k / 6);
@@ -240,14 +273,19 @@ export function expandPersonnelTable(
   rows: string[][],
   count: number,
 ) {
+  const tableHeader = rows[0]?.join(" | ");
+  const width =
+    tableHeader === header
+      ? columns.length
+      : tableHeader === constructionHeader
+        ? constructionColumns.length
+        : 0;
   if (
-    rows[0]?.join(" | ") !== header ||
+    !width ||
     !/^(?:…+|\.{3,})$/u.test(rows.at(-1)?.[0] ?? "") ||
     rows
       .slice(1)
-      .some(
-        (r) => r.length !== columns.length || r.slice(1).some((v) => v.trim()),
-      )
+      .some((r) => r.length !== width || r.slice(1).some((v) => v.trim()))
   )
     return;
   if (count < rows.length - 1) return xml;
