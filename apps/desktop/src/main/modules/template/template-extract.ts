@@ -1,28 +1,34 @@
 import { headingCandidates } from "./template-locate";
 /**
- * 从招标 Word 原件抽出「投标文件格式」章，再走既有底稿导入路径（M2-01-01 本地实现）。
+ * 从招标原件抽出「投标文件格式」章，再走既有底稿导入路径（M2-01-01 本地实现）。
  *
- * 不依赖助手 `extract-chapters`：块号与 mammoth/`extractBlocks` 对齐后外科式切 XML，
- * 保留原样式与仍被引用的图片。抽出结果当作导入底稿写入 `template/vN/`。
+ * Word 原件：块号与 mammoth/`extractBlocks` 对齐后外科式切 XML，保留原样式。
+ * 施工招标只有 PDF 时：按福建省 2022 年版第八章生成可回填空白底稿，不把 PDF 文字层当成可盖章格式。
  */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import type {
-  ImportTemplateResult,
-  TemplateExtractOptions,
-  SourceBlock,
-  TemplateSummary,
-  TemplateSourceChoice,
+import {
+  detectTenderKind,
+  type ImportTemplateResult,
+  type TemplateExtractOptions,
+  type SourceBlock,
+  type TemplateSummary,
+  type TemplateSourceChoice,
 } from "@chengtou/contracts";
 import { extractBlocks } from "../../infra/content/docx-blocks";
+import { listSources } from "../ingest/project-sources";
 import {
   chapterRangeAt,
   findBidFormatRanges,
   findBidFormatRange,
   sliceDocxByBlocks,
 } from "./template-docx-slice";
+import {
+  buildConstructionFormatDocx,
+  CONSTRUCTION_FORMAT_NOTICE,
+} from "./construction-format-docx";
 import { importTemplateDraft } from "./template-import";
 
 /** 项目内可用的招标 DOCX 原件路径（相对项目文件夹）。 */
@@ -52,11 +58,15 @@ export async function extractTemplateFromTender(
   const files = listTenderDocx(folder).filter(
     (f) => !options?.sourceId || f.id === options.sourceId,
   );
-  if (!files.length)
+  if (!files.length) {
+    const reconstructed = await reconstructConstructionFormat(folder, options);
+    if (reconstructed) return reconstructed;
     return {
       status: "invalid",
-      message: "没有可用的 Word 原件，请导入独立的 DOCX 商务底稿。",
+      message:
+        "没有可用的 Word 原件。施工招标可先用系统按第八章生成底稿，服务标请导入独立的 DOCX 商务底稿。",
     };
+  }
   const choices: TemplateSourceChoice[] = [];
   let selected:
     { buffer: Buffer; range: ReturnType<typeof chapterRangeAt> } | undefined;
@@ -105,7 +115,11 @@ export async function extractTemplateFromTender(
       error = "部分 Word 原件无法读取，请检查文件或导入独立底稿。";
     }
   }
-  if (!selected) return { status: "invalid", message: error, canLocate: true };
+  if (!selected) {
+    const reconstructed = await reconstructConstructionFormat(folder, options);
+    if (reconstructed) return reconstructed;
+    return { status: "invalid", message: error, canLocate: true };
+  }
   if (choices.length > 1 || locate) return { status: "choose", choices };
   const file = files.find((f) => f.id === choices[0].id)!;
   try {
@@ -121,6 +135,56 @@ export async function extractTemplateFromTender(
       status: "invalid",
       message: cause instanceof Error ? cause.message : "抽章失败，请重试。",
     };
+  }
+}
+
+/** 施工招标 PDF 抽不出 Word 格式章时，按第八章生成可回填底稿。 */
+async function reconstructConstructionFormat(
+  folder: string,
+  options?: TemplateExtractOptions,
+): Promise<ImportTemplateResult | undefined> {
+  const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
+  let prepared: { sourceId: string; found: boolean } | undefined;
+  try {
+    const sources = listSources(db).filter(
+      (file) =>
+        file.role === "tender" &&
+        file.status === "converted" &&
+        (!options?.sourceId || file.id === options.sourceId),
+    );
+    const texts = sources.flatMap((file) =>
+      file.blocks.map((block) => block.text),
+    );
+    if (!sources.length || detectTenderKind(texts) !== "construction") return;
+    prepared = {
+      sourceId: sources[0].id,
+      found: sources.some((file) => findBidFormatRange(file.blocks)),
+    };
+  } finally {
+    db.close();
+  }
+  if (!prepared) return;
+  const { sourceId, found } = prepared;
+  const staging = join(folder, "template", `.extract-${randomUUID()}`);
+  mkdirSync(staging, { recursive: true });
+  const draftPath = join(staging, "format-draft.docx");
+  try {
+    writeFileSync(draftPath, await buildConstructionFormatDocx());
+    const template = await importTemplateDraft(folder, draftPath, {
+      id: sourceId,
+      automatic: options?.automatic,
+    });
+    return {
+      status: "imported",
+      template,
+      reconstructed: true,
+      notice: found
+        ? CONSTRUCTION_FORMAT_NOTICE
+        : CONSTRUCTION_FORMAT_NOTICE +
+          "原文未定位到格式章标题，底稿仍按标准施工招标第八章生成。",
+    };
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
   }
 }
 /** 测试与脚本入口：直接从本机 DOCX 抽章后导入指定项目。 */

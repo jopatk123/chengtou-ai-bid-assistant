@@ -6,6 +6,7 @@ import type {
   TemplateSummary,
   TemplateSourceChoice,
   ImportTemplateResult,
+  TenderKind,
 } from "@chengtou/contracts";
 import { FileUp, RefreshCw, Scissors } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
@@ -24,6 +25,7 @@ type Props = {
   projectId: string;
   status: StepStatus;
   template?: TemplateSummary | null;
+  tenderKind?: TenderKind;
   onNext: () => void;
   onWriting: () => void;
 };
@@ -32,10 +34,12 @@ export function TemplateStep({
   projectId,
   status,
   template,
+  tenderKind = "service",
   onNext,
   onWriting,
 }: Props) {
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [choices, setChoices] = useState<TemplateSourceChoice[]>([]);
   const [canLocate, setCanLocate] = useState(false);
@@ -62,10 +66,12 @@ export function TemplateStep({
       const result = await call();
       if (result.status === "invalid") {
         setError(result.message);
+        setNotice("");
         setCanLocate(Boolean(result.canLocate));
       } else if (result.status === "choose") setChoices(result.choices);
       else if (result.status !== "cancelled") {
         setChoices([]);
+        setNotice(result.status === "imported" ? (result.notice ?? "") : "");
         await refreshWorkbench();
       }
     } catch (cause) {
@@ -141,7 +147,9 @@ export function TemplateStep({
       actions={actions}
       description={
         !template
-          ? "优先从招标 Word 原件提取格式章，也可以单独导入 DOCX。"
+          ? tenderKind === "construction"
+            ? "施工招标优先从 Word 格式章抽取；只有 PDF 时按福建省 2022 年版第八章生成可回填底稿，也可导入电子标平台正式 DOCX。"
+            : "优先从招标 Word 原件提取格式章，也可以单独导入 DOCX。"
           : confirmed
             ? "模板已确认。下一步核对项目事实，随后在写作与回填中填写商务内容。"
             : (template.sourceKind === "tender"
@@ -167,6 +175,11 @@ export function TemplateStep({
       }
     >
       <div className="space-y-4 p-5">
+        {notice && (
+          <p role="status" className="text-sm text-fg-muted">
+            {notice}
+          </p>
+        )}
         {busy && (
           <p role="status" className="text-sm text-fg-muted">
             正在准备模板并识别填写位置…

@@ -83,7 +83,13 @@ export type TemplateSourceChoice = {
 };
 export type ImportTemplateResult =
   | { status: "choose"; choices: TemplateSourceChoice[] }
-  | { status: "imported"; template: TemplateSummary }
+  | {
+      status: "imported";
+      template: TemplateSummary;
+      /** 无 Word 格式章时按施工招标第八章重建的底稿。 */
+      reconstructed?: boolean;
+      notice?: string;
+    }
   /** 用户在文件选择框里取消。 */
   | { status: "cancelled" }
   /** 文件不是可读的 DOCX，或复制失败；原因原样展示。 */

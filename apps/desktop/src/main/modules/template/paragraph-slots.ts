@@ -62,7 +62,11 @@ export function paragraphSlots(source: string): ParagraphSlot[] {
       { ...sign, context: text + " · 签章" },
     ];
   }
-  if (/^(?:由.{1,10}填写|填写.{0,14}|全称|采购人或采购代理机构)$/.test(hint))
+  if (
+    /^(?:由.{1,10}填写|填写.{0,14}|全称|采购人或采购代理机构|招标人(?:名称)?)$/.test(
+      hint,
+    )
+  )
     return [slot];
   return [];
 }

@@ -1,6 +1,6 @@
 /**
  * 五里高新园施工招标真实主路径：导入 PDF → 解析 → 目录 → 写作 → 商务 → 预检 → 导出。
- * 商务模板依赖 Word 原件；仅 PDF 时记录缺口并尽量导出技术/合册草稿。
+ * 只有 PDF 时按产品路径重建第八章底稿并回填，不再手写最小占位。
  *
  *   node --max-old-space-size=8192 scripts/wuli-flow.mjs
  */
@@ -46,7 +46,6 @@ import JSZip from "jszip";
 import type { TechnicalScores } from "@chengtou/contracts";
 import { confirmTemplate } from "../apps/desktop/src/main/modules/template/template-field-edit";
 import { extractTemplateFromTender } from "../apps/desktop/src/main/modules/template/template-extract";
-import { importTemplateDraft } from "../apps/desktop/src/main/modules/template/template-import";
 import { TextModelSettingsStore } from "../apps/desktop/src/main/infra/config/text-model-settings";
 import { configureLibraryPath } from "../apps/desktop/src/main/modules/library/library-location";
 import { saveLibraryProfile } from "../apps/desktop/src/main/modules/library/company-profile";
@@ -302,57 +301,6 @@ function extractConstructionScores(copy: WorkingCopy): TechnicalScores {
       },
     },
   };
-}
-
-async function stubFormatDocx(path: string) {
-  const zip = new JSZip();
-  zip.file(
-    "[Content_Types].xml",
-    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
-</Types>`,
-  );
-  zip.folder("_rels")?.file(
-    ".rels",
-    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
-</Relationships>`,
-  );
-  zip.folder("word")?.file(
-    "document.xml",
-    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  <w:body>
-    <w:p><w:r><w:t>第八章 投标文件格式</w:t></w:r></w:p>
-    <w:p><w:r><w:t>一、投标函</w:t></w:r></w:p>
-    <w:p><w:r><w:t>致：＿＿＿＿＿＿</w:t></w:r></w:p>
-    <w:p><w:r><w:t>投标人名称：＿＿＿＿＿＿</w:t></w:r></w:p>
-    <w:p><w:r><w:t>我方愿意以人民币（大写）＿＿＿＿＿＿（￥＿＿＿＿＿＿元）的投标总报价，工期＿＿＿＿＿＿日历天。</w:t></w:r></w:p>
-    <w:p><w:r><w:t>项目负责人：＿＿＿＿＿＿（一级建造师注册编号＿＿＿＿＿＿）</w:t></w:r></w:p>
-    <w:p><w:r><w:t>投标人：＿＿＿＿＿＿（盖单位公章）</w:t></w:r></w:p>
-    <w:p><w:r><w:t>二、投标函附录</w:t></w:r></w:p>
-    <w:p><w:r><w:t>缺陷责任期：＿＿＿＿＿＿</w:t></w:r></w:p>
-    <w:p><w:r><w:t>三、已标价工程量清单</w:t></w:r></w:p>
-    <w:p><w:r><w:t>投标总价（小写）：＿＿＿＿＿＿</w:t></w:r></w:p>
-    <w:p><w:r><w:t>投标总价（大写）：＿＿＿＿＿＿</w:t></w:r></w:p>
-    <w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>
-  </w:body>
-</w:document>`,
-  );
-  zip.folder("word/_rels")?.file(
-    "document.xml.rels",
-    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-</Relationships>`,
-  );
-  writeFileSync(
-    path,
-    Buffer.from(await zip.generateAsync({ type: "nodebuffer" })),
-  );
 }
 
 function fail(step: string, error: unknown) {
@@ -1302,17 +1250,18 @@ save();
 
 section("8. 投标模板与商务回填");
 try {
-  let template = await extractTemplateFromTender(folder, { automatic: true });
+  const template = await extractTemplateFromTender(folder, { automatic: true });
   say(
     `- 抽章：${template.status}${template.status === "invalid" ? "（" + ("message" in template ? template.message : "") + "）" : ""}`,
   );
   if (template.status !== "imported") {
-    const stub = join(out, "format-stub.docx");
-    await stubFormatDocx(stub);
-    const imported = await importTemplateDraft(folder, stub);
-    say(`- 无 Word 原件，已导入最小格式占位 DOCX（${imported.id}）`);
-    template = { status: "imported", template: imported };
+    throw new Error(
+      "施工招标抽章失败：" +
+        ("message" in template ? template.message : template.status),
+    );
   }
+  if (template.reconstructed)
+    say(`- 无 Word 格式章，已按第八章重建底稿：${template.notice}`);
   let filled = 0;
   let pricing: unknown = null;
   if (template.status === "imported") {
@@ -1576,7 +1525,7 @@ try {
     return next;
   };
   let review = readyReview(previewDraftExport(folder));
-  let blockers = finalExportBlockers(review);
+  let blockers = finalExportBlockers(review, "construction");
   if (blockers.length) {
     for (const chapter of review.snapshot.chapters) {
       if (chapter.status !== "ready") continue;
@@ -1601,7 +1550,7 @@ try {
     const refreshed = previewDraftExport(folder);
     if (refreshed.status === "ready") {
       review = refreshed;
-      blockers = finalExportBlockers(review);
+      blockers = finalExportBlockers(review, "construction");
     }
   }
   say(
