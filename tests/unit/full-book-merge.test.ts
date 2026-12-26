@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import JSZip from "jszip";
 import { mergeTechnicalAndBusinessDocx } from "../../apps/desktop/src/main/modules/business/full-book-merge";
+import { CONSTRUCTION_TECHNICAL_PLACEHOLDER } from "../../apps/desktop/src/main/modules/template/construction-format-docx";
 
 async function minimalDocx(bodyInner: string): Promise<Buffer> {
   const zip = new JSZip();
@@ -208,4 +209,123 @@ it("合册只替换唯一的空白响应样表，保留已有答复和多张同�
     blank.replace("<w:p>", "<w:p><w:drawing/>"),
   ])
     expect(await merge(biz)).toContain(biz);
+});
+
+it("施工合册把技术正文写入施工组织设计而不是接到商务底稿后面", async () => {
+  const p = (text: string) =>
+    `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const technical = await minimalDocx(
+    `<w:p><w:r><w:t>投标文件</w:t></w:r></w:p>` +
+      p("1. 基坑专项方案") +
+      `<w:p><w:r><w:t>针对晋江五里园基坑 9.25 米编制。</w:t></w:r></w:p><w:sectPr/>`,
+  );
+  const business = await minimalDocx(
+    p("一、投标函") +
+      `<w:p><w:r><w:t>致：晋江永佳置业有限公司</w:t></w:r></w:p>` +
+      p("九、施工组织设计") +
+      `<w:p><w:r><w:t>${CONSTRUCTION_TECHNICAL_PLACEHOLDER}</w:t></w:r></w:p>` +
+      p("八、资格审查资料") +
+      `<w:sectPr/>`,
+  );
+  const doc = await (
+    await JSZip.loadAsync(
+      await mergeTechnicalAndBusinessDocx(
+        technical,
+        business,
+        false,
+        false,
+        "construction",
+      ),
+    )
+  )
+    .file("word/document.xml")!
+    .async("string");
+  expect(doc).not.toContain("以下为商务底稿");
+  expect(doc).not.toContain(CONSTRUCTION_TECHNICAL_PLACEHOLDER);
+  expect(doc.indexOf("一、投标函")).toBeLessThan(doc.indexOf("基坑专项方案"));
+  expect(doc.indexOf("基坑专项方案")).toBeLessThan(
+    doc.indexOf("八、资格审查资料"),
+  );
+  expect(doc).not.toContain("投标文件");
+});
+
+it("施工合册不把待填写资格审查章和规则表注入施工组织设计", async () => {
+  const p = (text: string) =>
+    `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const technical = await minimalDocx(
+    p("1. 基坑专项方案") +
+      `<w:p><w:r><w:t>针对晋江五里园基坑编制。</w:t></w:r></w:p>` +
+      `<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t>偏离表</w:t></w:r></w:p>` +
+      `<w:tbl><w:tr><w:tc><w:p><w:r><w:t>偏离表</w:t></w:r></w:p></w:tc></w:tr></w:tbl>` +
+      `<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t>评分索引表</w:t></w:r></w:p>` +
+      p("14. 近年完成的房屋建筑工程") +
+      `<w:p><w:r><w:t>【待填写】本章尚无采用的正文。</w:t></w:r></w:p><w:sectPr/>`,
+  );
+  const business = await minimalDocx(
+    p("九、施工组织设计") +
+      `<w:p><w:r><w:t>${CONSTRUCTION_TECHNICAL_PLACEHOLDER}</w:t></w:r></w:p><w:sectPr/>`,
+  );
+  const doc = await (
+    await JSZip.loadAsync(
+      await mergeTechnicalAndBusinessDocx(
+        technical,
+        business,
+        false,
+        false,
+        "construction",
+      ),
+    )
+  )
+    .file("word/document.xml")!
+    .async("string");
+  expect(doc).toContain("基坑专项方案");
+  expect(doc).not.toContain("近年完成");
+  expect(doc).not.toContain("【待填写】");
+  expect(doc).not.toContain("偏离表");
+  expect(doc).not.toContain("评分索引表");
+});
+
+it("施工合册只重映射技术配图，保留商务原图关系", async () => {
+  const p = (text: string) =>
+    `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const drawing = (id: string) =>
+    `<w:p><w:r><w:drawing><wp:inline><a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed="${id}"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+  const rels = (id: string, file: string) =>
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${file}"/>
+</Relationships>`;
+  const techZip = await JSZip.loadAsync(
+    await minimalDocx(p("1. 专项方案") + drawing("rIdTech") + "<w:sectPr/>"),
+  );
+  techZip.file("word/media/tech.png", "TECH");
+  techZip
+    .folder("word/_rels")
+    ?.file("document.xml.rels", rels("rIdTech", "tech.png"));
+  const bizZip = await JSZip.loadAsync(
+    await minimalDocx(
+      p("一、投标函") +
+        drawing("rIdFill1") +
+        p("九、施工组织设计") +
+        `<w:p><w:r><w:t>${CONSTRUCTION_TECHNICAL_PLACEHOLDER}</w:t></w:r></w:p><w:sectPr/>`,
+    ),
+  );
+  bizZip.file("word/media/fill-1.png", "BIZ");
+  bizZip
+    .folder("word/_rels")
+    ?.file("document.xml.rels", rels("rIdFill1", "fill-1.png"));
+  const out = await JSZip.loadAsync(
+    await mergeTechnicalAndBusinessDocx(
+      Buffer.from(await techZip.generateAsync({ type: "nodebuffer" })),
+      Buffer.from(await bizZip.generateAsync({ type: "nodebuffer" })),
+      false,
+      false,
+      "construction",
+    ),
+  );
+  const doc = await out.file("word/document.xml")!.async("string");
+  expect(doc).toContain('r:embed="rIdFill1"');
+  expect(doc).not.toContain('r:embed="rIdTech"');
+  expect(doc).toMatch(/r:embed="rId\d+"/);
+  expect(await out.file("word/media/fill-1.png")!.async("string")).toBe("BIZ");
 });

@@ -18,6 +18,10 @@ const BLANK = "＿＿＿＿＿＿";
 export const CONSTRUCTION_FORMAT_NOTICE =
   "招标原件是 PDF，已按福建省 2022 年版施工招标第八章生成可回填底稿。电子标平台下载的正式格式 DOCX 仍应优先导入。";
 
+/** 合册时把技术标章节替换进这一段，而不是把第八章接到作文后面。 */
+export const CONSTRUCTION_TECHNICAL_PLACEHOLDER =
+  "本章由技术标正文合册并入，商务底稿不在此展开。";
+
 function p(text: string, style: "Normal" | "Heading1" | "Heading2" = "Normal") {
   const align = style === "Heading1" ? '<w:jc w:val="center"/>' : "";
   return wordParagraph(wordRun(text), style).replace(
@@ -67,12 +71,12 @@ function bodyXml() {
     p("招标人：" + BLANK) +
     p("投标人：" + BLANK) +
     p("一、投标函", "Heading1") +
-    p("致：（招标人名称）") +
+    p("致：" + BLANK) +
     p(
       "1．我方已仔细研究了本施工标段施工招标文件的全部内容，愿意按合同约定实施和完成承包工程，修补工程中的任何缺陷。",
     ) +
-    p("投标总报价（大写）：" + BLANK) +
-    p("投标总报价（小写）：" + BLANK) +
+    p("投标总价（大写）：" + BLANK) +
+    p("投标总价（小写）：" + BLANK) +
     p("工期：" + BLANK) +
     p("项目负责人：" + BLANK) +
     p("一级建造师注册编号：" + BLANK) +
@@ -97,12 +101,12 @@ function bodyXml() {
     table(
       ["序号", "汇总内容", "金额（元）"],
       [
-        ["1", "分部分项工程", "—"],
-        ["2", "措施项目", "—"],
-        ["3", "其他项目", "—"],
-        ["4", "规费", "—"],
-        ["5", "税金", "—"],
-        ["", "合计", "—"],
+        ["1", "分部分项工程", BLANK],
+        ["2", "措施项目", BLANK],
+        ["3", "其他项目", BLANK],
+        ["4", "规费", BLANK],
+        ["5", "税金", BLANK],
+        ["", "合计", BLANK],
       ],
     ) +
     p("七、项目管理机构", "Heading1") +
@@ -119,12 +123,7 @@ function bodyXml() {
     p("安全生产许可证（复印件）：") +
     p("类似项目情况：" + BLANK) +
     p("九、施工组织设计", "Heading1") +
-    p("本章由技术标正文合册并入，商务底稿不在此展开。") +
-    p("十、中小企业声明函（工程、服务）", "Heading1") +
-    p("参加（单位名称）的（项目名称）") +
-    p(
-      "1.（标的名称）属于（采购文件中明确的所属行业）。承建（承接）企业为（企业名称），从业人员人，营业收入为万元，资产总额为万元，企业划型为（中型企业、小型企业、微型企业）。",
-    )
+    p(CONSTRUCTION_TECHNICAL_PLACEHOLDER)
   );
 }
 

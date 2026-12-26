@@ -243,6 +243,7 @@ export async function renderFullBook(
   technical: Buffer,
   business: BusinessDraftSnapshot | undefined,
   final: boolean,
+  kind: TenderKind = "service",
 ) {
   try {
     if (!business) throw new Error("请先导入并确认当前商务模版，才能合册。");
@@ -274,6 +275,7 @@ export async function renderFullBook(
       output,
       final && fields.some((f) => f.covered_by_response),
       business.layout === "merged-styles-v2",
+      kind,
     );
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : "合册合并失败。";

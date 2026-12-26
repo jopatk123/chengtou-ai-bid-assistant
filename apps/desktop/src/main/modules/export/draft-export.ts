@@ -308,6 +308,7 @@ export function renderFrozenDraftExport(
       bytes,
       locked.snapshot.business,
       options?.mode === "final",
+      locked.snapshot.tenderKind,
     ),
   );
 }
