@@ -42,6 +42,7 @@ export function extractSourcedText(
   copy: WorkingCopy,
   labels: readonly string[],
   title: string,
+  standalone?: (text: string) => string | undefined,
 ): SourcedPassage[] {
   const clauses: SourcedPassage[] = [];
   for (const file of copy.files) {
@@ -58,7 +59,10 @@ export function extractSourcedText(
         section === "pdfChinese" &&
         block.kind !== "table" &&
         /^(?:\d+[.、．]|[（(]\d+[）)])/u.test(block.text.trim());
-      const heading = nested ? undefined : sectionTitle(block);
+      const standaloneText =
+        block.kind !== "table" ? standalone?.(block.text) : undefined;
+      const heading =
+        nested || standaloneText ? undefined : sectionTitle(block);
       if (
         block.kind !== "table" &&
         labels.some(
@@ -105,7 +109,9 @@ export function extractSourcedText(
           },
         });
       };
-      if (section && (block.kind === "paragraph" || nested)) {
+      if (standaloneText && (!section || block.kind === "heading"))
+        add(standaloneText);
+      else if (section && (block.kind === "paragraph" || nested)) {
         for (const line of block.text.split(/\r?\n/u))
           if (line.trim()) add(line.trim());
       } else {

@@ -25,7 +25,20 @@ const labels = [
 const itemKey = "responseFileRequirements";
 
 export function extractResponseRequirements(copy: WorkingCopy) {
-  return extractSourcedText(copy, labels, "响应文件要求");
+  return extractSourcedText(copy, labels, "响应文件要求", (text) => {
+    // PDF 前附表常拆成独立行。保留否定词和文件类别，避免只提取出「提交」。
+    const line = text.trim();
+    if (
+      /^(?:资格|技术|商务)文件[：:]\s*不?要求\s*提交[；;。]?$/u.test(line) ||
+      /^(?:\d+[.、．]\s*)?技术文件页数(?:原则上)?不超过\s*\d+\s*页[。；]?$/u.test(
+        line,
+      )
+    )
+      return line;
+    return /^(?:[\d.]+\s+)*(?:其中[，,]\s*)?(不?要求\s*提交已标价工程量清单\s*XML\s*电子文档)(?:[；;。]|$)/iu.exec(
+      line,
+    )?.[1];
+  });
 }
 export function responseRequirements(folder: string) {
   return readSourcedText(folder, itemKey);
