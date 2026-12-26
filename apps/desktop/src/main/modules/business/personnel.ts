@@ -145,21 +145,28 @@ function stripFictionalNotes(value: string) {
     .trim();
 }
 
+function personnelKey(cells: string[]) {
+  const name = cells[0] ?? "";
+  const role = cells[5] || cells[1] || "";
+  return name + "\0" + role;
+}
+
 export function uniquePersonnel(
   people: ReturnType<typeof personnelRows>,
 ): ReturnType<typeof personnelRows> {
-  const byName = new Map<string, (typeof people)[number]>();
+  const byKey = new Map<string, (typeof people)[number]>();
   for (const person of people) {
     const name = person.cells[0];
     if (!name) continue;
-    const current = byName.get(name);
+    const key = personnelKey(person.cells);
+    const current = byKey.get(key);
     if (
       !current ||
       person.cells.filter(Boolean).length > current.cells.filter(Boolean).length
     )
-      byName.set(name, person);
+      byKey.set(key, person);
   }
-  return [...byName.values()];
+  return [...byKey.values()];
 }
 
 function constructionCells(cells: string[]): string[] {

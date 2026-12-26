@@ -158,3 +158,46 @@ test("施工人员去掉虚构人物标注后同名只留一条，证书编号�
   expect(people[0].cells[4]).toContain("一级建造师（建筑工程）");
   expect(people[0].cells[4]).not.toContain("虚构");
 });
+
+test("施工项目管理机构同名不同岗都保留", () => {
+  const item = (id: string, label: string, value: string): FactItem => ({
+    id,
+    groupId: "org",
+    label,
+    value,
+    valueStrategy: "inherit",
+    sourceKind: "user",
+    sourceRef: { note: "测试" },
+    status: "confirmed",
+    sortOrder: 0,
+    version: 1,
+    verifiedVersion: null,
+    verifiedAt: null,
+    updatedAt: "t",
+  });
+  const sheet: FactSheet = {
+    version: 1,
+    defaultStrategy: "omit",
+    groups: [
+      {
+        id: "org",
+        title: "项目管理机构",
+        sortOrder: 0,
+        version: 1,
+        updatedAt: "t",
+      },
+    ],
+    items: [
+      item("pm", "项目经理 · 黄建国", "黄建国，男，土木工程，16年，一建"),
+      item("qc", "质检员 · 黄建国", "黄建国，男，土木工程，8年，质检员证"),
+    ],
+    confirmedVersion: 1,
+    confirmedAt: "t",
+    needsReview: false,
+  };
+  const people = uniquePersonnel(personnelRows(sheet));
+  expect(people).toHaveLength(2);
+  expect(new Set(people.map((person) => person.cells[1]))).toEqual(
+    new Set(["项目经理", "质检员"]),
+  );
+});
