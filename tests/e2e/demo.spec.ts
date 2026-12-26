@@ -22,8 +22,7 @@ const demo = test.extend<{ app: Awaited<ReturnType<typeof electron.launch>> }>({
 demo("技术标可浏览三阶段，搜索和待办保留正确章节定位", async ({ app }) => {
   const page = await app.firstWindow();
   await page
-    .getByText(/福州市城区智慧路灯运维服务项目/)
-    .first()
+    .getByRole("row", { name: /福州市城区智慧路灯运维服务项目/ })
     .click();
   const steps = page.getByRole("navigation", { name: "主流程步骤" });
   await expect(
@@ -55,8 +54,7 @@ demo("技术标可浏览三阶段，搜索和待办保留正确章节定位", as
 demo("引用可展开参考区，重复点击会重新定位原文", async ({ app }) => {
   const page = await app.firstWindow();
   await page
-    .getByText(/福州市城区智慧路灯运维服务项目/)
-    .first()
+    .getByRole("row", { name: /福州市城区智慧路灯运维服务项目/ })
     .click();
   const citation = page.getByRole("button", {
     name: "招标文件 · 块 135",
