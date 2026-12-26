@@ -5,7 +5,7 @@ import {
   type LibraryCertificate,
   type LibraryPerformance,
 } from "@chengtou/contracts";
-import { hasTable } from "../../infra/db/table-columns";
+import { hasColumn, hasTable } from "../../infra/db/table-columns";
 import { matchCredential, type CredentialMatch } from "./credential-match";
 import { readCredentialRecords } from "./credential-records";
 
@@ -154,10 +154,13 @@ export function resolveCredentialField(
 
 function readProfile(db: DatabaseSync): Record<string, unknown> | null {
   if (!hasTable(db, "credential_profile")) return null;
+  const extra = hasColumn(db, "credential_profile", "extra_json")
+    ? ",extra_json"
+    : "";
   const row = db
     .prepare(
       `SELECT company_name,credit_code,legal_representative,address,contact_person,
-              contact_phone,email,bank_name,bank_account
+              contact_phone,email,bank_name,bank_account${extra}
        FROM credential_profile ORDER BY updated_at DESC LIMIT 1`,
     )
     .get() as Record<string, unknown> | undefined;

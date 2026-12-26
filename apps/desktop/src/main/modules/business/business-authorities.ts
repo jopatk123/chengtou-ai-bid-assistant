@@ -86,6 +86,8 @@ const ALIASES: Record<string, string> = {
   委托代理人: "授权代表",
   计划工期: "工期",
   总工期: "工期",
+  日期: "投标日期",
+  单位性质: "单位性质",
 };
 
 function canonical(label: string): string {
@@ -103,7 +105,16 @@ export function matchKey(label: string): string {
 
 /** 附件文件名匹配：去掉复印件等后缀，让「营业执照.png」对上「营业执照（复印件）」。 */
 export function attachmentFileKey(name: string): string {
-  return matchKey(name).replace(/(?:复印件|扫描件|附件|证明材料)$/u, "");
+  const key = matchKey(name.replace(/\.(png|jpe?g|gif|bmp)$/iu, "")).replace(
+    /(?:复印件|扫描件|附件|证明材料)$/u,
+    "",
+  );
+  if (
+    /投标保证金(?:转账回单|回单|保函|凭证)?$/.test(key) ||
+    /保证金(?:转账回单|回单|凭证)$/.test(key)
+  )
+    return "投标保证金凭证";
+  return key;
 }
 
 function text(value: unknown): string | null {
@@ -161,7 +172,50 @@ export function readLibraryAuthorities(
   push(entries, "邮箱", profile.email, "credential");
   push(entries, "开户银行", profile.bank_name, "credential");
   push(entries, "银行账号", profile.bank_account, "credential");
+  const extra = extraFields(profile.extra_json);
+  push(
+    entries,
+    "单位性质",
+    extra.单位性质 ?? extra.companyNature,
+    "credential",
+  );
+  push(
+    entries,
+    "性别",
+    extra.法定代表人性别 ?? extra.性别 ?? extra.gender,
+    "credential",
+  );
+  push(
+    entries,
+    "职务",
+    extra.法定代表人职务 ?? extra.职务 ?? extra.title,
+    "credential",
+  );
+  push(
+    entries,
+    "投标日期",
+    extra.投标日期 ?? extra.date ?? extra.bidDate,
+    "credential",
+  );
   return entries;
+}
+
+function extraFields(raw: unknown): Record<string, string> {
+  if (typeof raw !== "string" || !raw.trim()) return {};
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object") return {};
+    return Object.fromEntries(
+      Object.entries(parsed as Record<string, unknown>).flatMap(
+        ([key, value]) =>
+          typeof value === "string" && value.trim()
+            ? [[key, value.trim()] as const]
+            : [],
+      ),
+    );
+  } catch {
+    return {};
+  }
 }
 
 /** 只有明确允许致采购人的格式，才能选用已确认的唯一采购人。 */

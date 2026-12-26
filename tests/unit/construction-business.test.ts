@@ -9,6 +9,7 @@ import { businessWarnings } from "../../apps/desktop/src/main/modules/business/f
 import {
   attachmentFileKey,
   authorityMaterial,
+  matchKey,
   matchLockedConstructionFields,
   purchaserSalutation,
   readLibraryAuthorities,
@@ -69,6 +70,44 @@ test("施工标定稿预检不把品目号和商务条件表当阻断", () => {
   expect(
     construction.some((message) => message.includes("商务条件响应表")),
   ).toBe(false);
+});
+
+test("施工标定稿把未附保证金凭证和未盖签章列为待处理", () => {
+  const business = {
+    version: 1,
+    blankSha256: "a",
+    chapters: [
+      { id: "c1", title: "五、投标保证金", startBlock: 0, endBlock: 1 },
+    ],
+    fields: [
+      {
+        id: "bond",
+        chapter_id: "c1",
+        name: "投标保证金凭证",
+        kind: "attachment",
+        status: "pending",
+        signature: 0,
+        required: 0,
+      },
+      {
+        id: "sign",
+        chapter_id: "c1",
+        name: "投标人（盖单位公章）",
+        kind: "text",
+        status: "pending",
+        signature: 1,
+        required: 0,
+      },
+    ],
+    staleIds: [],
+  } as BusinessDraftSnapshot;
+  const messages = businessWarnings(business, "construction").map(warningText);
+  expect(messages.some((message) => message.includes("缺少附件"))).toBe(true);
+  expect(messages.some((message) => message.includes("签章"))).toBe(true);
+});
+
+test("日期空位与已确认投标日期对位", () => {
+  expect(matchKey("日期")).toBe(matchKey("投标日期"));
 });
 
 test("施工投标函致和总报价空位可识别", () => {
@@ -152,12 +191,18 @@ test("资信库业绩汇总成类似项目情况", () => {
 
 test("营业执照复印件按文件名对上营业执照图片", () => {
   expect(attachmentFileKey("营业执照（复印件）")).toBe("营业执照");
-  expect(attachmentFileKey("营业执照.png")).toBe("营业执照png");
+  expect(attachmentFileKey("营业执照.png")).toBe("营业执照");
   expect(
     attachmentFileKey("营业执照.png").includes(
       attachmentFileKey("营业执照（复印件）"),
     ),
   ).toBe(true);
+});
+
+test("投标保证金转账回单按文件名对上保证金凭证槽", () => {
+  expect(attachmentFileKey("投标保证金凭证（复印件）")).toBe("投标保证金凭证");
+  expect(attachmentFileKey("投标保证金转账回单.png")).toBe("投标保证金凭证");
+  expect(attachmentFileKey("投标保证金保函.jpg")).toBe("投标保证金凭证");
 });
 
 test("身份证人像面和财务审计报告按文件名对上资信库图片", () => {
@@ -176,6 +221,26 @@ test("身份证人像面和财务审计报告按文件名对上资信库图片",
       attachmentFileKey("法定代表人授权委托书（复印件）"),
     ),
   ).toBe(true);
+});
+
+test("资信库 extra_json 回填单位性质、性别、职务和投标日期", () => {
+  const entries = readLibraryAuthorities({
+    company_name: "闽南宏屹建设集团有限公司",
+    extra_json: JSON.stringify({
+      单位性质: "有限责任公司",
+      法定代表人性别: "男",
+      法定代表人职务: "董事长",
+      投标日期: "2026年3月1日",
+    }),
+  });
+  expect(entries.find((entry) => entry.label === "单位性质")?.value).toBe(
+    "有限责任公司",
+  );
+  expect(entries.find((entry) => entry.label === "性别")?.value).toBe("男");
+  expect(entries.find((entry) => entry.label === "职务")?.value).toBe("董事长");
+  expect(entries.find((entry) => entry.label === "投标日期")?.value).toBe(
+    "2026年3月1日",
+  );
 });
 
 test("资信库身份去掉虚构人物标注", () => {

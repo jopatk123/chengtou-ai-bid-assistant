@@ -7,6 +7,7 @@ import {
 } from "@chengtou/contracts";
 import { sectionPreviewBlocks } from "../../infra/content/section-html-blocks";
 import { readTenderAuthorities } from "./business-authorities";
+import { tenderKindFromDatabase } from "../analysis/tender-kind";
 import { priceCells } from "./item-prices";
 import { totalField } from "./pricing-fields";
 import { formIdentifiers, formValue, tenderBlocks } from "./tender-forms";
@@ -83,8 +84,12 @@ export function crossReview(
   chapters: DraftExportChapter[],
 ) {
   const issues = new Set<string>();
+  const construction = tenderKindFromDatabase(db) === "construction";
   const authorities = readTenderAuthorities(db);
-  for (const name of ["项目名称", "项目编号", "投标人", "所投采购包"]) {
+  const names = construction
+    ? ["项目名称", "项目编号", "投标人"]
+    : ["项目名称", "项目编号", "投标人", "所投采购包"];
+  for (const name of names) {
     const values = new Set(
       fields
         .filter(
@@ -141,6 +146,7 @@ export function crossReview(
     const actual = fieldText(f);
     const expected = formValue(form, String(f.context));
     if (
+      !construction &&
       actual &&
       expected &&
       (f.name === "投标保证金"
@@ -174,7 +180,11 @@ export function crossReview(
     }
   }
   for (const c of chapters) {
-    if (c.status !== "ready" || !c.contentHtml?.includes("技术和服务要求"))
+    if (
+      construction ||
+      c.status !== "ready" ||
+      !c.contentHtml?.includes("技术和服务要求")
+    )
       continue;
     for (const b of sectionPreviewBlocks(c.contentHtml)) {
       if (b.kind !== "table") continue;

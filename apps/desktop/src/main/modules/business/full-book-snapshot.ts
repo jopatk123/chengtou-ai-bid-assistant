@@ -6,7 +6,8 @@ import { businessImageManifest, frozenImageReader } from "./full-book-images";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { DatabaseSync } from "node:sqlite";
+import { DatabaseSync } from "node:sqlite";
+import { constructionBoqLinesFromDb } from "./construction-boq";
 import { pendingMarker } from "@chengtou/contracts";
 import type {
   BusinessDraftSnapshot,
@@ -183,7 +184,11 @@ export function businessWarnings(
         message: `商务字段「${field.name}」仍有待填写或待复核标记。`,
       });
     else if (
-      field.required &&
+      (field.required ||
+        (construction &&
+          (field.signature ||
+            (field.kind === "attachment" &&
+              /投标保证金凭证/.test(String(field.name)))))) &&
       field.status !== "na" &&
       (field.status !== "filled" || field.signature)
     ) {
@@ -254,11 +259,20 @@ export async function renderFullBook(
     const fields = business.fields.map((row) =>
       stale.has(String(row.id)) ? { ...row, status: "unresolved" } : row,
     );
+    const db = new DatabaseSync(join(folder, "project.db"), { readOnly: true });
+    let boqLines = [];
+    try {
+      boqLines = constructionBoqLinesFromDb(db);
+    } finally {
+      db.close();
+    }
     const { output, skipped } = await renderBusinessDraft(
       blank,
       fields,
       business.chapters,
       frozenImageReader(folder, business),
+      false,
+      boqLines,
     );
     if (final) {
       const required = new Set(
