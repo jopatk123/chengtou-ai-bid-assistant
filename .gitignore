@@ -24,6 +24,12 @@ openxml-helper/**/obj/
 samples/
 测试项目/
 
+# 参赛交付媒体与二进制成品（体积大，不入库）
+docs/参赛交付/*.mp4
+docs/参赛交付/*.pptx
+docs/参赛交付/*.pdf
+docs/参赛交付/*.docx
+
 # 运行时数据与日志
 *.db
 *.db-wal
