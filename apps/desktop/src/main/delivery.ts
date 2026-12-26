@@ -1,5 +1,6 @@
 import type { AnalysisRunVersion } from "@chengtou/contracts";
 import {
+  constructionPeriodLabels,
   deliveryLabels,
   type DeliveryField,
   type DeliveryState,
@@ -9,7 +10,22 @@ import { readAnalysis, runAnalysis } from "./modules/analysis/analysis-results";
 import { labeledFields } from "./modules/facts/labeled-fields";
 
 const CONSTRUCTION_DURATION =
-  /(?:工期要求|计划工期|总工期)[：:]?\s*(?:总工期为\s*)?(\d+\s*个?日历天[^。；]{0,40})/u;
+  /(?:工期要求|计划工期|总工期)[：:]?\s*(?:总工期为\s*)?(\d+)\s*个?日历天/u;
+
+/** 只保留「N日历天」，不把逗号后的缺陷责任期等条款吃进工期。 */
+export function canonicalConstructionDuration(
+  value: string,
+): string | undefined {
+  const match = /(\d+)\s*个?日历天/u.exec(value.replace(/\s+/gu, ""));
+  return match ? match[1] + "日历天" : undefined;
+}
+
+export function constructionDurationFromText(text: string): string | undefined {
+  const match = CONSTRUCTION_DURATION.exec(text.replace(/\s+/gu, " "));
+  return match ? match[1] + "日历天" : undefined;
+}
+
+const durationLabels = new Set<string>(constructionPeriodLabels);
 
 function sourceLabel(
   file: WorkingCopy["files"][number],
@@ -52,25 +68,20 @@ export function extractDelivery(copy: WorkingCopy): DeliveryField[] {
         block,
         deliveryLabels,
       )) {
-        pushField(fields, file, block, label, value, row);
+        const cleaned = durationLabels.has(label)
+          ? (canonicalConstructionDuration(value) ?? value)
+          : value;
+        pushField(fields, file, block, label, cleaned, row);
       }
       if (block.kind === "table") continue;
       const seen = new Set(
         fields.map((field) => field.value.replace(/\s/g, "")),
       );
       for (const line of block.text.split(/\r?\n/u)) {
-        const match = CONSTRUCTION_DURATION.exec(line.replace(/\s+/gu, " "));
-        if (!match) continue;
-        const value = match[1].replace(/\s+/gu, "");
-        if (seen.has(value)) continue;
+        const value = constructionDurationFromText(line);
+        if (!value || seen.has(value)) continue;
         seen.add(value);
-        pushField(
-          fields,
-          file,
-          block,
-          "工期",
-          /总工期/.test(value) ? value : "总工期为" + value,
-        );
+        pushField(fields, file, block, "工期", value);
       }
     }
   }

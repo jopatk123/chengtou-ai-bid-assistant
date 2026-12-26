@@ -107,7 +107,7 @@ function durationKey(value: string) {
   return match ? match[1] + "日历天" : value.trim();
 }
 
-/** 施工标多处「总工期 / 768 日历天」视为同一工期，优先保留带总工期的表述。 */
+/** 施工标多处「总工期 / 768 日历天」视为同一工期，取最短规范形，避免脏串胜出。 */
 function collapseDurations(candidates: ServicePeriodFact[]) {
   const groups = new Map<string, ServicePeriodFact[]>();
   for (const fact of candidates) {
@@ -118,12 +118,15 @@ function collapseDurations(candidates: ServicePeriodFact[]) {
   }
   if (groups.size !== 1) return candidates;
   const [same] = groups.values();
-  return [
-    same.find((fact) => /总工期/.test(fact.value)) ??
-      same.reduce((best, fact) =>
-        fact.value.length >= best.value.length ? fact : best,
-      ),
-  ];
+  const picked =
+    same.find((fact) => durationKey(fact.value) === fact.value) ??
+    same.reduce((best, fact) =>
+      fact.value.length <= best.value.length ? fact : best,
+    );
+  const canonical = durationKey(picked.value);
+  return canonical === picked.value
+    ? [picked]
+    : [{ ...picked, value: canonical }];
 }
 
 /** 只接受当前范围和解析来源生成的候选。 */

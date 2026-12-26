@@ -72,7 +72,22 @@ test("施工招标「工期要求：总工期为 N 个日历天」抽成工期",
     ]),
   );
   expect(result.map((f) => [f.label, f.value])).toEqual([
-    ["工期", "总工期为768个日历天"],
+    ["工期", "768日历天"],
+  ]);
+});
+
+test("工期不把逗号后的缺陷责任期吃进确认值", () => {
+  const result = extractDelivery(
+    scope([
+      {
+        ordinal: 0,
+        kind: "paragraph",
+        text: "计划工期：768日历天，缺陷责任期24个月。",
+      },
+    ]),
+  );
+  expect(result.map((f) => [f.label, f.value])).toEqual([
+    ["计划工期", "768日历天"],
   ]);
 });
 

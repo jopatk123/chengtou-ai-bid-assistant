@@ -28,6 +28,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
+import { constructionDurationFromText } from "../apps/desktop/src/main/delivery";
 import {
   confirmAnalysis,
   runAnalysis,
@@ -201,18 +202,12 @@ function extractConstructionPeriod(copy: WorkingCopy): DeliveryField[] {
   const seen = new Set<string>();
   for (const file of copy.files) {
     for (const block of file.blocks) {
-      const text = block.text.replace(/\s+/gu, " ").trim();
-      const match =
-        /(?:工期要求|计划工期|总工期)[：:]?\s*(?:总工期为\s*)?(\d+\s*个日历天[^。；]{0,80})/u.exec(
-          text,
-        ) ?? /工期[：:]\s*([^\n。；]{0,40}日历天[^\n。；]{0,40})/u.exec(text);
-      if (!match) continue;
-      const value = match[1].replace(/\s+/gu, "");
-      if (seen.has(value)) continue;
+      const value = constructionDurationFromText(block.text);
+      if (!value || seen.has(value)) continue;
       seen.add(value);
       fields.push({
         label: "工期",
-        value: /总工期/.test(value) ? value : "总工期为" + value,
+        value,
         source: {
           fileId: file.id,
           generation: file.generation,
